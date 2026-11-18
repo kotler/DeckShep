@@ -16,6 +16,7 @@ DeckShep’s public beta targets the 15-key Stream Deck MK.2 with agents running
 
 - **adr/** records architectural decisions. Start with the [backend/provider split](adr/0001-terminal-backend-agent-provider-split.md), [press and delivery guards](adr/0002-guard-pipeline-and-single-deliver.md) and [capability checks](adr/0003-capability-gated-controls.md).
 - **plans/** contains design proposals, implementation checkpoints and the [current work plan](plans/REX-BETA-PLAN.md). Use the dated [foundation refactor](plans/REFACTOR-PLAN.md) and [implementation record](plans/IMPLEMENTATION-STATUS.md) to trace earlier decisions.
+- The [Omarchy terminal window proposal](plans/OMARCHY-TERMINAL-WINDOWS.md) covers pinning and focusing ordinary terminal windows across workspaces.
 - **validation/** holds test procedures and dated observations. Use the [key-state test plan](validation/KEY-STATE-TEST-PLAN.md) to run a case and the [Rex walkthrough](validation/2026-11-11-rex-beta-walkthrough.md) to look up its result.
 
 ## Verification
