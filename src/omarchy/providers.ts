@@ -1,0 +1,308 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { parse } from '../schemas';
+import { exec } from '../platform/exec';
+import {
+  Procfs,
+  firstBytes,
+  executableId,
+  type ClientWindow,
+  type ProcessAgent,
+} from './proc';
+import { readConfig, readOwned, runtimeDir, writeOwned } from './files';
+import type { WindowProvider } from '../domain/omarchy';
+import { DaemonRpc } from '../agents/codex/daemon';
+const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
+type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
+export const hookEvents = {
+  codex: [
+    'SessionStart',
+    'UserPromptSubmit',
+    'PreToolUse',
+    'PermissionRequest',
+    'PostToolUse',
+    'Stop',
+    'Interrupt',
+    'SessionEnd',
+  ],
+  claude: [
+    'SessionStart',
+    'UserPromptSubmit',
+    'PreToolUse',
+    'PermissionRequest',
+    'PostToolUse',
+    'PostToolUseFailure',
+    'PermissionDenied',
+    'Stop',
+    'SessionEnd',
+  ],
+};
+function recordFile(provider: WindowProvider, session: string): string {
+  return path.join(runtimeDir(), provider + '-' + session + '.json');
+}
+function record(provider: WindowProvider, session: string): RecordData {
+  return parse(
+    'omarchyRequest',
+    readOwned(recordFile(provider, session), true, 4096),
+  );
+}
+export function recordHook(
+  provider: WindowProvider,
+  raw: Buffer,
+  parent = process.ppid,
+  proc = new Procfs(),
+): void {
+  const config = readConfig()[provider];
+  if (!config) return;
+  const input = parse('omarchyHook', raw);
+  if (!hookEvents[provider].includes(input.hook_event_name)) return;
+  const image = executableId(config.executable);
+  for (let i = 0; i < 10 && parent > 1; i++) {
+    const fact = proc.stat(parent);
+    if (executableId(proc.file(parent, 'exe')) !== image) {
+      parent = fact.parent;
+      continue;
+    }
+    const kind =
+      input.hook_event_name === 'PermissionRequest'
+        ? 'permission'
+        : input.hook_event_name === 'PreToolUse' &&
+            [
+              'AskUserQuestion',
+              'request_user_input',
+              'RequestUserInput',
+            ].includes(input.tool_name ?? '')
+          ? 'question'
+          : null;
+    const value = {
+      provider,
+      epoch: config.epoch,
+      session: input.session_id,
+      pid: parent,
+      start: fact.start,
+      kind,
+      request: kind ? randomUUID() : null,
+    };
+    const file = recordFile(provider, input.session_id);
+    if (input.hook_event_name === 'SessionEnd') {
+      fs.rmSync(file, { force: true });
+      return;
+    }
+    if (proc.stat(parent).start !== fact.start) return;
+    writeOwned(file, value);
+    return;
+  }
+}
+export function claudeRequest(
+  agent: ProcessAgent,
+  cfg: ReturnType<typeof readConfig>,
+  proc = new Procfs(),
+): string | null {
+  if (!cfg.claude) return null;
+  const file = path.join(
+    path.dirname(cfg.claude.hooks),
+    'sessions',
+    agent.pid + '.json',
+  );
+  const live = parse('omarchyClaude', readOwned(file));
+  if (
+    live.pid !== agent.pid ||
+    live.cwd !== agent.cwd ||
+    live.status !== 'waiting'
+  )
+    return null;
+  const event = record('claude', live.sessionId);
+  if (
+    !event.request ||
+    event.epoch !== cfg.claude.epoch ||
+    event.session !== live.sessionId ||
+    event.provider !== 'claude' ||
+    event.pid !== agent.pid ||
+    event.start !== agent.start ||
+    proc.stat(agent.pid).start !== agent.start
+  )
+    return null;
+  return [event.session, event.request, live.statusUpdatedAt].join('/');
+}
+function socketIds(proc: Procfs, pid: number): Set<string> {
+  const ids = new Set<string>();
+  for (const fd of proc.fds(pid)) {
+    try {
+      const match = /^socket:\[(\d+)\]$/.exec(
+        fs.readlinkSync(proc.file(pid, 'fd/' + fd)),
+      );
+      if (match) ids.add(match[1]);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+    }
+  }
+  return ids;
+}
+export function socketPair(
+  listing: string,
+  client: Set<string>,
+  server: Set<string>,
+): boolean {
+  return listing.split('\n').some((line) => {
+    const fields = line.trim().split(/\s+/);
+    // ss -xHn: Netid State Recv-Q Send-Q Local-address Port Peer-address Port.
+    return (
+      fields[0] === 'u_str' &&
+      fields[1] === 'ESTAB' &&
+      fields.length >= 8 &&
+      client.has(fields[5]) &&
+      server.has(fields[7])
+    );
+  });
+}
+async function codexEndpoint(
+  agent: ProcessAgent,
+  event: RecordData,
+  proc: Procfs,
+  executable: string,
+  hooksFile: string,
+  peers: () => Promise<string>,
+) {
+  if (
+    proc.stat(event.pid).start !== event.start ||
+    executableId(proc.file(event.pid, 'exe')) !== executableId(executable)
+  )
+    throw Error('Provider changed');
+  const server = socketIds(proc, event.pid);
+  if (!socketPair(await peers(), socketIds(proc, agent.pid), server))
+    throw Error('Provider unavailable');
+  const listing = firstBytes(
+    proc.file(event.pid, 'net/unix'),
+    2_000_000,
+  ).toString();
+  const paths = listing.split('\n').flatMap((line) => {
+    const m = /^\S+\s+\S+\s+\S+\s+00010000\s+0001\s+01\s+(\d+)\s+(\/.*)$/.exec(
+      line.trim(),
+    );
+    return m && server.has(m[1]) ? [m[2]] : [];
+  });
+  // A managed daemon can own additional services. Choose only its declared
+  // app-server listener or the provider's standard control socket.
+  const args = proc.args(event.pid);
+  if (!args.includes('app-server') || !args.includes('--listen'))
+    throw Error('Provider unavailable');
+  const listen = args[args.indexOf('--listen') + 1];
+  const standard = path.join(
+    path.dirname(hooksFile),
+    'app-server-control',
+    'app-server-control.sock',
+  );
+  const expected = listen?.startsWith('unix:///') ? listen.slice(7) : standard;
+  if (!paths.includes(expected)) throw Error('Provider unavailable');
+  const { safeSocket } = require('../agents/codex/daemon');
+  safeSocket(expected);
+  const stat = fs.lstatSync(expected, { bigint: true });
+  return { path: expected, identity: stat.dev + '/' + stat.ino };
+}
+export async function codexRequest(
+  agent: ProcessAgent,
+  window: ClientWindow,
+  config: ReturnType<typeof readConfig>,
+  proc = new Procfs(),
+  peers = () =>
+    exec('/usr/bin/ss', ['-xHn'], { timeout: 700, maxBuffer: 2_000_000 }),
+): Promise<string | null> {
+  if (!config.codex || !window.title) return null;
+  const prefix: string = titlePrefix(window.title);
+  const files = fs.readdirSync(runtimeDir());
+  if (files.length > 4096) return null;
+  const candidates = files.filter(
+    (f) =>
+      f.startsWith('codex-' + prefix) && /^codex-[0-9a-f-]{36}\.json$/.test(f),
+  );
+  if (candidates.length !== 1) return null;
+  const session = candidates[0].slice(6, -5),
+    event = record('codex', session);
+  if (
+    !event.request ||
+    event.provider !== 'codex' ||
+    event.session !== session ||
+    event.epoch !== config.codex.epoch
+  )
+    return null;
+  const endpoint = await codexEndpoint(
+    agent,
+    event,
+    proc,
+    config.codex.executable,
+    config.codex.hooks,
+    peers,
+  );
+  const rpc = new DaemonRpc(endpoint.path);
+  const deadline = setTimeout(() => rpc.close(), 900);
+  try {
+    await rpc.connect();
+    const matches = ((await loadedIds(rpc)) as string[]).filter((id) =>
+      id.startsWith(prefix),
+    );
+    if (matches.length !== 1 || matches[0] !== session) return null;
+    const t = (
+      await rpc.request('thread/read', {
+        threadId: session,
+        includeTurns: false,
+      })
+    )?.thread;
+    const flag =
+      event.kind === 'permission' ? 'waitingOnApproval' : 'waitingOnUserInput';
+    if (
+      t?.id !== session ||
+      t.cwd !== agent.cwd ||
+      t.source !== 'cli' ||
+      t.parentThreadId !== null ||
+      t.status?.type !== 'active' ||
+      t.status.activeFlags?.length !== 1 ||
+      t.status.activeFlags[0] !== flag
+    )
+      return null;
+    const again = record('codex', session);
+    if (
+      again.request !== event.request ||
+      again.epoch !== event.epoch ||
+      proc.stat(agent.pid).start !== agent.start ||
+      (
+        await codexEndpoint(
+          agent,
+          event,
+          proc,
+          config.codex.executable,
+          config.codex.hooks,
+          peers,
+        )
+      ).identity !== endpoint.identity
+    )
+      return null;
+    return session + '/' + event.request;
+  } finally {
+    clearTimeout(deadline);
+    rpc.close();
+  }
+}
+export function requestStillCurrent(
+  agent: ProcessAgent,
+  cfg: ReturnType<typeof readConfig>,
+  request: string,
+  proc: Procfs,
+): boolean {
+  if (agent.provider === 'claude')
+    return claudeRequest(agent, cfg, proc) === request;
+  const [session, token] = request.split('/');
+  const current = record('codex', session);
+  return (
+    current.provider === 'codex' &&
+    current.session === session &&
+    current.request === token &&
+    current.epoch === cfg.codex?.epoch &&
+    proc.stat(current.pid).start === current.start
+  );
+}
+export const providerHome = (provider: WindowProvider) =>
+  provider === 'codex'
+    ? process.env.CODEX_HOME || path.join(os.homedir(), '.codex')
+    : process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');

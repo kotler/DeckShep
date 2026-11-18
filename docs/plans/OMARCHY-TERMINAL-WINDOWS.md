@@ -1,6 +1,6 @@
 # Automatic agent discovery on Omarchy
 
-*Design agreed November 18, 2026. Implementation and native verification are pending.*
+*The Linux preview is implemented on the feature branch. The virtual deck, Linux PTY fixtures and bundled SDK host are exercised by automated tests. Live compositor/provider and MK.2 qualification remain open. [Build and setup](../OMARCHY.md)*
 
 Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in ordinary terminal windows. DeckShep discovers agents already running at startup and agents launched afterward. Each verified window gets a Stream Deck key automatically. From an editor or browser, press a key to reach its agent. After visiting several agents, one **Back** press returns to the window where the trip began.
 

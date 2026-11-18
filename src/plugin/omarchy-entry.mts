@@ -1,0 +1,75 @@
+import streamDeck, {
+  SingletonAction,
+  type WillAppearEvent,
+  type WillDisappearEvent,
+  type KeyDownEvent,
+  type KeyUpEvent,
+  type KeyAction,
+} from '@elgato/streamdeck';
+import { Hyprland } from '../omarchy/hyprland.ts';
+import { WindowSource } from '../omarchy/discovery.ts';
+import { WindowController } from '../omarchy/controller.ts';
+import type { HostFrame } from '../app/host-frame.ts';
+
+const keys = new Map<
+  string,
+  KeyAction<WillAppearEvent['payload']['settings']>
+>();
+let timer: NodeJS.Timeout | undefined;
+function schedule() {
+  if (timer || !app.visible) return;
+  timer = setTimeout(() => {
+    timer = undefined;
+    void app.refresh();
+  }, 60);
+}
+const desktop = new Hyprland((address) => {
+  app.desktopEvent(address);
+  schedule();
+});
+const app = new WindowController(new WindowSource(desktop), {
+  deliver(frame: HostFrame) {
+    if (!('context' in frame) || !frame.context) return;
+    const key = keys.get(frame.context);
+    const update =
+      frame.event === 'setImage'
+        ? key?.setImage(frame.payload.image)
+        : frame.event === 'setTitle'
+          ? key?.setTitle(frame.payload.title)
+          : undefined;
+    void update?.catch(() => {});
+  },
+});
+class WindowKey extends SingletonAction {
+  override readonly manifestId = 'com.kotl3r.deckshep.omarchy.key';
+  override onWillAppear(ev: WillAppearEvent) {
+    if (!ev.action.isKey() || !ev.action.coordinates) return;
+    const { row, column } = ev.action.coordinates;
+    keys.set(ev.action.id, ev.action);
+    app.appear(ev.action.id, row * 5 + column);
+    schedule();
+  }
+  override onWillDisappear(ev: WillDisappearEvent) {
+    app.disappear(ev.action.id);
+    keys.delete(ev.action.id);
+  }
+  override onKeyDown(ev: KeyDownEvent) {
+    app.keyDown(ev.action.id);
+  }
+  override onKeyUp(ev: KeyUpEvent) {
+    void app.keyUp(ev.action.id);
+  }
+}
+const poll = setInterval(schedule, 1500);
+function close(code: number) {
+  clearTimeout(timer);
+  clearInterval(poll);
+  for (const id of keys.keys()) app.disappear(id);
+  desktop.close();
+  process.exit(code);
+}
+process.once('asw:host:close', () => close(0));
+process.once('asw:host:error', () => close(1));
+streamDeck.settings.useLegacySettingsBehavior = true;
+streamDeck.actions.registerAction(new WindowKey());
+void streamDeck.connect().catch(() => close(1));

@@ -1,3 +1,4 @@
+import type { WindowRef } from '../domain/omarchy';
 import type { DeliveryPermit, InputAction } from '../domain/backend';
 import type { PressContext, TargetRef, ControlId } from '../domain/types';
 
@@ -11,17 +12,25 @@ export interface CurrentPress {
   page: number;
   stamp: string;
 }
-const targetKey = (target: TargetRef) =>
-  JSON.stringify([
-    target.session,
-    target.block,
-    target.pid,
-    target.app,
-    target.name,
-    target.terminalId ?? null,
-    target.chatId ?? null,
-    target.nativeIdentity ?? null,
-  ]);
+export type GuardTarget = TargetRef | WindowRef;
+export type GuardContext = Omit<PressContext, 'scope' | 'target'> & {
+  scope: PressContext['scope'] | 'omarchy';
+  target: PressContext['target'] | WindowRef;
+};
+const targetKey = (target: GuardTarget) =>
+  'stableId' in target
+    ? JSON.stringify(['window', target.instance, target.stableId])
+    : JSON.stringify([
+        target.window ?? null,
+        target.session,
+        target.block,
+        target.pid,
+        target.app,
+        target.name,
+        target.terminalId ?? null,
+        target.chatId ?? null,
+        target.nativeIdentity ?? null,
+      ]);
 const actions = new Set<InputAction['kind']>([
   'keys',
   'paste',
@@ -31,10 +40,11 @@ const actions = new Set<InputAction['kind']>([
   'providerMutation',
 ]);
 interface Grant {
-  context: PressContext;
+  context: GuardContext;
   target: string;
   generation: number;
   used: boolean;
+  action: string;
   controlId?: ControlId;
   verificationKey?: string;
 }
@@ -47,7 +57,7 @@ export class GuardPipeline {
     private readonly now: () => number = Date.now,
   ) {}
 
-  preflight(context: PressContext, contextual: boolean): void {
+  preflight(context: GuardContext, contextual: boolean): void {
     this.assertVisible(context);
     const current = this.current();
     if (context.backendKey !== current.backendKey)
@@ -61,7 +71,7 @@ export class GuardPipeline {
     if (!context.target) throw Error('Select an agent first');
   }
 
-  assertVisible(context: PressContext): void {
+  assertVisible(context: GuardContext): void {
     const current = this.current();
     if (
       current.visible === false ||
@@ -75,8 +85,8 @@ export class GuardPipeline {
   }
 
   issue(
-    context: PressContext,
-    target: TargetRef,
+    context: GuardContext,
+    target: GuardTarget,
     generation: number,
   ): DeliveryPermit {
     this.assertVisible(context);
@@ -85,12 +95,21 @@ export class GuardPipeline {
       context.generation !== generation
     )
       throw Error('Controller changed; no input sent');
+    if (
+      'stableId' in target &&
+      (context.scope !== 'omarchy' ||
+        !context.target ||
+        targetKey(context.target) !== targetKey(target) ||
+        !['tile', 'attention', 'back'].includes(context.action))
+    )
+      throw Error('Window focus target changed');
     const token = Object.freeze({}) as DeliveryPermit;
     this.#grants.set(token, {
       context,
       target: targetKey(target),
       generation,
       used: false,
+      action: context.action,
       controlId: context.controlId,
       verificationKey: context.verificationKey,
     });
@@ -99,7 +118,7 @@ export class GuardPipeline {
 
   consume(
     token: DeliveryPermit,
-    target: TargetRef,
+    target: GuardTarget,
     generation: number,
     input: InputAction,
   ): void {
@@ -114,6 +133,15 @@ export class GuardPipeline {
       grant.context.backendKey !== this.current().backendKey
     )
       throw Error('Input target changed');
+    if (
+      'stableId' in target &&
+      (input.kind !== 'focus' ||
+        !grant.context.target ||
+        targetKey(grant.context.target) !== grant.target ||
+        grant.action !== input.verificationKey ||
+        grant.context.action !== grant.action)
+    )
+      throw Error('Window focus permit changed');
     if (!actions.has(input.kind)) throw Error('Unsupported input action');
     if (
       grant.controlId !== undefined &&
@@ -125,7 +153,7 @@ export class GuardPipeline {
       throw Error('Control input changed');
   }
 
-  postflight(context: PressContext): void {
+  postflight(context: GuardContext): void {
     this.assertVisible(context);
   }
 }

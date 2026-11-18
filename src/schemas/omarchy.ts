@@ -1,0 +1,72 @@
+import { z } from 'zod';
+
+export const stableId = z.string().regex(/^[a-f0-9]{1,16}$/);
+export const instanceId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+const uuid = z.string().uuid();
+const provider = z.enum(['codex', 'claude']);
+const file = z
+  .string()
+  .max(4096)
+  .regex(/^\/[^\x00-\x1f\x7f]*$/);
+const settings = z.object({
+  executable: file,
+  hooks: file,
+  command: z.string().max(8192),
+  epoch: uuid,
+});
+export function threadReference(value: string): string {
+  return /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-(?:[a-f0-9]{12}|[a-f0-9]{5}\.\.\.)$/.test(
+    value,
+  )
+    ? value
+    : '';
+}
+const client = z.object({
+  stableId,
+  pid: z.number().int(),
+  mapped: z.boolean(),
+  hidden: z.boolean(),
+  address: z.string().regex(/^0x[a-f0-9]+$/),
+  xdgTag: z.string().max(512).optional(),
+  // Discard every title except a provider's structured thread reference.
+  title: z.string().transform(threadReference).optional(),
+});
+export const omarchySchemas = {
+  omarchyClients: z.array(client).max(2048),
+  omarchyActive: z.union([z.object({ stableId }), z.object({}).strict()]),
+  omarchyInstances: z
+    .array(z.object({ instance: instanceId, wl_socket: z.string().max(255) }))
+    .max(64),
+  omarchyConfig: z.object({
+    codex: settings.optional(),
+    claude: settings.optional(),
+    names: z.record(z.string().max(196), z.string().max(64)).default({}),
+  }),
+  omarchySettings: z.record(z.string(), z.unknown()),
+  omarchyHook: z.object({
+    session_id: uuid,
+    hook_event_name: z.string().min(1).max(64),
+    tool_name: z.string().max(256).optional(),
+    agent_id: z.never().optional(),
+    agent_type: z.never().optional(),
+    subagent: z.never().optional(),
+  }),
+  omarchyRequest: z.object({
+    provider,
+    epoch: uuid,
+    session: uuid,
+    pid: z.number().int().positive(),
+    start: z.string().max(128),
+    request: uuid.nullable(),
+    kind: z.enum(['permission', 'question']).nullable(),
+  }),
+  omarchyClaude: z.object({
+    pid: z.number().int().positive(),
+    kind: z.literal('interactive'),
+    entrypoint: z.literal('cli'),
+    sessionId: uuid,
+    status: z.string().max(24),
+    statusUpdatedAt: z.number().int().positive(),
+    cwd: file,
+  }),
+};

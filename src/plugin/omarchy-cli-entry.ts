@@ -1,0 +1,118 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import {
+  configFile,
+  withSettingsLock,
+  readConfig,
+  writeOwned,
+  ownedDirectory,
+} from '../omarchy/files';
+import { configure, openDeckProfile } from '../omarchy/setup';
+import { recordHook } from '../omarchy/providers';
+import { Hyprland } from '../omarchy/hyprland';
+import { clean } from '../domain/labels';
+
+async function main() {
+  const [action, arg, ...rest] = process.argv.slice(2);
+  if (action === 'footclient') {
+    const tag = 'deckshep-' + randomBytes(16).toString('hex');
+    const result = spawnSync(
+      '/usr/bin/footclient',
+      [
+        '--toplevel-tag=' + tag,
+        '--override=environment.DECKSHEP_FOOT_TAG=' + tag,
+        ...process.argv.slice(3),
+      ],
+      { stdio: 'inherit' },
+    );
+    process.exitCode = result.status ?? 1;
+    return;
+  }
+  if (action === 'profile') {
+    const root = path.join(
+      process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
+      'opendeck',
+      'profiles',
+    );
+    ownedDirectory(root, false);
+    const devices = fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((f) => f.isDirectory())
+      .map((f) => f.name);
+    const device = arg ?? (devices.length === 1 ? devices[0] : '');
+    const profile = openDeckProfile(device);
+    if (!devices.includes(device))
+      throw Error('Select an existing OpenDeck device');
+    const dir = path.join(root, device);
+    ownedDirectory(dir, false);
+    fs.writeFileSync(
+      path.join(dir, 'Omarchy.json'),
+      JSON.stringify(profile, null, 2) + '\n',
+      { flag: 'wx', mode: 0o600 },
+    );
+    return;
+  }
+  if (action === 'name') {
+    const name = clean([arg, ...rest].filter(Boolean).join(' ')).trim();
+    if (name.length > 64) throw Error('Name too long');
+    const desktop = new Hyprland(() => {});
+    try {
+      const { active, instance } = await desktop.read();
+      if (!active) throw Error('Select a window');
+      withSettingsLock(() => {
+        const config = readConfig(),
+          key = instance + '/' + active;
+        if (name) config.names[key] = name;
+        else delete config.names[key];
+        writeOwned(configFile(), config);
+      });
+    } finally {
+      desktop.close();
+    }
+    return;
+  }
+  if (action === 'init' && arg === 'codex') {
+    const [shell = 'bash', executable] = rest;
+    if (!['bash', 'zsh', 'fish'].includes(shell))
+      throw Error('Unsupported shell');
+    withSettingsLock(() =>
+      configure('codex', true, path.resolve(process.argv[1]), executable),
+    );
+    const option = '-c \'tui.terminal_title=["thread-id"]\'';
+    process.stdout.write(
+      shell === 'fish'
+        ? 'function codex\n  command codex ' + option + ' $argv\nend\n'
+        : 'codex() { command codex ' + option + ' "$@"; }\n',
+    );
+    return;
+  }
+  if (
+    !['hook', 'enable', 'disable'].includes(action) ||
+    (arg !== 'codex' && arg !== 'claude')
+  )
+    throw Error('Use enable or disable with codex or claude');
+  if (action === 'hook') {
+    const parts: Buffer[] = [];
+    let size = 0;
+    for await (const part of process.stdin) {
+      size += part.length;
+      if (size > 256 * 1024) return;
+      parts.push(Buffer.from(part));
+    }
+    recordHook(arg, Buffer.concat(parts));
+    return;
+  }
+  withSettingsLock(() =>
+    configure(arg, action === 'enable', path.resolve(process.argv[1]), rest[0]),
+  );
+}
+void main().catch(() => {
+  if (process.argv[2] === 'hook') return; // Provider hooks are observational.
+  process.stderr.write(
+    'DeckShep setup unavailable. Check the command, file permissions and native executable.\n',
+  );
+  process.exitCode = 1;
+});

@@ -1,0 +1,425 @@
+import type { TypedHostPort } from '../app/host-frame';
+import { deliver } from '../app/delivery';
+import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import {
+  WindowRoster,
+  type WindowRef,
+  type WindowObservation,
+} from '../domain/omarchy';
+import { textWidth } from '../render/metrics';
+import { createFrameCache } from '../render/frame';
+import type { KeySpec } from '../render/spec';
+const { svg } = require('../render/visuals');
+
+export interface WindowPort {
+  snapshot(): Promise<WindowObservation>;
+  focus(target: WindowRef, beforeWrite: () => void): Promise<void>;
+  readonly generation: number;
+  readonly revision: number;
+  readonly addresses: ReadonlyMap<string, string>;
+}
+type Face = {
+  action: string;
+  stamp: string;
+  target: WindowRef | null;
+  spec: KeySpec;
+};
+type Display = Face & { armedAt: number; revision: number };
+interface Key {
+  id: string;
+  position: number;
+  appearance: number;
+  display?: Display;
+  down?: GuardContext;
+  image?: string;
+  feedback?: { text: string; until: number };
+}
+interface Jump {
+  from: string | null;
+  to: string;
+  observed: boolean;
+  interrupted: boolean;
+  sent: boolean;
+}
+const controls = ['attention', 'page', 'collapse', 'back', 'status'];
+const icons: Record<string, string> = {
+  attention: 'attention',
+  page: 'banknext',
+  collapse: 'collapse',
+  back: 'previous',
+  status: 'more',
+  blank: 'blank',
+};
+// Keep duplicate numbers legible when a long project name is ellipsized.
+function keyCaption(value: string): string {
+  const match = /^(.*)( [0-9]+)$/.exec(value);
+  if (!match || textWidth([...value], 20, false) <= 120) return value;
+  const base = [...match[1]],
+    suffix = '…' + match[2];
+  while (base.length && textWidth([...base, ...suffix], 20, false) > 120)
+    base.pop();
+  return base.join('') + suffix;
+}
+export class WindowController {
+  readonly roster = new WindowRoster();
+  readonly #keys = new Map<string, Key>();
+  readonly #frames = createFrameCache(svg);
+  #appearance = 0;
+  #generation = -1;
+  #online = false;
+  #active: string | null = null;
+  #jump?: Jump;
+  #reading?: Promise<boolean>;
+  #queue: Promise<void> = Promise.resolve();
+  constructor(
+    readonly source: WindowPort,
+    private readonly host: TypedHostPort,
+    private readonly now = () => performance.now(),
+  ) {}
+  get visible(): boolean {
+    return this.#keys.size > 0;
+  }
+  appear(id: string, position: number): void {
+    if (!Number.isInteger(position) || position < 0 || position > 14) return;
+    const key = { id, position, appearance: ++this.#appearance };
+    this.#keys.set(id, key);
+    this.host.deliver({
+      event: 'setTitle',
+      context: id,
+      payload: { title: '', target: 0 },
+    });
+    this.draw(key);
+  }
+  disappear(id: string): void {
+    this.#keys.delete(id);
+    if (!this.visible) {
+      this.#online = false;
+      this.roster.origin = null;
+      if (this.#jump) this.#jump.interrupted = true;
+    }
+  }
+  private observed(id: string | null): void {
+    if (this.#active === id) return;
+    const jump = this.#jump;
+    if (jump?.sent && !jump.interrupted && id === jump.to) jump.observed = true;
+    else {
+      if (jump) jump.interrupted = true;
+      this.roster.origin = null;
+    }
+    this.#active = id;
+  }
+  desktopEvent(address?: string): void {
+    if (this.source.generation !== this.#generation) {
+      this.#online = false;
+      this.roster.origin = null;
+      if (this.#jump) this.#jump.interrupted = true;
+    }
+    if (address !== undefined)
+      this.observed(
+        this.source.addresses.get(address.replace(/^0x/, '')) ?? null,
+      );
+    this.drawAll();
+  }
+  async refresh(fresh = false): Promise<boolean> {
+    if (this.#reading) {
+      const previous = await this.#reading;
+      if (!fresh) return previous;
+    }
+    if (!this.visible) return false;
+    if (this.#reading) return this.refresh(fresh);
+    this.#reading = this.source
+      .snapshot()
+      .then((next) => {
+        if (!this.visible) return false;
+        if (this.#generation !== this.source.generation) {
+          this.roster.origin = null;
+          this.#generation = this.source.generation;
+        }
+        this.observed(next.active);
+        this.roster.observe(next);
+        this.#online = true;
+        return true;
+      })
+      .catch(() => {
+        this.#online = false;
+        return false;
+      })
+      .finally(() => {
+        this.#reading = undefined;
+        this.drawAll();
+      });
+    return this.#reading;
+  }
+  private face(key: Key): Face {
+    const r = this.roster,
+      s = r.snapshot,
+      slot = r.slots[r.page * 5 + key.position];
+    const position = key.position,
+      control = controls[position - 5];
+    let action = 'blank',
+      id: string | undefined,
+      binding = '',
+      lines: string[] = [],
+      icon = 'blank';
+    let state: KeySpec['state'],
+      badge: KeySpec['badge'] = '',
+      context: unknown = null,
+      dim = false;
+    if (position < 5) {
+      const a = slot?.agent;
+      if (a && this.#online) {
+        action = 'tile';
+        id = a.id;
+        binding = a.binding;
+        icon = a.provider === 'codex' ? 'codex' : 'claude-code';
+        lines = [
+          a.provider === 'codex' ? 'Codex' : 'Claude',
+          keyCaption(r.caption(a.id)),
+        ];
+        state = a.request ? 'question' : 'ready';
+        if (a.request) lines.push('Waiting');
+        if (this.#active === id) badge = 'selected';
+        context = a.request;
+      } else if (slot) {
+        lines = [
+          this.#online ? (slot.gap ? 'Closed' : 'Unmatched') : 'Offline',
+        ];
+        state = slot.gap ? 'closed' : 'offline';
+        dim = true;
+      }
+    } else if (control === 'status') {
+      lines = [
+        'DeckShep',
+        this.#online
+          ? s!.unmatched
+            ? s!.unmatched + ' unmatched'
+            : s!.agents.length + ' windows'
+          : 'Offline',
+      ];
+      icon = 'more';
+    } else if (this.#online && control) {
+      action = control;
+      icon = icons[control];
+      if (control === 'attention') {
+        const a = r.attention();
+        id = a?.id;
+        binding = a?.binding ?? '';
+        context = a?.request;
+        lines = ['Attention', a ? keyCaption(r.caption(a.id)) : ''];
+        dim = !a;
+      } else if (control === 'back') {
+        id = r.origin ?? undefined;
+        lines = ['Back'];
+        dim = !id;
+      } else if (control === 'page') {
+        lines = ['Page', r.page + 1 + ' / ' + r.pages];
+        dim = r.pages === 1;
+      } else if (control === 'collapse') {
+        if (r.slots.some((slot) => slot.gap)) lines = ['Collapse'];
+        else {
+          action = icon = 'blank';
+        }
+      }
+      if (control === 'page' || control === 'collapse')
+        context = r.slots.map((slot) => [slot.id, slot.gap]);
+      if (dim) action = 'blank';
+    }
+    const target = id && s ? { instance: s.instance, stableId: id } : null;
+    const stamp = JSON.stringify([
+      this.#online,
+      this.#generation,
+      r.page,
+      position,
+      action,
+      target,
+      binding,
+      context,
+      target ? this.#active : null,
+      target ? lines : null,
+    ]);
+    if (key.feedback && key.feedback.until > this.now())
+      lines = key.feedback.text.split(' ');
+    return {
+      action,
+      target,
+      stamp,
+      spec: {
+        icon,
+        lines,
+        color: state === 'question' ? '#76501c' : '#283b4a',
+        accent: state === 'question' ? '#f2b846' : '#81b2c9',
+        state,
+        pulse: 0,
+        badge,
+        agent: position < 5,
+        style: 'signal',
+        textOnly: false,
+        dim,
+      },
+    };
+  }
+  private draw(key: Key): void {
+    const face = this.face(key);
+    key.display = {
+      ...face,
+      revision:
+        (key.display?.revision ?? 0) +
+        (key.display?.stamp === face.stamp ? 0 : 1),
+      armedAt:
+        key.display?.stamp === face.stamp
+          ? key.display.armedAt
+          : this.now() + 350,
+    };
+    const image = this.#frames.image(face.spec);
+    if (image !== key.image) {
+      key.image = image;
+      this.host.deliver({
+        event: 'setImage',
+        context: key.id,
+        payload: { image, target: 0 },
+      });
+    }
+  }
+  private drawAll(): void {
+    for (const key of this.#keys.values()) this.draw(key);
+  }
+  keyDown(id: string): void {
+    const key = this.#keys.get(id),
+      face = key?.display;
+    if (!key || !face || key.down || face.action === 'blank') return;
+    key.down = {
+      scope: 'omarchy',
+      appearance: key.appearance,
+      visibility: 0,
+      generation: this.#generation,
+      backendKey: 'omarchy',
+      page: this.roster.page,
+      stamp: String(face.revision),
+      action: face.action,
+      target: face.target,
+      armedAt: face.armedAt,
+      pressedAt: this.now(),
+      setupBusy: false,
+      verifyChat: false,
+    };
+  }
+  keyUp(id: string): Promise<void> {
+    const key = this.#keys.get(id),
+      press = key?.down;
+    if (!key || !press) return Promise.resolve();
+    key.down = undefined;
+    this.#queue = this.#queue
+      .then(() => this.act(key, press))
+      .catch(() => {
+        this.notice(key, 'Press again');
+      });
+    return this.#queue;
+  }
+  private notice(key: Key, message: string): void {
+    if (this.#keys.get(key.id) !== key) return;
+    key.feedback = { text: message, until: this.now() + 1200 };
+    this.draw(key);
+  }
+  private async act(key: Key, press: GuardContext): Promise<void> {
+    const guards = new GuardPipeline(
+      () => ({
+        visible: this.#online && this.#keys.get(key.id) === key,
+        scope: 'omarchy',
+        appearance: key.appearance,
+        visibility: 0,
+        generation: this.source.generation,
+        backendKey: 'omarchy',
+        page: this.roster.page,
+        stamp: String(key.display?.revision),
+      }),
+      this.now,
+    );
+    const target =
+      press.target && 'stableId' in press.target ? press.target : null;
+    const check = () => {
+      guards.preflight(press, !!target);
+      if (
+        !this.#online ||
+        this.now() - press.pressedAt! > 2000 ||
+        press.pressedAt! < press.armedAt ||
+        String(key.display?.revision) !== press.stamp ||
+        this.face(key).stamp !== key.display?.stamp
+      )
+        throw Error('Press changed');
+    };
+    check();
+    if (!(await this.refresh(true))) throw Error('Desktop unavailable');
+    check();
+    const r = this.roster;
+    if (press.action === 'page') {
+      r.page = (r.page + 1) % r.pages;
+      this.drawAll();
+      return;
+    }
+    if (press.action === 'collapse') {
+      if (r.slots.some((s) => !s.agent && !s.gap)) {
+        this.notice(key, 'Check windows');
+        return;
+      }
+      r.collapse();
+      this.drawAll();
+      return;
+    }
+    if (!target || !r.snapshot?.focusable.has(target.stableId)) return;
+    const jump: Jump = {
+      from: this.#active,
+      to: target.stableId,
+      sent: false,
+      observed: false,
+      interrupted: false,
+    };
+    this.#jump = jump;
+    const revision = this.source.revision;
+    try {
+      if (jump.to !== jump.from) {
+        await deliver(guards, press, target, this.source.generation, (permit) =>
+          this.source.focus(target, () => {
+            check();
+            if (jump.interrupted || this.source.revision !== revision)
+              throw Error('Desktop changed');
+            guards.consume(permit, target, this.source.generation, {
+              kind: 'focus',
+              verificationKey: press.action,
+            });
+            jump.sent = true;
+          }),
+        );
+        if (!jump.sent) throw Error('Focus unknown');
+      }
+      if (
+        !(await this.refresh(true)) ||
+        this.#active !== jump.to ||
+        (jump.sent && !jump.observed) ||
+        jump.interrupted ||
+        this.#keys.get(key.id) !== key ||
+        this.source.generation !== press.generation
+      )
+        throw Error('Focus unknown');
+      if (press.action === 'back') r.origin = null;
+      else {
+        if (
+          jump.from !== jump.to &&
+          !r.origin &&
+          jump.from &&
+          r.snapshot?.focusable.has(jump.from)
+        )
+          r.origin = jump.from;
+        if (press.action === 'attention') {
+          r.lastAttention = jump.to;
+          const at = r.slots.findIndex((slot) => slot.id === jump.to);
+          if (at >= 0) r.page = Math.floor(at / 5);
+        }
+      }
+    } catch {
+      this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
+    } finally {
+      this.#jump = undefined;
+      this.drawAll();
+    }
+  }
+}

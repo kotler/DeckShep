@@ -1,9 +1,17 @@
 import { sameNavigationTarget } from '../domain/navigation';
 import { isRexRead } from '../domain/transport';
-import { GuardPipeline } from '../guards/pipeline';
+import {
+  GuardPipeline,
+  type GuardContext,
+  type GuardTarget,
+} from '../guards/pipeline';
 import { RexBackend } from '../terminals/rex/backend';
 import { HerdrTuiBackend } from '../terminals/herdr-tui/backend';
-import type { InputAction, TerminalBackend } from '../domain/backend';
+import type {
+  DeliveryPermit,
+  InputAction,
+  TerminalBackend,
+} from '../domain/backend';
 import { assertVerifiedControl } from '../guards/verified-control';
 import type {
   BackendDriver,
@@ -16,6 +24,17 @@ import type {
   TargetRef,
 } from '../domain/types';
 
+/** Mint a target-bound permit for one guarded delivery. Each transport consumes
+ * it at its last synchronous boundary before I/O. */
+export async function deliver<T>(
+  guards: GuardPipeline,
+  context: GuardContext,
+  target: GuardTarget,
+  generation: number,
+  operation: (permit: DeliveryPermit) => Promise<T>,
+): Promise<T> {
+  return operation(guards.issue(context, target, generation));
+}
 interface SessionPort {
   generation: number;
   config: {
@@ -137,7 +156,6 @@ export class DeliveryKernel {
         controlId: context.controlId,
         verificationKey: context.verificationKey,
       };
-    const permit = this.guards.issue(context, target, this.backend.generation);
     const beforeIO = () => {
       assertVerifiedControl(this.backend, context);
       this.assertAppConsent(input);
@@ -178,7 +196,13 @@ export class DeliveryKernel {
       return operation(beforeIO);
     });
     try {
-      return await this.backend.deliver(target, input, permit);
+      return await deliver(
+        this.guards,
+        context,
+        target,
+        this.backend.generation,
+        (permit) => this.backend.deliver(target, input, permit),
+      );
     } finally {
       this.#operations.delete(input);
     }

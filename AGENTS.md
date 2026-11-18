@@ -3,7 +3,8 @@
 DeckShep is a macOS Stream Deck MK.2 plugin (`com.kotl3r.deckshep`) for Codex CLI
 and Claude Code. Releases ship Rex controls and Herdr App navigation (ADR 0008).
 Herdr TUI is source-only experimental; App agent input remains disabled. Keep
-deferred code and tests. Update these instructions when owner decisions change.
+deferred code and tests. The Omarchy preview uses its own OpenDeck bundle.
+Update these instructions when owner decisions change.
 
 ## Required safeguards
 
@@ -70,6 +71,7 @@ or hardware behavior.
 
 - Architecture, events, layout or rendering: `docs/agents/architecture.md` and
   relevant `docs/adr/*`. Generated plugin-root JS comes from build/bundle scripts.
+- Omarchy discovery, window focus, provider opt-in or OpenDeck packaging: [Linux guide](docs/OMARCHY.md).
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.
 - Herdr App navigation: ADR 0004/0007/0008, `docs/plans/HERDR-APP-PLAN.md` and
