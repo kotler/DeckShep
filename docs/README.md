@@ -6,6 +6,7 @@ DeckShep’s public beta targets the 15-key Stream Deck MK.2 with agents running
 | --- | --- |
 | Install, configure or remove DeckShep | [Installation](INSTALL.md), [older preview identity](IDENTITY.md), [uninstall](UNINSTALL.md) |
 | Understand the physical keys | [Profile and key map](PROFILES.md), [compatibility matrix](COMPATIBILITY.md) |
+| See proposed features for the deck | [Product roadmap](ROADMAP.md) |
 | Configure agent integrations | [Codex optional hooks](CODEX-HOOKS.md), [Claude controls and optional hooks](CLAUDE.md) |
 | Troubleshoot or share diagnostics | [Support](SUPPORT.md), [privacy](PRIVACY.md) |
 | Work on the next beta | [Current Rex beta plan](plans/REX-BETA-PLAN.md), [physical checklist](BETA-CHECKLIST.md) |
