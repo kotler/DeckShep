@@ -19,7 +19,8 @@ const {
 } = require('../../src/omarchy/proc');
 const {
   recordHook,
-  claudeRequest,
+  claudeActivity,
+  activityStillCurrent,
   socketPair,
 } = require('../../src/omarchy/providers');
 const {
@@ -269,26 +270,47 @@ test(
       );
     hook('PreToolUse', 'AskUserQuestion');
     writeOwned(registration, { ...state, status: 'waiting' });
-    const first = claudeRequest(agent, cfg, proc);
+    const activity = () => claudeActivity(agent, cfg, proc);
+    const first = activity().attentionId;
     assert.ok(first);
-    assert.equal(claudeRequest(agent, cfg, proc), first);
-    assert.equal(claudeRequest({ ...agent, start: '42' }, cfg, proc), null);
-    writeOwned(registration, { ...state, status: 'busy' });
-    assert.equal(claudeRequest(agent, cfg, proc), null);
-    hook('PermissionRequest', 'Bash');
-    writeOwned(registration, { ...state, status: 'waiting' });
-    assert.notEqual(claudeRequest(agent, cfg, proc), first);
-    hook('PostToolUse', 'Bash');
-    assert.equal(claudeRequest(agent, cfg, proc), null);
-    for (const e of ['SessionStart', 'UserPromptSubmit', 'Stop']) {
-      hook(e);
-      assert.equal(claudeRequest(agent, cfg, proc), null);
-    }
     const privateFile = path.join(
       dir,
       'deckshep-omarchy',
       'claude-' + session + '.json',
     );
+    const legacy = JSON.parse(readOwned(privateFile, true));
+    delete legacy.revision;
+    writeOwned(privateFile, legacy);
+    assert.deepEqual(activity(), { state: 'question', attentionId: first });
+    assert.deepEqual(claudeActivity({ ...agent, start: '42' }, cfg, proc), {
+      state: 'unknown',
+      attentionId: null,
+    });
+    writeOwned(registration, { ...state, status: 'busy' });
+    assert.deepEqual(activity(), { state: 'working', attentionId: null });
+    hook('PermissionRequest', 'Bash');
+    writeOwned(registration, { ...state, status: 'waiting' });
+    assert.equal(activity().state, 'approval');
+    assert.notEqual(activity().attentionId, first);
+    hook('PostToolUse', 'Bash');
+    assert.deepEqual(activity(), { state: 'unknown', attentionId: null });
+    for (const e of ['SessionStart', 'UserPromptSubmit', 'Stop']) {
+      hook(e);
+      assert.equal(activity().attentionId, null);
+    }
+    writeOwned(registration, { ...state, status: 'idle' });
+    const finished = activity();
+    assert.equal(finished.state, 'done');
+    assert.ok(finished.attentionId);
+    assert.ok(activityStillCurrent(agent, cfg, finished, proc));
+    hook('StopFailure');
+    const failed = activity();
+    assert.equal(failed.state, 'error');
+    assert.ok(failed.attentionId);
+    assert.notEqual(failed.attentionId, finished.attentionId);
+    assert.equal(activityStillCurrent(agent, cfg, finished, proc), false);
+    hook('SessionStart');
+    assert.deepEqual(activity(), { state: 'ready', attentionId: null });
     assert.doesNotMatch(
       readOwned(privateFile, true).toString(),
       /private fixture|tool_input|example/,
@@ -346,7 +368,7 @@ test('metadata and profile boundaries reject ambiguous, private or malformed dat
 test('Codex waiting binds a window thread reference to the connected daemon, current request and live blocking flag', async (t) => {
   const { WebSocketServer } = require('ws'),
     http = require('node:http');
-  const { codexRequest } = require('../../src/omarchy/providers');
+  const { codexActivity } = require('../../src/omarchy/providers');
   // Keep the canonical listener path below the Unix socket limit on macOS.
   const dir = fs.realpathSync(
       await temp(t, process.platform === 'darwin' ? '/tmp' : os.tmpdir()),
@@ -379,6 +401,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   });
   const methods = [];
   let flags = ['waitingOnApproval'],
+    threadStatus = 'active',
     ids = [session],
     swap = false,
     origin = { source: 'cli', parentThreadId: null };
@@ -433,7 +456,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
             id: session,
             cwd: a.cwd,
             ...origin,
-            status: { type: 'active', activeFlags: flags },
+            status: { type: threadStatus, activeFlags: flags },
           },
         };
         if (swap) hook('PostToolUse', 'Bash');
@@ -442,11 +465,25 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     }),
   );
   hook('PermissionRequest', 'Bash');
-  const waiting = () => codexRequest(a, w, cfg, proc, peers);
+  const activity = () => codexActivity(a, w, cfg, proc, peers);
+  const waiting = async () => (await activity()).attentionId;
   const approval = await waiting();
   assert.ok(approval);
+  assert.deepEqual(await activity(), {
+    state: 'approval',
+    attentionId: approval,
+  });
+  assert.equal(
+    activityStillCurrent(
+      a,
+      cfg,
+      { state: 'question', attentionId: approval },
+      proc,
+    ),
+    false,
+  );
   flags = [];
-  assert.equal(await waiting(), null);
+  assert.deepEqual(await activity(), { state: 'working', attentionId: null });
   hook('PreToolUse', 'request_user_input');
   flags = ['waitingOnUserInput'];
   assert.notEqual(await waiting(), approval);
@@ -458,10 +495,38 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   assert.equal(await waiting(), null);
   swap = false;
   assert.equal(await waiting(), null);
-  assert.equal(await codexRequest(a, { title: '' }, cfg, proc, peers), null);
+  assert.deepEqual(await codexActivity(a, { title: '' }, cfg, proc, peers), {
+    state: 'unknown',
+    attentionId: null,
+  });
+  threadStatus = 'idle';
+  assert.deepEqual(await activity(), { state: 'ready', attentionId: null });
+  hook('Stop');
+  const finished = await activity();
+  assert.equal(finished.state, 'done');
+  assert.ok(finished.attentionId);
+  assert.ok(activityStillCurrent(a, cfg, finished, proc));
+  threadStatus = 'systemError';
+  const failed = await activity();
+  assert.equal(failed.state, 'error');
+  assert.ok(failed.attentionId);
+  const record = path.join(
+    dir,
+    'deckshep-omarchy',
+    'codex-' + session + '.json',
+  );
+  const legacy = JSON.parse(readOwned(record, true));
+  delete legacy.revision;
+  delete legacy.completion;
+  writeOwned(record, legacy);
+  assert.deepEqual(await activity(), { state: 'error', attentionId: null });
+  hook('UserPromptSubmit');
+  assert.equal(activityStillCurrent(a, cfg, finished, proc), false);
+  assert.equal(activityStillCurrent(a, cfg, failed, proc), false);
+  threadStatus = 'active';
   hook('PermissionRequest', 'Bash');
   await assert.rejects(
-    codexRequest(a, w, cfg, proc, async () => ''),
+    codexActivity(a, w, cfg, proc, async () => ''),
     /unavailable/,
   );
   assert.deepEqual([...new Set(methods)].sort(), [
@@ -517,7 +582,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   fs.chmodSync(unrelated, 0o600);
   let checks = 0;
   await assert.rejects(
-    codexRequest(a, w, cfg, proc, async () => {
+    codexActivity(a, w, cfg, proc, async () => {
       if (++checks === 2) {
         fs.unlinkSync(alias);
         fs.symlinkSync(unrelated, alias);

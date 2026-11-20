@@ -1,6 +1,6 @@
 # Automatic agent discovery on Omarchy
 
-*Native focus, Back, gaps and Collapse passed on Hyprland. Real Codex and Claude questions and permission requests passed the Waiting and Attention checks in Foot. A second emulator, a three-agent trip across deck pages and the physical MK.2 remain to be qualified. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md) · [Provider Waiting results](../validation/2026-11-20-omarchy-waiting.md)*
+*Native focus, Back, gaps and Collapse passed on Hyprland. Real Codex and Claude questions and permission requests passed the Waiting and Attention checks in Foot. The owner confirmed that a first-row key focused its terminal on the physical MK.2. A second emulator, a native three-agent trip across deck pages and the full hardware workflow still need qualification. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md) · [Provider Waiting results](../validation/2026-11-20-omarchy-waiting.md)*
 
 Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in ordinary terminal windows. DeckShep discovers agents already running at startup and agents launched afterward. Each verified window gets a Stream Deck key automatically. From an editor or browser, press a key to reach its agent. After visiting several agents, one **Back** press returns to the window where the trip began.
 
@@ -13,8 +13,9 @@ Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in o
 | An opted-in agent is running, but its window is uncertain | A count such as **1 unmatched** in status. The session gets a slot when discovery can match it to one live window. |
 | The agent belongs to a particular top-level terminal window | A focus key for that window, wherever it moves across workspaces and monitors. The focus marker follows Hyprland’s observed active window. |
 | The matched agent has a current, explicit blocking question or approval, and one press can bring that request into view | A **Waiting** badge with a shape cue. The key is eligible for **Attention**. |
+| The matched agent has a verified error or a newly finished reply | **Error** or **Done** with its own color and shape. Attention visits an error before a completion. |
 
-A finished reply ending in a question mark counts as a completed turn. A verified outer window with a request in a hidden tab or pane gets ordinary window focus until DeckShep can reveal the requesting view. The user answers at the keyboard. An individual tab, tmux pane or Herdr pane can gain navigation support later through its own verified integration. [Capability policy](../adr/0003-capability-gated-controls.md)
+A finished reply ending in a question mark counts as a completed turn. Its **Done** state can qualify for Attention when no other window has a higher-priority alert. A verified outer window with a request in a hidden tab or pane gets ordinary window focus until DeckShep can reveal the requesting view. The user answers at the keyboard. An individual tab, tmux pane or Herdr pane can gain navigation support later through its own verified integration. [Capability policy](../adr/0003-capability-gated-controls.md)
 
 ## Stable keys, gaps and Collapse
 
@@ -32,7 +33,7 @@ Show the provider and a short project name when available. Give otherwise identi
 
 ## Attention and Back
 
-**Attention** is a dedicated physical key. Walk the windows with reachable blocking requests in stable deck order across every page. Advance from the last confirmed visit and wrap after the last eligible window. With A, C and F waiting, successive presses can visit A → C → F → A. Reveal the destination’s page. Visiting keeps the badge lit while the request is open. When the provider clears it, remove it from the rotation. Recheck the displayed target and request at dispatch. A stale press asks for a fresh press. The existing ranker also handles errors and completed turns, so the Omarchy profile needs its own eligibility and cycling rules. [Existing Attention ranking](../../src/domain/navigation.ts)
+**Attention** uses Rex’s priority order for other reachable windows. Visit waiting questions and permissions first, then errors, then finished replies. Within the highest available priority, advance from the last confirmed visit in stable deck order and reveal the destination’s page. With A, C and F waiting, successive presses can visit A → C → F → A. Visiting keeps a waiting badge lit until the request clears. Two seconds of focus acknowledges the specific finished turn. Recheck the displayed target and event identity at dispatch. A stale press asks for a fresh press. [Shared Attention ranking](../../src/domain/navigation.ts)
 
 **Back** remembers the active window before the first confirmed deck jump. Editor → A → F → **Back** returns to the editor. Agent keys and Attention share that return destination across pages. Page, Collapse and tapping an already-focused window preserve it. A manual focus switch ends the trip. A closed origin disables Back. A successful return consumes it.
 

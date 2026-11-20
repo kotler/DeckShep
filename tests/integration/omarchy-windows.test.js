@@ -37,7 +37,8 @@ function agent(i, provider = 'codex') {
 function fixture() {
   const processes = [],
     windows = [client('ed', 600)],
-    requests = new Map(),
+    signals = new Map(),
+    states = new Map(),
     calls = [],
     frames = new Map();
   const cfg = { names: {}, codex: { epoch: 'a' }, claude: { epoch: 'b' } };
@@ -59,7 +60,11 @@ function fixture() {
         },
         processes,
         cfg,
-        async (a) => requests.get(a.key) ?? null,
+        async (a) => ({
+          attentionId: signals.get(a.key) ?? null,
+          state:
+            states.get(a.key) ?? (signals.has(a.key) ? 'question' : 'unknown'),
+        }),
       );
     },
     focus: async (target, check) => {
@@ -105,7 +110,8 @@ function fixture() {
     frames,
     processes,
     windows,
-    requests,
+    signals,
+    states,
     calls,
     add,
     tap,
@@ -187,14 +193,14 @@ test('Attention cycles across pages, skips cleared requests and Back returns to 
   const f = fixture();
   for (let i = 0; i < 6; i++) {
     const a = f.add(100 + i, 'abcdef'[i], i % 2 ? 'claude' : 'codex');
-    if ([0, 2, 5].includes(i)) f.requests.set(a.key, 'request' + i);
+    if ([0, 2, 5].includes(i)) f.signals.set(a.key, 'request' + i);
   }
   await f.app.refresh();
   for (let i = 0; i < 4; i++) await f.tap(5);
   assert.deepEqual(f.calls, ['a', 'c', 'f', 'a']);
   assert.equal(f.app.roster.page, 0);
   assert.match(f.frames.get('k0'), /Waiting/);
-  f.requests.delete(f.processes[2].key);
+  f.signals.delete(f.processes[2].key);
   await f.app.refresh();
   await f.tap(5);
   assert.equal(f.source.active, 'f');
@@ -220,13 +226,13 @@ test('Attention cycles across pages, skips cleared requests and Back returns to 
 test('dispatch refuses changed requests, arming, expiry, replacement, disappearance and reconnect', async () => {
   const f = fixture();
   const a = f.add(1, 'a');
-  f.requests.set(a.key, 'first');
+  f.signals.set(a.key, 'first');
   await f.app.refresh();
   await f.tap(0, 1);
   assert.deepEqual(f.calls, []);
   f.advance();
   f.app.keyDown('k5');
-  f.requests.set(a.key, 'second');
+  f.signals.set(a.key, 'second');
   await f.app.keyUp('k5');
   assert.deepEqual(f.calls, []);
   f.advance();
@@ -314,12 +320,51 @@ test('a verified outer window with unproven tab visibility stays out of Attentio
     tag: '',
     single: false,
   };
-  f.requests.set(a.key, 'question');
+  f.signals.set(a.key, 'question');
   await f.app.refresh();
-  assert.equal(f.app.roster.slots[0].agent.request, null);
+  assert.equal(f.app.roster.slots[0].agent.attentionId, null);
   await f.tap(5);
   assert.deepEqual(f.calls, []);
   await f.tap(0);
+  assert.deepEqual(f.calls, ['a']);
+});
+
+test('a focus-only tile shows its status and idle Attention explains why it has no target', async () => {
+  const f = fixture();
+  f.add(90, 'a');
+  await f.app.refresh();
+  const face = f.frames.get('k0');
+  assert.ok(face.includes('>Unknown</text>'), 'show the window-only status');
+  assert.ok(face.includes('id="state-unknown"'));
+  assert.ok(face.includes('stop-color="#42475a"'));
+  assert.ok(f.frames.get('k5').includes('>No target</text>'));
+  await f.tap(5);
+  assert.deepEqual(f.calls, []);
+});
+
+test('window activity uses the Rex colors and shape cues, and an unverified outcome cannot arm Attention', async () => {
+  const f = fixture();
+  const agent = f.add(90, 'a');
+  for (const [state, label, color] of [
+    ['ready', 'Ready', '#167348'],
+    ['working', 'Working', '#145ba0'],
+    ['done', 'Done', '#1c8b5c'],
+    ['error', 'Error', '#a32f46'],
+    ['question', 'Waiting', '#a7660c'],
+    ['approval', 'Waiting', '#a7660c'],
+  ]) {
+    f.states.set(agent.key, state);
+    if (label === 'Waiting') f.signals.set(agent.key, state);
+    await f.app.refresh();
+    const face = f.frames.get('k0');
+    assert.ok(face.includes('>' + label + '</text>'), label);
+    assert.ok(face.includes('id="state-' + state + '"'), state);
+    assert.ok(face.includes('stop-color="' + color + '"'), color);
+    assert.equal(f.frames.get('k5').includes('No target'), label !== 'Waiting');
+    if (label !== 'Waiting') await f.tap(5);
+  }
+  assert.deepEqual(f.calls, []);
+  await f.tap(5);
   assert.deepEqual(f.calls, ['a']);
 });
 
@@ -337,4 +382,87 @@ test('a manual focus change during a deck jump cannot create a Back trip', async
   };
   await f.tap(0);
   assert.equal(f.app.roster.origin, null);
+});
+
+test('Attention visits waiting windows before errors and finished replies, including another page', async () => {
+  const f = fixture();
+  const agents = [...'abcdef'].map((id, index) => f.add(90 + index, id));
+  for (const [index, state] of [
+    [0, 'done'],
+    [1, 'error'],
+    [2, 'question'],
+    [5, 'approval'],
+  ]) {
+    f.states.set(agents[index].key, state);
+    f.signals.set(agents[index].key, state + index);
+  }
+  await f.app.refresh();
+  await f.tap(5);
+  assert.equal(
+    f.source.active,
+    'c',
+    'the blocking question outranks the finished reply',
+  );
+  await f.tap(5);
+  assert.equal(f.source.active, 'f');
+  assert.equal(f.app.roster.page, 1);
+  f.signals.delete(agents[2].key);
+  f.signals.delete(agents[5].key);
+  f.states.delete(agents[2].key);
+  f.states.delete(agents[5].key);
+  await f.app.refresh();
+  await f.tap(5);
+  assert.equal(f.source.active, 'b');
+  await f.tap(5);
+  assert.equal(f.source.active, 'a');
+  await f.tap(8);
+  assert.equal(f.source.active, 'ed');
+});
+
+test('a completed turn is acknowledged only after two seconds of focus, and a stale completion press is refused', async () => {
+  const f = fixture();
+  const agent = f.add(90, 'a');
+  f.states.set(agent.key, 'done');
+  f.signals.set(agent.key, 'turn-1');
+  await f.app.refresh();
+  assert.ok(f.frames.get('k5').includes('>Done</text>'));
+  await f.tap(5);
+  f.advance(1500);
+  f.app.desktopEvent('ed');
+  f.app.desktopEvent('a');
+  await f.app.refresh();
+  f.advance(1000);
+  await f.app.refresh();
+  assert.ok(f.frames.get('k0').includes('>Done</text>'));
+  f.advance(1000);
+  await f.app.refresh();
+  assert.ok(f.frames.get('k0').includes('>Ready</text>'));
+  f.source.active = 'ed';
+  f.app.desktopEvent('ed');
+  await f.app.refresh();
+  assert.ok(f.frames.get('k5').includes('>No target</text>'));
+  f.signals.delete(agent.key);
+  f.states.set(agent.key, 'unknown');
+  await f.app.refresh();
+  f.signals.set(agent.key, 'turn-1');
+  f.states.set(agent.key, 'done');
+  await f.app.refresh();
+  assert.ok(
+    f.frames.get('k5').includes('>No target</text>'),
+    'recovering the same seen completion keeps it acknowledged',
+  );
+  f.signals.set(agent.key, 'turn-2');
+  await f.app.refresh();
+  assert.ok(f.frames.get('k5').includes('>Done</text>'));
+  f.advance();
+  f.app.keyDown('k5');
+  f.signals.set(agent.key, 'turn-3');
+  await f.app.keyUp('k5');
+  assert.deepEqual(f.calls, ['a']);
+  f.advance();
+  f.app.keyDown('k5');
+  f.signals.delete(agent.key);
+  f.states.set(agent.key, 'working');
+  await f.app.keyUp('k5');
+  assert.deepEqual(f.calls, ['a']);
 });

@@ -59,6 +59,8 @@ export const omarchySchemas = {
     start: z.string().max(128),
     request: uuid.nullable(),
     kind: z.enum(['permission', 'question']).nullable(),
+    revision: uuid.optional(),
+    completion: z.enum(['done', 'error']).optional(),
   }),
   omarchyClaude: z.object({
     pid: z.number().int().positive(),

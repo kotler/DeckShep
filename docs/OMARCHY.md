@@ -13,7 +13,7 @@ node bin/deckshep.cjs enable codex
 node bin/deckshep.cjs enable claude
 ```
 
-Run `enable` for each provider you use. For Codex Waiting, open Codex, review and trust the DeckShep entries in `/hooks`, then open the `/title` picker. Select **Thread ID** as the only title item and save. Codex remembers that choice for future windows. Launch `codex` normally so it can use its local app-server daemon. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
+Run `enable` for each provider you use. For Codex status and Attention, open Codex, review and trust the DeckShep entries in `/hooks`, then open the `/title` picker. Select **Thread ID** as the only title item and save. Codex remembers that choice for future windows. Launch `codex` normally so it can use its local app-server daemon. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
 
 If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
@@ -27,7 +27,19 @@ Standalone Foot works with the ordinary terminal launcher. For shared-server Foo
 
 ## Waiting and navigation
 
-The five top keys show agents. Row two contains **Attention**, **Page**, **Collapse**, **Back** and **Status**. A closed slot leaves a gap. New windows append until you press Collapse. Page browses locally. Attention cycles through current reachable requests across pages. After several jumps, Back returns directly to your starting window. Switching windows yourself ends the trip. Answer questions and approvals using the terminal keyboard.
+The five top keys show the provider, project and agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Waiting** is amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs the saved Thread ID title and a verified daemon connection for these states. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns.
+
+| Row two | What it does |
+| --- | --- |
+| 1 · **Attention** | Shows the reason and destination. It visits another window with a waiting question or permission first, then an error, then a finished reply. Repeated presses cycle within the highest available priority across pages. **No target** means there is nothing verified to visit in another window. |
+| 2 · **Page** | Shows the next group of five agents on the deck. Desktop focus stays put. |
+| 3 · **Collapse** | Appears after a window closes. It closes gaps between the surviving keys. New windows append until you press it. |
+| 4 · **Back** | Returns to the window you were in before the first deck jump. Editor → Codex → Claude → Back returns to the editor. Switching focus yourself ends that trip. |
+| 5 · **Status** | Displays the matched window count, an unmatched count, or **Offline**. This key is informational. |
+
+The Rex profile puts **Next agent** at the left of row two and **Attention** at the right. The Omarchy profile leaves row three blank. [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53)
+
+A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
 Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. For Codex, DeckShep reads the thread ID from the terminal title supplied by the CLI.
 
@@ -35,6 +47,8 @@ The ID is used to verify which loaded root thread the foreground CLI displays. T
 
 ## Verification
 
-The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host. Physical OpenDeck/MK.2 operation still needs qualification.
+The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
+
+On a physical MK.2, the owner confirmed that pressing a first-row key brought its terminal forward. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
 
 The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, and Claude registration and hook records. Run the focused suite with `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.

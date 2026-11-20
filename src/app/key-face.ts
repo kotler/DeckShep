@@ -1,5 +1,9 @@
 import type { AgentSnapshot, Config } from '../domain/types';
-import type { AgentFaceState, KeySpec } from '../render/spec';
+import {
+  attentionFaces,
+  type AgentFaceState,
+  type KeySpec,
+} from '../render/spec';
 import type { AttentionKind } from '../domain/navigation';
 import { rexSettingsAction } from './rex-keyboard-settings';
 import { BLOCKER_TEXT, controlBlocker } from '../domain/blockers';
@@ -112,15 +116,6 @@ export interface KeyFaceInput {
   /** The key has a long-press action. */
   hold?: boolean;
 }
-
-const ATTENTION_FACE: Record<
-  AttentionKind,
-  { heading: string; palette: string; accent: string }
-> = {
-  waiting: { heading: 'Waiting', palette: 'blocked', accent: '#d19c30' },
-  error: { heading: 'Error', palette: 'error', accent: '#d34263' },
-  done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
-};
 
 const ICON_ALIASES: Record<string, string> = {
   effortIncrease: 'blank',
@@ -334,7 +329,7 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
     next: ['Next agent'],
     attention: input.attention
       ? [
-          ATTENTION_FACE[input.attention.kind].heading,
+          attentionFaces[input.attention.kind].heading,
           `${input.attention.count} agent${input.attention.count === 1 ? '' : 's'}`,
         ]
       : [],
@@ -396,7 +391,7 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
 
 /** The surface colour of the Attention key: its top candidate's state colour. */
 function attentionColor(input: KeyFaceInput, kind: AttentionKind): string {
-  return input.config.palette[ATTENTION_FACE[kind].palette] || '#233a50';
+  return input.config.palette[attentionFaces[kind].palette] || '#233a50';
 }
 
 function controlFace(input: KeyFaceInput): { lines: string[]; color: string } {
@@ -507,7 +502,7 @@ export function keyFace(input: KeyFaceInput): KeySpec {
     badge,
     accent:
       attention && color === attentionColor(input, attention.kind)
-        ? ATTENTION_FACE[attention.kind].accent
+        ? attentionFaces[attention.kind].accent
         : controlAccent(action, color),
     style: input.config.appearance?.style || 'signal',
     textOnly:

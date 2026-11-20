@@ -1,3 +1,5 @@
+import type { AttentionKind } from '../domain/navigation';
+
 /** What one key shows. A pure value: equal specs always draw equal images. */
 export type AgentFaceState =
   | 'ready'
@@ -11,6 +13,23 @@ export type AgentFaceState =
   | 'closed'
   | 'empty'
   | 'offline';
+
+export const statusColors: Record<string, string> = {
+  ready: '#167348',
+  working: '#145ba0',
+  done: '#1c8b5c',
+  blocked: '#a7660c',
+  error: '#a32f46',
+  unknown: '#42475a',
+};
+export const attentionFaces: Record<
+  AttentionKind,
+  { heading: string; palette: string; accent: string }
+> = {
+  waiting: { heading: 'Waiting', palette: 'blocked', accent: '#d19c30' },
+  error: { heading: 'Error', palette: 'error', accent: '#d34263' },
+  done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
+};
 
 export interface KeySpec {
   /** Lucide glyph id, 'codex' | 'claude-code', 'blank' or 'empty'. */

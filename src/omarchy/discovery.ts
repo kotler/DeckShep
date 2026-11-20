@@ -1,6 +1,10 @@
 import path from 'node:path';
 import { clean } from '../domain/labels';
-import type { WindowObservation } from '../domain/omarchy';
+import {
+  focusOnly,
+  type WindowActivity,
+  type WindowObservation,
+} from '../domain/omarchy';
 import { readConfig } from './files';
 import type { Hyprland } from './hyprland';
 import {
@@ -9,23 +13,27 @@ import {
   type ClientWindow,
   type ProcessAgent,
 } from './proc';
-import { claudeRequest, codexRequest, requestStillCurrent } from './providers';
+import {
+  claudeActivity,
+  codexActivity,
+  activityStillCurrent,
+} from './providers';
 
 type Config = ReturnType<typeof readConfig>;
 type Desktop = Awaited<ReturnType<Hyprland['read']>>;
-const requestFor = async (
+const activityFor = async (
   agent: ProcessAgent,
   window: ClientWindow,
   cfg: Config,
 ) =>
   agent.provider === 'claude'
-    ? claudeRequest(agent, cfg)
-    : codexRequest(agent, window, cfg);
+    ? claudeActivity(agent, cfg)
+    : codexActivity(agent, window, cfg);
 export async function discover(
   desktop: Desktop,
   processes: ProcessAgent[],
   config: Config,
-  request = requestFor,
+  readActivity = activityFor,
 ): Promise<WindowObservation> {
   const live = new Set(processes.map((p) => p.key));
   const windows = new Set(desktop.windows.map((w) => w.stableId));
@@ -57,10 +65,10 @@ export async function discover(
       members.sort((a, b) => a.pid - b.pid);
       const [first] = members;
       const names = config.names[desktop.instance + '/' + window.stableId];
-      let waiting: string | null = null;
+      let activity: WindowActivity = focusOnly;
       if (reachable && members.length === 1) {
         try {
-          waiting = await request(first, window, config);
+          activity = await readActivity(first, window, config);
         } catch {
           /* Focus remains available. */
         }
@@ -79,7 +87,7 @@ export async function discover(
           ]),
         ),
         members: members.map((a) => a.key),
-        request: waiting,
+        ...activity,
       };
     }),
   );
@@ -159,11 +167,11 @@ export class WindowSource {
         if (
           JSON.stringify(current.map((a) => a.key)) !==
             JSON.stringify(targetAgent.members) ||
-          (targetAgent.request &&
-            !requestStillCurrent(
+          (targetAgent.attentionId &&
+            !activityStillCurrent(
               current[0],
               proof.config,
-              targetAgent.request,
+              targetAgent,
               this.proc,
             ))
         )

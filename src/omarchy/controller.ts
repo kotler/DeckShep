@@ -3,12 +3,14 @@ import { deliver } from '../app/delivery';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
 import {
   WindowRoster,
+  type WindowActivity,
   type WindowRef,
   type WindowObservation,
 } from '../domain/omarchy';
 import { textWidth } from '../render/metrics';
 import { createFrameCache } from '../render/frame';
-import type { KeySpec } from '../render/spec';
+import { CompletionDisplay } from '../render/completion';
+import { attentionFaces, statusColors, type KeySpec } from '../render/spec';
 const { svg } = require('../render/visuals');
 
 export interface WindowPort {
@@ -42,6 +44,15 @@ interface Jump {
   sent: boolean;
 }
 const controls = ['attention', 'page', 'collapse', 'back', 'status'];
+const statusLabels: Record<WindowActivity['state'], string> = {
+  ready: 'Ready',
+  working: 'Working',
+  done: 'Done',
+  error: 'Error',
+  question: 'Waiting',
+  approval: 'Waiting',
+  unknown: 'Unknown',
+};
 const icons: Record<string, string> = {
   attention: 'attention',
   page: 'banknext',
@@ -64,6 +75,7 @@ export class WindowController {
   readonly roster = new WindowRoster();
   readonly #keys = new Map<string, Key>();
   readonly #frames = createFrameCache(svg);
+  readonly #completion = new CompletionDisplay();
   #appearance = 0;
   #generation = -1;
   #online = false;
@@ -94,12 +106,14 @@ export class WindowController {
     this.#keys.delete(id);
     if (!this.visible) {
       this.#online = false;
+      this.#completion.interruptDwell();
       this.roster.origin = null;
       if (this.#jump) this.#jump.interrupted = true;
     }
   }
   private observed(id: string | null): void {
     if (this.#active === id) return;
+    this.#completion.interruptDwell();
     const jump = this.#jump;
     if (jump?.sent && !jump.interrupted && id === jump.to) jump.observed = true;
     else {
@@ -108,9 +122,42 @@ export class WindowController {
     }
     this.#active = id;
   }
+  private observeWindows(next: WindowObservation): void {
+    this.observed(next.active);
+    this.#completion.updateFinished(
+      next.agents.flatMap((agent) =>
+        agent.state === 'done' && agent.attentionId
+          ? [
+              {
+                key: agent.id,
+                statusAt: JSON.stringify([
+                  next.instance,
+                  agent.binding,
+                  agent.attentionId,
+                ]),
+                selected: next.active === agent.id,
+              },
+            ]
+          : [],
+      ),
+      this.now(),
+      next.windows,
+    );
+    this.roster.observe({
+      ...next,
+      agents: next.agents.map((agent) =>
+        agent.state === 'done' &&
+        agent.attentionId &&
+        this.#completion.acknowledged(agent.id)
+          ? { ...agent, state: 'ready', attentionId: null }
+          : agent,
+      ),
+    });
+  }
   desktopEvent(address?: string): void {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
+      this.#completion.interruptDwell();
       this.roster.origin = null;
       if (this.#jump) this.#jump.interrupted = true;
     }
@@ -135,13 +182,13 @@ export class WindowController {
           this.roster.origin = null;
           this.#generation = this.source.generation;
         }
-        this.observed(next.active);
-        this.roster.observe(next);
+        this.observeWindows(next);
         this.#online = true;
         return true;
       })
       .catch(() => {
         this.#online = false;
+        this.#completion.interruptDwell();
         return false;
       })
       .finally(() => {
@@ -160,7 +207,9 @@ export class WindowController {
       id: string | undefined,
       binding = '',
       lines: string[] = [],
-      icon = 'blank';
+      icon = 'blank',
+      color = '#283b4a',
+      accent = '#81b2c9';
     let state: KeySpec['state'],
       badge: KeySpec['badge'] = '',
       context: unknown = null,
@@ -175,11 +224,17 @@ export class WindowController {
         lines = [
           a.provider === 'codex' ? 'Codex' : 'Claude',
           keyCaption(r.caption(a.id)),
+          statusLabels[a.state],
         ];
-        state = a.request ? 'question' : 'ready';
-        if (a.request) lines.push('Waiting');
+        state = a.state;
+        color =
+          statusColors[
+            a.state === 'question' || a.state === 'approval'
+              ? 'blocked'
+              : a.state
+          ];
         if (this.#active === id) badge = 'selected';
-        context = a.request;
+        context = a.attentionId;
       } else if (slot) {
         lines = [
           this.#online ? (slot.gap ? 'Closed' : 'Unmatched') : 'Offline',
@@ -201,12 +256,19 @@ export class WindowController {
       action = control;
       icon = icons[control];
       if (control === 'attention') {
-        const a = r.attention();
-        id = a?.id;
-        binding = a?.binding ?? '';
-        context = a?.request;
-        lines = ['Attention', a ? keyCaption(r.caption(a.id)) : ''];
-        dim = !a;
+        const candidate = r.attention(this.#active);
+        if (candidate) {
+          const { agent, kind } = candidate;
+          const face = attentionFaces[kind];
+          id = agent.id;
+          binding = agent.binding;
+          context = [kind, agent.attentionId];
+          lines = ['Attention', face.heading, keyCaption(r.caption(agent.id))];
+          accent = face.accent;
+        } else {
+          lines = ['Attention', 'No target'];
+          dim = true;
+        }
       } else if (control === 'back') {
         id = r.origin ?? undefined;
         lines = ['Back'];
@@ -246,8 +308,8 @@ export class WindowController {
       spec: {
         icon,
         lines,
-        color: state === 'question' ? '#76501c' : '#283b4a',
-        accent: state === 'question' ? '#f2b846' : '#81b2c9',
+        color,
+        accent,
         state,
         pulse: 0,
         badge,

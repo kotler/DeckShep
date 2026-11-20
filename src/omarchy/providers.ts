@@ -18,7 +18,11 @@ import {
   runtimeDir,
   writeOwned,
 } from './files';
-import type { WindowProvider } from '../domain/omarchy';
+import {
+  focusOnly,
+  type WindowActivity,
+  type WindowProvider,
+} from '../domain/omarchy';
 import { DaemonRpc } from '../agents/codex/daemon';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
 type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
@@ -42,6 +46,7 @@ export const hookEvents = {
     'PostToolUseFailure',
     'PermissionDenied',
     'Stop',
+    'StopFailure',
     'SessionEnd',
   ],
 };
@@ -82,6 +87,7 @@ export function recordHook(
             ].includes(input.tool_name ?? '')
           ? 'question'
           : null;
+    const revision = randomUUID();
     const value = {
       provider,
       epoch: config.epoch,
@@ -89,7 +95,14 @@ export function recordHook(
       pid: parent,
       start: fact.start,
       kind,
-      request: kind ? randomUUID() : null,
+      request: kind ? revision : null,
+      revision,
+      completion:
+        input.hook_event_name === 'Stop'
+          ? 'done'
+          : input.hook_event_name === 'StopFailure'
+            ? 'error'
+            : undefined,
     };
     const file = recordFile(provider, input.session_id);
     if (input.hook_event_name === 'SessionEnd') {
@@ -101,27 +114,31 @@ export function recordHook(
     return;
   }
 }
-export function claudeRequest(
+function settledActivity(
+  event: RecordData,
+  completion = event.completion,
+): WindowActivity {
+  if (!completion) return { state: 'ready', attentionId: null };
+  return {
+    state: completion,
+    attentionId: event.revision ? event.session + '/' + event.revision : null,
+  };
+}
+export function claudeActivity(
   agent: ProcessAgent,
   cfg: ReturnType<typeof readConfig>,
   proc = new Procfs(),
-): string | null {
-  if (!cfg.claude) return null;
+): WindowActivity {
+  if (!cfg.claude) return focusOnly;
   const file = path.join(
     path.dirname(cfg.claude.hooks),
     'sessions',
     agent.pid + '.json',
   );
   const live = parse('omarchyClaude', readOwned(file));
-  if (
-    live.pid !== agent.pid ||
-    live.cwd !== agent.cwd ||
-    live.status !== 'waiting'
-  )
-    return null;
+  if (live.pid !== agent.pid || live.cwd !== agent.cwd) return focusOnly;
   const event = record('claude', live.sessionId);
   if (
-    !event.request ||
     event.epoch !== cfg.claude.epoch ||
     event.session !== live.sessionId ||
     event.provider !== 'claude' ||
@@ -129,8 +146,15 @@ export function claudeRequest(
     event.start !== agent.start ||
     proc.stat(agent.pid).start !== agent.start
   )
-    return null;
-  return [event.session, event.request, live.statusUpdatedAt].join('/');
+    return focusOnly;
+  if (live.status === 'idle') return settledActivity(event);
+  if (live.status === 'busy') return { state: 'working', attentionId: null };
+  if (live.status !== 'waiting' || !event.request || !event.kind)
+    return focusOnly;
+  return {
+    state: event.kind === 'permission' ? 'approval' : 'question',
+    attentionId: [event.session, event.request, live.statusUpdatedAt].join('/'),
+  };
 }
 function socketIds(proc: Procfs, pid: number): Set<string> {
   const ids = new Set<string>();
@@ -219,32 +243,54 @@ async function codexEndpoint(
   const stat = fs.lstatSync(socket, { bigint: true });
   return { path: socket, identity: stat.dev + '/' + stat.ino };
 }
-export async function codexRequest(
+function codexThreadActivity(
+  status: { type?: string; activeFlags?: unknown } | undefined,
+  event: RecordData,
+): WindowActivity {
+  if (status?.type === 'idle') return settledActivity(event);
+  if (status?.type === 'systemError') return settledActivity(event, 'error');
+  if (status?.type !== 'active' || !Array.isArray(status.activeFlags))
+    return focusOnly;
+  if (!status.activeFlags.length)
+    return { state: 'working', attentionId: null };
+  if (status.activeFlags.length !== 1 || !event.kind || !event.request)
+    return focusOnly;
+  const approval = event.kind === 'permission';
+  if (
+    status.activeFlags[0] !==
+    (approval ? 'waitingOnApproval' : 'waitingOnUserInput')
+  )
+    return focusOnly;
+  return {
+    state: approval ? 'approval' : 'question',
+    attentionId: event.session + '/' + event.request,
+  };
+}
+export async function codexActivity(
   agent: ProcessAgent,
   window: ClientWindow,
   config: ReturnType<typeof readConfig>,
   proc = new Procfs(),
   peers = () =>
     exec('/usr/bin/ss', ['-xHn'], { timeout: 700, maxBuffer: 2_000_000 }),
-): Promise<string | null> {
-  if (!config.codex || !window.title) return null;
+): Promise<WindowActivity> {
+  if (!config.codex || !window.title) return focusOnly;
   const prefix: string = titlePrefix(window.title);
   const files = fs.readdirSync(runtimeDir());
-  if (files.length > 4096) return null;
+  if (files.length > 4096) return focusOnly;
   const candidates = files.filter(
     (f) =>
       f.startsWith('codex-' + prefix) && /^codex-[0-9a-f-]{36}\.json$/.test(f),
   );
-  if (candidates.length !== 1) return null;
+  if (candidates.length !== 1) return focusOnly;
   const session = candidates[0].slice(6, -5),
     event = record('codex', session);
   if (
-    !event.request ||
     event.provider !== 'codex' ||
     event.session !== session ||
     event.epoch !== config.codex.epoch
   )
-    return null;
+    return focusOnly;
   const endpoint = await codexEndpoint(
     agent,
     event,
@@ -260,15 +306,13 @@ export async function codexRequest(
     const matches = ((await loadedIds(rpc)) as string[]).filter((id) =>
       id.startsWith(prefix),
     );
-    if (matches.length !== 1 || matches[0] !== session) return null;
+    if (matches.length !== 1 || matches[0] !== session) return focusOnly;
     const t = (
       await rpc.request('thread/read', {
         threadId: session,
         includeTurns: false,
       })
     )?.thread;
-    const flag =
-      event.kind === 'permission' ? 'waitingOnApproval' : 'waitingOnUserInput';
     // The 0.171 app-server also reports vscode for terminal threads. Require
     // native TUI provenance and an unattached user thread for that source.
     const appServerTui =
@@ -280,16 +324,14 @@ export async function codexRequest(
       t?.id !== session ||
       t.cwd !== agent.cwd ||
       !(t.source === 'cli' || appServerTui) ||
-      t.parentThreadId !== null ||
-      t.status?.type !== 'active' ||
-      t.status.activeFlags?.length !== 1 ||
-      t.status.activeFlags[0] !== flag
+      t.parentThreadId !== null
     )
-      return null;
+      return focusOnly;
+    const activity = codexThreadActivity(t.status, event);
+    if (activity.state === 'unknown') return focusOnly;
     const again = record('codex', session);
     if (
-      again.request !== event.request ||
-      again.epoch !== event.epoch ||
+      JSON.stringify(again) !== JSON.stringify(event) ||
       proc.stat(agent.pid).start !== agent.start ||
       (
         await codexEndpoint(
@@ -302,27 +344,39 @@ export async function codexRequest(
         )
       ).identity !== endpoint.identity
     )
-      return null;
-    return session + '/' + event.request;
+      return focusOnly;
+    return activity;
   } finally {
     clearTimeout(deadline);
     rpc.close();
   }
 }
-export function requestStillCurrent(
+export function activityStillCurrent(
   agent: ProcessAgent,
   cfg: ReturnType<typeof readConfig>,
-  request: string,
+  expected: WindowActivity,
   proc: Procfs,
 ): boolean {
-  if (agent.provider === 'claude')
-    return claudeRequest(agent, cfg, proc) === request;
-  const [session, token] = request.split('/');
+  if (!expected.attentionId) return false;
+  if (agent.provider === 'claude') {
+    const actual = claudeActivity(agent, cfg, proc);
+    return (
+      actual.state === expected.state &&
+      actual.attentionId === expected.attentionId
+    );
+  }
+  const [session, token] = expected.attentionId.split('/');
   const current = record('codex', session);
+  const waiting =
+    expected.state === 'question' || expected.state === 'approval';
   return (
     current.provider === 'codex' &&
     current.session === session &&
-    current.request === token &&
+    (waiting ? current.request : current.revision) === token &&
+    (!waiting ||
+      current.kind ===
+        (expected.state === 'approval' ? 'permission' : 'question')) &&
+    (expected.state !== 'done' || current.completion === 'done') &&
     current.epoch === cfg.codex?.epoch &&
     proc.stat(current.pid).start === current.start
   );

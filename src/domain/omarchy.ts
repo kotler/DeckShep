@@ -1,17 +1,23 @@
+import { attentionCandidates } from './navigation';
+
 export type WindowProvider = 'codex' | 'claude';
 export interface WindowRef {
   instance: string;
   stableId: string;
 }
-export interface WindowAgent {
+export type WindowActivity =
+  | { state: 'ready' | 'working' | 'unknown'; attentionId: null }
+  | { state: 'done' | 'error'; attentionId: string | null }
+  | { state: 'question' | 'approval'; attentionId: string };
+export const focusOnly = { state: 'unknown', attentionId: null } as const;
+export type WindowAgent = WindowActivity & {
   id: string;
   binding: string;
   members: string[];
   provider: WindowProvider;
   project: string;
   nickname?: string;
-  request: string | null;
-}
+};
 export interface WindowObservation {
   instance: string;
   windows: Set<string>;
@@ -108,12 +114,25 @@ export class WindowRoster {
     this.slots = this.slots.filter((slot) => !slot.gap);
     this.page = Math.min(this.page, this.pages - 1);
   }
-  attention(): WindowAgent | undefined {
+  attention(active: string | null) {
+    const ranked = attentionCandidates(
+      this.slots.map(({ agent }) => {
+        if (!agent?.attentionId) return;
+        const waiting =
+          agent.state === 'question' || agent.state === 'approval';
+        return {
+          agent,
+          state: waiting ? 'blocked' : agent.state,
+          selected: agent.id === active,
+        };
+      }),
+    );
+    const first = ranked[0];
+    if (!first) return;
     const last = this.slots.findIndex((slot) => slot.id === this.lastAttention);
-    for (let n = 1; n <= this.slots.length; n++) {
-      const agent = this.slots[(last + n) % this.slots.length].agent;
-      if (agent?.request) return agent;
-    }
-    return undefined;
+    return (
+      ranked.find((item) => item.kind === first.kind && item.slot > last) ??
+      first
+    );
   }
 }
