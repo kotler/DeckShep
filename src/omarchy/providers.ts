@@ -11,7 +11,13 @@ import {
   type ClientWindow,
   type ProcessAgent,
 } from './proc';
-import { readConfig, readOwned, runtimeDir, writeOwned } from './files';
+import {
+  ownedDirectory,
+  readConfig,
+  readOwned,
+  runtimeDir,
+  writeOwned,
+} from './files';
 import type { WindowProvider } from '../domain/omarchy';
 import { DaemonRpc } from '../agents/codex/daemon';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
@@ -195,11 +201,23 @@ async function codexEndpoint(
     'app-server-control.sock',
   );
   const expected = listen?.startsWith('unix:///') ? listen.slice(7) : standard;
-  if (!paths.includes(expected)) throw Error('Provider unavailable');
+  let socket = expected;
+  if (!paths.includes(socket)) {
+    // Codex 0.171 publishes a symlink to a short Unix socket in a private directory.
+    const dir = path.dirname(expected);
+    ownedDirectory(dir, true);
+    const link = fs.lstatSync(expected);
+    if (!link.isSymbolicLink() || link.uid !== process.getuid?.())
+      throw Error('Provider unavailable');
+    socket = path.resolve(dir, fs.readlinkSync(expected));
+    if (!paths.includes(socket) || fs.realpathSync(socket) !== socket)
+      throw Error('Provider unavailable');
+    ownedDirectory(path.dirname(socket), true);
+  }
   const { safeSocket } = require('../agents/codex/daemon');
-  safeSocket(expected);
-  const stat = fs.lstatSync(expected, { bigint: true });
-  return { path: expected, identity: stat.dev + '/' + stat.ino };
+  safeSocket(socket);
+  const stat = fs.lstatSync(socket, { bigint: true });
+  return { path: socket, identity: stat.dev + '/' + stat.ino };
 }
 export async function codexRequest(
   agent: ProcessAgent,
@@ -251,10 +269,17 @@ export async function codexRequest(
     )?.thread;
     const flag =
       event.kind === 'permission' ? 'waitingOnApproval' : 'waitingOnUserInput';
+    // The 0.171 app-server also reports vscode for terminal threads. Require
+    // native TUI provenance and an unattached user thread for that source.
+    const appServerTui =
+      t?.source === 'vscode' &&
+      t.originator === 'codex-tui' &&
+      t.threadSource === 'user' &&
+      t.attachedToThreadId === null;
     if (
       t?.id !== session ||
       t.cwd !== agent.cwd ||
-      t.source !== 'cli' ||
+      !(t.source === 'cli' || appServerTui) ||
       t.parentThreadId !== null ||
       t.status?.type !== 'active' ||
       t.status.activeFlags?.length !== 1 ||

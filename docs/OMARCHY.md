@@ -9,18 +9,15 @@ Use Node 22.13 or later, native OpenDeck and a Hyprland session exposing hexadec
 ```sh
 cd "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/com.kotl3r.deckshep.omarchy.sdPlugin"
 node bin/deckshep.cjs profile
+node bin/deckshep.cjs enable codex
 node bin/deckshep.cjs enable claude
 ```
 
-For Codex, add the following line once to your Bash or Zsh startup file after your PATH setup. It registers the provider and makes ordinary interactive launches expose their thread identity for Waiting.
+Run `enable` for each provider you use. For Codex Waiting, open Codex, review and trust the DeckShep entries in `/hooks`, then open the `/title` picker. Select **Thread ID** as the only title item and save. Codex remembers that choice for future windows. Launch `codex` normally so it can use its local app-server daemon. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
 
-```sh
-eval "$(node "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/com.kotl3r.deckshep.omarchy.sdPlugin/bin/deckshep.cjs" init codex)"
-```
+If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
-For Fish, pipe the output of `node /path/to/bin/deckshep.cjs init codex fish` into `source` in your startup file. To enable Codex window discovery alone, run `node bin/deckshep.cjs enable codex`. Open a new shell to pick up the startup integration. Review and trust the DeckShep command entries in Codex’s `/hooks` menu when prompted. A running CLI with no thread reference still earns a verified focus key.
-
-The profile command adds a new **Omarchy** profile for an existing device. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. For a CLI installed through a launcher, pass the absolute path of its native executable as the last argument to `enable`. Enabling installs observational command hooks in the provider's user hooks file and records the executable. Remove the Codex shell initialization line if present, then use `disable codex` or `disable claude` to revoke consent and remove that provider’s hook entries. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
+The profile command adds a new **Omarchy** profile for an existing device. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. For a CLI installed through a launcher, pass the absolute path of its native executable as the last argument to `enable`. Enabling installs observational command hooks in the provider's user hooks file and records the executable. Use `disable codex` or `disable claude` to revoke consent and remove that provider’s hook entries. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
 
 ## Window discovery
 
@@ -32,12 +29,12 @@ Standalone Foot works with the ordinary terminal launcher. For shared-server Foo
 
 The five top keys show agents. Row two contains **Attention**, **Page**, **Collapse**, **Back** and **Status**. A closed slot leaves a gap. New windows append until you press Collapse. Page browses locally. Attention cycles through current reachable requests across pages. After several jumps, Back returns directly to your starting window. Switching windows yourself ends the trip. Answer questions and approvals using the terminal keyboard.
 
-Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. The Codex shell integration adds the native thread-ID item to the terminal title for that invocation. It leaves the provider’s saved configuration under user control.
+Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. For Codex, DeckShep reads the thread ID from the terminal title supplied by the CLI.
 
-The ID is used to verify which loaded root thread the foreground CLI displays. The daemon must own the request and its socket, connect to that CLI, and report the matching blocking flag. Missing evidence leaves a focus key. DeckShep stores only request identity and process metadata in its private runtime directory. Diagnostics omit window titles, prompt text and project paths. [Codex hook events](https://developers.openai.com/codex/hooks) · [Claude hook events](https://code.claude.com/docs/en/hooks)
+The ID is used to verify which loaded root thread the foreground CLI displays. The daemon must own the request and its socket, connect to that CLI, and report the matching blocking flag. If the daemon identifies a generic app-server thread as coming from another client, the window keeps its focus key and stays out of Attention. DeckShep stores only request identity and process metadata in its private runtime directory. Diagnostics omit window titles, prompt text and project paths. [Codex hook events](https://developers.openai.com/codex/hooks) · [Claude hook events](https://code.claude.com/docs/en/hooks)
 
 ## Verification
 
-The Linux preview passed an isolated native focus test on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent in the same project shared one Foot server and received distinct keys automatically. Each key focused the expected window, including across workspaces. Back returned to the original Neovim window. The check used the packaged plugin and a virtual OpenDeck host. Live Codex and Claude Waiting prompts and the physical OpenDeck/MK.2 workflow still need qualification.
+The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host. Physical OpenDeck/MK.2 operation still needs qualification.
 
 The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, and Claude registration and hook records. Run the focused suite with `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.

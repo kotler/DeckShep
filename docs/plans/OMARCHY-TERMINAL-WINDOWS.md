@@ -1,6 +1,6 @@
 # Automatic agent discovery on Omarchy
 
-*The Linux preview is implemented on the feature branch. Native focus, Back, gaps and Collapse passed on Hyprland with a shared Foot server and synthetic agents. Live provider and physical MK.2 qualification remain open. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md)*
+*Native focus, Back, gaps and Collapse passed on Hyprland. Real Codex and Claude questions and permission requests passed the Waiting and Attention checks in Foot. A second emulator, a three-agent trip across deck pages and the physical MK.2 remain to be qualified. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md) · [Provider Waiting results](../validation/2026-11-20-omarchy-waiting.md)*
 
 Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in ordinary terminal windows. DeckShep discovers agents already running at startup and agents launched afterward. Each verified window gets a Stream Deck key automatically. From an editor or browser, press a key to reach its agent. After visiting several agents, one **Back** press returns to the window where the trip began.
 

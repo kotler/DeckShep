@@ -81,12 +81,8 @@ async function main() {
     withSettingsLock(() =>
       configure('codex', true, path.resolve(process.argv[1]), executable),
     );
-    const option = '-c \'tui.terminal_title=["thread-id"]\'';
-    process.stdout.write(
-      shell === 'fish'
-        ? 'function codex\n  command codex ' + option + ' $argv\nend\n'
-        : 'codex() { command codex ' + option + ' "$@"; }\n',
-    );
+    // Existing shell snippets evaluate stdout. A title override on the command
+    // line makes Codex skip its shared daemon. The native /title picker persists it.
     return;
   }
   if (

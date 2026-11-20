@@ -34,8 +34,8 @@ const {
   updateHooks,
 } = require('../../src/omarchy/setup');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function temp(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-o-'));
+async function temp(t, base = os.tmpdir()) {
+  const dir = fs.mkdtempSync(path.join(base, 'ds-o-'));
   const env = {
     XDG_RUNTIME_DIR: dir,
     XDG_CONFIG_HOME: path.join(dir, 'config'),
@@ -347,7 +347,10 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   const { WebSocketServer } = require('ws'),
     http = require('node:http');
   const { codexRequest } = require('../../src/omarchy/providers');
-  const dir = await temp(t),
+  // Keep the canonical listener path below the Unix socket limit on macOS.
+  const dir = fs.realpathSync(
+      await temp(t, process.platform === 'darwin' ? '/tmp' : os.tmpdir()),
+    ),
     exe = process.execPath,
     home = path.join(dir, 'codex'),
     parent = path.join(home, 'app-server-control');
@@ -377,7 +380,8 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   const methods = [];
   let flags = ['waitingOnApproval'],
     ids = [session],
-    swap = false;
+    swap = false,
+    origin = { source: 'cli', parentThreadId: null };
   const procRoot = path.join(dir, 'proc'),
     proc = new Procfs(procRoot);
   for (const pid of [21, 31]) {
@@ -428,8 +432,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
           thread: {
             id: session,
             cwd: a.cwd,
-            source: 'cli',
-            parentThreadId: null,
+            ...origin,
             status: { type: 'active', activeFlags: flags },
           },
         };
@@ -467,6 +470,67 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     'thread/loaded/list',
     'thread/read',
   ]);
+  flags = ['waitingOnApproval'];
+  const appServerTui = {
+    source: 'vscode',
+    originator: 'codex-tui',
+    threadSource: 'user',
+    parentThreadId: null,
+    attachedToThreadId: null,
+  };
+  origin = appServerTui;
+  assert.ok(
+    await waiting(),
+    'the app-server reports a user-owned terminal thread',
+  );
+  for (const wrong of [
+    { originator: 'codex_vscode' },
+    { originator: undefined },
+    { threadSource: 'subAgent' },
+    { parentThreadId: randomUUID() },
+    { attachedToThreadId: randomUUID() },
+  ]) {
+    origin = { ...appServerTui, ...wrong };
+    assert.equal(await waiting(), null);
+  }
+  origin = appServerTui;
+  const aliasDir = path.join(dir, 'listener');
+  fs.mkdirSync(aliasDir, { mode: 0o700 });
+  const alias = path.join(aliasDir, 'control.sock');
+  fs.symlinkSync(socket, alias);
+  proc.args = () => ['app-server', '--listen', 'unix://' + alias];
+  assert.ok(
+    await waiting(),
+    'the advertised alias points to the daemon-owned listener',
+  );
+  fs.chmodSync(aliasDir, 0o777);
+  await assert.rejects(waiting());
+  fs.chmodSync(aliasDir, 0o700);
+  fs.chmodSync(parent, 0o755);
+  await assert.rejects(waiting());
+  fs.chmodSync(parent, 0o700);
+
+  const unrelated = path.join(dir, 'unrelated.sock');
+  const other = net.createServer();
+  await new Promise((resolve) => other.listen(unrelated, resolve));
+  t.after(() => other.close());
+  fs.chmodSync(unrelated, 0o600);
+  let checks = 0;
+  await assert.rejects(
+    codexRequest(a, w, cfg, proc, async () => {
+      if (++checks === 2) {
+        fs.unlinkSync(alias);
+        fs.symlinkSync(unrelated, alias);
+      }
+      return peers();
+    }),
+    /Provider unavailable/,
+  );
+  assert.equal(
+    checks,
+    2,
+    'recheck the alias after reading native thread state',
+  );
 });
 
 test(
@@ -482,10 +546,7 @@ test(
     const manifest = JSON.parse(
       fs.readFileSync(path.join(bundle, 'manifest.json')),
     );
-    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
-    await once(wss, 'listening');
-    const connected = once(wss, 'connection'),
-      uuid = path.basename(bundle),
+    const uuid = path.basename(bundle),
       device = 'elgato_1';
     const info = {
       application: {
@@ -517,11 +578,15 @@ test(
             stdio: ['ignore', 'pipe', 'pipe'],
           },
         );
-      for (const shell of ['bash', 'fish'])
-        assert.match(
-          run('init', 'codex', shell, process.execPath),
-          /tui\.terminal_title=/,
-        );
+      const codexDir = path.join(dir, 'codex');
+      fs.mkdirSync(codexDir, { recursive: true, mode: 0o700 });
+      const preferences = '[tui]\nterminal_title = ["thread-id"]\n';
+      const config = path.join(codexDir, 'config.toml');
+      fs.writeFileSync(config, preferences);
+      for (const shell of ['bash', 'zsh', 'fish'])
+        assert.equal(run('init', 'codex', shell, process.execPath), '');
+      assert.ok(fs.existsSync(path.join(codexDir, 'hooks.json')));
+      assert.equal(fs.readFileSync(config, 'utf8'), preferences);
       run('disable', 'codex');
       const profiles = path.join(dir, 'config', 'opendeck', 'profiles', device);
       fs.mkdirSync(profiles, { recursive: true, mode: 0o700 });
@@ -532,6 +597,10 @@ test(
       );
       assert.throws(() => run('profile'));
     }
+    const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
+    t.after(() => wss.close());
+    await once(wss, 'listening');
+    const connected = once(wss, 'connection');
     const child = fork(
       path.join(bundle, manifest.CodePathLin),
       [
@@ -558,10 +627,7 @@ test(
       },
     );
     const done = once(child, 'exit');
-    t.after(() => {
-      child.kill();
-      wss.close();
-    });
+    t.after(() => child.kill());
     const [socket] = await Promise.race([
       connected,
       done.then(() => {

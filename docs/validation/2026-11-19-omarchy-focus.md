@@ -17,4 +17,4 @@ Each agent ran the same synthetic executable in the same directory. The runner e
 | Launch an untagged agent while several windows share a Foot server PID. | Status reported one unmatched agent. Its key appeared automatically once its PTY and window were the only ones left on that server. |
 | Replace the foreground process in a surviving shell while holding its key. | The release displayed **Press again** and kept Neovim focused. A fresh press reached the replacement in the same stable window. After a later exit and Collapse, another agent in that shell received a new slot. |
 
-Native Waiting qualification still requires live Codex CLI and Claude Code prompts. Physical registration, key events, legibility and reconnect behavior still require OpenDeck and an MK.2.
+The next day's native run exercised real Codex and Claude Waiting prompts. Physical registration, key events, legibility and reconnect behavior still require OpenDeck and an MK.2. [Provider Waiting results](2026-11-20-omarchy-waiting.md)
