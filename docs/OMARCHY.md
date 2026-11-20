@@ -38,4 +38,6 @@ The ID is used to verify which loaded root thread the foreground CLI displays. T
 
 ## Verification
 
-The automated suite exercises real Linux PTYs held by one synthetic emulator process, private Hyprland-protocol sockets, a synthetic Codex WebSocket daemon, Claude registration and hook records, and the bundled SDK entry against a virtual OpenDeck host. Foot 1.28 accepted the shared-server tag and environment options in its configuration check. Live compositor focus, native provider prompts and the physical OpenDeck/MK.2 workflow still need qualification. The focused fixture command is `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.
+The Linux preview passed an isolated native focus test on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent in the same project shared one Foot server and received distinct keys automatically. Each key focused the expected window, including across workspaces. Back returned to the original Neovim window. The check used the packaged plugin and a virtual OpenDeck host. Live Codex and Claude Waiting prompts and the physical OpenDeck/MK.2 workflow still need qualification.
+
+The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, and Claude registration and hook records. Run the focused suite with `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.
