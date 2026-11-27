@@ -9,11 +9,9 @@ Use Node 22.13 or later, native OpenDeck and a Hyprland session exposing hexadec
 ```sh
 cd "${XDG_CONFIG_HOME:-$HOME/.config}/opendeck/plugins/com.kotl3r.deckshep.omarchy.sdPlugin"
 node bin/deckshep.cjs profile
-node bin/deckshep.cjs enable codex
-node bin/deckshep.cjs enable claude
 ```
 
-Run `enable` for each provider you use. For Codex status and Attention, review and trust the DeckShep entries in `/hooks`. Launch `codex` normally so it can use its local app-server daemon. With one connected terminal and one loaded conversation, DeckShep can match them automatically after a trusted hook runs. For several Codex terminals sharing a daemon, select **Thread ID** as the only item in the `/title` picker and save. Codex remembers that choice for future windows. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
+The profile is enough for desktop window keys. For terminal agent tracking, run `node bin/deckshep.cjs enable codex` or `node bin/deckshep.cjs enable claude` for each CLI you use. For Codex status and Attention, review and trust the DeckShep entries in `/hooks`. Launch `codex` normally so it can use its local app-server daemon. With one connected terminal and one loaded conversation, DeckShep can match them automatically after a trusted hook runs. For several Codex terminals sharing a daemon, select **Thread ID** as the only item in the `/title` picker and save. Codex remembers that choice for future windows. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
 
 If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
@@ -64,10 +62,12 @@ The ID is used to verify which loaded root thread the foreground CLI displays. T
 
 ## Verification
 
+A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Exact chat selection passed a native Chromium fixture. Signed-in conversation switching in Codex and Claude remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
+
 The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
 
 Codex CLI 0.172.0 with its default title showed **Working**, **Done**, **Ready** and **Waiting** against a local mock provider. Attention visited both a finished reply and a choice question. Answering the question cleared the badge. [Codex 0.172 validation](validation/2026-11-27-omarchy-codex.md)
 
 On a physical MK.2, the owner confirmed that a first-row key brought its terminal forward and that **Back** worked. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
 
-The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, and Claude registration and hook records. Run the focused suite with `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.
+The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, Claude registration and hook records, and desktop conversation selection. Run the focused suite with `node --import tsx --test tests/integration/omarchy-*.test.js`.
