@@ -210,6 +210,21 @@ finally:
       assert.equal((await desk.read()).active, id);
     }
     assert.deepEqual(wm.writes, ['a', 'b']);
+    const original = readConfig();
+    assert.equal(original.positionMode, 'fixed');
+    source.togglePositions('fixed', () => {});
+    assert.deepEqual(readConfig(), { ...original, positionMode: 'dynamic' });
+    const restarted = new WindowSource(desk, new Procfs(procRoot, bin));
+    assert.equal((await restarted.snapshot()).positionMode, 'dynamic');
+    assert.throws(() => source.togglePositions('fixed', () => {}), /changed/);
+    assert.throws(
+      () =>
+        source.togglePositions('dynamic', () => {
+          throw Error('stale press');
+        }),
+      /stale press/,
+    );
+    assert.equal(readConfig().positionMode, 'dynamic');
     const snapshot = await desk.read();
     assert.ok(snapshot.windows.every((w) => !w.title));
     await assert.rejects(

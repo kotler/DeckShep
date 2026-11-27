@@ -41,7 +41,12 @@ function fixture() {
     states = new Map(),
     calls = [],
     frames = new Map();
-  const cfg = { names: {}, codex: { epoch: 'a' }, claude: { epoch: 'b' } };
+  const cfg = {
+    names: {},
+    positionMode: 'fixed',
+    codex: { epoch: 'a' },
+    claude: { epoch: 'b' },
+  };
   let clock = 0;
   const source = {
     revision: 0,
@@ -73,6 +78,11 @@ function fixture() {
       calls.push(target.stableId);
       if (source.lost) throw Error('Lost reply');
       if (!source.ignored) source.active = target.stableId;
+    },
+    togglePositions(expected, check) {
+      check();
+      assert.equal(cfg.positionMode, expected);
+      cfg.positionMode = expected === 'fixed' ? 'dynamic' : 'fixed';
     },
   };
   const app = new WindowController(
@@ -210,6 +220,84 @@ test('new arrivals append, the same window reclaims its gap, and only a full ref
   f.cfg.names['test1/b'] = 'Docs';
   await f.app.refresh();
   assert.equal(r.caption('b'), 'Docs');
+});
+
+test('holding the Collapse key toggles positions across pages and a reassigned tile cannot focus', async (t) => {
+  const { HOLD_MS } = require('../../src/app/press-gesture');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  for (let i = 0; i < 7; i++) f.add(100 + i, 'abcdef0'[i]);
+  await f.app.refresh();
+  assert.match(f.frames.get('k7'), />Fixed</);
+  assert.match(f.frames.get('k7'), />Hold to unpin</);
+  await f.tap(6);
+  assert.equal(f.app.roster.page, 1);
+  f.processes.splice(1, 1);
+  await f.app.refresh();
+  assert.match(f.frames.get('k7'), />Collapse</);
+  f.advance();
+  f.app.keyDown('k0');
+  const hold = async () => {
+    f.app.keyDown('k7');
+    f.advance(HOLD_MS);
+    t.mock.timers.tick(HOLD_MS);
+    await f.app.keyUp('k7');
+  };
+  await hold();
+  assert.equal(f.cfg.positionMode, 'dynamic');
+  assert.equal(f.app.roster.page, 1);
+  assert.equal(f.app.roster.slots[5].id, '0');
+  assert.match(f.frames.get('k7'), />Dynamic</);
+  assert.match(f.frames.get('k7'), />Hold to pin</);
+  await f.app.keyUp('k0');
+  assert.deepEqual(f.calls, []);
+  f.processes.shift();
+  await f.app.refresh();
+  assert.equal(f.app.roster.page, 0);
+  assert.deepEqual(
+    f.app.roster.slots.map((s) => s.id),
+    ['c', 'd', 'e', 'f', '0'],
+  );
+  f.advance();
+  await hold();
+  assert.equal(f.cfg.positionMode, 'fixed');
+  f.processes.shift();
+  await f.app.refresh();
+  assert.equal(f.app.roster.slots[0].gap, true);
+  await f.tap(7);
+  assert.equal(f.app.roster.slots[0].id, 'd');
+  assert.equal(f.cfg.positionMode, 'fixed');
+});
+
+test('automatic compaction waits for complete window evidence and cancels a hold when the key disappears', async (t) => {
+  const { HOLD_MS } = require('../../src/app/press-gesture');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = fixture();
+  for (let i = 0; i < 4; i++) f.add(100 + i, 'abcd'[i]);
+  f.cfg.positionMode = 'dynamic';
+  await f.app.refresh();
+  f.processes.splice(1, 1);
+  f.processes[1].terminal.tag = '';
+  await f.app.refresh();
+  assert.deepEqual(
+    f.app.roster.slots.map((s) => s.id),
+    ['a', 'b', 'c', 'd'],
+  );
+  f.processes[1].terminal.tag = tag(102);
+  await f.app.refresh();
+  assert.deepEqual(
+    f.app.roster.slots.map((s) => s.id),
+    ['a', 'c', 'd'],
+  );
+  f.advance();
+  f.app.keyDown('k7');
+  f.app.disappear('k7');
+  f.app.appear('k7', 7);
+  f.advance(HOLD_MS);
+  t.mock.timers.tick(HOLD_MS);
+  await f.app.keyUp('k7');
+  assert.equal(f.cfg.positionMode, 'dynamic');
+  assert.equal(f.source.active, 'ed');
 });
 
 test('Attention cycles across pages, skips cleared requests and Back returns to the pre-trip editor', async () => {

@@ -1,9 +1,11 @@
 import type { TypedHostPort } from '../app/host-frame';
 import { deliver } from '../app/delivery';
+import { createPressGestures, type GestureKind } from '../app/press-gesture';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
 import {
   WindowRoster,
   windowControls,
+  type PositionMode,
   type WindowActivity,
   type WindowRef,
   type WindowObservation,
@@ -16,6 +18,7 @@ const { svg } = require('../render/visuals');
 
 export interface WindowPort {
   snapshot(): Promise<WindowObservation>;
+  togglePositions(expected: PositionMode, check: () => void): void;
   focus(target: WindowRef, beforeWrite: () => void): Promise<void>;
   readonly generation: number;
   readonly revision: number;
@@ -74,6 +77,10 @@ export class WindowController {
   readonly #keys = new Map<string, Key>();
   readonly #frames = createFrameCache(svg);
   readonly #completion = new CompletionDisplay();
+  readonly #gestures = createPressGestures({
+    setTimeout: (fire, ms) => setTimeout(fire, ms),
+    clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
+  });
   #appearance = 0;
   #generation = -1;
   #online = false;
@@ -91,6 +98,7 @@ export class WindowController {
   }
   appear(id: string, position: number): void {
     if (!Number.isInteger(position) || position < 0 || position > 14) return;
+    this.#gestures.cancel(id);
     const key = { id, position, appearance: ++this.#appearance };
     this.#keys.set(id, key);
     this.host.deliver({
@@ -101,6 +109,7 @@ export class WindowController {
     this.draw(key);
   }
   disappear(id: string): void {
+    this.#gestures.cancel(id);
     this.#keys.delete(id);
     if (!this.visible) {
       this.#online = false;
@@ -274,13 +283,15 @@ export class WindowController {
         if (s.unmatched) lines.push(s.unmatched + ' unmatched');
         dim = r.pages === 1;
       } else if (control === 'collapse') {
-        if (r.slots.some((slot) => slot.gap)) lines = ['Collapse'];
-        else {
-          action = icon = 'blank';
-        }
+        const fixed = s.positionMode === 'fixed';
+        lines = [
+          fixed ? 'Fixed' : 'Dynamic',
+          fixed ? 'Hold to unpin' : 'Hold to pin',
+        ];
+        if (r.hasGaps) lines.unshift('Collapse');
       }
       if (control === 'page' || control === 'collapse')
-        context = r.slots.map((slot) => [slot.id, slot.gap]);
+        context = [s.positionMode, r.slots.map((slot) => [slot.id, slot.gap])];
       if (dim) action = 'blank';
     }
     const target = id && s ? { instance: s.instance, stableId: id } : null;
@@ -314,6 +325,7 @@ export class WindowController {
         style: 'signal',
         textOnly: false,
         dim,
+        hold: action === 'collapse',
       },
     };
   }
@@ -346,7 +358,7 @@ export class WindowController {
     const key = this.#keys.get(id),
       face = key?.display;
     if (!key || !face || key.down || face.action === 'blank') return;
-    key.down = {
+    const press: GuardContext = {
       scope: 'omarchy',
       appearance: key.appearance,
       visibility: 0,
@@ -361,25 +373,36 @@ export class WindowController {
       setupBusy: false,
       verifyChat: false,
     };
+    key.down = press;
+    if (press.action === 'collapse')
+      this.#gestures.down(id, true, (kind) => this.enqueue(key, press, kind));
   }
   keyUp(id: string): Promise<void> {
     const key = this.#keys.get(id),
       press = key?.down;
     if (!key || !press) return Promise.resolve();
+    if (press.action === 'collapse') this.#gestures.up(id);
+    else this.enqueue(key, press, 'tap');
     key.down = undefined;
+    return this.#queue;
+  }
+  private enqueue(key: Key, press: GuardContext, kind: GestureKind): void {
     this.#queue = this.#queue
-      .then(() => this.act(key, press))
+      .then(() => this.act(key, press, kind))
       .catch(() => {
         this.notice(key, 'Press again');
       });
-    return this.#queue;
   }
   private notice(key: Key, message: string): void {
     if (this.#keys.get(key.id) !== key) return;
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
-  private async act(key: Key, press: GuardContext): Promise<void> {
+  private async act(
+    key: Key,
+    press: GuardContext,
+    kind: GestureKind,
+  ): Promise<void> {
     const guards = new GuardPipeline(
       () => ({
         visible: this.#online && this.#keys.get(key.id) === key,
@@ -416,12 +439,13 @@ export class WindowController {
       return;
     }
     if (press.action === 'collapse') {
-      if (r.slots.some((s) => !s.agent && !s.gap)) {
-        this.notice(key, 'Check windows');
-        return;
+      if (kind === 'hold' && r.snapshot) {
+        this.source.togglePositions(r.snapshot.positionMode, check);
+        await this.refresh(true);
+      } else if (r.hasGaps) {
+        if (!r.collapse()) this.notice(key, 'Check windows');
+        this.drawAll();
       }
-      r.collapse();
-      this.drawAll();
       return;
     }
     if (!target || !r.snapshot?.focusable.has(target.stableId)) return;

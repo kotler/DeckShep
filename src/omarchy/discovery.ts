@@ -2,10 +2,11 @@ import path from 'node:path';
 import { clean } from '../domain/labels';
 import {
   focusOnly,
+  type PositionMode,
   type WindowActivity,
   type WindowObservation,
 } from '../domain/omarchy';
-import { readConfig } from './files';
+import { configFile, readConfig, withSettingsLock, writeOwned } from './files';
 import type { Hyprland } from './hyprland';
 import {
   Procfs,
@@ -92,6 +93,7 @@ export async function discover(
     }),
   );
   return {
+    positionMode: config.positionMode,
     instance: desktop.instance,
     active: desktop.active,
     windows,
@@ -140,6 +142,15 @@ export class WindowSource {
   }
   get revision() {
     return this.desktop.revision;
+  }
+  togglePositions(expected: PositionMode, check: () => void): void {
+    withSettingsLock(() => {
+      const config = readConfig();
+      if (config.positionMode !== expected) throw Error('Positions changed');
+      check();
+      config.positionMode = expected === 'fixed' ? 'dynamic' : 'fixed';
+      writeOwned(configFile(), config);
+    });
   }
   focus: Hyprland['focus'] = (target, check) => {
     const proof = this.proof;

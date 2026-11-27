@@ -3,7 +3,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { parse } from '../schemas';
+import { parse, validate } from '../schemas';
 
 export const configDir = () =>
   path.join(
@@ -84,7 +84,7 @@ export function readConfig() {
     return parse('omarchyConfig', readOwned(configFile(), true));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      return { names: {} } as ReturnType<typeof parse<'omarchyConfig'>>;
+      return validate('omarchyConfig', {});
     throw error;
   }
 }

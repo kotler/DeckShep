@@ -7,6 +7,7 @@ export const windowControls = [
   'back',
 ] as const;
 export type WindowProvider = 'codex' | 'claude';
+export type PositionMode = 'fixed' | 'dynamic';
 export interface WindowRef {
   instance: string;
   stableId: string;
@@ -25,6 +26,7 @@ export type WindowAgent = WindowActivity & {
   nickname?: string;
 };
 export interface WindowObservation {
+  positionMode: PositionMode;
   instance: string;
   windows: Set<string>;
   focusable: Set<string>;
@@ -87,6 +89,7 @@ export class WindowRoster {
       });
       this.label(agent);
     }
+    if (next.positionMode === 'dynamic' && this.hasGaps) this.collapse();
   }
   private label(agent: WindowAgent): void {
     const base =
@@ -110,7 +113,11 @@ export class WindowRoster {
   get pages(): number {
     return Math.max(1, Math.ceil(this.slots.length / 5));
   }
-  collapse(): void {
+  get hasGaps(): boolean {
+    return this.slots.some((slot) => slot.gap);
+  }
+  collapse(): boolean {
+    if (this.slots.some((slot) => !slot.agent && !slot.gap)) return false;
     const cursor = this.slots.findIndex(
       (slot) => slot.id === this.lastAttention,
     );
@@ -119,6 +126,7 @@ export class WindowRoster {
         this.slots.slice(0, cursor).findLast((slot) => !slot.gap)?.id ?? null;
     this.slots = this.slots.filter((slot) => !slot.gap);
     this.page = Math.min(this.page, this.pages - 1);
+    return true;
   }
   attention(active: string | null) {
     const ranked = attentionCandidates(

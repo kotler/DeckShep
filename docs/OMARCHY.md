@@ -33,7 +33,7 @@ The five top keys show the provider, project and agent status. They use the Rex 
 | --- | --- |
 | 1 · **Attention** | Shows the reason and destination. It visits another window with a waiting question or permission first, then an error, then a finished reply. Repeated presses cycle within the highest available priority across pages. **No target** means there is nothing verified to visit in another window. |
 | 2 · **Page** | Shows the current page and total agent count, for example **Page 1/2** and **6 agents**. An extra line gives the unmatched count when needed. Press to see the next group of five windows. Desktop focus stays put. If discovery is unavailable, the key shows **Offline**. |
-| 3 · **Collapse** | Appears after a window closes. It closes gaps between the surviving keys. New windows append until you press it. |
+| 3 · **Pin / Collapse** | Hold for about half a second to switch between **Fixed** and **Dynamic** positions. Fixed is the default. A short press on **Collapse** closes confirmed gaps. Dynamic closes them automatically. The key shows the current mode and remembers it across restarts. |
 | 4 · **Back** | Returns to the window you were in before the first deck jump. Editor → Codex → Claude → Back returns to the editor. Switching focus yourself ends that trip. |
 | 5 | Unassigned. Available for your own OpenDeck action. |
 
@@ -48,6 +48,8 @@ The ID is used to verify which loaded root thread the foreground CLI displays. T
 ## Verification
 
 The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
+
+Codex CLI 0.172.0 with its default title showed **Working**, **Done**, **Ready** and **Waiting** against a local mock provider. Attention visited both a finished reply and a choice question. Answering the question cleared the badge. [Codex 0.172 validation](validation/2026-11-27-omarchy-codex.md)
 
 On a physical MK.2, the owner confirmed that a first-row key brought its terminal forward and that **Back** worked. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
 

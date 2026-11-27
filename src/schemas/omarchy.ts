@@ -38,6 +38,7 @@ export const omarchySchemas = {
     .array(z.object({ instance: instanceId, wl_socket: z.string().max(255) }))
     .max(64),
   omarchyConfig: z.object({
+    positionMode: z.enum(['fixed', 'dynamic']).default('fixed'),
     codex: settings.optional(),
     claude: settings.optional(),
     names: z.record(z.string().max(196), z.string().max(64)).default({}),

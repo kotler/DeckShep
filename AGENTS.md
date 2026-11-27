@@ -74,7 +74,8 @@ or hardware behavior.
 - For Omarchy discovery, focus, provider setup and OpenDeck packaging, follow the
   Linux guide. Attention visits other windows with waiting requests first, then
   errors, then unseen finished replies. Page carries the agent count. Leave row
-  two, key five unassigned. [Linux guide](docs/OMARCHY.md)
+  two, key five unassigned. A hold on Collapse switches fixed and dynamic
+  positions. Keep discovery automatic in both modes. [Linux guide](docs/OMARCHY.md)
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.
 - Herdr App navigation: ADR 0004/0007/0008, `docs/plans/HERDR-APP-PLAN.md` and
