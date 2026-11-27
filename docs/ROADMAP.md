@@ -14,7 +14,7 @@ The two-page fixture covers a held key changing targets, automatic compaction, a
 
 Give an active desktop conversation its own agent key. The first milestone for each app is to distinguish two conversations in the same project and focus the correct one from the deck, including when both share an app window. Add Waiting and Attention when the app exposes a verifiable pending request for that conversation.
 
-Start by checking what each desktop app exposes for identifying conversations and bringing one to the foreground. Use those findings to choose the first app and OS pairing.
+Start with Codex on Linux. Its documented deep link opens an existing chat by ID. The next test is to switch between two chats in one window and independently verify the selected ID after each jump. The installed Claude Desktop package has a candidate route that still needs a native test. [Desktop discovery findings and test plan](plans/DESKTOP-AGENT-DISCOVERY.md)
 
 ## 3. Microphone button in row three
 
