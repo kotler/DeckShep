@@ -360,6 +360,27 @@ test('metadata and profile boundaries reject ambiguous, private or malformed dat
   );
 });
 
+test('Codex accepts only its selected managed copy with the opted-in CLI bytes', async (t) => {
+  const { managedCodexImage } = require('../../src/omarchy/codex-image');
+  const dir = await temp(t);
+  const executable = path.join(dir, 'original'),
+    hooks = path.join(dir, 'hooks.json');
+  const base = path.join(dir, 'packages/app-server-daemon/current/bin');
+  fs.mkdirSync(base, { recursive: true });
+  const managed = path.join(base, 'codex'),
+    unrelated = path.join(dir, 'other');
+  for (const file of [executable, managed, unrelated])
+    fs.writeFileSync(file, 'fixture v1');
+  const setup = { executable, hooks, epoch: randomUUID() };
+  assert.equal(managedCodexImage(managed, setup), true);
+  assert.equal(managedCodexImage(managed, setup), true);
+  assert.equal(managedCodexImage(unrelated, setup), false);
+  fs.writeFileSync(managed, 'fixture v2');
+  assert.equal(managedCodexImage(managed, setup), false);
+  fs.writeFileSync(executable, 'fixture v2');
+  assert.equal(managedCodexImage(managed, setup), true);
+});
+
 test('Codex waiting binds a window thread reference to the connected daemon, current request and live blocking flag', async (t) => {
   const { WebSocketServer } = require('ws'),
     http = require('node:http');
@@ -395,11 +416,13 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     server.close();
   });
   const methods = [];
+  const worker = randomUUID();
   let flags = ['waitingOnApproval'],
     threadStatus = 'active',
     ids = [session],
     swap = false,
     loadAnother = false,
+    workerSource = 'thread_title',
     origin = { source: 'cli', parentThreadId: null };
   const procRoot = path.join(dir, 'proc'),
     proc = new Procfs(procRoot);
@@ -451,6 +474,26 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
         result = { data: ids, nextCursor: null };
       else if (msg.method === 'thread/read') {
         assert.equal(msg.params.includeTurns, false);
+        if (msg.params.threadId === worker) {
+          s.send(
+            JSON.stringify({
+              id: msg.id,
+              result: {
+                thread: {
+                  id: worker,
+                  cwd: a.cwd,
+                  source: 'vscode',
+                  originator: 'codex-tui',
+                  threadSource: workerSource,
+                  parentThreadId: null,
+                  attachedToThreadId: null,
+                  status: { type: 'active', activeFlags: [] },
+                },
+              },
+            }),
+          );
+          return;
+        }
         result = {
           thread: {
             id: session,
@@ -476,6 +519,21 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   });
   const untitled = (readPeers = peers) =>
     codexActivity(a, { title: '' }, cfg, proc, readPeers);
+  const staleSession = randomUUID(),
+    old = JSON.parse(
+      readOwned(
+        path.join(dir, 'deckshep-omarchy', 'codex-' + session + '.json'),
+        true,
+      ),
+    );
+  writeOwned(
+    path.join(dir, 'deckshep-omarchy', 'codex-' + staleSession + '.json'),
+    { ...old, session: staleSession, pid: 32 },
+  );
+  proc.stat = (pid) => {
+    if (pid === 32) throw Error('Process unavailable');
+    return { start: '42', parent: 1 };
+  };
   assert.deepEqual(await untitled(), await activity());
   const secondPeer = (inode) => async () =>
     (await peers()) + '\n' + 'u_str ESTAB 0 0 ' + socket + ' 103 * ' + inode;
@@ -497,6 +555,10 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     },
   );
   ids = [session, randomUUID()];
+  assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });
+  ids = [session, worker];
+  assert.deepEqual(await untitled(), await activity());
+  workerSource = 'user';
   assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });
   ids = [randomUUID()];
   assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });

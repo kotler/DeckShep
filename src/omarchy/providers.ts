@@ -24,6 +24,7 @@ import {
   type WindowProvider,
 } from '../domain/omarchy';
 import { DaemonRpc } from '../agents/codex/daemon';
+import { managedCodexImage } from './codex-image';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
 type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
 export const hookEvents = {
@@ -72,7 +73,11 @@ export function recordHook(
   const image = executableId(config.executable);
   for (let i = 0; i < 10 && parent > 1; i++) {
     const fact = proc.stat(parent);
-    if (executableId(proc.file(parent, 'exe')) !== image) {
+    const exe = proc.file(parent, 'exe');
+    if (
+      executableId(exe) !== image &&
+      !(provider === 'codex' && managedCodexImage(exe, config))
+    ) {
       parent = fact.parent;
       continue;
     }
@@ -197,14 +202,15 @@ async function codexEndpoint(
   agent: ProcessAgent,
   event: RecordData,
   proc: Procfs,
-  executable: string,
-  hooksFile: string,
+  setup: NonNullable<ReturnType<typeof readConfig>['codex']>,
   peers: () => Promise<string>,
   untitled: boolean,
 ) {
   if (
     proc.stat(event.pid).start !== event.start ||
-    executableId(proc.file(event.pid, 'exe')) !== executableId(executable)
+    (executableId(proc.file(event.pid, 'exe')) !==
+      executableId(setup.executable) &&
+      !managedCodexImage(proc.file(event.pid, 'exe'), setup))
   )
     throw Error('Provider changed');
   const listingPeers = await peers();
@@ -227,7 +233,7 @@ async function codexEndpoint(
     throw Error('Provider unavailable');
   const listen = args[args.indexOf('--listen') + 1];
   const standard = path.join(
-    path.dirname(hooksFile),
+    path.dirname(setup.hooks),
     'app-server-control',
     'app-server-control.sock',
   );
@@ -282,6 +288,14 @@ function codexThreadActivity(
     attentionId: event.session + '/' + event.request,
   };
 }
+function liveReporter(proc: Procfs, event: RecordData): boolean {
+  try {
+    return proc.stat(event.pid).start === event.start;
+  } catch {
+    // A stale report may outlive its process or its PID may have another owner.
+    return false;
+  }
+}
 export async function codexActivity(
   agent: ProcessAgent,
   window: ClientWindow,
@@ -310,7 +324,7 @@ export async function codexActivity(
         event.provider !== 'codex' ||
         event.session !== session ||
         event.epoch !== setup.epoch ||
-        proc.stat(event.pid).start !== event.start
+        !liveReporter(proc, event)
       )
         continue;
       if (owner && (event.pid !== owner.pid || event.start !== owner.start))
@@ -328,34 +342,42 @@ export async function codexActivity(
   }
   if (!owner) return focusOnly;
   const readEndpoint = () =>
-    codexEndpoint(
-      agent,
-      owner,
-      proc,
-      setup.executable,
-      setup.hooks,
-      peers,
-      !prefix,
-    );
+    codexEndpoint(agent, owner, proc, setup, peers, !prefix);
   const endpoint = await readEndpoint();
   if (!endpoint.eligible) return focusOnly;
   const rpc = new DaemonRpc(endpoint.path);
   const deadline = setTimeout(() => rpc.close(), 900);
   try {
     await rpc.connect();
-    const matches = ((await loadedIds(rpc)) as string[]).filter((id) =>
-      id.startsWith(prefix),
+    const loaded: string[] = await loadedIds(rpc);
+    const matches = loaded.filter((id) =>
+      prefix ? id.startsWith(prefix) : records.has(id),
     );
     if (matches.length !== 1) return focusOnly;
     const [session] = matches;
     const event = records.get(session);
     if (!event) return focusOnly;
-    const t = (
-      await rpc.request('thread/read', {
-        threadId: session,
-        includeTurns: false,
-      })
-    )?.thread;
+    const readThread = async (threadId: string) =>
+      (await rpc.request('thread/read', { threadId, includeTurns: false }))
+        ?.thread;
+    if (!prefix && loaded.length > 1) {
+      // Codex 0.172 starts one internal title-generation thread alongside a
+      // new conversation. Every other extra thread remains ambiguous.
+      if (loaded.length !== 2) return focusOnly;
+      const other = loaded.find((id) => id !== session)!;
+      const title = await readThread(other);
+      if (
+        title?.id !== other ||
+        title.threadSource !== 'thread_title' ||
+        title.source !== 'vscode' ||
+        title.originator !== 'codex-tui' ||
+        title.cwd !== agent.cwd ||
+        title.parentThreadId !== null ||
+        title.attachedToThreadId !== null
+      )
+        return focusOnly;
+    }
+    const t = await readThread(session);
     // The 0.171 app-server also reports vscode for terminal threads. Require
     // native TUI provenance and an unattached user thread for that source.
     const appServerTui =
@@ -366,7 +388,12 @@ export async function codexActivity(
     if (
       t?.id !== session ||
       t.cwd !== agent.cwd ||
-      !(t.source === 'cli' || appServerTui) ||
+      !(
+        (t.source === 'cli' &&
+          (t.threadSource === undefined || t.threadSource === 'user') &&
+          t.attachedToThreadId == null) ||
+        appServerTui
+      ) ||
       t.parentThreadId !== null
     )
       return focusOnly;
@@ -374,7 +401,11 @@ export async function codexActivity(
     if (activity.state === 'unknown') return focusOnly;
     if (!prefix) {
       const latest = await loadedIds(rpc);
-      if (latest.length !== 1 || latest[0] !== session) return focusOnly;
+      if (
+        latest.length !== loaded.length ||
+        !loaded.every((id) => latest.includes(id))
+      )
+        return focusOnly;
     }
     const finalEndpoint = await readEndpoint();
     const again = record('codex', session);
