@@ -1,6 +1,6 @@
 # DeckShep for Omarchy
 
-The Linux preview gives ordinary coding-agent terminal windows keys on a Stream Deck MK.2 through OpenDeck. A direct Foot window is the simplest starting point. Start Codex or Claude as usual in two windows, including two in the same project. DeckShep finds running agents when the profile appears and reconciles later launches and exits.
+The Linux preview gives coding-agent terminals and the Codex and Claude desktop apps keys on a Stream Deck MK.2 through OpenDeck. Open a supported desktop app or start Codex or Claude in a configured terminal. DeckShep discovers windows when the profile appears and follows later launches and exits.
 
 ## Set up the preview
 
@@ -21,6 +21,23 @@ The profile command adds a new **Omarchy** profile for an existing device. With 
 
 ## Window discovery
 
+### Desktop apps
+
+Open the native Codex or Claude app and select the **Omarchy** profile. A first-row key labeled **Codex app** or **Claude app** brings that window forward. Press **Back** to return to the window where you started. This works with the Omarchy packages `openai-codex-desktop` and `claude-desktop`. Desktop window discovery checks the compositor window, its owning process and the installed package executable. It works independently of terminal setup.
+
+To try individual chat keys, run either command below from the installed plugin directory. Each command enables read-only accessibility discovery for that app. It requires Python 3, PyGObject and AT-SPI on the Linux desktop.
+
+```sh
+node bin/deckshep.cjs desktop enable codex
+node bin/deckshep.cjs desktop enable claude
+```
+
+Use one window of that app in its default profile and open the chat sidebar. When the app exposes a local conversation route or a navigation link with a chat ID, DeckShep gives it a **Chat** key labeled with the last five characters of its ID. The key raises the window or opens the app’s link to that conversation. DeckShep checks the foreground window and reads the selected chat ID again before recording the jump. **Focus unknown** means the app did not confirm that destination. **Back** returns to the original chat when its ID is available.
+
+Several windows of the same app, a custom app profile, or a view without identifiable chats get window keys. If a previously readable app stops responding, its chat keys become **Unmatched** until discovery recovers. Desktop keys provide navigation. Waiting and Attention use verified terminal activity. Chat discovery reads route and selection metadata and keeps the IDs in memory. Use `desktop disable codex` or `desktop disable claude` to return that app to window keys. [Desktop conversation discovery](plans/DESKTOP-AGENT-DISCOVERY.md)
+
+### Terminals
+
 DeckShep checks the native executable, process start time, foreground process group, terminal device, process ancestry and the emulator's owned PTY master. It joins these to a mapped compositor window and focuses only by instance and stable ID. **Page** counts detected agents and shows how many still need a window match. A project name supplies a caption. Run `node /path/to/bin/deckshep.cjs name "API review"` in the window to give it a nickname, or omit the name to clear it.
 
 Standalone Foot works with the ordinary terminal launcher. For shared-server Foot, configure your terminal shortcut once to run `node /path/to/bin/deckshep.cjs footclient` in place of `footclient`. It passes a fresh Wayland toplevel tag to Foot and to that window's shell. Both sides must agree. Existing untagged shared-server windows with multiple PTYs remain unmatched. Ghostty, Alacritty and kitty can also match a single window with one verified PTY. Waiting is enabled for Foot and Alacritty. Matching Ghostty and kitty windows have focus keys while tab visibility remains unverified. A multiplexer, an inaccessible process or a shared emulator with ambiguous windows can prevent matching. [Foot client options](https://man.archlinux.org/man/footclient.1.en) · [Hyprland window IDs and tags](https://github.com/hyprwm/Hyprland/blob/v0.56.2/src/debug/HyprCtl.cpp)
@@ -32,7 +49,7 @@ The five top keys show the provider, project and agent status. They use the Rex 
 | Row two | What it does |
 | --- | --- |
 | 1 · **Attention** | Shows the reason and destination. It visits another window with a waiting question or permission first, then an error, then a finished reply. Repeated presses cycle within the highest available priority across pages. **No target** means there is nothing verified to visit in another window. |
-| 2 · **Page** | Shows the current page and total agent count, for example **Page 1/2** and **6 agents**. An extra line gives the unmatched count when needed. Press to see the next group of five windows. Desktop focus stays put. If discovery is unavailable, the key shows **Offline**. |
+| 2 · **Page** | Shows the current page and agent count. When a whole desktop window has a key, the total reads **targets** and includes those windows. An extra line shows unmatched agents when needed. Press to see the next five keys. If discovery is unavailable, the key shows **Offline**. |
 | 3 · **Pin / Collapse** | Hold for about half a second to switch between **Fixed** and **Dynamic** positions. Fixed is the default. A short press on **Collapse** closes confirmed gaps. Dynamic closes them automatically. The key shows the current mode and remembers it across restarts. |
 | 4 · **Back** | Returns to the window you were in before the first deck jump. Editor → Codex → Claude → Back returns to the editor. Switching focus yourself ends that trip. |
 | 5 | Unassigned. Available for your own OpenDeck action. |

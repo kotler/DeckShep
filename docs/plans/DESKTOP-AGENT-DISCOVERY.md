@@ -1,12 +1,12 @@
 # Desktop conversation discovery on Omarchy
 
-Start with Codex on Linux. It has a documented link for an existing local chat and a command a tester can use to verify which chat opened.
+The Omarchy preview automatically discovers native app windows. Individual chat keys are opt-in and require a local conversation ID from the app’s Linux accessibility tree. [Setup and key behavior](../OMARCHY.md#desktop-apps)
 
 ## Codex
 
 `codex://threads/<thread-id>` opens a local chat by its technical ID. **Copy chat deep link** (`Ctrl+Alt+L` by default on Linux) copies the current chat’s link. [OpenAI desktop commands](https://learn.chatgpt.com/docs/app/commands#deep-links)
 
-The App Server’s `thread/list` returns stored threads. Set `useStateDbOnly` to `true` to skip scanning session logs to repair metadata. `thread/loaded/list` returns IDs in memory on the queried server. DeckShep still needs to identify which threads belong to the desktop app and which one its foreground window displays. [App Server thread lists](https://learn.chatgpt.com/docs/app-server#list-loaded-threads)
+The App Server’s `thread/list` returns stored threads and `thread/loaded/list` returns IDs in memory on the queried server. DeckShep obtains desktop membership from the desktop view. The Linux app uses `/local/<thread-id>` internally. The reader accepts a local document route or a local link in the app’s navigation landmark. [App Server thread lists](https://learn.chatgpt.com/docs/app-server#list-loaded-threads)
 
 ## Claude Code
 
@@ -14,6 +14,12 @@ Desktop and the CLI keep separate session lists. `claude agents --json` reports 
 
 The installed Linux package `claude-desktop` 6.28899.6-1 handles `claude://code/continue?session=<desktop-id>` for `local_…` IDs. With the OS entry points enabled, it searches nonarchived sessions for that exact ID. The handler returns before the lookup completes. A miss opens the Code landing page. See `app.asar`, `.vite/build/index.chunk-DqepnCaA.js`, functions `U8i` and `J8i`. The separate `claude-code-url-handler.desktop` sends `claude-cli` links to the CLI. Anthropic’s public desktop guide documents `claude://code/new`. [Claude Desktop links](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link)
 
-## Proposed focus test
+## Selection and verification
 
-In an isolated Codex window, alternate between two chats in the same project, starting each jump from another window. Check the foreground window and freshly copied chat ID after each jump. Include an archived ID and a terminal-only chat to test roster membership. For automatic confirmation, test whether Linux accessibility exposes the selected chat’s ID without reading conversation text. Keep focus unconfirmed when only the app window can be verified. [Linux accessibility hyperlink API](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Hyperlink.get_uri.html)
+DeckShep checks the compositor PID, the package executable and the owner of the default app profile before querying a single accessibility frame. The reader requests Chromium’s `URI` document attribute and local navigation links. A selected document route and the sidebar’s current link must agree when both are present. Claude Desktop can have a local shell document alongside the Code surface. Only one visible provider document can establish chat identity. [Linux accessibility document API](https://gnome.pages.gitlab.gnome.org/at-spi2-core/devel-docs/doc-org.a11y.atspi.Document.html) · [Chromium Linux document attributes](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/ui/accessibility/platform/ax_platform_node_auralinux.cc) · [Linux accessibility hyperlink API](https://gnome.pages.gitlab.gnome.org/at-spi2-core/libatspi/method.Hyperlink.get_uri.html)
+
+On November 27, 2026, the packaged plugin discovered Codex Desktop 26.1120.50957 and Claude Desktop 6.28899.6 on native Hyprland 0.56.2. A virtual OpenDeck host pressed both window keys and Back. The compositor confirmed the exact PID and stable window ID of Codex, Claude and the originating editor. The run used temporary homes and private PID, network, Wayland and D-Bus namespaces.
+
+Two test-owned Codex threads in the same project completed turns against an offline mock. Passing their existing deep links to signed-out Codex produced no selected thread ID. Opening the Code entry point in signed-out Claude exposed no local conversation. Both apps kept window keys. A separate native Chromium fixture exposed two local links in one window, and DeckShep independently read the selected ID before and after switching. Controller fixtures cover both app routes, Back to a conversation, stale presses and ignored links.
+
+The remaining native check is to alternate between two signed-in chats in each provider and confirm the actual chat selected after each press. Navigation and activity evidence are separate. Desktop Waiting and Attention require a verified pending request for a specific chat.

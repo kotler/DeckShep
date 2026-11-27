@@ -1,6 +1,6 @@
 # DeckShep roadmap
 
-The layout examples use the 15-key Omarchy profile. The Pin toggle is implemented in the preview. Desktop conversations and voice input are the next two milestones.
+The 15-key Omarchy preview includes the Pin toggle and desktop window navigation. Individual desktop chat navigation is in preview. Voice input is planned.
 
 ## 1. Pin toggle in row two
 
@@ -14,7 +14,7 @@ The two-page fixture covers a held key changing targets, automatic compaction, a
 
 Give an active desktop conversation its own agent key. The first milestone for each app is to distinguish two conversations in the same project and focus the correct one from the deck, including when both share an app window. Add Waiting and Attention when the app exposes a verifiable pending request for that conversation.
 
-Start with Codex on Linux. Its documented deep link opens an existing chat by ID. The next test is to switch between two chats in one window and independently verify the selected ID after each jump. The installed Claude Desktop package has a candidate route that still needs a native test. [Desktop discovery findings and test plan](plans/DESKTOP-AGENT-DISCOVERY.md)
+Both Linux desktop apps now get window keys automatically. Opt-in conversation keys use local chat IDs exposed through the Linux accessibility API. Back can return to an identified chat in the same window. Signed-in two-chat verification and per-conversation activity are still open for each provider. [Desktop setup](OMARCHY.md#desktop-apps) · [Discovery and validation](plans/DESKTOP-AGENT-DISCOVERY.md)
 
 ## 3. Microphone button in row three
 
