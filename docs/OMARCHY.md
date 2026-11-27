@@ -13,7 +13,7 @@ node bin/deckshep.cjs enable codex
 node bin/deckshep.cjs enable claude
 ```
 
-Run `enable` for each provider you use. For Codex status and Attention, open Codex, review and trust the DeckShep entries in `/hooks`, then open the `/title` picker. Select **Thread ID** as the only title item and save. Codex remembers that choice for future windows. Launch `codex` normally so it can use its local app-server daemon. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
+Run `enable` for each provider you use. For Codex status and Attention, review and trust the DeckShep entries in `/hooks`. Launch `codex` normally so it can use its local app-server daemon. With one connected terminal and one loaded conversation, DeckShep can match them automatically after a trusted hook runs. For several Codex terminals sharing a daemon, select **Thread ID** as the only item in the `/title` picker and save. Codex remembers that choice for future windows. A session running with an embedded server still gets a focus key. [Codex terminal title settings](https://developers.openai.com/codex/cli/slash-commands/#configure-terminal-title-items-with-title)
 
 If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
@@ -27,7 +27,7 @@ Standalone Foot works with the ordinary terminal launcher. For shared-server Foo
 
 ## Waiting and navigation
 
-The five top keys show the provider, project and agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Waiting** is amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs the saved Thread ID title and a verified daemon connection for these states. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns.
+The five top keys show the provider, project and agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Waiting** is amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs a verified connection to the daemon hosting its conversation. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns.
 
 | Row two | What it does |
 | --- | --- |
@@ -41,7 +41,7 @@ On an older Omarchy profile, the former **Status** action goes blank after the p
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
-Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. For Codex, DeckShep reads the thread ID from the terminal title supplied by the CLI.
+Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. For Codex, DeckShep uses the CLI's structured Thread ID title when available. With the default title it verifies that the foreground CLI is the daemon's only external client and that the daemon's only loaded thread matches the trusted hook. It repeats both checks before showing a status. A second client or loaded thread makes this automatic match ambiguous.
 
 The ID is used to verify which loaded root thread the foreground CLI displays. The daemon must own the request and its socket, connect to that CLI, and report the matching blocking flag. If the daemon identifies a generic app-server thread as coming from another client, the window keeps its focus key and stays out of Attention. DeckShep stores only request identity and process metadata in its private runtime directory. Diagnostics omit window titles, prompt text and project paths. [Codex hook events](https://developers.openai.com/codex/hooks) · [Claude hook events](https://code.claude.com/docs/en/hooks)
 

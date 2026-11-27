@@ -21,7 +21,7 @@ const {
   recordHook,
   claudeActivity,
   activityStillCurrent,
-  socketPair,
+  listenerPeers,
 } = require('../../src/omarchy/providers');
 const {
   readConfig,
@@ -339,22 +339,17 @@ test('metadata and profile boundaries reject ambiguous, private or malformed dat
     ]),
     undefined,
   );
-  assert.equal(
-    socketPair(
-      'u_str ESTAB 0 0 * 123 * 456',
-      new Set(['123']),
-      new Set(['456']),
-    ),
-    true,
+  const listener = '/tmp/test listener.sock',
+    edges = [
+      'u_str ESTAB 0 0 * 123 ' + listener + ' 456',
+      'u_str ESTAB 0 0 ' + listener + ' 456 * 123',
+      'u_str ESTAB 0 0 * 789 /tmp/other 111',
+    ].join('\n');
+  assert.deepEqual(
+    listenerPeers(edges, listener, new Set(['456'])),
+    new Set(['123']),
   );
-  assert.equal(
-    socketPair(
-      'u_str ESTAB 0 0 * 123 * 456',
-      new Set(['444']),
-      new Set(['456']),
-    ),
-    false,
-  );
+  assert.throws(() => listenerPeers(edges, listener, new Set()), /changed/);
   const profile = openDeckProfile('elgato_1');
   assert.equal(profile.keys.length, 15);
   assert.equal(profile.keys[8].context, 'elgato_1.Omarchy.Keypad.8.0');
@@ -404,6 +399,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     threadStatus = 'active',
     ids = [session],
     swap = false,
+    loadAnother = false,
     origin = { source: 'cli', parentThreadId: null };
   const procRoot = path.join(dir, 'proc'),
     proc = new Procfs(procRoot);
@@ -417,6 +413,10 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     );
   }
   fs.symlinkSync('socket:[102]', path.join(procRoot, '31', 'fd', '5'));
+  fs.symlinkSync('socket:[103]', path.join(procRoot, '31', 'fd', '6'));
+  const readerFds = path.join(procRoot, String(process.pid), 'fd');
+  fs.mkdirSync(readerFds, { recursive: true });
+  fs.symlinkSync('socket:[104]', path.join(readerFds, '4'));
   fs.mkdirSync(path.join(procRoot, '31', 'net'));
   fs.writeFileSync(
     path.join(procRoot, '31', 'net', 'unix'),
@@ -460,6 +460,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
           },
         };
         if (swap) hook('PostToolUse', 'Bash');
+        if (loadAnother) ids.push(randomUUID());
       } else assert.fail('unexpected provider call');
       s.send(JSON.stringify({ id: msg.id, result }));
     }),
@@ -473,6 +474,37 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
     state: 'approval',
     attentionId: approval,
   });
+  const untitled = (readPeers = peers) =>
+    codexActivity(a, { title: '' }, cfg, proc, readPeers);
+  assert.deepEqual(await untitled(), await activity());
+  const secondPeer = (inode) => async () =>
+    (await peers()) + '\n' + 'u_str ESTAB 0 0 ' + socket + ' 103 * ' + inode;
+  assert.deepEqual(await untitled(secondPeer('104')), await activity());
+  assert.deepEqual(await untitled(secondPeer('105')), {
+    state: 'unknown',
+    attentionId: null,
+  });
+  assert.deepEqual(
+    await codexActivity(a, w, cfg, proc, secondPeer('105')),
+    await activity(),
+  );
+  let reads = 0;
+  assert.deepEqual(
+    await untitled(() => (++reads === 1 ? peers() : secondPeer('105')())),
+    {
+      state: 'unknown',
+      attentionId: null,
+    },
+  );
+  ids = [session, randomUUID()];
+  assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });
+  ids = [randomUUID()];
+  assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });
+  ids = [session];
+  loadAnother = true;
+  assert.deepEqual(await untitled(), { state: 'unknown', attentionId: null });
+  loadAnother = false;
+  ids = [session];
   assert.equal(
     activityStillCurrent(
       a,
@@ -503,6 +535,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
   assert.deepEqual(await activity(), { state: 'ready', attentionId: null });
   hook('Stop');
   const finished = await activity();
+  assert.deepEqual(await untitled(), finished);
   assert.equal(finished.state, 'done');
   assert.ok(finished.attentionId);
   assert.ok(activityStillCurrent(a, cfg, finished, proc));

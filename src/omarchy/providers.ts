@@ -170,22 +170,28 @@ function socketIds(proc: Procfs, pid: number): Set<string> {
   }
   return ids;
 }
-export function socketPair(
+// ss -xHn reports both ends of established Unix streams. Match the actual
+// listener path as a daemon may also serve unrelated sockets.
+export function listenerPeers(
   listing: string,
-  client: Set<string>,
+  listener: string,
   server: Set<string>,
-): boolean {
-  return listing.split('\n').some((line) => {
-    const fields = line.trim().split(/\s+/);
-    // ss -xHn: Netid State Recv-Q Send-Q Local-address Port Peer-address Port.
-    return (
-      fields[0] === 'u_str' &&
-      fields[1] === 'ESTAB' &&
-      fields.length >= 8 &&
-      client.has(fields[5]) &&
-      server.has(fields[7])
-    );
-  });
+): Set<string> {
+  const peers = new Set<string>();
+  for (const line of listing.split('\n')) {
+    const row =
+      /^\s*u_str\s+ESTAB\s+\d+\s+\d+\s+(.+?)\s+(\d+)\s+(.+?)\s+(\d+)\s*$/.exec(
+        line,
+      );
+    if (!row) continue;
+    const [, local, localId, remote, remoteId] = row;
+    if (local !== listener && remote !== listener) continue;
+    const localServer = local === listener;
+    if (!server.has(localServer ? localId : remoteId))
+      throw Error('Provider changed');
+    peers.add(localServer ? remoteId : localId);
+  }
+  return peers;
 }
 async function codexEndpoint(
   agent: ProcessAgent,
@@ -194,15 +200,16 @@ async function codexEndpoint(
   executable: string,
   hooksFile: string,
   peers: () => Promise<string>,
+  untitled: boolean,
 ) {
   if (
     proc.stat(event.pid).start !== event.start ||
     executableId(proc.file(event.pid, 'exe')) !== executableId(executable)
   )
     throw Error('Provider changed');
-  const server = socketIds(proc, event.pid);
-  if (!socketPair(await peers(), socketIds(proc, agent.pid), server))
-    throw Error('Provider unavailable');
+  const listingPeers = await peers();
+  const server = socketIds(proc, event.pid),
+    client = socketIds(proc, agent.pid);
   const listing = firstBytes(
     proc.file(event.pid, 'net/unix'),
     2_000_000,
@@ -241,7 +248,16 @@ async function codexEndpoint(
   const { safeSocket } = require('../agents/codex/daemon');
   safeSocket(socket);
   const stat = fs.lstatSync(socket, { bigint: true });
-  return { path: socket, identity: stat.dev + '/' + stat.ino };
+  const connected = [...listenerPeers(listingPeers, socket, server)];
+  if (!connected.some((id) => client.has(id)))
+    throw Error('Provider unavailable');
+  const reader = untitled ? socketIds(proc, process.pid) : undefined;
+  return {
+    path: socket,
+    identity: stat.dev + '/' + stat.ino,
+    eligible:
+      !reader || connected.every((id) => client.has(id) || reader.has(id)),
+  };
 }
 function codexThreadActivity(
   status: { type?: string; activeFlags?: unknown } | undefined,
@@ -274,31 +290,55 @@ export async function codexActivity(
   peers = () =>
     exec('/usr/bin/ss', ['-xHn'], { timeout: 700, maxBuffer: 2_000_000 }),
 ): Promise<WindowActivity> {
-  if (!config.codex || !window.title) return focusOnly;
-  const prefix: string = titlePrefix(window.title);
+  const setup = config.codex;
+  if (!setup) return focusOnly;
+  const prefix: string = window.title ? titlePrefix(window.title) : '';
   const files = fs.readdirSync(runtimeDir());
   if (files.length > 4096) return focusOnly;
   const candidates = files.filter(
     (f) =>
       f.startsWith('codex-' + prefix) && /^codex-[0-9a-f-]{36}\.json$/.test(f),
   );
-  if (candidates.length !== 1) return focusOnly;
-  const session = candidates[0].slice(6, -5),
-    event = record('codex', session);
-  if (
-    event.provider !== 'codex' ||
-    event.session !== session ||
-    event.epoch !== config.codex.epoch
-  )
-    return focusOnly;
-  const endpoint = await codexEndpoint(
-    agent,
-    event,
-    proc,
-    config.codex.executable,
-    config.codex.hooks,
-    peers,
-  );
+  if (prefix && candidates.length !== 1) return focusOnly;
+  const records = new Map<string, RecordData>();
+  let owner: RecordData | undefined;
+  for (const candidate of candidates) {
+    const session = candidate.slice(6, -5);
+    try {
+      const event = record('codex', session);
+      if (
+        event.provider !== 'codex' ||
+        event.session !== session ||
+        event.epoch !== setup.epoch ||
+        proc.stat(event.pid).start !== event.start
+      )
+        continue;
+      if (owner && (event.pid !== owner.pid || event.start !== owner.start))
+        return focusOnly;
+      owner = event;
+      records.set(session, event);
+    } catch (error) {
+      if (
+        !['ENOENT', 'ESRCH'].includes(
+          (error as NodeJS.ErrnoException).code ?? '',
+        )
+      )
+        throw error;
+    }
+  }
+  if (!owner) return focusOnly;
+  const readEndpoint = () =>
+    codexEndpoint(
+      agent,
+      owner,
+      proc,
+      setup.executable,
+      setup.hooks,
+      peers,
+      !prefix,
+    );
+  const endpoint = await readEndpoint();
+  if (!endpoint.eligible) return focusOnly;
   const rpc = new DaemonRpc(endpoint.path);
   const deadline = setTimeout(() => rpc.close(), 900);
   try {
@@ -306,7 +346,10 @@ export async function codexActivity(
     const matches = ((await loadedIds(rpc)) as string[]).filter((id) =>
       id.startsWith(prefix),
     );
-    if (matches.length !== 1 || matches[0] !== session) return focusOnly;
+    if (matches.length !== 1) return focusOnly;
+    const [session] = matches;
+    const event = records.get(session);
+    if (!event) return focusOnly;
     const t = (
       await rpc.request('thread/read', {
         threadId: session,
@@ -329,20 +372,17 @@ export async function codexActivity(
       return focusOnly;
     const activity = codexThreadActivity(t.status, event);
     if (activity.state === 'unknown') return focusOnly;
+    if (!prefix) {
+      const latest = await loadedIds(rpc);
+      if (latest.length !== 1 || latest[0] !== session) return focusOnly;
+    }
+    const finalEndpoint = await readEndpoint();
     const again = record('codex', session);
     if (
       JSON.stringify(again) !== JSON.stringify(event) ||
       proc.stat(agent.pid).start !== agent.start ||
-      (
-        await codexEndpoint(
-          agent,
-          event,
-          proc,
-          config.codex.executable,
-          config.codex.hooks,
-          peers,
-        )
-      ).identity !== endpoint.identity
+      !finalEndpoint.eligible ||
+      finalEndpoint.identity !== endpoint.identity
     )
       return focusOnly;
     return activity;
