@@ -199,6 +199,7 @@ export class Hyprland {
   async focus(target: WindowRef, beforeWrite: () => void): Promise<void> {
     if (
       this.instance !== target.instance ||
+      target.conversation !== undefined ||
       !stableId.safeParse(target.stableId).success
     )
       throw Error('Window changed');

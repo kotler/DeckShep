@@ -69,6 +69,8 @@ export interface ClientWindow {
   mapped: boolean;
   hidden: boolean;
   address: string;
+  initialClass?: WindowProvider;
+  class?: WindowProvider;
   xdgTag?: string;
   title?: string;
 }

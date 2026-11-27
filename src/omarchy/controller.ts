@@ -2,9 +2,12 @@ import type { TypedHostPort } from '../app/host-frame';
 import { deliver } from '../app/delivery';
 import { createPressGestures, type GestureKind } from '../app/press-gesture';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import { setTimeout as delay } from 'node:timers/promises';
 import {
   WindowRoster,
   windowControls,
+  windowRef,
+  selectionId,
   type PositionMode,
   type WindowActivity,
   type WindowRef,
@@ -43,6 +46,8 @@ interface Key {
 interface Jump {
   from: string | null;
   to: string;
+  window: string;
+  via?: string;
   observed: boolean;
   interrupted: boolean;
   sent: boolean;
@@ -122,8 +127,16 @@ export class WindowController {
     if (this.#active === id) return;
     this.#completion.interruptDwell();
     const jump = this.#jump;
-    if (jump?.sent && !jump.interrupted && id === jump.to) jump.observed = true;
-    else {
+    if (
+      jump?.sent &&
+      !jump.interrupted &&
+      (id === jump.to ||
+        (jump.to === jump.window && id?.split('/')[0] === jump.window))
+    )
+      jump.observed = true;
+    else if (jump?.sent && !jump.observed && id === jump.via) {
+      // A deep link may raise the window before its router changes chats.
+    } else {
       if (jump) jump.interrupted = true;
       this.roster.origin = null;
     }
@@ -168,10 +181,19 @@ export class WindowController {
       this.roster.origin = null;
       if (this.#jump) this.#jump.interrupted = true;
     }
-    if (address !== undefined)
-      this.observed(
-        this.source.addresses.get(address.replace(/^0x/, '')) ?? null,
-      );
+    if (address !== undefined) {
+      const window =
+        this.source.addresses.get(address.replace(/^0x/, '')) ?? null;
+      if (
+        window !== this.#active?.split('/')[0] &&
+        !(
+          this.#jump?.sent &&
+          this.#jump.to !== this.#jump.window &&
+          window === this.#jump.window
+        )
+      )
+        this.observed(window);
+    }
     this.drawAll();
   }
   async refresh(fresh = false): Promise<boolean> {
@@ -229,9 +251,14 @@ export class WindowController {
         binding = a.binding;
         icon = a.provider === 'codex' ? 'codex' : 'claude-code';
         lines = [
-          a.provider === 'codex' ? 'Codex' : 'Claude',
+          (a.provider === 'codex' ? 'Codex' : 'Claude') +
+            (a.surface ? ' app' : ''),
           keyCaption(r.caption(a.id)),
-          statusLabels[a.state],
+          a.surface
+            ? a.surface === 'app'
+              ? 'Window'
+              : 'Focus only'
+            : statusLabels[a.state],
         ];
         state = a.state;
         color =
@@ -272,15 +299,23 @@ export class WindowController {
         }
       } else if (control === 'back') {
         id = r.origin ?? undefined;
+        binding = r.slots.find((slot) => slot.id === id)?.agent?.binding ?? '';
         lines = ['Back'];
         dim = !id;
       } else if (control === 'page') {
         const count = s.live.size;
+        const windows = s.agents.filter(
+          (agent) => agent.surface === 'app',
+        ).length;
         lines = [
           `Page ${r.page + 1}/${r.pages}`,
-          `${count} ${count === 1 ? 'agent' : 'agents'}`,
+          windows
+            ? `${count} ${count === 1 ? 'target' : 'targets'}`
+            : `${count} ${count === 1 ? 'agent' : 'agents'}`,
         ];
         if (s.unmatched) lines.push(s.unmatched + ' unmatched');
+        else if (windows)
+          lines.push(windows === 1 ? '1 app window' : windows + ' app windows');
         dim = r.pages === 1;
       } else if (control === 'collapse') {
         const fixed = s.positionMode === 'fixed';
@@ -294,7 +329,7 @@ export class WindowController {
         context = [s.positionMode, r.slots.map((slot) => [slot.id, slot.gap])];
       if (dim) action = 'blank';
     }
-    const target = id && s ? { instance: s.instance, stableId: id } : null;
+    const target = id && s ? windowRef(s.instance, id) : null;
     const stamp = JSON.stringify([
       this.#online,
       this.#generation,
@@ -448,16 +483,24 @@ export class WindowController {
       }
       return;
     }
-    if (!target || !r.snapshot?.focusable.has(target.stableId)) return;
+    if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const jump: Jump = {
       from: this.#active,
-      to: target.stableId,
+      to: selectionId(target),
+      window: target.stableId,
+      via:
+        target.conversation && this.#active?.split('/')[0] !== target.stableId
+          ? (r.snapshot.displayed?.get(target.stableId) ?? target.stableId)
+          : undefined,
       sent: false,
       observed: false,
       interrupted: false,
     };
     this.#jump = jump;
     const revision = this.source.revision;
+    const binding = target.conversation
+      ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
+      : undefined;
     try {
       if (jump.to !== jump.from) {
         await deliver(guards, press, target, this.source.generation, (permit) =>
@@ -474,10 +517,31 @@ export class WindowController {
         );
         if (!jump.sent) throw Error('Focus unknown');
       }
+      let fresh = await this.refresh(true);
+      const deadline = performance.now() + 1000;
+      while (
+        target.conversation &&
+        fresh &&
+        jump.sent &&
+        !jump.interrupted &&
+        !jump.observed &&
+        this.#keys.get(key.id) === key &&
+        this.source.generation === press.generation &&
+        performance.now() < deadline
+      ) {
+        await delay(60);
+        fresh = await this.refresh(true);
+      }
       if (
-        !(await this.refresh(true)) ||
-        this.#active !== jump.to ||
+        !fresh ||
+        (target.conversation
+          ? this.#active !== jump.to
+          : this.#active?.split('/')[0] !== jump.window) ||
         (jump.sent && !jump.observed) ||
+        (target.conversation &&
+          (!binding ||
+            r.slots.find((slot) => slot.id === jump.to)?.agent?.binding !==
+              binding)) ||
         jump.interrupted ||
         this.#keys.get(key.id) !== key ||
         this.source.generation !== press.generation

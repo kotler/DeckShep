@@ -8,6 +8,7 @@ import {
 } from '../domain/omarchy';
 import { configFile, readConfig, withSettingsLock, writeOwned } from './files';
 import type { Hyprland } from './hyprland';
+import { DesktopApps } from './desktop-apps';
 import {
   Procfs,
   matchWindow,
@@ -108,17 +109,22 @@ export class WindowSource {
     config: Config;
     desktop: Desktop;
     result: WindowObservation;
+    apps: Awaited<ReturnType<DesktopApps['observe']>>;
   };
 
   readonly addresses = new Map<string, string>();
   constructor(
     readonly desktop: Hyprland,
     private readonly proc = new Procfs(),
+    private readonly desktopApps = new DesktopApps(proc),
   ) {}
   async snapshot(recheck = true): Promise<WindowObservation> {
     const config = readConfig(),
       desktop = await this.desktop.read();
-    const result = await discover(desktop, this.proc.agents(config), config);
+    const [result, apps] = await Promise.all([
+      discover(desktop, this.proc.agents(config), config),
+      this.desktopApps.observe(desktop.windows, config),
+    ]);
     if (
       this.desktop.revision !== desktop.revision &&
       this.desktop.instance === desktop.instance &&
@@ -131,7 +137,8 @@ export class WindowSource {
       JSON.stringify(readConfig()) !== JSON.stringify(config)
     )
       throw Error('Desktop changed');
-    this.proof = { config, desktop, result };
+    this.desktopApps.add(result, apps, config);
+    this.proof = { config, desktop, result, apps };
     this.addresses.clear();
     for (const w of desktop.windows)
       this.addresses.set(w.address.slice(2), w.stableId);
@@ -154,7 +161,7 @@ export class WindowSource {
   }
   focus: Hyprland['focus'] = (target, check) => {
     const proof = this.proof;
-    return this.desktop.focus(target, () => {
+    const valid = () => {
       if (
         !proof ||
         proof !== this.proof ||
@@ -163,10 +170,14 @@ export class WindowSource {
         JSON.stringify(readConfig()) !== JSON.stringify(proof.config)
       )
         throw Error('Desktop changed');
+      return proof;
+    };
+    const before = () => {
+      const proof = valid();
       const targetAgent = proof.result.agents.find(
         (a) => a.id === target.stableId,
       );
-      if (targetAgent) {
+      if (targetAgent && !targetAgent.surface) {
         const current = this.proc
           .agents(proof.config)
           .filter(
@@ -189,6 +200,13 @@ export class WindowSource {
           throw Error('Agent changed');
       }
       check();
-    });
+    };
+    const app = valid().apps.find((a) => a.window.stableId === target.stableId);
+    if (app)
+      return this.desktopApps.focus(app, target, before, (w, check) =>
+        this.desktop.focus(w, check),
+      );
+    if (target.conversation) throw Error('App changed');
+    return this.desktop.focus(target, before);
   };
 }

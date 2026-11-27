@@ -11,6 +11,18 @@ export type PositionMode = 'fixed' | 'dynamic';
 export interface WindowRef {
   instance: string;
   stableId: string;
+  conversation?: string;
+}
+export function windowRef(instance: string, id: string): WindowRef {
+  const [stableId, conversation] = id.split('/');
+  return conversation
+    ? { instance, stableId, conversation }
+    : { instance, stableId };
+}
+export function selectionId(target: WindowRef): string {
+  return target.conversation
+    ? target.stableId + '/' + target.conversation
+    : target.stableId;
 }
 export type WindowActivity =
   | { state: 'ready' | 'working' | 'unknown'; attentionId: null }
@@ -24,6 +36,7 @@ export type WindowAgent = WindowActivity & {
   provider: WindowProvider;
   project: string;
   nickname?: string;
+  surface?: 'app' | 'chat';
 };
 export interface WindowObservation {
   positionMode: PositionMode;
@@ -31,6 +44,8 @@ export interface WindowObservation {
   windows: Set<string>;
   focusable: Set<string>;
   active: string | null;
+  displayed?: Map<string, string>;
+  uncertain?: Set<string>;
   agents: WindowAgent[];
   live: Set<string>;
   unmatched: number;
@@ -68,7 +83,24 @@ export class WindowRoster {
     this.snapshot = next;
     if (this.origin && !next.focusable.has(this.origin)) this.origin = null;
     const byId = new Map(next.agents.map((agent) => [agent.id, agent]));
+    const occupied = new Set(this.slots.map((s) => s.id));
     for (const slot of this.slots) {
+      // A plain app window occupies its first chat's key as evidence becomes available.
+      if (slot.agent?.surface && !byId.has(slot.id)) {
+        const window = slot.id.split('/')[0];
+        const replacement = next.agents.find(
+          (a) =>
+            a.surface &&
+            a.id.split('/')[0] === window &&
+            (a.surface === 'app' || slot.agent?.surface === 'app') &&
+            !occupied.has(a.id),
+        );
+        if (replacement) {
+          occupied.delete(slot.id);
+          slot.id = replacement.id;
+          occupied.add(slot.id);
+        }
+      }
       slot.agent = byId.get(slot.id);
       if (slot.agent) {
         slot.members = slot.agent.members;
@@ -76,6 +108,7 @@ export class WindowRoster {
       }
       slot.gap =
         !slot.agent &&
+        !next.uncertain?.has(slot.id) &&
         (!next.windows.has(slot.id) ||
           !slot.members.some((key) => next.live.has(key)));
       byId.delete(slot.id);

@@ -19,7 +19,12 @@ export type GuardContext = Omit<PressContext, 'scope' | 'target'> & {
 };
 const targetKey = (target: GuardTarget) =>
   'stableId' in target
-    ? JSON.stringify(['window', target.instance, target.stableId])
+    ? JSON.stringify([
+        'window',
+        target.instance,
+        target.stableId,
+        target.conversation,
+      ])
     : JSON.stringify([
         target.window ?? null,
         target.session,

@@ -12,6 +12,10 @@ export async function buildOmarchy(
   const dest = path.join(directory, plugin + '.sdPlugin');
   const assets = path.join(root, 'com.kotl3r.deckshep.sdPlugin');
   fs.mkdirSync(path.join(dest, 'bin'), { recursive: true });
+  fs.copyFileSync(
+    path.join(root, 'native', 'omarchy-desktop.py'),
+    path.join(dest, 'bin', 'omarchy-desktop.py'),
+  );
   for (const item of ['assets', 'icon.png', 'action-icon.svg', 'loading.svg'])
     fs.cpSync(path.join(assets, item), path.join(dest, item), {
       recursive: true,
@@ -45,7 +49,8 @@ export async function buildOmarchy(
         Category: 'DeckShep for Omarchy',
         Icon: 'icon.png',
         CategoryIcon: 'action-icon.svg',
-        Description: 'Focus coding-agent terminal windows on Hyprland.',
+        Description:
+          'Focus coding agents in terminals and desktop apps on Hyprland.',
         CodePathLin: 'bin/plugin.cjs',
         SDKVersion: 2,
         OS: [{ Platform: 'linux' }],

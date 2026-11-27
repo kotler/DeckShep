@@ -17,6 +17,21 @@ import { clean } from '../domain/labels';
 
 async function main() {
   const [action, arg, ...rest] = process.argv.slice(2);
+  if (action === 'desktop') {
+    const [provider] = rest;
+    if (
+      !['enable', 'disable'].includes(arg) ||
+      rest.length !== 1 ||
+      (provider !== 'codex' && provider !== 'claude')
+    )
+      throw Error('Use desktop enable or disable with a provider');
+    withSettingsLock(() => {
+      const config = readConfig();
+      (config.desktopChats ??= {})[provider] = arg === 'enable';
+      writeOwned(configFile(), config);
+    });
+    return;
+  }
   if (action === 'footclient') {
     const tag = 'deckshep-' + randomBytes(16).toString('hex');
     const result = spawnSync(

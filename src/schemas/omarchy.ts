@@ -4,6 +4,36 @@ export const stableId = z.string().regex(/^[a-f0-9]{1,16}$/);
 export const instanceId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 const uuid = z.string().uuid();
 const provider = z.enum(['codex', 'claude']);
+const appClass = z
+  .string()
+  .transform((value) => {
+    switch (value.toLowerCase()) {
+      case 'chatgpt':
+      case 'codex':
+      case 'com.openai.codex':
+      case 'com.openai.chatgpt':
+        return 'codex' as const;
+      case 'claude':
+      case 'claude-desktop':
+      case 'com.anthropic.claude':
+        return 'claude' as const;
+      default:
+        return undefined;
+    }
+  })
+  .optional();
+export const desktopConversation = {
+  codex: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
+  claude: z.string().regex(/^local_[A-Za-z0-9-]{1,64}$/),
+};
+function desktopView(id: z.ZodString) {
+  return z
+    .object({
+      selected: id.nullable(),
+      chats: z.array(id).max(128),
+    })
+    .strict();
+}
 const file = z
   .string()
   .max(4096)
@@ -27,11 +57,15 @@ const client = z.object({
   mapped: z.boolean(),
   hidden: z.boolean(),
   address: z.string().regex(/^0x[a-f0-9]+$/),
+  initialClass: appClass,
+  class: appClass,
   xdgTag: z.string().max(512).optional(),
   // Discard every title except a provider's structured thread reference.
   title: z.string().transform(threadReference).optional(),
 });
 export const omarchySchemas = {
+  omarchyCodexView: desktopView(desktopConversation.codex),
+  omarchyClaudeView: desktopView(desktopConversation.claude),
   omarchyClients: z.array(client).max(2048),
   omarchyActive: z.union([z.object({ stableId }), z.object({}).strict()]),
   omarchyInstances: z
@@ -39,6 +73,9 @@ export const omarchySchemas = {
     .max(64),
   omarchyConfig: z.object({
     positionMode: z.enum(['fixed', 'dynamic']).default('fixed'),
+    desktopChats: z
+      .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
+      .optional(),
     codex: settings.optional(),
     claude: settings.optional(),
     names: z.record(z.string().max(196), z.string().max(64)).default({}),
