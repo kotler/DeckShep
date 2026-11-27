@@ -357,8 +357,8 @@ test('metadata and profile boundaries reject ambiguous, private or malformed dat
   );
   const profile = openDeckProfile('elgato_1');
   assert.equal(profile.keys.length, 15);
-  assert.equal(profile.keys[9].context, 'elgato_1.Omarchy.Keypad.9.0');
-  assert.equal(profile.keys[10], null);
+  assert.equal(profile.keys[8].context, 'elgato_1.Omarchy.Keypad.8.0');
+  assert.deepEqual(profile.keys.slice(9), Array(6).fill(null));
   assert.throws(() => openDeckProfile('../bad'));
   assert.throws(() =>
     updateHooks({ hooks: { Stop: 'bad' } }, 'codex', [], null),
@@ -712,8 +712,8 @@ test(
       frames.some((f) => f.event === 'registerPlugin' && f.uuid === uuid),
     );
     const profile = openDeckProfile(device);
-    for (let index = 0; index < 10; index++) {
-      const k = profile.keys[index];
+    for (const [index, k] of profile.keys.entries()) {
+      if (!k) continue;
       socket.send(
         JSON.stringify({
           event: 'willAppear',
@@ -734,14 +734,15 @@ test(
       () =>
         new Set(
           frames.filter((f) => f.event === 'setImage').map((f) => f.context),
-        ).size === 10,
+        ).size === 9,
     );
     await until(() =>
       frames.some(
         (f) =>
           f.event === 'setImage' &&
+          f.context === profile.keys[6].context &&
           Buffer.from(f.payload.image.split(',')[1], 'base64').includes(
-            Buffer.from('0 windows'),
+            Buffer.from('0 agents'),
           ),
       ),
     );

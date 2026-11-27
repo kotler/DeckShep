@@ -1,5 +1,11 @@
 import { attentionCandidates } from './navigation';
 
+export const windowControls = [
+  'attention',
+  'page',
+  'collapse',
+  'back',
+] as const;
 export type WindowProvider = 'codex' | 'claude';
 export interface WindowRef {
   instance: string;

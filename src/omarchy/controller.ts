@@ -3,6 +3,7 @@ import { deliver } from '../app/delivery';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
 import {
   WindowRoster,
+  windowControls,
   type WindowActivity,
   type WindowRef,
   type WindowObservation,
@@ -43,7 +44,6 @@ interface Jump {
   interrupted: boolean;
   sent: boolean;
 }
-const controls = ['attention', 'page', 'collapse', 'back', 'status'];
 const statusLabels: Record<WindowActivity['state'], string> = {
   ready: 'Ready',
   working: 'Working',
@@ -53,13 +53,11 @@ const statusLabels: Record<WindowActivity['state'], string> = {
   approval: 'Waiting',
   unknown: 'Unknown',
 };
-const icons: Record<string, string> = {
+const icons = {
   attention: 'attention',
   page: 'banknext',
   collapse: 'collapse',
   back: 'previous',
-  status: 'more',
-  blank: 'blank',
 };
 // Keep duplicate numbers legible when a long project name is ellipsized.
 function keyCaption(value: string): string {
@@ -202,7 +200,7 @@ export class WindowController {
       s = r.snapshot,
       slot = r.slots[r.page * 5 + key.position];
     const position = key.position,
-      control = controls[position - 5];
+      control = windowControls[position - 5];
     let action = 'blank',
       id: string | undefined,
       binding = '',
@@ -242,17 +240,11 @@ export class WindowController {
         state = slot.gap ? 'closed' : 'offline';
         dim = true;
       }
-    } else if (control === 'status') {
-      lines = [
-        'DeckShep',
-        this.#online
-          ? s!.unmatched
-            ? s!.unmatched + ' unmatched'
-            : s!.agents.length + ' windows'
-          : 'Offline',
-      ];
-      icon = 'more';
-    } else if (this.#online && control) {
+    } else if (control === 'page' && !this.#online) {
+      icon = icons.page;
+      lines = ['Page', 'Offline'];
+      dim = true;
+    } else if (this.#online && s && control) {
       action = control;
       icon = icons[control];
       if (control === 'attention') {
@@ -274,7 +266,12 @@ export class WindowController {
         lines = ['Back'];
         dim = !id;
       } else if (control === 'page') {
-        lines = ['Page', r.page + 1 + ' / ' + r.pages];
+        const count = s.live.size;
+        lines = [
+          `Page ${r.page + 1}/${r.pages}`,
+          `${count} ${count === 1 ? 'agent' : 'agents'}`,
+        ];
+        if (s.unmatched) lines.push(s.unmatched + ' unmatched');
         dim = r.pages === 1;
       } else if (control === 'collapse') {
         if (r.slots.some((slot) => slot.gap)) lines = ['Collapse'];

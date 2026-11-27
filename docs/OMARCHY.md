@@ -21,7 +21,7 @@ The profile command adds a new **Omarchy** profile for an existing device. With 
 
 ## Window discovery
 
-DeckShep checks the native executable, process start time, foreground process group, terminal device, process ancestry and the emulator's owned PTY master. It joins these to a mapped compositor window and focuses only by instance and stable ID. Unmatched agents appear as a count on **Status**. A project name supplies a caption. Run `node /path/to/bin/deckshep.cjs name "API review"` in the window to give it a nickname, or omit the name to clear it.
+DeckShep checks the native executable, process start time, foreground process group, terminal device, process ancestry and the emulator's owned PTY master. It joins these to a mapped compositor window and focuses only by instance and stable ID. **Page** counts detected agents and shows how many still need a window match. A project name supplies a caption. Run `node /path/to/bin/deckshep.cjs name "API review"` in the window to give it a nickname, or omit the name to clear it.
 
 Standalone Foot works with the ordinary terminal launcher. For shared-server Foot, configure your terminal shortcut once to run `node /path/to/bin/deckshep.cjs footclient` in place of `footclient`. It passes a fresh Wayland toplevel tag to Foot and to that window's shell. Both sides must agree. Existing untagged shared-server windows with multiple PTYs remain unmatched. Ghostty, Alacritty and kitty can also match a single window with one verified PTY. Waiting is enabled for Foot and Alacritty. Matching Ghostty and kitty windows have focus keys while tab visibility remains unverified. A multiplexer, an inaccessible process or a shared emulator with ambiguous windows can prevent matching. [Foot client options](https://man.archlinux.org/man/footclient.1.en) · [Hyprland window IDs and tags](https://github.com/hyprwm/Hyprland/blob/v0.56.2/src/debug/HyprCtl.cpp)
 
@@ -32,12 +32,12 @@ The five top keys show the provider, project and agent status. They use the Rex 
 | Row two | What it does |
 | --- | --- |
 | 1 · **Attention** | Shows the reason and destination. It visits another window with a waiting question or permission first, then an error, then a finished reply. Repeated presses cycle within the highest available priority across pages. **No target** means there is nothing verified to visit in another window. |
-| 2 · **Page** | Shows the next group of five agents on the deck. Desktop focus stays put. |
+| 2 · **Page** | Shows the current page and total agent count, for example **Page 1/2** and **6 agents**. An extra line gives the unmatched count when needed. Press to see the next group of five windows. Desktop focus stays put. If discovery is unavailable, the key shows **Offline**. |
 | 3 · **Collapse** | Appears after a window closes. It closes gaps between the surviving keys. New windows append until you press it. |
 | 4 · **Back** | Returns to the window you were in before the first deck jump. Editor → Codex → Claude → Back returns to the editor. Switching focus yourself ends that trip. |
-| 5 · **Status** | Displays the matched window count, an unmatched count, or **Offline**. This key is informational. |
+| 5 | Unassigned. Available for your own OpenDeck action. |
 
-The Rex profile puts **Next agent** at the left of row two and **Attention** at the right. The Omarchy profile leaves row three blank. [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53)
+On an older Omarchy profile, the former **Status** action goes blank after the plugin update. Right-click that key in OpenDeck and choose **Delete** to free the slot. Row three is also available. The Rex profile puts **Next agent** at the left of row two and **Attention** at the right. [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53)
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
@@ -49,6 +49,6 @@ The ID is used to verify which loaded root thread the foreground CLI displays. T
 
 The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
 
-On a physical MK.2, the owner confirmed that pressing a first-row key brought its terminal forward. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
+On a physical MK.2, the owner confirmed that a first-row key brought its terminal forward and that **Back** worked. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
 
 The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, and Claude registration and hook records. Run the focused suite with `node --import tsx --test tests/integration/omarchy-linux.test.js tests/integration/omarchy-windows.test.js`.

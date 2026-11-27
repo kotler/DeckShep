@@ -88,7 +88,7 @@ function fixture() {
     },
     () => clock,
   );
-  for (let k = 0; k < 10; k++) app.appear('k' + k, k);
+  for (let k = 0; k < 9; k++) app.appear('k' + k, k);
   function add(i, id, provider) {
     const a = agent(i, provider);
     processes.push(a);
@@ -124,6 +124,7 @@ test('pre-existing and newly started agents sharing one Foot server and project 
   const f = fixture();
   f.add(91, 'a');
   await f.app.refresh();
+  assert.match(f.frames.get('k6'), />1 agent</);
   await f.tap(0);
   f.add(92, 'b');
   await f.app.refresh();
@@ -137,13 +138,33 @@ test('pre-existing and newly started agents sharing one Foot server and project 
   assert.equal(f.app.roster.origin, null);
   f.processes[0].terminal.tag = '';
   await f.app.refresh();
-  assert.match(f.frames.get('k9'), /1 unmatched/);
+  assert.match(f.frames.get('k6'), />2 agents</);
+  assert.match(f.frames.get('k6'), />1 unmatched</);
   await f.tap(0);
   assert.equal(f.calls.length, 3);
   f.processes[0].terminal.tag = tag(91);
   await f.app.refresh();
   await f.tap(0);
   assert.equal(f.source.active, 'a');
+});
+
+test('Page reports an empty or offline roster while an older Status assignment stays blank', async () => {
+  const f = fixture();
+  f.app.appear('oldStatus', 9);
+  assert.match(f.frames.get('k6'), />Offline</);
+  await f.app.refresh();
+  assert.match(f.frames.get('k6'), />Page 1\/1</);
+  assert.match(f.frames.get('k6'), />0 agents</);
+  assert.doesNotMatch(f.frames.get('oldStatus'), /<text\b|id="control-rail"/);
+  f.advance();
+  f.app.keyDown('oldStatus');
+  await f.app.keyUp('oldStatus');
+  assert.deepEqual(f.calls, []);
+  f.source.partial = true;
+  await f.app.refresh();
+  assert.match(f.frames.get('k6'), />Offline</);
+  assert.doesNotMatch(f.frames.get('k6'), /0 agents/);
+  assert.doesNotMatch(f.frames.get('oldStatus'), /<text\b|id="control-rail"/);
 });
 
 test('new arrivals append, the same window reclaims its gap, and only a full refresh collapses', async () => {
@@ -160,6 +181,8 @@ test('new arrivals append, the same window reclaims its gap, and only a full ref
   );
   await f.tap(6);
   assert.equal(r.page, 1);
+  assert.match(f.frames.get('k6'), />Page 2\/2</);
+  assert.match(f.frames.get('k6'), />5 agents</);
   assert.equal(f.source.active, 'ed');
   f.source.partial = true;
   await f.tap(7);

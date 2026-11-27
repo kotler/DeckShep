@@ -8,7 +8,7 @@ One key switches the first row between **fixed** and **dynamic** agent positions
 
 In fixed mode, closing B in a row of A, B and C leaves C on key 3. Collapse lets the user close the gap explicitly. The proposed first version of dynamic mode moves C to key 2 automatically and preserves the order of the remaining agents.
 
-Try switching modes with agents on two pages. If a held key is reassigned to another agent, ignore the release. Decide where Pin fits alongside Attention, Page, Collapse, Back and Status, and whether dynamic ordering should also respond to activity. [Current Omarchy layout](OMARCHY.md#waiting-and-navigation)
+Try switching modes with agents on two pages. If a held key is reassigned to another agent, ignore the release. Decide where Pin fits alongside Attention, Page, Collapse and Back, and whether dynamic ordering should also respond to activity. [Current Omarchy layout](OMARCHY.md#waiting-and-navigation)
 
 ## 2. Track agents in the Codex and Claude Code desktop apps
 

@@ -1,6 +1,6 @@
 # Automatic agent discovery on Omarchy
 
-*Native focus, Back, gaps and Collapse passed on Hyprland. Real Codex and Claude questions and permission requests passed the Waiting and Attention checks in Foot. The owner confirmed that a first-row key focused its terminal on the physical MK.2. A second emulator, a native three-agent trip across deck pages and the full hardware workflow still need qualification. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md) · [Provider Waiting results](../validation/2026-11-20-omarchy-waiting.md)*
+*Native focus, Back, gaps and Collapse passed on Hyprland. Real Codex and Claude questions and permission requests passed the Waiting and Attention checks in Foot. The owner confirmed first-row terminal focus and Back on the physical MK.2. A second emulator, a native three-agent trip across deck pages and the full hardware workflow still need qualification. [Build and setup](../OMARCHY.md) · [Native focus results](../validation/2026-11-19-omarchy-focus.md) · [Provider Waiting results](../validation/2026-11-20-omarchy-waiting.md)*
 
 Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in ordinary terminal windows. DeckShep discovers agents already running at startup and agents launched afterward. Each verified window gets a Stream Deck key automatically. From an editor or browser, press a key to reach its agent. After visiting several agents, one **Back** press returns to the window where the trip began.
 
@@ -10,7 +10,7 @@ Enable DeckShep once for each CLI, then launch `codex` or `claude` as usual in o
 
 | What DeckShep can verify | What the user sees |
 | --- | --- |
-| An opted-in agent is running, but its window is uncertain | A count such as **1 unmatched** in status. The session gets a slot when discovery can match it to one live window. |
+| An opted-in agent is running, but its window is uncertain | **Page** includes it in the total and shows a count such as **1 unmatched**. The session gets a slot when discovery can match it to one live window. |
 | The agent belongs to a particular top-level terminal window | A focus key for that window, wherever it moves across workspaces and monitors. The focus marker follows Hyprland’s observed active window. |
 | The matched agent has a current, explicit blocking question or approval, and one press can bring that request into view | A **Waiting** badge with a shape cue. The key is eligible for **Attention**. |
 | The matched agent has a verified error or a newly finished reply | **Error** or **Done** with its own color and shape. Attention visits an error before a completion. |

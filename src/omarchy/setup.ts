@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { parse, validate } from '../schemas';
 import { configFile, readConfig, readOwned, writeOwned } from './files';
 import { hookEvents, providerHome } from './providers';
-import type { WindowProvider } from '../domain/omarchy';
+import { windowControls, type WindowProvider } from '../domain/omarchy';
 
 export const pluginId = 'com.kotl3r.deckshep.omarchy';
 export const pluginFolder = pluginId + '.sdPlugin';
@@ -151,7 +151,7 @@ export function openDeckProfile(device: string) {
   return {
     id: 'Omarchy',
     keys: Array.from({ length: 15 }, (_, index) =>
-      index < 10
+      index < 5 + windowControls.length
         ? {
             action,
             context: [device, 'Omarchy', 'Keypad', index, 0].join('.'),

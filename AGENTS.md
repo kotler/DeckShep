@@ -73,7 +73,8 @@ or hardware behavior.
   relevant `docs/adr/*`. Generated plugin-root JS comes from build/bundle scripts.
 - For Omarchy discovery, focus, provider setup and OpenDeck packaging, follow the
   Linux guide. Attention visits other windows with waiting requests first, then
-  errors, then unseen finished replies. [Linux guide](docs/OMARCHY.md)
+  errors, then unseen finished replies. Page carries the agent count. Leave row
+  two, key five unassigned. [Linux guide](docs/OMARCHY.md)
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.
 - Herdr App navigation: ADR 0004/0007/0008, `docs/plans/HERDR-APP-PLAN.md` and
