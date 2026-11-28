@@ -47,6 +47,7 @@ export interface WindowObservation {
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
   agents: WindowAgent[];
+  appAlerts?: WindowAgent[];
   live: Set<string>;
   unmatched: number;
 }
@@ -162,24 +163,37 @@ export class WindowRoster {
     return true;
   }
   attention(active: string | null) {
-    const ranked = attentionCandidates(
-      this.slots.map(({ agent }) => {
-        if (!agent?.attentionId) return;
-        const waiting =
-          agent.state === 'question' || agent.state === 'approval';
-        return {
-          agent,
-          state: waiting ? 'blocked' : agent.state,
-          selected: agent.id === active,
-        };
-      }),
-    );
+    const agents = [
+      ...this.slots.map((slot) => slot.agent),
+      ...(this.snapshot?.appAlerts ?? []),
+    ];
+    const entries = agents.map((agent) => {
+      if (!agent?.attentionId) return;
+      const waiting = agent.state === 'question' || agent.state === 'approval';
+      return {
+        agent,
+        state: waiting ? 'blocked' : agent.state,
+        selected:
+          agent.id ===
+          (agent.surface === 'app' ? active?.split('/')[0] : active),
+      };
+    });
+    const ranked = attentionCandidates(entries);
     const first = ranked[0];
-    if (!first) return;
-    const last = this.slots.findIndex((slot) => slot.id === this.lastAttention);
-    return (
+    if (!first) {
+      const current = attentionCandidates(
+        entries.map((entry) =>
+          entry?.selected && entry.agent.surface
+            ? { ...entry, selected: false }
+            : undefined,
+        ),
+      )[0];
+      return current && { ...current, here: true };
+    }
+    const last = agents.findIndex((agent) => agent?.id === this.lastAttention);
+    const destination =
       ranked.find((item) => item.kind === first.kind && item.slot > last) ??
-      first
-    );
+      first;
+    return { ...destination, here: false };
   }
 }

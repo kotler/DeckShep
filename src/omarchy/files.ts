@@ -92,11 +92,14 @@ export function readConfig() {
 /** Linux flock is attached to the inherited open file description. Closing
  * our descriptor releases it even if the CLI is interrupted. */
 export function withSettingsLock<T>(change: () => T): T {
-  const dir = configDir();
+  return withOwnedLock(path.join(configDir(), 'settings.lock'), change);
+}
+export function withOwnedLock<T>(file: string, change: () => T): T {
+  const dir = path.dirname(file);
   fs.mkdirSync(dir, { mode: 0o700, recursive: true });
   ownedDirectory(dir, true);
   const fd = fs.openSync(
-    path.join(dir, 'settings.lock'),
+    file,
     fs.constants.O_RDWR |
       fs.constants.O_CREAT |
       fs.constants.O_NOFOLLOW |

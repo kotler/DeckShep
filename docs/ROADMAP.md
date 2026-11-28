@@ -14,7 +14,7 @@ The two-page fixture covers a held key changing targets, automatic compaction, a
 
 Give an active desktop conversation its own agent key. The first milestone for each app is to distinguish two conversations in the same project and focus the correct one from the deck, including when both share an app window. Add Waiting and Attention when the app exposes a verifiable pending request for that conversation.
 
-Both Linux desktop apps now get window keys automatically. Opt-in conversation keys use local chat IDs exposed through the Linux accessibility API. Back can return to an identified chat in the same window. Signed-in two-chat verification and per-conversation activity are still open for each provider. [Desktop setup](OMARCHY.md#desktop-apps) · [Discovery and validation](plans/DESKTOP-AGENT-DISCOVERY.md)
+Both Linux desktop apps get window keys automatically. Provider hooks can now light Attention for a request or finished reply from a local desktop worker, and for a Claude Code turn failure. Opt-in conversation keys can route the alert to a matching chat. Back can return to an identified chat in the same window. Signed-in two-chat verification remains open for each provider. [Desktop setup](OMARCHY.md#desktop-apps) · [Discovery and validation](plans/DESKTOP-AGENT-DISCOVERY.md)
 
 ## 3. Microphone button in row three
 

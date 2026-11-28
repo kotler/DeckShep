@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   focusOnly,
   selectionId,
+  type WindowActivity,
+  type WindowAgent,
   type WindowObservation,
   type WindowProvider,
   type WindowRef,
@@ -14,11 +16,9 @@ import { desktopConversation } from '../schemas/omarchy';
 import { clean } from '../domain/labels';
 import { ownedDirectory, type readConfig } from './files';
 import { executableId, Procfs, type ClientWindow } from './proc';
+import { desktopPackages, desktopReports } from './desktop-worker';
+import { attentionCandidates } from '../domain/navigation';
 
-const packages = {
-  codex: '/usr/lib/chatgpt/ChatGPT',
-  claude: '/usr/lib/claude-desktop/claude-desktop',
-};
 type Config = ReturnType<typeof readConfig>;
 type View = ReturnType<typeof parse<'omarchyCodexView'>>;
 interface AppWindow {
@@ -28,6 +28,35 @@ interface AppWindow {
   start: string;
   view?: View;
   inspectChats?: boolean;
+  reports?: ReturnType<typeof desktopReports>;
+}
+function activityFor(
+  reports: AppWindow['reports'],
+  chat?: string,
+  visibleChats: string[] = [],
+): WindowActivity {
+  const matches = (reports ?? []).filter((r) =>
+    chat ? r.chat === chat : !r.chat || !visibleChats.includes(r.chat),
+  );
+  if (chat && matches.length !== 1) return focusOnly;
+  const ranked = attentionCandidates(
+    matches.map(({ activity }) => ({
+      agent: activity,
+      state:
+        activity.state === 'question' || activity.state === 'approval'
+          ? 'blocked'
+          : activity.state,
+      selected: false,
+    })),
+  );
+  const first = ranked[0];
+  if (!first) return focusOnly;
+  const peers = ranked.filter((item) => item.kind === first.kind);
+  if (peers.length === 1) return first.agent;
+  return {
+    ...first.agent,
+    attentionId: JSON.stringify(peers.map(({ agent }) => agent.attentionId)),
+  };
 }
 function ownsDefaultProfile(app: AppWindow): boolean {
   const dir = path.join(
@@ -68,7 +97,7 @@ export class DesktopApps {
   private previous = new Map<string, string[]>();
   constructor(
     private readonly proc: Procfs,
-    private readonly images = packages,
+    private readonly images = desktopPackages,
     private readonly inspect = readView,
     private readonly open = (image: string, uri: string) =>
       exec(image, [uri], { timeout: 1400 }).then(() => {}),
@@ -119,6 +148,11 @@ export class DesktopApps {
         .filter((a) => a.window.mapped && !a.window.hidden)
         .map(async (app) => {
           if (
+            config[app.provider] &&
+            windows.filter((w) => w.pid === app.window.pid).length === 1
+          )
+            app.reports = this.reports(app, config);
+          if (
             config.desktopChats?.[app.provider] &&
             apps.filter((a) => a.provider === app.provider).length === 1
           ) {
@@ -129,9 +163,26 @@ export class DesktopApps {
         }),
     );
   }
+  private reports(app: AppWindow, config: Config) {
+    return desktopReports(
+      app.provider,
+      { pid: app.window.pid, start: app.start },
+      config,
+      this.proc,
+      this.images,
+    );
+  }
   add(result: WindowObservation, apps: AppWindow[], config: Config): void {
     const confirmed = new Map<string, string[]>();
-    for (const { provider, window, image, start, view, inspectChats } of apps) {
+    for (const {
+      provider,
+      window,
+      image,
+      start,
+      view,
+      inspectChats,
+      reports,
+    } of apps) {
       const stableId = window.stableId;
       const identity = JSON.stringify([
         result.instance,
@@ -149,8 +200,11 @@ export class DesktopApps {
         continue;
       }
       if (view) confirmed.set(identity, view.chats);
-      const chats = view?.chats.length ? view.chats : [undefined];
+      const chats = [...(view?.chats ?? []), undefined];
       for (const conversation of chats) {
+        const activity = activityFor(reports, conversation, view?.chats);
+        const windowAlert = !conversation && !!view?.chats.length;
+        if (windowAlert && !activity.attentionId) continue;
         const id = selectionId({
           instance: result.instance,
           stableId,
@@ -163,13 +217,10 @@ export class DesktopApps {
           stableId,
           conversation ?? 'window',
         ].join('/');
-        result.windows.add(id);
-        result.focusable.add(id);
-        result.live.add(member);
-        result.agents.push({
+        const agent: WindowAgent = {
           id,
           provider,
-          ...focusOnly,
+          ...activity,
           project: conversation ? 'Chat ' + conversation.slice(-5) : 'Desktop',
           nickname: clean(config.names[result.instance + '/' + id]).slice(
             0,
@@ -178,7 +229,15 @@ export class DesktopApps {
           members: [member],
           binding: JSON.stringify([member, image]),
           surface: conversation ? 'chat' : 'app',
-        });
+        };
+        if (windowAlert) {
+          (result.appAlerts ??= []).push(agent);
+        } else {
+          result.windows.add(id);
+          result.focusable.add(id);
+          result.live.add(member);
+          result.agents.push(agent);
+        }
       }
       if (view?.selected) {
         const selected = stableId + '/' + view.selected;
@@ -203,15 +262,41 @@ export class DesktopApps {
     target: WindowRef,
     check: () => void,
     focusWindow: (target: WindowRef, check: () => void) => Promise<void>,
+    config: Config,
   ): Promise<void> {
+    const shown = activityFor(
+      app.reports,
+      target.conversation,
+      app.view?.chats,
+    );
+    let chats = app.view?.chats;
     const before = () => {
       this.check(app);
+      if (shown.attentionId) {
+        const actual = activityFor(
+          this.reports(app, config),
+          target.conversation,
+          chats,
+        );
+        if (
+          actual.state !== shown.state ||
+          actual.attentionId !== shown.attentionId
+        )
+          throw Error('App activity changed');
+      }
       if (target.conversation && !ownsDefaultProfile(app))
         throw Error('App profile changed');
       check();
     };
     const physical = { instance: target.instance, stableId: target.stableId };
-    if (!target.conversation) return focusWindow(physical, before);
+    if (!target.conversation) {
+      if (shown.attentionId && chats?.length) {
+        const view = await this.view(app);
+        if (!view || !view.chats.length) throw Error('Conversation changed');
+        chats = view.chats;
+      }
+      return focusWindow(physical, before);
+    }
     const id = desktopConversation[app.provider].parse(target.conversation);
     if (!app.view?.chats.includes(id)) throw Error('Conversation changed');
     const current = await this.view(app);

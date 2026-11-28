@@ -1,8 +1,9 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { parse } from '../schemas';
+import { desktopConversation } from '../schemas/omarchy';
 import { exec } from '../platform/exec';
 import {
   Procfs,
@@ -25,6 +26,11 @@ import {
 } from '../domain/omarchy';
 import { DaemonRpc } from '../agents/codex/daemon';
 import { managedCodexImage } from './codex-image';
+import {
+  desktopPackages,
+  writeDesktopReport,
+  desktopWorkerOwner,
+} from './desktop-worker';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
 type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
 export const hookEvents = {
@@ -65,6 +71,7 @@ export function recordHook(
   raw: Buffer,
   parent = process.ppid,
   proc = new Procfs(),
+  packages = desktopPackages,
 ): void {
   const config = readConfig()[provider];
   if (!config) return;
@@ -74,31 +81,70 @@ export function recordHook(
   for (let i = 0; i < 10 && parent > 1; i++) {
     const fact = proc.stat(parent);
     const exe = proc.file(parent, 'exe');
+    const desktop = desktopWorkerOwner(
+      provider,
+      { pid: parent, start: fact.start },
+      config.executable,
+      proc,
+      packages,
+    );
     if (
+      desktop &&
+      provider === 'claude' &&
+      !['claude-desktop', 'claude-desktop-3p'].includes(
+        process.env.CLAUDE_CODE_ENTRYPOINT ?? '',
+      )
+    )
+      return;
+    const hostChat =
+      desktop && provider === 'claude'
+        ? desktopConversation.claude.safeParse(
+            process.env.CLAUDE_CODE_HOST_SESSION_ID,
+          ).data
+        : undefined;
+    if (
+      !desktop &&
       executableId(exe) !== image &&
       !(provider === 'codex' && managedCodexImage(exe, config))
     ) {
       parent = fact.parent;
       continue;
     }
+    const asyncQuestion =
+      !!desktop &&
+      provider === 'codex' &&
+      input.hook_event_name === 'PreToolUse' &&
+      [
+        'request_user_input_async',
+        'functions.request_user_input_async',
+      ].includes(input.tool_name ?? '');
     const kind =
       input.hook_event_name === 'PermissionRequest'
         ? 'permission'
-        : input.hook_event_name === 'PreToolUse' &&
-            [
-              'AskUserQuestion',
-              'request_user_input',
-              'RequestUserInput',
-            ].includes(input.tool_name ?? '')
+        : asyncQuestion ||
+            (input.hook_event_name === 'PreToolUse' &&
+              [
+                'AskUserQuestion',
+                'request_user_input',
+                'RequestUserInput',
+              ].includes(input.tool_name ?? ''))
           ? 'question'
           : null;
     const revision = randomUUID();
-    const value = {
+    const value: RecordData = {
       provider,
       epoch: config.epoch,
       session: input.session_id,
       pid: parent,
       start: fact.start,
+      desktop: desktop && {
+        ...desktop,
+        chat: hostChat,
+        asyncQuestion: asyncQuestion || undefined,
+        tool: input.tool_use_id
+          ? createHash('sha256').update(input.tool_use_id).digest('hex')
+          : undefined,
+      },
       kind,
       request: kind ? revision : null,
       revision,
@@ -109,16 +155,18 @@ export function recordHook(
             ? 'error'
             : undefined,
     };
+    if (desktop) return writeDesktopReport(value, input.hook_event_name, proc);
     const file = recordFile(provider, input.session_id);
+    if (proc.stat(parent).start !== fact.start) return;
     if (input.hook_event_name === 'SessionEnd') {
       fs.rmSync(file, { force: true });
       return;
     }
-    if (proc.stat(parent).start !== fact.start) return;
     writeOwned(file, value);
     return;
   }
 }
+
 function settledActivity(
   event: RecordData,
   completion = event.completion,

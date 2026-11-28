@@ -85,6 +85,7 @@ export const omarchySchemas = {
     session_id: uuid,
     hook_event_name: z.string().min(1).max(64),
     tool_name: z.string().max(256).optional(),
+    tool_use_id: z.string().min(1).max(1024).optional().catch(undefined),
     agent_id: z.never().optional(),
     agent_type: z.never().optional(),
     subagent: z.never().optional(),
@@ -95,6 +96,18 @@ export const omarchySchemas = {
     session: uuid,
     pid: z.number().int().positive(),
     start: z.string().max(128),
+    desktop: z
+      .object({
+        pid: z.number().int().positive(),
+        start: z.string().regex(/^\d+$/),
+        chat: desktopConversation.claude.optional(),
+        asyncQuestion: z.literal(true).optional(),
+        tool: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      })
+      .optional(),
     request: uuid.nullable(),
     kind: z.enum(['permission', 'question']).nullable(),
     revision: uuid.optional(),

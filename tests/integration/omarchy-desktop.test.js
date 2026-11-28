@@ -3,12 +3,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 const { DesktopApps } = require('../../src/omarchy/desktop-apps');
 const { WindowSource } = require('../../src/omarchy/discovery');
 const { WindowController } = require('../../src/omarchy/controller');
-const { configFile, writeOwned } = require('../../src/omarchy/files');
+const {
+  configFile,
+  readConfig,
+  writeOwned,
+} = require('../../src/omarchy/files');
+const { recordHook } = require('../../src/omarchy/providers');
+const { Procfs } = require('../../src/omarchy/proc');
 const { GuardPipeline } = require('../../src/guards/pipeline');
 const { parse } = require('../../src/schemas');
 
@@ -20,8 +27,12 @@ const other = 'local_a0000000-0000-4000-8000-0000000a0002';
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-desktop-'));
   const old = process.env.XDG_CONFIG_HOME;
+  const oldRuntime = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_CONFIG_HOME = dir;
+  process.env.XDG_RUNTIME_DIR = dir;
   t.after(() => {
+    if (oldRuntime === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = oldRuntime;
     if (old === undefined) delete process.env.XDG_CONFIG_HOME;
     else process.env.XDG_CONFIG_HOME = old;
     fs.rmSync(dir, { recursive: true, force: true });
@@ -76,7 +87,7 @@ function fixture(t) {
   ]);
   const proc = {
     file: (pid) => facts.get(pid).image,
-    stat: (pid) => ({ start: facts.get(pid).start }),
+    stat: (pid) => facts.get(pid),
     args: (pid) => facts.get(pid).args,
     agents: () => [],
   };
@@ -150,11 +161,354 @@ function fixture(t) {
     reads,
     writes,
     windows,
+    advance: (ms) => {
+      time += ms;
+    },
     facts,
+    proc,
+    images,
     IO,
     dir,
   };
 }
+
+function worker(f, provider) {
+  const codex = provider === 'codex',
+    pid = codex ? 77 : 88;
+  const executable = path.join(f.dir, provider + '-cli');
+  fs.writeFileSync(executable, '');
+  const image = codex
+    ? path.join(f.dir, 'resources', 'codex')
+    : path.join(
+        f.dir,
+        'Claude',
+        'claude-code',
+        '2.1.1',
+        'a123456789ab',
+        'claude',
+      );
+  fs.mkdirSync(path.dirname(image), { recursive: true });
+  fs.writeFileSync(image, '');
+  writeOwned(configFile(), {
+    ...readConfig(),
+    [provider]: {
+      executable,
+      hooks: path.join(f.dir, 'hooks.json'),
+      command: 'fixture',
+      epoch: randomUUID(),
+    },
+  });
+  const fact = {
+    image,
+    start: '30',
+    parent: codex ? 11 : 22,
+    args: codex
+      ? ['-c', 'fixture=true', 'app-server', '--analytics-default-enabled']
+      : [
+          '--input-format',
+          'stream-json',
+          '--output-format',
+          'stream-json',
+          '--print',
+        ],
+  };
+  f.facts.set(pid, fact);
+  const send = (event, session = first, tool, hostChat = local, toolId) => {
+    const entry = process.env.CLAUDE_CODE_ENTRYPOINT,
+      chat = process.env.CLAUDE_CODE_HOST_SESSION_ID;
+    try {
+      if (!codex) {
+        process.env.CLAUDE_CODE_ENTRYPOINT = 'claude-desktop';
+        process.env.CLAUDE_CODE_HOST_SESSION_ID = hostChat;
+      }
+      recordHook(
+        provider,
+        Buffer.from(
+          JSON.stringify({
+            session_id: session,
+            hook_event_name: event,
+            tool_name: tool,
+            tool_use_id: toolId,
+          }),
+        ),
+        pid,
+        f.proc,
+        f.images,
+      );
+    } finally {
+      if (entry === undefined) delete process.env.CLAUDE_CODE_ENTRYPOINT;
+      else process.env.CLAUDE_CODE_ENTRYPOINT = entry;
+      if (chat === undefined) delete process.env.CLAUDE_CODE_HOST_SESSION_ID;
+      else process.env.CLAUDE_CODE_HOST_SESSION_ID = chat;
+    }
+  };
+  return { send, fact, pid, executable };
+}
+
+test('a finished Codex desktop reply lights the Stream Deck Attention key', async (t) => {
+  const f = fixture(t),
+    codex = worker(f, 'codex');
+  codex.send('Stop');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Done<\/text>/);
+  assert.match(f.frames.get('k5'), /Codex app/);
+  assert.match(f.frames.get('k0'), />Done<\/text>/);
+  await f.tap(5);
+  assert.deepEqual(f.writes, ['a']);
+  f.advance(2001);
+  await f.app.refresh();
+  await f.tap(8);
+  assert.match(f.frames.get('k5'), /No target/);
+  codex.send('Stop', second);
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Done<\/text>/);
+  assert.deepEqual(f.reads, []);
+});
+
+test(
+  'a test-owned Linux stdio worker and its parent window bind through real procfs',
+  {
+    skip: process.platform !== 'linux' || !fs.existsSync('/usr/bin/python3'),
+    timeout: 5000,
+  },
+  async (t) => {
+    const f = fixture(t);
+    fs.writeFileSync(
+      path.join(f.dir, 'app-server'),
+      'import os,sys\nprint(os.getpid(),flush=True)\nsys.stdin.buffer.read()\n',
+    );
+    const parent = spawn(
+      process.execPath,
+      [
+        '-e',
+        "const c = require('node:child_process').spawn('/usr/bin/python3',['app-server'],{stdio:'inherit'}); c.on('exit',code=>process.exitCode=code);",
+      ],
+      { cwd: f.dir, stdio: ['pipe', 'pipe', 'ignore'] },
+    );
+    const ended = once(parent, 'exit');
+    t.after(async () => {
+      parent.stdin.end();
+      await ended;
+    });
+    const [data] = await Promise.race([
+      once(parent.stdout, 'data'),
+      ended.then(() => {
+        throw Error('Fixture worker exited before reporting its PID');
+      }),
+    ]);
+    const pid = Number(data.toString().trim());
+    const proc = new Procfs(),
+      images = { ...f.images, codex: process.execPath };
+    assert.equal(proc.stat(pid).parent, parent.pid);
+    writeOwned(configFile(), {
+      codex: {
+        executable: '/usr/bin/python3',
+        hooks: path.join(f.dir, 'hooks.json'),
+        command: 'fixture',
+        epoch: randomUUID(),
+      },
+    });
+    f.windows[1].pid = parent.pid;
+    const source = new WindowSource(
+      f.desktop,
+      { agents: () => [] },
+      new DesktopApps(proc, images),
+    );
+    recordHook(
+      'codex',
+      Buffer.from(
+        JSON.stringify({ session_id: first, hook_event_name: 'Stop' }),
+      ),
+      pid,
+      proc,
+      images,
+    );
+    const snapshot = await source.snapshot();
+    assert.equal(snapshot.agents.find((a) => a.id === 'a').state, 'done');
+    parent.stdin.end();
+    await ended;
+    const after = await source.snapshot();
+    assert.equal(
+      after.agents.some((a) => a.attentionId),
+      false,
+    );
+  },
+);
+
+test('desktop requests outrank failures and background completions, and a resolved request cannot spend a held press', async (t) => {
+  const f = fixture(t),
+    codex = worker(f, 'codex'),
+    claude = worker(f, 'claude');
+  codex.send('Stop');
+  claude.send('StopFailure');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Error<\/text>/);
+  codex.send('PermissionRequest');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  f.arm(5);
+  codex.send('PostToolUse');
+  await f.release(5);
+  assert.deepEqual(f.writes, []);
+  await f.app.refresh();
+  await f.tap(5);
+  assert.deepEqual(f.writes, ['b']);
+  claude.send('SessionEnd');
+  codex.send('PreToolUse', second, 'request_user_input');
+  await f.app.refresh();
+  await f.tap(5);
+  assert.deepEqual(f.writes, ['b', 'a']);
+});
+
+test('posting an asynchronous desktop question and continuing other work keeps its notification on the deck', async (t) => {
+  const f = fixture(t),
+    { send } = worker(f, 'codex');
+  send(
+    'PreToolUse',
+    first,
+    'request_user_input_async',
+    undefined,
+    'question-call',
+  );
+  send(
+    'PostToolUse',
+    first,
+    'request_user_input_async',
+    undefined,
+    'question-call',
+  );
+  send('PreToolUse', first, 'Bash');
+  send('PostToolUse', first, 'Bash');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  send('UserPromptSubmit');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+  send('PermissionRequest', first, 'Bash', undefined, 'permission-one');
+  send('PostToolUse', first, 'Bash', undefined, 'permission-two');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  send('PostToolUse', first, 'Bash', undefined, 'permission-one');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+});
+
+for (const provider of ['codex', 'claude']) {
+  test(
+    provider +
+      ' routes an alert to the exact background chat, including when its app is already in front',
+    async (t) => {
+      const f = fixture(t);
+      f.enable();
+      const { send } = worker(f, provider);
+      f.desktop.active = provider === 'codex' ? 'a' : 'b';
+      send('PermissionRequest', second, undefined, other);
+      await f.app.refresh();
+      assert.match(f.frames.get('k5'), />Request<\/text>/);
+      await f.tap(5);
+      assert.deepEqual(f.writes, [
+        provider === 'codex'
+          ? 'codex://threads/' + second
+          : 'claude://code/continue?session=' + other,
+      ]);
+      assert.match(f.frames.get('k5'), />Request<\/text>/);
+      assert.match(f.frames.get('k5'), />In focus<\/text>/);
+      await f.tap(5);
+      assert.equal(f.writes.length, 1);
+      f.advance(2100);
+      await f.app.refresh();
+      assert.match(f.frames.get('k5'), /No target/);
+    },
+  );
+}
+
+test('a pending app press rechecks the exact hook at the compositor write, and ambiguous windows or a new owner refuse activity', async (t) => {
+  const f = fixture(t),
+    { send, fact } = worker(f, 'codex');
+  send('PermissionRequest');
+  await f.app.refresh();
+  const focus = f.desktop.focus;
+  f.desktop.focus = (target, check) => {
+    send('Interrupt');
+    return focus(target, check);
+  };
+  await f.tap(5);
+  assert.deepEqual(f.writes, []);
+  f.advance(1300);
+  send('Stop');
+  f.windows.push({
+    ...f.windows[1],
+    stableId: 'e',
+    address: '0xe',
+    hidden: true,
+  });
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+  f.windows.pop();
+  fact.start = '31';
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+  send('Stop');
+  fact.args.push('--listen=unix:///fixture');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+  fact.args.pop();
+  f.facts.get(11).start = '99';
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+});
+
+test('unrelated terminal events cannot create or erase a desktop alert for the same UUID', async (t) => {
+  const f = fixture(t),
+    { send, fact, executable } = worker(f, 'codex');
+  const image = fact.image;
+  fact.image = executable;
+  fact.parent = 1;
+  send('Stop');
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+  fact.image = image;
+  fact.parent = 11;
+  send('PermissionRequest');
+  f.facts.set(99, { image: executable, start: '44', parent: 1, args: [] });
+  recordHook(
+    'codex',
+    Buffer.from(
+      JSON.stringify({ session_id: first, hook_event_name: 'SessionEnd' }),
+    ),
+    99,
+    f.proc,
+    f.images,
+  );
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  writeOwned(configFile(), {
+    ...readConfig(),
+    codex: { ...readConfig().codex, epoch: randomUUID() },
+  });
+  await f.app.refresh();
+  assert.match(f.frames.get('k5'), /No target/);
+});
+
+test('a desktop request outside the visible chat list raises the application without assigning the request to a different chat', async (t) => {
+  const f = fixture(t);
+  f.enable();
+  const { send } = worker(f, 'claude');
+  send('PermissionRequest', second, undefined, 'local_outside');
+  await f.app.refresh();
+  assert.equal(f.app.roster.slots.length, 4);
+  assert.match(f.frames.get('k5'), /Claude app/);
+  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  assert.match(f.frames.get('k6'), /4 agents/);
+  assert.ok(f.app.roster.slots.every((s) => !s.agent.attentionId));
+  await f.tap(5);
+  assert.deepEqual(f.writes, ['b']);
+  f.advance(2100);
+  await f.app.refresh();
+  await f.tap(8);
+  assert.deepEqual(f.writes, ['b', 'ed']);
+  assert.match(f.frames.get('k5'), /No target/);
+});
 
 test('desktop windows work with no provider setup, and chat consent is independent for each app', async (t) => {
   const f = fixture(t);

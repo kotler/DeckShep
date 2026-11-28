@@ -203,8 +203,12 @@ export class WindowSource {
     };
     const app = valid().apps.find((a) => a.window.stableId === target.stableId);
     if (app)
-      return this.desktopApps.focus(app, target, before, (w, check) =>
-        this.desktop.focus(w, check),
+      return this.desktopApps.focus(
+        app,
+        target,
+        before,
+        (w, check) => this.desktop.focus(w, check),
+        valid().config,
       );
     if (target.conversation) throw Error('App changed');
     return this.desktop.focus(target, before);

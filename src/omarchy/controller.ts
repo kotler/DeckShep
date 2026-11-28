@@ -10,6 +10,7 @@ import {
   selectionId,
   type PositionMode,
   type WindowActivity,
+  type WindowAgent,
   type WindowRef,
   type WindowObservation,
 } from '../domain/omarchy';
@@ -145,8 +146,11 @@ export class WindowController {
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
     this.#completion.updateFinished(
-      next.agents.flatMap((agent) =>
-        agent.state === 'done' && agent.attentionId
+      [...next.agents, ...(next.appAlerts ?? [])].flatMap((agent) =>
+        (agent.state === 'done' ||
+          (agent.surface &&
+            (agent.state === 'question' || agent.state === 'approval'))) &&
+        agent.attentionId
           ? [
               {
                 key: agent.id,
@@ -155,7 +159,10 @@ export class WindowController {
                   agent.binding,
                   agent.attentionId,
                 ]),
-                selected: next.active === agent.id,
+                selected:
+                  (agent.surface === 'app'
+                    ? next.active?.split('/')[0]
+                    : next.active) === agent.id,
               },
             ]
           : [],
@@ -163,15 +170,22 @@ export class WindowController {
       this.now(),
       next.windows,
     );
+    const displayed = (agent: WindowAgent): WindowAgent => {
+      if (!this.#completion.acknowledged(agent.id) || !agent.attentionId)
+        return agent;
+      if (agent.state === 'done')
+        return { ...agent, state: 'ready', attentionId: null };
+      if (
+        agent.surface &&
+        (agent.state === 'approval' || agent.state === 'question')
+      )
+        return { ...agent, state: 'unknown', attentionId: null };
+      return agent;
+    };
     this.roster.observe({
       ...next,
-      agents: next.agents.map((agent) =>
-        agent.state === 'done' &&
-        agent.attentionId &&
-        this.#completion.acknowledged(agent.id)
-          ? { ...agent, state: 'ready', attentionId: null }
-          : agent,
-      ),
+      agents: next.agents.map(displayed),
+      appAlerts: next.appAlerts?.map(displayed),
     });
   }
   desktopEvent(address?: string): void {
@@ -254,11 +268,13 @@ export class WindowController {
           (a.provider === 'codex' ? 'Codex' : 'Claude') +
             (a.surface ? ' app' : ''),
           keyCaption(r.caption(a.id)),
-          a.surface
+          a.surface && a.state === 'unknown'
             ? a.surface === 'app'
               ? 'Window'
               : 'Focus only'
-            : statusLabels[a.state],
+            : a.surface && (a.state === 'approval' || a.state === 'question')
+              ? 'Request'
+              : statusLabels[a.state],
         ];
         state = a.state;
         color =
@@ -288,10 +304,20 @@ export class WindowController {
         if (candidate) {
           const { agent, kind } = candidate;
           const face = attentionFaces[kind];
-          id = agent.id;
+          if (candidate.here) action = 'blank';
+          else id = agent.id;
           binding = agent.binding;
           context = [kind, agent.attentionId];
-          lines = ['Attention', face.heading, keyCaption(r.caption(agent.id))];
+          const reason =
+            agent.surface && kind === 'waiting' ? 'Request' : face.heading;
+          const name =
+            agent.surface === 'app'
+              ? keyCaption(
+                  agent.nickname ||
+                    (agent.provider === 'codex' ? 'Codex app' : 'Claude app'),
+                )
+              : keyCaption(r.caption(agent.id));
+          lines = ['Attention', reason, candidate.here ? 'In focus' : name];
           accent = face.accent;
         } else {
           lines = ['Attention', 'No target'];
@@ -558,7 +584,13 @@ export class WindowController {
           r.origin = jump.from;
         if (press.action === 'attention') {
           r.lastAttention = jump.to;
-          const at = r.slots.findIndex((slot) => slot.id === jump.to);
+          const at = r.slots.findIndex(
+            (slot) =>
+              slot.id === jump.to ||
+              (!target.conversation &&
+                slot.agent?.surface &&
+                slot.id.split('/')[0] === jump.window),
+          );
           if (at >= 0) r.page = Math.floor(at / 5);
         }
       }
