@@ -245,6 +245,137 @@ function worker(f, provider) {
   return { send, fact, pid, executable };
 }
 
+for (const [provider, key] of [
+  ['codex', 'k0'],
+  ['claude', 'k1'],
+]) {
+  test(`the ${provider} first-row desktop key follows the lifecycle of a local turn`, async (t) => {
+    const f = fixture(t);
+    const { send, fact } = worker(f, provider);
+    const expectFace = async (label, notification) => {
+      await f.app.refresh();
+      assert.match(f.frames.get(key), new RegExp('>' + label + '</text>'));
+      assert.match(
+        f.frames.get('k5'),
+        new RegExp('>' + notification + '</text>'),
+      );
+    };
+    await expectFace('Window', 'No target');
+    send('SessionStart');
+    await expectFace('Ready', 'No target');
+    send('UserPromptSubmit');
+    await expectFace('Working', 'No target');
+    assert.match(f.frames.get(key), /#145ba0/);
+    send('PreToolUse', first, 'Bash');
+    send('SessionStart');
+    await expectFace('Working', 'No target');
+    send('PermissionRequest', first, 'Bash', local, 'call');
+    await expectFace('Request', 'Request');
+    f.desktop.active = provider === 'codex' ? 'a' : 'b';
+    await f.app.refresh();
+    f.advance(2100);
+    await expectFace('Request', 'No target');
+    send('PostToolUse', first, 'Bash', local, 'call');
+    await expectFace('Working', 'No target');
+    send('Stop');
+    send('PostToolUse', first, 'Bash');
+    await expectFace('Done', 'Done');
+    f.advance(2100);
+    await expectFace('Ready', 'No target');
+    send('PreToolUse', first, 'Bash');
+    await expectFace('Working', 'No target');
+    if (provider === 'codex') {
+      send('Interrupt');
+      send('PostToolUse', first, 'Bash');
+      await expectFace('Ready', 'No target');
+    } else {
+      send('StopFailure');
+      send('PostToolUseFailure', first, 'Bash');
+      await expectFace('Error', 'Error');
+    }
+    send('SessionEnd');
+    send('PostToolUse', first, 'Bash');
+    await expectFace('Window', 'No target');
+    send('UserPromptSubmit');
+    fact.start = '31';
+    await expectFace('Window', 'No target');
+    assert.deepEqual(f.reads, []);
+  });
+
+  test(`another ${provider} chat can be working while Attention holds a finished reply`, async (t) => {
+    const f = fixture(t);
+    const { send } = worker(f, provider);
+    send('Stop');
+    send('UserPromptSubmit', second, undefined, other);
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Working<\/text>/);
+    assert.match(f.frames.get('k5'), />Done<\/text>/);
+    await f.tap(5);
+    assert.deepEqual(f.writes, [provider === 'codex' ? 'a' : 'b']);
+    f.advance(2100);
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Working<\/text>/);
+    assert.match(f.frames.get('k5'), /No target/);
+  });
+
+  test(`individual ${provider} chat keys show their own lifecycle independently`, async (t) => {
+    const f = fixture(t);
+    f.enable();
+    const { send } = worker(f, provider);
+    send('SessionStart');
+    send('UserPromptSubmit', second, undefined, other);
+    await f.app.refresh();
+    const offset = provider === 'codex' ? 0 : 2;
+    assert.match(f.frames.get('k' + offset), />Ready<\/text>/);
+    assert.match(f.frames.get('k' + (offset + 1)), />Working<\/text>/);
+    assert.match(f.frames.get('k5'), /No target/);
+    send('Stop', second, undefined, other);
+    await f.app.refresh();
+    assert.match(f.frames.get('k' + offset), />Ready<\/text>/);
+    assert.match(f.frames.get('k' + (offset + 1)), />Done<\/text>/);
+    assert.match(f.frames.get('k5'), />Done<\/text>/);
+  });
+
+  test(`a ${provider} worker under a Linux Electron utility belongs to the visible main window`, async (t) => {
+    const f = fixture(t);
+    const { send, fact } = worker(f, provider);
+    const main = fact.parent;
+    const image = f.images[provider];
+    const proc = new Procfs(f.dir);
+    const writeTitle = (pid, title) => {
+      fs.mkdirSync(path.join(f.dir, String(pid)), { recursive: true });
+      fs.writeFileSync(proc.file(pid, 'cmdline'), title);
+    };
+    const args = f.proc.args;
+    f.proc.args = (pid, executable) =>
+      pid === main || pid === 33 ? proc.args(pid, executable) : args(pid);
+    f.facts.set(33, { image, parent: main, start: '33' });
+    fact.parent = 33;
+    writeTitle(main, image + ' --ozone-platform=wayland');
+    writeTitle(
+      33,
+      image + ' --type=utility --utility-sub-type=node.mojom.NodeService',
+    );
+    send('UserPromptSubmit');
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Working<\/text>/);
+    send('Stop');
+    await f.app.refresh();
+    assert.match(f.frames.get('k5'), />Done<\/text>/);
+    writeTitle(33, image + ' --type=renderer');
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Window<\/text>/);
+    assert.match(f.frames.get('k5'), /No target/);
+    writeTitle(33, image + ' --name=contains --type=utility');
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Window<\/text>/);
+    f.enable();
+    writeTitle(main, image + ' --user-data-dir=/tmp/fixture-profile');
+    await f.app.refresh();
+    assert.ok(!f.reads.includes(provider));
+  });
+}
+
 test('a finished Codex desktop reply lights the Stream Deck Attention key', async (t) => {
   const f = fixture(t),
     codex = worker(f, 'codex');

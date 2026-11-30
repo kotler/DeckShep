@@ -101,6 +101,7 @@ export const omarchySchemas = {
         pid: z.number().int().positive(),
         start: z.string().regex(/^\d+$/),
         chat: desktopConversation.claude.optional(),
+        activity: z.enum(['ready', 'working']).optional(),
         asyncQuestion: z.literal(true).optional(),
         tool: z
           .string()

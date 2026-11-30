@@ -179,7 +179,7 @@ export class WindowController {
         agent.surface &&
         (agent.state === 'approval' || agent.state === 'question')
       )
-        return { ...agent, state: 'unknown', attentionId: null };
+        return { ...agent, attentionId: null };
       return agent;
     };
     this.roster.observe({

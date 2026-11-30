@@ -137,11 +137,29 @@ export class Procfs {
       throw Error('Process unavailable');
     return processStat(firstBytes(this.file(pid, 'stat'), 4096).toString());
   }
-  args(pid: number): string[] {
-    return firstBytes(this.file(pid, 'cmdline'), 256 * 1024)
+  args(pid: number, electronImage?: string): string[] {
+    const argv = firstBytes(this.file(pid, 'cmdline'), 256 * 1024)
       .toString()
-      .split('\0')
-      .slice(1, -1);
+      .split('\0');
+    if (argv.at(-1) === '') argv.pop();
+    // Electron can rewrite argv as one space-separated process title. Only its
+    // verified package callers use this form, to check role and profile flags.
+    if (
+      electronImage &&
+      argv[0]?.startsWith(electronImage + ' ') &&
+      argv.slice(1).every((arg) => !arg)
+    ) {
+      const flags = argv[0]
+        .slice(electronImage.length + 1)
+        .trim()
+        .split(/\s+/);
+      // Chromium puts the role first. A role inside a flattened option value
+      // cannot establish that this process is an allowed utility or zygote.
+      if (flags.slice(1).some((flag) => /^--type(?:=|$)/.test(flag)))
+        throw Error('Desktop role unavailable');
+      return flags;
+    }
+    return argv.slice(1);
   }
   private tag(pid: number): string {
     const entry = firstBytes(this.file(pid, 'environ'), 256 * 1024)

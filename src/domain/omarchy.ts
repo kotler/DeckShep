@@ -26,8 +26,10 @@ export function selectionId(target: WindowRef): string {
 }
 export type WindowActivity =
   | { state: 'ready' | 'working' | 'unknown'; attentionId: null }
-  | { state: 'done' | 'error'; attentionId: string | null }
-  | { state: 'question' | 'approval'; attentionId: string };
+  | {
+      state: 'done' | 'error' | 'question' | 'approval';
+      attentionId: string | null;
+    };
 export const focusOnly = { state: 'unknown', attentionId: null } as const;
 export type WindowAgent = WindowActivity & {
   id: string;

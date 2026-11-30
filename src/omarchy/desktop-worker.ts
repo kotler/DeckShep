@@ -90,7 +90,7 @@ export function desktopWorkerOwner(
       if (executableId(proc.file(owner, 'exe')) !== image) return;
       const parent = proc.stat(owner);
       chain.push({ pid: owner, start: parent.start, parent: parent.parent });
-      const role = proc.args(owner).find((v) => /^--type(?:=|$)/.test(v));
+      const role = proc.args(owner, app).find((v) => /^--type(?:=|$)/.test(v));
       if (!role) {
         if (
           !desktopCore(provider, proc.file(pid, 'exe'), app, configured) ||
@@ -135,10 +135,9 @@ function desktopRecordFile(
 }
 interface DesktopReport {
   chat?: string;
-  activity: {
-    state: 'question' | 'approval' | 'error' | 'done';
-    attentionId: string;
-  };
+  activity:
+    | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
+    | { state: 'ready' | 'working'; attentionId: null };
 }
 export function writeDesktopReport(
   event: ReturnType<typeof parse<'omarchyRequest'>>,
@@ -161,35 +160,54 @@ export function writeDesktopReport(
       proc.stat(owner.pid).start !== owner.start
     )
       return;
+    if (name === 'SessionEnd') {
+      fs.rmSync(file, { force: true });
+      return;
+    }
     if (event.kind || event.completion) {
       writeOwned(file, event);
       return;
     }
-    if (
-      [
-        'PreToolUse',
-        'PostToolUse',
-        'PostToolUseFailure',
-        'PermissionDenied',
-      ].includes(name)
-    ) {
-      let prior;
-      try {
-        prior = parse('omarchyRequest', readOwned(file, true, 4096));
-      } catch {
-        return;
-      }
-      // Returning an asynchronous question tool only posts the question. Other
-      // work can continue until the next user message, stop or interrupt.
+    let prior;
+    try {
+      const stored = parse('omarchyRequest', readOwned(file, true, 4096));
+      if (stored.epoch === event.epoch) prior = stored;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    // SessionStart can also mean resume or compaction during an existing turn.
+    if (name === 'SessionStart' && prior) return;
+    const toolStart = name === 'PreToolUse';
+    const toolResult = [
+      'PostToolUse',
+      'PostToolUseFailure',
+      'PermissionDenied',
+    ].includes(name);
+    if (toolStart || toolResult) {
+      // A parallel tool cannot resolve another tool's request. Returning an
+      // async question tool only posts the question, even for a matching ID.
       if (
-        prior.desktop?.asyncQuestion ||
-        (prior.kind && name === 'PreToolUse') ||
-        (name !== 'PreToolUse' &&
-          (!prior.kind || prior.desktop?.tool !== owner.tool))
+        prior?.kind &&
+        (toolStart ||
+          prior.desktop?.asyncQuestion ||
+          prior.desktop?.tool !== owner.tool)
+      )
+        return;
+      // A late tool result cannot reopen a finished or interrupted turn.
+      if (
+        toolResult &&
+        (!prior || prior.completion || prior.desktop?.activity === 'ready')
       )
         return;
     }
-    fs.rmSync(file, { force: true });
+    const activity =
+      name === 'SessionStart' || name === 'Interrupt' ? 'ready' : 'working';
+    if (
+      prior?.desktop?.activity === activity &&
+      prior.desktop.chat === owner.chat
+    )
+      return;
+    writeOwned(file, { ...event, desktop: { ...owner, activity } });
   });
 }
 export function desktopReports(
@@ -243,7 +261,17 @@ export function desktopReports(
         continue;
       }
       const chat = provider === 'codex' ? session : event.desktop?.chat;
-      if (event.kind && event.request === event.revision && !event.completion) {
+      if (event.desktop.activity) {
+        if (!event.kind && !event.request && !event.completion)
+          result.push({
+            chat,
+            activity: { state: event.desktop.activity, attentionId: null },
+          });
+      } else if (
+        event.kind &&
+        event.request === event.revision &&
+        !event.completion
+      ) {
         result.push({
           chat,
           activity: {

@@ -34,11 +34,13 @@ function activityFor(
   reports: AppWindow['reports'],
   chat?: string,
   visibleChats: string[] = [],
-): WindowActivity {
+): { status: WindowActivity; alert?: WindowActivity } {
   const matches = (reports ?? []).filter((r) =>
     chat ? r.chat === chat : !r.chat || !visibleChats.includes(r.chat),
   );
-  if (chat && matches.length !== 1) return focusOnly;
+  if (!matches.length || (chat && matches.length !== 1))
+    return { status: focusOnly };
+  const working = matches.find(({ activity }) => activity.state === 'working');
   const ranked = attentionCandidates(
     matches.map(({ activity }) => ({
       agent: activity,
@@ -50,13 +52,20 @@ function activityFor(
     })),
   );
   const first = ranked[0];
-  if (!first) return focusOnly;
+  if (!first?.agent.attentionId)
+    return { status: (working ?? matches[0]).activity };
   const peers = ranked.filter((item) => item.kind === first.kind);
-  if (peers.length === 1) return first.agent;
-  return {
-    ...first.agent,
-    attentionId: JSON.stringify(peers.map(({ agent }) => agent.attentionId)),
-  };
+  const alert =
+    peers.length === 1
+      ? first.agent
+      : {
+          ...first.agent,
+          attentionId: JSON.stringify(
+            peers.map(({ agent }) => agent.attentionId),
+          ),
+        };
+  // A window can have a working conversation and another with an unread reply.
+  return { status: working?.activity ?? alert, alert };
 }
 function ownsDefaultProfile(app: AppWindow): boolean {
   const dir = path.join(
@@ -111,7 +120,12 @@ export class DesktopApps {
       const start = this.proc.stat(pid).start;
       const image = executableId(this.proc.file(pid, 'exe'));
       if (image !== executableId(this.images[provider])) return;
-      if (this.proc.args(pid).some((arg) => /^--type(?:=|$)/.test(arg))) return;
+      if (
+        this.proc
+          .args(pid, this.images[provider])
+          .some((arg) => /^--type(?:=|$)/.test(arg))
+      )
+        return;
       if (this.proc.stat(pid).start === start)
         return { window, provider, image, start };
     } catch {
@@ -124,7 +138,7 @@ export class DesktopApps {
       if (
         !ownsDefaultProfile(app) ||
         this.proc
-          .args(app.window.pid)
+          .args(app.window.pid, this.images[app.provider])
           .some((arg) =>
             /^--(?:profile-directory|user-data-dir)(?:=|$)/.test(arg),
           )
@@ -202,9 +216,13 @@ export class DesktopApps {
       if (view) confirmed.set(identity, view.chats);
       const chats = [...(view?.chats ?? []), undefined];
       for (const conversation of chats) {
-        const activity = activityFor(reports, conversation, view?.chats);
+        const { status, alert } = activityFor(
+          reports,
+          conversation,
+          view?.chats,
+        );
         const windowAlert = !conversation && !!view?.chats.length;
-        if (windowAlert && !activity.attentionId) continue;
+        if (windowAlert && !alert) continue;
         const id = selectionId({
           instance: result.instance,
           stableId,
@@ -220,7 +238,7 @@ export class DesktopApps {
         const agent: WindowAgent = {
           id,
           provider,
-          ...activity,
+          ...status,
           project: conversation ? 'Chat ' + conversation.slice(-5) : 'Desktop',
           nickname: clean(config.names[result.instance + '/' + id]).slice(
             0,
@@ -230,9 +248,10 @@ export class DesktopApps {
           binding: JSON.stringify([member, image]),
           surface: conversation ? 'chat' : 'app',
         };
-        if (windowAlert) {
-          (result.appAlerts ??= []).push(agent);
-        } else {
+        if (alert && (windowAlert || !status.attentionId)) {
+          (result.appAlerts ??= []).push({ ...agent, ...alert });
+        }
+        if (!windowAlert) {
           result.windows.add(id);
           result.focusable.add(id);
           result.live.add(member);
@@ -268,18 +287,18 @@ export class DesktopApps {
       app.reports,
       target.conversation,
       app.view?.chats,
-    );
+    ).alert;
     let chats = app.view?.chats;
     const before = () => {
       this.check(app);
-      if (shown.attentionId) {
+      if (shown) {
         const actual = activityFor(
           this.reports(app, config),
           target.conversation,
           chats,
-        );
+        ).alert;
         if (
-          actual.state !== shown.state ||
+          actual?.state !== shown.state ||
           actual.attentionId !== shown.attentionId
         )
           throw Error('App activity changed');
@@ -290,7 +309,7 @@ export class DesktopApps {
     };
     const physical = { instance: target.instance, stableId: target.stableId };
     if (!target.conversation) {
-      if (shown.attentionId && chats?.length) {
+      if (shown && chats?.length) {
         const view = await this.view(app);
         if (!view || !view.chats.length) throw Error('Conversation changed');
         chats = view.chats;
