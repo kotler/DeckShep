@@ -15,7 +15,11 @@ The profile is enough for desktop window keys. For terminal agent tracking, run 
 
 If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
-The profile command adds a new **Omarchy** profile for an existing device. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. For a CLI installed through a launcher, pass the absolute path of its native executable as the last argument to `enable`. Enabling installs observational command hooks in the provider's user hooks file and records the executable. Use `disable codex` or `disable claude` to revoke consent and remove that provider’s hook entries. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
+The profile command adds a new **Omarchy** profile for an existing device. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
+
+Enabling a provider installs observational command hooks in its user hooks file and records the executable. Setup looks past Omarchy’s account launchers. DeckShep follows the packaged Codex and Claude Code launchers on each scan, including when an earlier mise installation disappears. If one CLI is missing during an update, the other CLI and desktop windows remain available. Start a fresh terminal session after an upgrade to use the new executable.
+
+For a custom installation, pass the absolute path of its native executable as the last argument to `enable`. If you move a custom binary, run `enable` again with its new path. Use `disable codex` or `disable claude` to revoke consent and remove that provider’s hook entries.
 
 ## Window discovery
 

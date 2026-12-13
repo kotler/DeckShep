@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { WindowProvider } from '../domain/omarchy';
-import { executableId, type Procfs } from './proc';
+import { executableId, providerImage, type Procfs } from './proc';
 import {
   ownedDirectory,
   readOwned,
@@ -25,7 +25,7 @@ function desktopCore(
   app: string,
   configured: string,
 ): boolean {
-  if (executableId(exe) === executableId(configured)) return true;
+  if (executableId(exe) === providerImage(configured)) return true;
   if (provider === 'codex')
     return (
       executableId(exe) ===

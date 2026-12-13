@@ -9,12 +9,13 @@ import {
   Procfs,
   firstBytes,
   executableId,
+  providerImage,
   type ClientWindow,
   type ProcessAgent,
 } from './proc';
 import {
   ownedDirectory,
-  readConfig,
+  type readConfig,
   readOwned,
   runtimeDir,
   writeOwned,
@@ -26,6 +27,7 @@ import {
 } from '../domain/omarchy';
 import { DaemonRpc } from '../agents/codex/daemon';
 import { managedCodexImage } from './codex-image';
+import { readRuntimeConfig } from './executables';
 import {
   desktopPackages,
   writeDesktopReport,
@@ -73,11 +75,11 @@ export function recordHook(
   proc = new Procfs(),
   packages = desktopPackages,
 ): void {
-  const config = readConfig()[provider];
+  const config = readRuntimeConfig()[provider];
   if (!config) return;
   const input = parse('omarchyHook', raw);
   if (!hookEvents[provider].includes(input.hook_event_name)) return;
-  const image = executableId(config.executable);
+  const image = providerImage(config.executable);
   for (let i = 0; i < 10 && parent > 1; i++) {
     const fact = proc.stat(parent);
     const exe = proc.file(parent, 'exe');
@@ -105,7 +107,7 @@ export function recordHook(
     if (
       !desktop &&
       executableId(exe) !== image &&
-      !(provider === 'codex' && managedCodexImage(exe, config))
+      !(provider === 'codex' && image && managedCodexImage(exe, config))
     ) {
       parent = fact.parent;
       continue;

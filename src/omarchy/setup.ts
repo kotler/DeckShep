@@ -5,6 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { parse, validate } from '../schemas';
 import { configFile, readConfig, readOwned, writeOwned } from './files';
 import { hookEvents, providerHome } from './providers';
+import { currentExecutable, nativeImage } from './executables';
 import { windowControls, type WindowProvider } from '../domain/omarchy';
 
 export const pluginId = 'com.kotl3r.deckshep.omarchy';
@@ -55,7 +56,12 @@ export function nativeExecutable(
 ): string {
   const paths = (process.env.PATH ?? '')
     .split(path.delimiter)
-    .filter(path.isAbsolute);
+    .filter(path.isAbsolute)
+    // Match omarchy-agent-account-exec's lookup without running a dispatcher.
+    .filter(
+      (dir) =>
+        !path.join(dir, provider).includes('/omarchy/agent-accounts/bin/'),
+    );
   let file =
     explicit ??
     paths.map((dir) => path.join(dir, provider)).find((f) => fs.existsSync(f));
@@ -72,16 +78,9 @@ export function nativeExecutable(
   }
   if (!file || !path.isAbsolute(file))
     throw Error('Supply the native executable path');
-  const fd = fs.openSync(file, 'r');
-  try {
-    const magic = Buffer.alloc(4);
-    fs.readSync(fd, magic, 0, 4, 0);
-    if (!magic.equals(Buffer.from([127, 69, 76, 70])))
-      throw Error('Supply the native executable path');
-    fs.accessSync(file, fs.constants.X_OK);
-  } finally {
-    fs.closeSync(fd);
-  }
+  if (!explicit || file === '/usr/bin/' + provider)
+    file = currentExecutable(provider, file);
+  if (!nativeImage(file)) throw Error('Supply the native executable path');
   return file;
 }
 export function configure(
@@ -119,7 +118,8 @@ export function configure(
   if (enable) {
     const executable = nativeExecutable(
       provider,
-      explicit ?? previous?.executable,
+      explicit ??
+        (previous && currentExecutable(provider, previous.executable)),
     );
     config[provider] = {
       executable,

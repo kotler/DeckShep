@@ -25,6 +25,15 @@ export function executableId(file: string): string {
   if (!fact.isFile()) throw Error('Executable unavailable');
   return fact.dev + '/' + fact.ino;
 }
+// Package upgrades can temporarily remove a CLI. An unavailable installation
+// cannot identify a process, but the other provider can still be scanned.
+export function providerImage(file: string): string | undefined {
+  try {
+    return executableId(file);
+  } catch {
+    return;
+  }
+}
 export function processStat(raw: string) {
   const end = raw.lastIndexOf(') ');
   const fields = raw
@@ -236,7 +245,8 @@ export class Procfs {
       terminals = new Map<string, string>();
     for (const provider of ['codex', 'claude'] as const) {
       const cfg = config[provider];
-      if (cfg) providers.set(executableId(cfg.executable), provider);
+      const image = cfg && providerImage(cfg.executable);
+      if (image) providers.set(image, provider);
     }
     if (!providers.size) {
       this.known.clear();

@@ -302,6 +302,18 @@ for (const [provider, key] of [
     assert.deepEqual(f.reads, []);
   });
 
+  test(`the packaged ${provider} desktop worker survives a missing terminal installation`, async (t) => {
+    const f = fixture(t);
+    const { send, executable } = worker(f, provider);
+    fs.unlinkSync(executable);
+    send('UserPromptSubmit');
+    await f.app.refresh();
+    assert.match(f.frames.get(key), />Working<\/text>/);
+    send('Stop');
+    await f.app.refresh();
+    assert.match(f.frames.get('k5'), />Done<\/text>/);
+  });
+
   test(`another ${provider} chat can be working while Attention holds a finished reply`, async (t) => {
     const f = fixture(t);
     const { send } = worker(f, provider);

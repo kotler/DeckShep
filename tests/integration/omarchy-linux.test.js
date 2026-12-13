@@ -31,9 +31,11 @@ const {
 } = require('../../src/omarchy/files');
 const {
   configure,
+  nativeExecutable,
   openDeckProfile,
   updateHooks,
 } = require('../../src/omarchy/setup');
+const { currentExecutable } = require('../../src/omarchy/executables');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function temp(t, base = os.tmpdir()) {
   const dir = fs.mkdtempSync(path.join(base, 'ds-o-'));
@@ -105,6 +107,162 @@ async function compositor(t, dir) {
   });
   return { windows, writes, peers, instance };
 }
+function executableFixture(file, content = '\x7fELFfixture') {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, { mode: 0o755 });
+  return file;
+}
+test('setup looks past Omarchy account dispatchers without running them', async (t) => {
+  const dir = await temp(t);
+  const accounts = path.join(dir, '.local/state/omarchy/agent-accounts/bin');
+  const bin = path.join(dir, 'bin');
+  const previous = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = previous;
+  });
+  process.env.PATH = [accounts, bin].join(path.delimiter);
+  for (const provider of ['codex', 'claude']) {
+    const wrapper = executableFixture(
+      path.join(accounts, provider),
+      '#!/bin/sh\nexit 1\n',
+    );
+    const native = executableFixture(path.join(bin, provider));
+    assert.equal(nativeExecutable(provider), native);
+    assert.throws(
+      () => nativeExecutable(provider, wrapper),
+      /native executable/,
+    );
+  }
+});
+for (const [provider, pkg, suffix] of [
+  ['codex', 'openai-codex', 'bin/codex'],
+  ['claude', 'claude-code', 'claude'],
+]) {
+  test(
+    provider + ' follows package upgrades from old mise and package paths only',
+    async (t) => {
+      const home = fs.realpathSync(await temp(t));
+      const usr = path.join(home, 'usr');
+      const launcher = path.join(usr, 'bin', provider);
+      const root = path.join(usr, 'lib', pkg);
+      const mise = path.join(home, '.local/share/mise/installs', provider);
+      const latest = path.join(mise, 'latest', suffix);
+      const versioned = path.join(mise, '1.2.3', suffix);
+      const resolve = (file) => currentExecutable(provider, file, usr, home);
+      const pointTo = (target) =>
+        executableFixture(launcher, '#!/bin/sh\nexec ' + target + ' "$@"\n');
+      executableFixture(latest);
+      assert.equal(resolve(versioned), latest);
+      const first = executableFixture(path.join(root, suffix));
+      pointTo(first);
+      assert.equal(resolve(launcher), first);
+      assert.equal(resolve(latest), latest);
+      fs.unlinkSync(latest);
+      assert.equal(resolve(latest), first);
+      const next = executableFixture(path.join(root, 'v2', suffix));
+      pointTo('"' + next + '"');
+      assert.equal(resolve(first), next);
+      assert.equal(resolve(latest), next);
+      const custom = path.join(home, 'custom', provider);
+      assert.equal(resolve(custom), custom);
+      executableFixture(custom);
+      pointTo(custom);
+      assert.equal(resolve(latest), latest);
+      fs.unlinkSync(next);
+      fs.symlinkSync(custom, next);
+      pointTo(next);
+      assert.equal(resolve(latest), latest);
+      fs.unlinkSync(next);
+      executableFixture(next, '#!/bin/sh\nexit 1\n');
+      assert.equal(resolve(latest), latest);
+      fs.unlinkSync(launcher);
+      executableFixture(launcher);
+      assert.equal(resolve(first), launcher);
+    },
+  );
+}
+test('a moved CLI is recognized by both discovery and hooks without rewriting consent', async (t) => {
+  const home = await temp(t);
+  t.mock.method(os, 'homedir', () => home);
+  const mise = path.join(home, '.local/share/mise/installs/claude');
+  const saved = path.join(mise, '1.2.3/claude');
+  const latest = executableFixture(path.join(mise, 'latest/claude'));
+  writeOwned(configFile(), {
+    claude: {
+      executable: saved,
+      epoch: randomUUID(),
+      hooks: path.join(home, 'settings.json'),
+      command: 'fixture',
+    },
+  });
+  const original = fs.readFileSync(configFile());
+  const proc = {
+    agents: (config) => {
+      assert.equal(config.claude.executable, latest);
+      assert.equal(config.codex, undefined);
+      return [];
+    },
+    stat: () => ({ start: '41', parent: 1 }),
+    file: () => latest,
+  };
+  const desk = {
+    instance: 'fixture',
+    revision: 1,
+    read: async () => ({
+      instance: 'fixture',
+      revision: 1,
+      active: null,
+      windows: [],
+    }),
+  };
+  await new WindowSource(desk, proc).snapshot();
+  const session = randomUUID();
+  recordHook(
+    'claude',
+    Buffer.from(
+      JSON.stringify({ session_id: session, hook_event_name: 'Stop' }),
+    ),
+    25,
+    proc,
+  );
+  const report = path.join(
+    home,
+    'deckshep-omarchy',
+    'claude-' + session + '.json',
+  );
+  assert.equal(JSON.parse(readOwned(report, true)).completion, 'done');
+  assert.deepEqual(fs.readFileSync(configFile()), original);
+});
+test('a missing provider cannot take the other provider or the desktop offline', async (t) => {
+  const dir = await temp(t);
+  const root = path.join(dir, 'proc');
+  fs.mkdirSync(root);
+  const proc = new Procfs(root);
+  const setup = {
+    executable: path.join(dir, 'removed', 'codex'),
+    epoch: randomUUID(),
+    hooks: path.join(dir, 'hooks.json'),
+    command: 'fixture',
+  };
+  writeOwned(configFile(), {
+    codex: setup,
+    claude: { ...setup, executable: process.execPath },
+  });
+  const desk = {
+    instance: 'fixture',
+    revision: 1,
+    read: async () => ({
+      instance: 'fixture',
+      revision: 1,
+      active: null,
+      windows: [],
+    }),
+  };
+  const source = new WindowSource(desk, proc);
+  assert.deepEqual((await source.snapshot()).agents, []);
+  assert.equal(readConfig().codex.epoch, setup.epoch);
+});
+
 test(
   'owned Linux PTYs and private compositor sockets drive a running and newly launched agent through the same emulator PID',
   { skip: process.platform !== 'linux', timeout: 12000 },
@@ -124,7 +282,11 @@ test(
       hooks: path.join(dir, 'codex', 'hooks.json'),
       command: 'fixture',
     };
-    writeOwned(configFile(), { codex: setup, names: {} });
+    writeOwned(configFile(), {
+      codex: setup,
+      claude: { ...setup, executable: path.join(bin, 'missing-claude') },
+      names: {},
+    });
     const helper = spawn(
       '/usr/bin/python3',
       [

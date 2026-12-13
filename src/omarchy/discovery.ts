@@ -7,6 +7,7 @@ import {
   type WindowObservation,
 } from '../domain/omarchy';
 import { configFile, readConfig, withSettingsLock, writeOwned } from './files';
+import { readRuntimeConfig } from './executables';
 import type { Hyprland } from './hyprland';
 import { DesktopApps } from './desktop-apps';
 import {
@@ -119,7 +120,7 @@ export class WindowSource {
     private readonly desktopApps = new DesktopApps(proc),
   ) {}
   async snapshot(recheck = true): Promise<WindowObservation> {
-    const config = readConfig(),
+    const config = readRuntimeConfig(),
       desktop = await this.desktop.read();
     const [result, apps] = await Promise.all([
       discover(desktop, this.proc.agents(config), config),
@@ -134,7 +135,7 @@ export class WindowSource {
     if (
       this.desktop.revision !== desktop.revision ||
       this.desktop.instance !== desktop.instance ||
-      JSON.stringify(readConfig()) !== JSON.stringify(config)
+      JSON.stringify(readRuntimeConfig()) !== JSON.stringify(config)
     )
       throw Error('Desktop changed');
     this.desktopApps.add(result, apps, config);
@@ -167,7 +168,7 @@ export class WindowSource {
         proof !== this.proof ||
         target.instance !== proof.desktop.instance ||
         proof.desktop.revision !== this.revision ||
-        JSON.stringify(readConfig()) !== JSON.stringify(proof.config)
+        JSON.stringify(readRuntimeConfig()) !== JSON.stringify(proof.config)
       )
         throw Error('Desktop changed');
       return proof;
