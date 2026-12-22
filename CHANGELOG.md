@@ -5,6 +5,12 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- Recognize the stable Rex app, which reports its client name as `Rex`. Agent
+  keys no longer show "Rex offline" with Rex 1.0. Rex Beta still works, and
+  having both apps connected is still refused as ambiguous.
+
 ## [1.5.0-beta.1] — 2026-11-15
 
 ### Added
