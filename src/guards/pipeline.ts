@@ -1,4 +1,4 @@
-import type { WindowRef } from '../domain/omarchy';
+import type { WindowRef } from '../domain/window-roster';
 import type { DeliveryPermit, InputAction } from '../domain/backend';
 import type { PressContext, TargetRef, ControlId } from '../domain/types';
 

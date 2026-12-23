@@ -1,6 +1,6 @@
-import type { TypedHostPort } from '../app/host-frame';
-import { deliver } from '../app/delivery';
-import { createPressGestures, type GestureKind } from '../app/press-gesture';
+import type { TypedHostPort } from './host-frame';
+import { deliver } from './delivery';
+import { createPressGestures, type GestureKind } from './press-gesture';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
@@ -13,7 +13,7 @@ import {
   type WindowProvider,
   type WindowRef,
   type WindowObservation,
-} from '../domain/omarchy';
+} from '../domain/window-roster';
 import { textWidth } from '../render/metrics';
 import { createFrameCache } from '../render/frame';
 import { CompletionDisplay } from '../render/completion';

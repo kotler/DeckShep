@@ -9,7 +9,7 @@ import streamDeck, {
 import { Hyprland } from '../omarchy/hyprland.ts';
 import { ActivityWatch } from '../omarchy/activity-watch.ts';
 import { WindowSource } from '../omarchy/discovery.ts';
-import { FRAME_MS, WindowController } from '../omarchy/controller.ts';
+import { FRAME_MS, WindowController } from '../app/window-controller.ts';
 import type { HostFrame } from '../app/host-frame.ts';
 
 const keys = new Map<
