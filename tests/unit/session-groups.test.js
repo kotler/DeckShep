@@ -116,6 +116,11 @@ test('session, Back and Page faces', () => {
     keyFace({ ...base, action: 'sessions', openLabel: 'SLACK' }).lines,
     ['Back', 'SLACK'],
   );
+  const toggle = (grouped) =>
+    keyFace({ ...base, action: 'groupSessions', grouped });
+  assert.deepEqual(toggle(false).lines, ['Group', 'by session']);
+  assert.deepEqual(toggle(true).lines, ['Show all', 'agents']);
+  assert.notEqual(toggle(false).icon, toggle(true).icon, 'a shape cue too');
   assert.deepEqual(
     keyFace({
       ...base,
@@ -135,6 +140,7 @@ test('session, Back and Page faces', () => {
 test('session keys and Back are local: they never need an input context', () => {
   assert.equal(needsContext('session:0'), false);
   assert.equal(needsContext('sessions'), false);
+  assert.equal(needsContext('groupSessions'), false);
 });
 
 test('grouping is an opt-in Rex preference that survives a save', () => {

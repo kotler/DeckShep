@@ -45,25 +45,30 @@ only. A changed App selection reveals its bank once; later Page browsing is
 preserved. The third row is blank while agent controls are deferred, and saved
 provider overrides stay inactive. [Herdr App guide](HERDR-APP.md)
 
-### Group agent keys by Rex session
+### Group agents by Rex session
 
-With many agents, turn on **Group agent keys by Rex session** in any Rex key's
-settings. It is off by default and applies to the whole Rex profile.
+With many agents, press **Group by session** on row 2, column 4. The key appears
+once Rex has agents in more than one session. Press it again, now **Show all
+agents**, to return to the flat row. Grouping is off by default, applies to the
+whole Rex profile and is remembered across restarts.
 
 - **Session list.** Each row 1 key is a Rex session: its label, how many agents
   are live, and the most urgent state among them (asking or approval, error,
   done, working, ready). A session without a label shows its position, such as
   **Session 3**. The dot marks the session you are using.
 - **Inside a session.** Press a session to see only its agents, on the usual
-  agent keys. **Back** appears on row 2, column 4 and names the open session.
-  You can also assign Back to another key.
+  agent keys. **Back** takes over row 2, column 4 and names the open session.
+  To ungroup from here, press Back and then **Show all agents**. A quick second
+  tap on Back is ignored, so it does not ungroup by accident.
+- **Other keys.** You can assign Back or the grouping key to any key. An assigned
+  grouping key also works inside a session.
 - **Page** moves through sessions in the list and through agents in a session.
 - **Attention** and **Next agent** still cover every session, and open the
   session of the agent they visit.
 - Choosing a pane in Rex moves an open session along with you. The session list
   stays open until you press a key.
 
-Opening a session and pressing Back only change the deck. A press queued before
+Grouping, opening a session and pressing Back only change the deck. A press queued before
 the row changed is refused with **Press again** or an alert. Saved settings that
 include this option are not read by DeckShep 1.5.0-beta.1 or earlier: after a
 downgrade, that version uses its defaults with consent off.
@@ -76,7 +81,7 @@ selected agent in Rex. Herdr App’s third row stays blank.
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
 | Row 1 | Agent | Agent | Agent | Agent | Agent |
-| Row 2 | Next agent | Page | Collapse | | Attention |
+| Row 2 | Next agent | Page | Collapse | Group by session, Show all agents or Back | Attention |
 | Row 3, ready | Model | Effort | Permissions | Mode (Codex only) | Interrupt |
 | Row 3, working | Steer | Queue | Permissions | | Interrupt |
 | Row 3, background | | | Permissions | | Stop |
@@ -88,6 +93,7 @@ selected agent in Rex. Herdr App’s third row stays blank.
 | Agent | Focus that agent | |
 | Session (grouped Rex row) | Show that session's agents | |
 | Back (grouped Rex row) | Return to the session list | |
+| Group by session / Show all agents (Rex) | Turn grouping on or off | |
 | Next agent | Focus the next agent | Focus the previous agent |
 | Page | Next group of five | Previous group of five |
 | Attention | Focus the first other agent that needs you | |

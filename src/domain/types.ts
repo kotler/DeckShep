@@ -102,6 +102,7 @@ export type ControlId =
   | `agent:${number}`
   | `session:${number}`
   | 'sessions'
+  | 'groupSessions'
   | 'focus'
   | 'collapse'
   | 'banknext'

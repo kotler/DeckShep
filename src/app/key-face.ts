@@ -100,6 +100,8 @@ export interface KeyFaceInput {
   sessionView?: { label: string; count: number } | undefined;
   /** The Back key: label of the session whose agents are shown. */
   openLabel?: string | undefined;
+  /** The Rex row is grouped by session, so the toggle offers the flat row. */
+  grouped?: boolean;
   /** What the Page key pages through; the whole bridge without grouping. */
   paged?: Pick<FaceBridge, 'slots' | 'agents'> | undefined;
   feedback: FaceFeedback | null | undefined;
@@ -326,6 +328,9 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
       backendName,
     ),
     sessions: ['Back', input.openLabel || 'Sessions'],
+    groupSessions: input.grouped
+      ? ['Show all', 'agents']
+      : ['Group', 'by session'],
     next: ['Next agent'],
     attention: input.attention
       ? [
@@ -468,7 +473,10 @@ function controlFace(input: KeyFaceInput): { lines: string[]; color: string } {
 export function keyFace(input: KeyFaceInput): KeySpec {
   const { action } = input;
   const isAgent = action.startsWith('agent:') || action.startsWith('session:');
-  let icon: string = ICON_ALIASES[action] || action;
+  let icon: string =
+    action === 'groupSessions' && input.grouped
+      ? 'flatAgents'
+      : ICON_ALIASES[action] || action;
   let lines: string[];
   let color: string;
   let pulse = 0;

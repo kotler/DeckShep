@@ -54,7 +54,7 @@ These agent controls apply to Rex. Herdr App provides the first two rows with ta
 
 | Row | What it does |
 | --- | --- |
-| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. In Rex, you can [group this row by session](docs/PROFILES.md#group-agent-keys-by-rex-session). |
+| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. In Rex, you can [group this row by session](docs/PROFILES.md#group-agents-by-rex-session). |
 | **2 · Navigation** | **Next agent** moves between sessions. **Page** appears when there are more than five slots. Hold either key to go backward. **Collapse** closes gaps left by ended sessions. **Attention** takes you to another agent waiting for an answer, reporting an error, or finished, in that priority order. |
 | **3 · Selected agent** | Shows the actions available for the focused agent’s current state. |
 

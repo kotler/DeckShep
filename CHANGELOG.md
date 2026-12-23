@@ -7,10 +7,10 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Group the Rex agent row by session (**Group agent keys by Rex session** in a
-  key's settings, off by default). Row 1 lists your sessions with their agent
-  count and most urgent state. Press one to see only its agents, and **Back** to
-  return. Attention and Next agent still cover every session and open the right
+- Group the Rex agent row by session with the **Group by session** key on row 2,
+  column 4 (off by default). Row 1 lists your sessions with their agent count
+  and most urgent state. Press one to see only its agents, **Back** to return,
+  and **Show all agents** to ungroup. Attention and Next agent still cover every session and open the right
   one. (#27)
 
 ### Fixed
