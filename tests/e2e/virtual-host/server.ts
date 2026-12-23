@@ -4,10 +4,18 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { WebSocketServer } from 'ws';
 import { VirtualDeck } from './deck';
+import { prepareVirtualHost } from './host';
 
 /** Serves only the fixture page and two fixed assets; no filesystem routing. */
-export async function startVirtualDeck() {
-  const deck = new VirtualDeck();
+export async function startVirtualDeck({
+  signal,
+}: { signal?: AbortSignal } = {}) {
+  const deck = new VirtualDeck(() =>
+    prepareVirtualHost({
+      fixture: 'tests/e2e/virtual-host/scenario-dependencies.ts',
+      signal,
+    }),
+  );
   const server = http.createServer((request, response) => {
     const files: Record<string, string> = {
       '/': 'index.html',
@@ -47,6 +55,7 @@ export async function startVirtualDeck() {
     await deck.reset();
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
+    signal?.throwIfAborted();
     const address = server.address();
     if (!address || typeof address === 'string')
       throw Error('Preview port unavailable');

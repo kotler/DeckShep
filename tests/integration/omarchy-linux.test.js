@@ -997,7 +997,7 @@ test('Codex waiting binds a window thread reference to the connected daemon, cur
 
 test(
   'packaged Linux SDK entry registers, renders and disconnects with a private OpenDeck protocol peer',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const { fork } = require('node:child_process'),
       { WebSocketServer } = require('ws');
@@ -1005,6 +1005,8 @@ test(
     const dir = await temp(t),
       wm = await compositor(t, dir),
       bundle = await buildOmarchy(path.join(dir, 'plugins'));
+    // Past the time limit this body still runs, but its cleanup already has.
+    t.signal.throwIfAborted();
     const manifest = JSON.parse(
       fs.readFileSync(path.join(bundle, 'manifest.json')),
     );

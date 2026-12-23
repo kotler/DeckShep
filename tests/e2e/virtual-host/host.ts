@@ -201,9 +201,13 @@ class VirtualHost {
 export async function prepareVirtualHost({
   fixture = 'tests/integration/host/dependencies.ts',
   peerHelper,
+  signal,
 }: {
   fixture?: string;
   peerHelper?: { file: string; sha256: string };
+  /** The test's own signal. A test body keeps running after its time limit, and
+   * a host started then has no cleanup and keeps the test process alive. */
+  signal?: AbortSignal;
 } = {}): Promise<VirtualHost> {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'deckshep-host-'));
   const host = new VirtualHost(directory);
@@ -228,6 +232,7 @@ export async function prepareVirtualHost({
       path.join(host.plugin, 'bin/plugin.js'),
       { fixture: path.resolve(fixture), peerHelperSha256: peerHelper?.sha256 },
     );
+    signal?.throwIfAborted();
     return host;
   } catch (error) {
     await host.stop();

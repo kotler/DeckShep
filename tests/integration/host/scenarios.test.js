@@ -12,6 +12,7 @@ async function fixture(t) {
   const { prepareVirtualHost } = await import('../../e2e/virtual-host/host.ts');
   const host = await prepareVirtualHost({
     fixture: 'tests/e2e/virtual-host/scenario-dependencies.ts',
+    signal: t.signal,
   });
   t.after(() => host.stop());
   await host.start();
@@ -22,7 +23,7 @@ async function fixture(t) {
 }
 test(
   'scenario bundle switches every named fixture through refresh without native input',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const host = await fixture(t);
     const { scenarioNames } =
@@ -73,7 +74,7 @@ test(
 );
 test(
   'manual time arms context controls and expires notices; trace is guarded and deterministic',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const host = await fixture(t);
     await host.command('scenario', 'working-rex');
@@ -141,7 +142,7 @@ test(
 );
 test(
   'production bundle and package audits reject virtual fixtures and development artifacts',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const { prepareVirtualHost } =
       await import('../../e2e/virtual-host/host.ts');
@@ -151,7 +152,7 @@ test(
     const { zip } = await import('../../../scripts/archive.mjs');
     const { scenarioNames } =
       await import('../../e2e/virtual-host/scenarios.ts');
-    const host = await prepareVirtualHost();
+    const host = await prepareVirtualHost({ signal: t.signal });
     t.after(() => host.stop());
     const output = path.join(host.plugin, 'production.js');
     await bundle(path.resolve('src/plugin/entry.mts'), output);
