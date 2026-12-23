@@ -64,12 +64,12 @@
     "@types/ws": "8.18.2",
     "@typescript/native": "npm:typescript@7.0.2",
     "@xterm/headless": "6.0.0",
-    "dependency-cruiser": "18.7.2",
-    "rollup": "4.68.2",
+    "dependency-cruiser": "18.8.0",
+    "rollup": "4.68.7",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",
-    "ws": "8.22.2",
+    "ws": "8.23.0",
     "zod": "4.6.7"
   },
   "overrides": {
@@ -79,7 +79,7 @@
       }
     },
     "glob@^13.0.0": "14.0.6",
-    "minimatch@^10.0.0": "11.0.8",
+    "minimatch@^10.0.0": "11.0.10",
     "@rollup/plugin-node-resolve@16.0.3": {
       "deepmerge": "npm:lodash.merge@4.6.2"
     }

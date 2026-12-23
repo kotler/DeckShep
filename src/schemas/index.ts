@@ -29,6 +29,7 @@ export const preferencePatch = z
     allowClipboardFocus: bool,
     bringToFront: bool,
     animationEnabled: bool,
+    groupBySession: bool,
     herdrTitleIdentity: bool,
     claudeEnabled: bool,
     herdrSocketPath: z
@@ -113,6 +114,7 @@ export const config = z
       .optional(),
     allowClipboardFocus: bool,
     bringToFront: bool,
+    groupBySession: bool,
     herdr: z
       .object({
         socketPath: z

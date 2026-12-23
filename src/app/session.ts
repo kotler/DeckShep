@@ -216,7 +216,7 @@ class Bridge {
       (c: any) =>
         c.info?.kind === 'app' &&
         c.info?.platform === 'macos' &&
-        c.info?.name === 'Rex Beta' &&
+        ['Rex', 'Rex Beta'].includes(c.info?.name) &&
         c.connection_state === 'connected' &&
         (!this.config.clientLabel || c.info.label === this.config.clientLabel),
     );

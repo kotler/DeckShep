@@ -20,6 +20,7 @@ const {
     footerMissing,
     sameTarget,
     keyMessage,
+    clean: cleanLabel,
   } = require('../domain/labels'),
   { AgentMetadata } = require('../agents/codex/metadata');
 const C = require('../guards/context');
@@ -65,8 +66,16 @@ const { Controller } = require('./profile-controller');
 const { CodexProvider } = require('../agents/codex/provider.ts');
 const { ClaudeProvider } = require('../agents/claude/provider.ts');
 import { keyFace } from './key-face';
+import { RexSettingsObservations } from './rex-settings-observations';
 import { holdActionOf } from '../domain/layout';
 import { controlBlocker } from '../domain/blockers';
+import {
+  BANK_SIZE,
+  rowSlots as groupedRowSlots,
+  sessionSlots,
+  summarizeSession,
+} from '../domain/session-groups';
+import type { RowSlot } from '../domain/session-groups';
 import { createPressGestures } from './press-gesture';
 import type { HostFrame } from './host-frame';
 import type { FaceAgent, FaceMode } from './key-face';
@@ -87,6 +96,8 @@ const HERDR_APP_UNAVAILABLE: KeySpec = {
 /** A press that waited longer than this behind earlier work is refused. */
 const QUEUE_STALE_MS = 2000;
 const LOADING_DELAY_MS = 200;
+/** The grouping toggle ignores a press this soon after the row changed. */
+const VIEW_SETTLE_MS = 350;
 const informationalActions = new Set([
   'none',
   'status',
@@ -343,6 +354,9 @@ function createApplication(dependencies: Record<string, any>) {
       transitions: Map<any, any> = new Map();
     let page: number = 0,
       bank: number = 0,
+      /** Grouped Rex row only: the session whose agents show, or the list. */
+      openSession: string | null = null,
+      viewChangedAt: number = -Infinity,
       busy: boolean = false,
       refreshDone: Promise<void> = Promise.resolve(),
       offline: boolean = true,
@@ -369,11 +383,13 @@ function createApplication(dependencies: Record<string, any>) {
       const next: any = preferences.profileConfig(diskConfig, saved, scope);
       if (backendKey(next) !== (bridge as any).backendKey) {
         if (actionBusy || setupBusy) return;
+        observations?.clear();
         bridge = makeBridge(next);
         metadata = makeMetadata(bridge);
         if (metadataBusy) metadataAgain = true;
         startupSelectionRead = false;
         bank = 0;
+        openSession = null;
         page = 0;
         transitions.clear();
         contextState = {
@@ -388,6 +404,12 @@ function createApplication(dependencies: Record<string, any>) {
           k.feedback = null;
         }
       }
+      if (config.allowClipboardFocus && !next.allowClipboardFocus)
+        observations?.clear();
+      if ((next.groupBySession === true) !== (config.groupBySession === true)) {
+        bank = 0;
+        openSession = null;
+      }
       config = next;
       bridge.config = config;
     }
@@ -398,6 +420,51 @@ function createApplication(dependencies: Record<string, any>) {
         sameTarget(bridge.lastTarget, a),
       );
       return scope === 'rex' && agent ? rexDisplayAgent(agent) : agent;
+    }
+    /** The Rex agent row lists sessions first (opt-in). */
+    function grouped(): boolean {
+      return scope === 'rex' && config.groupBySession === true;
+    }
+    /** What row 1 pages through in the current view. */
+    function rowSlots(): readonly RowSlot[] {
+      return groupedRowSlots(bridge.slots, grouped(), openSession);
+    }
+    function bankCount(): number {
+      return Math.max(1, Math.ceil(rowSlots().length / BANK_SIZE));
+    }
+    /**
+     * Show the bank holding an agent. In the session list this is its session's
+     * key, unless `open` asks for the agent itself. An open session follows the
+     * agent into another session.
+     */
+    function reveal(
+      target: { session: string; block: string } | null | undefined,
+      open: boolean,
+    ) {
+      const present = (bridge.slots as RowSlot[]).some(
+        (slot) =>
+          slot.session === target?.session && slot.block === target?.block,
+      );
+      if (!target || !present) return;
+      if (grouped() && (open || openSession !== null))
+        openSession = target.session;
+      const listing = grouped() && openSession === null;
+      const index = rowSlots().findIndex(
+        (slot) =>
+          slot.session === target.session &&
+          (listing || slot.block === target.block),
+      );
+      if (index >= 0) bank = Math.floor(index / BANK_SIZE);
+    }
+    /** Rex's session label, or the session's place in the list without one. */
+    function sessionLabel(session: string, agents: AgentSnapshot[]): string {
+      const label = cleanLabel(
+        agents.find((agent) => agent.session === session)?.sessionLabel,
+      ).trim();
+      return (
+        label ||
+        `Session ${sessionSlots(bridge.slots).findIndex((slot) => slot.session === session) + 1}`
+      );
     }
     function navigationAgents() {
       return scope === 'rex'
@@ -454,6 +521,10 @@ function createApplication(dependencies: Record<string, any>) {
         return override;
       }
       const { column: c, row: r } = k.coordinates;
+      // The key row 2 otherwise leaves blank: Back inside a session, and the
+      // grouping toggle everywhere else.
+      if (scope === 'rex' && r === 1 && c === 3)
+        return grouped() && openSession !== null ? 'sessions' : 'groupSessions';
       if (scope === 'rex' && !offline && r === 2 && !selected()) return 'none';
       return r === 0
         ? 'agent:' + c
@@ -475,36 +546,67 @@ function createApplication(dependencies: Record<string, any>) {
         ? sameNavigationTarget(navigationTarget(), a)
         : sameTarget(bridge.lastTarget, a);
     }
+    /** Every slot's live agent as the keys show it, in slot order. */
+    function slotEntries(): (
+      { agent: AgentSnapshot; shown: AgentSnapshot } | undefined
+    )[] {
+      const nav: AgentSnapshot[] = navigationAgents();
+      return (bridge.slots as RowSlot[]).map((slot) => {
+        const agent = nav.find(
+          (a) => a.block === slot.block && a.session === slot.session,
+        );
+        return agent && { agent, shown: completion.agent(agent) };
+      });
+    }
     /** Ranked agents needing the user: the same list and states the agent keys show. */
     function attentionList(): {
       agent: AgentSnapshot;
       kind: import('../domain/navigation').AttentionKind;
       slot: number;
     }[] {
-      const nav: AgentSnapshot[] = navigationAgents();
       return attentionCandidates(
-        (bridge.slots as { session: string; block: string }[]).map((slot) => {
-          const agent = nav.find(
-            (a) => a.block === slot.block && a.session === slot.session,
-          );
-          return agent
-            ? {
-                agent,
-                state: completion.agent(agent).state,
-                selected: isSelectedAgent(agent) || isControlTarget(agent),
-              }
-            : undefined;
-        }),
+        slotEntries().map(
+          (entry) =>
+            entry && {
+              agent: entry.agent,
+              state: entry.shown.state,
+              selected:
+                isSelectedAgent(entry.agent) || isControlTarget(entry.agent),
+            },
+        ),
       );
+    }
+    /** The Page key counts sessions in the list and agents in a session. */
+    function pagedView(row: readonly RowSlot[], agents: AgentSnapshot[]) {
+      return {
+        slots: [...row],
+        agents:
+          openSession === null
+            ? sessionSlots(agents)
+            : agents.filter((agent) => agent.session === openSession),
+      };
     }
     function mapping(k: any) {
       const action = rawMapping(k),
         backend = bridge.delivery?.backend;
+      // Session keys exist only as the grouped form of the agent keys.
+      if (action.startsWith('session:')) return 'none';
+      if (action === 'sessions')
+        return grouped() && openSession !== null ? action : 'none';
+      // Offered only when there is something to group; always there to undo it.
+      if (action === 'groupSessions')
+        return scope === 'rex' &&
+          !offline &&
+          (grouped() || sessionSlots(bridge.slots).length > 1)
+          ? action
+          : 'none';
+      if (action.startsWith('agent:') && grouped() && openSession === null)
+        return action.replace('agent:', 'session:');
       // Group controls are useful only when topology offers work to do.
       if (action === 'next' && (bridge.agents?.length || 0) <= 1) return 'none';
       if (action === 'collapse' && (offline || !bridge.slotGaps()))
         return 'none';
-      if (action === 'banknext' && bridge.slots.length <= 5) return 'none';
+      if (action === 'banknext' && bankCount() <= 1) return 'none';
       if (
         action === 'attention' &&
         (scope === 'herdr-app' ||
@@ -545,6 +647,8 @@ function createApplication(dependencies: Record<string, any>) {
         ),
         armedAt: contextState.armedAt,
         verifyChat: C.needsChat(action, target),
+        ...(grouped() ? { openSession } : {}),
+        ...(action.startsWith('session:') ? { session: k.session } : {}),
       };
     }
     function present(ctx: string, k: any, spec: KeySpec) {
@@ -594,9 +698,63 @@ function createApplication(dependencies: Record<string, any>) {
       );
       if (contextState.stamp !== contextStamp)
         contextState = { stamp: contextStamp, armedAt: now + 350 };
+      const row = rowSlots(),
+        paged = grouped() ? pagedView(row, navigation) : undefined,
+        entries = grouped() ? slotEntries() : [];
+      /** Milliseconds since this key began to show this state of this agent. */
+      const stateElapsed = (id: string, shown: AgentSnapshot): number => {
+        const prior: any = transitions.get(id);
+        if (
+          !prior ||
+          prior.state !== shown.state ||
+          prior.pid !== shown.pid ||
+          prior.statusAt !== shown.statusAt
+        )
+          transitions.set(id, {
+            state: shown.state,
+            pid: shown.pid,
+            statusAt: shown.statusAt,
+            at: now,
+          });
+        return now - transitions.get(id).at;
+      };
       for (const [ctx, k] of keys) {
         const action: string = mapping(k);
         let agentView: FaceAgent | undefined;
+        let sessionView: { label: string; count: number } | undefined;
+        k.session = undefined;
+        if (action.startsWith('session:')) {
+          const slot = row[bank * BANK_SIZE + Number(action.split(':')[1])];
+          const summary =
+            slot &&
+            summarizeSession(
+              entries.flatMap((entry) =>
+                entry?.agent.session === slot.session
+                  ? [
+                      {
+                        shown: entry.shown,
+                        selected: isSelectedAgent(entry.agent),
+                      },
+                    ]
+                  : [],
+              ),
+            );
+          k.session = slot?.session;
+          agentView = { slotPresent: !!slot, selected: false, elapsedMs: 0 };
+          if (slot && summary) {
+            agentView = {
+              slotPresent: true,
+              agent: summary.shown,
+              shown: summary.shown,
+              elapsedMs: stateElapsed('session:' + slot.session, summary.shown),
+              selected: summary.selected,
+            };
+            sessionView = {
+              label: sessionLabel(slot.session, navigation),
+              count: summary.count,
+            };
+          }
+        }
         let attention: { kind: any; count: number } | undefined;
         if (action === 'attention') {
           const ranked = attentionList();
@@ -606,7 +764,7 @@ function createApplication(dependencies: Record<string, any>) {
         }
         if (action.startsWith('agent:')) {
           const slot: any =
-              bridge.slots[bank * 5 + Number(action.split(':')[1])],
+              row[bank * BANK_SIZE + Number(action.split(':')[1])],
             a: AgentSnapshot | undefined = navigationAgents().find(
               (a: any) =>
                 a.block === slot?.block && a.session === slot?.session,
@@ -614,25 +772,12 @@ function createApplication(dependencies: Record<string, any>) {
           k.target = a;
           agentView = { slotPresent: !!slot, selected: false, elapsedMs: 0 };
           if (a) {
-            const shown: AgentSnapshot = completion.agent(a),
-              prior: any = transitions.get(a.block);
-            if (
-              !prior ||
-              prior.state !== shown.state ||
-              prior.pid !== a.pid ||
-              prior.statusAt !== a.statusAt
-            )
-              transitions.set(a.block, {
-                state: shown.state,
-                pid: a.pid,
-                statusAt: a.statusAt,
-                at: now,
-              });
+            const shown: AgentSnapshot = completion.agent(a);
             agentView = {
               slotPresent: !!slot,
               agent: a,
               shown,
-              elapsedMs: now - transitions.get(a.block).at,
+              elapsedMs: stateElapsed(a.block, shown),
               selected: isSelectedAgent(a),
             };
           }
@@ -651,6 +796,13 @@ function createApplication(dependencies: Record<string, any>) {
           gaps: agentView ? 0 : bridge.slotGaps(),
           config,
           agentView,
+          sessionView,
+          openLabel:
+            action === 'sessions' && openSession !== null
+              ? sessionLabel(openSession, navigation)
+              : undefined,
+          grouped: grouped(),
+          paged,
           feedback: k.feedback,
           notice: k.notice,
           pulse,
@@ -753,145 +905,49 @@ function createApplication(dependencies: Record<string, any>) {
         }
       }
     }
-    let settingsRead:
-      | {
-          source: any;
-          target: any;
-          pending: boolean;
-          values: any;
-          readAt: number;
-          chatId?: string | null;
-          lastPermissions?: { process: string; label: string };
-          lastEffort?: { process: string; label: string };
-        }
-      | undefined;
-    function observeFocusedSettings(source: any, agent: any) {
-      const live = source.agents?.find((item: any) =>
-        sameNavigationTarget(item, agent),
+    function currentSettingsFocus() {
+      if (!keys.size || !config.allowClipboardFocus) return;
+      const agent: AgentSnapshot | undefined = bridge.agents?.find(
+        (item: AgentSnapshot) =>
+          sameNavigationTarget(bridge.lastNavigationTarget, item),
       );
-      if (
-        !live?.rexSettings ||
-        !(
-          ['idle', 'done', 'error'].includes(agent.state) ||
-          (agent.app === 'claude-code' &&
-            agent.state === 'unknown' &&
-            !live.chatId) ||
-          (agent.state === 'working' &&
-            ['codex', 'claude-code'].includes(agent.app))
-        )
-      ) {
-        settingsRead = undefined;
-        return;
-      }
-      // Discovery returns a fresh pane before render restores cached Codex
-      // metadata. Compare the same identity at both ends of the poll.
-      if (agent.app === 'codex') hydrateMetadata([live]);
-      if (
-        settingsRead?.source !== source ||
-        !sameNavigationTarget(settingsRead?.target, agent) ||
-        settingsRead?.target.cwd !== agent.cwd ||
-        settingsRead?.target.state !== agent.state ||
-        (agent.app === 'codex' && live.chatId !== settingsRead?.chatId) ||
-        (agent.app === 'codex' &&
-          agent.state === 'working' &&
-          agent.statusAt !== settingsRead?.target.statusAt)
-      )
-        settingsRead = {
-          source,
-          target: agent,
-          chatId: live.chatId,
-          pending: false,
-          values: {},
-          readAt: 0,
-        };
-      const record = settingsRead!;
-      live.rexSettings = record.values;
-      if (record.pending) return;
-      record.pending = true;
-      // A slow or missing provider frame must not delay the dot or row 2.
-      return observeSettings(source, agent)
-        .then((values: any) => {
-          if (
-            settingsRead !== record ||
-            bridge !== source ||
-            !keys.size ||
-            !config.allowClipboardFocus ||
-            !sameNavigationTarget(source.lastNavigationTarget, agent)
-          )
-            return;
-          const current = source.agents?.find(
-            (item: any) =>
-              sameNavigationTarget(item, agent) && item.cwd === agent.cwd,
-          );
-          if (current) {
-            if (agent.app === 'codex') {
-              if (record.lastPermissions?.process !== values.process)
-                record.lastPermissions = undefined;
-              if (values.viewHash && values.process) {
-                if (values.permissions)
-                  record.lastPermissions = {
-                    process: values.process,
-                    label: values.permissions,
-                  };
-                else if (record.lastPermissions)
-                  values.permissions = record.lastPermissions.label + '?';
-              }
-            }
-            // A transient repaint may lose the frame, but should not blank a
-            // known caption between polls. Never retain a hash or grant input
-            // from this display-only grace period, or cross a process change.
-            if (
-              !values.viewHash &&
-              values.process &&
-              values.process === record.values.process &&
-              clock() - record.readAt < 4500
-            ) {
-              for (const field of ['model', 'effort', 'permissions', 'plan'])
-                values[field] = record.values[field];
-              values.permissionsHidden = record.values.permissionsHidden;
-            } else if (values.viewHash) record.readAt = clock();
-            if (agent.app === 'claude-code') {
-              if (
-                !values.process ||
-                values.process !== record.lastEffort?.process
-              )
-                record.lastEffort = undefined;
-              if (
-                values.process &&
-                values.viewHash &&
-                values.effort &&
-                values.effortHidden === false
-              )
-                record.lastEffort = {
-                  process: values.process,
-                  label: values.effort,
-                };
-              if (values.effortHidden && record.lastEffort)
-                values.effort = record.lastEffort.label + '?';
-            }
-            record.values = values;
-            current.rexSettings = values;
-            render();
-          }
-        })
-        .finally(() => {
-          record.pending = false;
-        });
+      // Metadata can finish against an older roster. Hydrate the current entry
+      // before either read capture or publication (ADR 0002).
+      if (agent?.app === 'codex') hydrateMetadata([agent]);
+      if (agent) return { source: bridge as object, visibility, agent };
     }
+    const observations =
+      scope === 'rex'
+        ? new RexSettingsObservations({
+            currentFocus: currentSettingsFocus,
+            read: observeSettings,
+            clock,
+            published(agent, values) {
+              agent.rexSettings = values;
+              render();
+            },
+          })
+        : undefined;
     async function followRexSelection(waitForSettings: boolean) {
-      if (scope !== 'rex') return;
+      if (!observations) return;
       if (!config.allowClipboardFocus) {
-        settingsRead = undefined;
+        observations.clear();
         bridge.resetDisplayFocus?.();
         bridge.lastNavigationTarget = null;
         return;
       }
       const source = bridge,
+        startedVisibility = visibility,
         previous = navigationTarget(),
         previousProof = source.lastTarget;
       try {
         const agent = await source.displayedAgent();
-        if (source !== bridge || !config.allowClipboardFocus || !keys.size)
+        if (
+          source !== bridge ||
+          startedVisibility !== visibility ||
+          !config.allowClipboardFocus ||
+          !keys.size
+        )
           return;
         bridge.lastTarget = sameNavigationTarget(previousProof, agent)
           ? previousProof
@@ -902,17 +958,13 @@ function createApplication(dependencies: Record<string, any>) {
           bridge.draft = null;
           bridge.picker = null;
           if (bridge.claude) bridge.claude.picker = null;
-          const slot = bridge.slots.findIndex(
-            (entry: any) =>
-              entry.session === agent.session && entry.block === agent.block,
-          );
-          if (slot >= 0) bank = Math.floor(slot / 5);
+          reveal(agent, false);
         }
-        const observation = observeFocusedSettings(source, agent);
+        const observation = observations.observe(currentSettingsFocus());
         if (waitForSettings) await observation;
       } catch {
-        if (source !== bridge) return;
-        settingsRead = undefined;
+        if (source !== bridge || startedVisibility !== visibility) return;
+        observations.clear();
         // Shells, closed panes and unavailable native focus never retain a dot.
         bridge.lastNavigationTarget = null;
         bridge.lastTarget = null;
@@ -941,10 +993,12 @@ function createApplication(dependencies: Record<string, any>) {
           scope === 'herdr-app' &&
           !bridge.delivery.backend.capabilities.has('discover');
         const metadataUpdate = refreshMetadata(forceMetadata);
+        // Rex settings already awaited their pane observation. Optional Codex
+        // metadata must not hold the press queue or its completed frame.
         // Discovery publishes a provider-free pane. For an already hook-bound
         // selection, finish verifying its identity before repainting row three.
         if (
-          waitForSettings ||
+          (waitForSettings && scope !== 'rex') ||
           (bridge.lastTarget?.app === 'claude-code' &&
             bridge.lastTarget.nativeIdentity)
         )
@@ -966,7 +1020,7 @@ function createApplication(dependencies: Record<string, any>) {
         offline = true;
         bridge.agents = [];
         if (scope === 'rex') {
-          settingsRead = undefined;
+          observations?.clear();
           bridge.resetDisplayFocus?.();
           bridge.navigationAgents = [];
           bridge.lastNavigationTarget = null;
@@ -980,38 +1034,77 @@ function createApplication(dependencies: Record<string, any>) {
         render();
       }
     }
+    /** Moves the row between views; nothing is sent to Rex. */
+    function changesView(a: string): boolean {
+      return (
+        a === 'sessions' || a === 'groupSessions' || a.startsWith('session:')
+      );
+    }
     async function performLegacy(a: any, display: any) {
+      // A queued press belongs to the view it was made in: after another key
+      // opened or closed a session, the same position means something else.
+      if (
+        (changesView(a) || a === 'banknext' || a === 'bankprev') &&
+        display.openSession !== (grouped() ? openSession : undefined)
+      )
+        throw Error('Agent row changed; press again');
+      if (changesView(a)) {
+        // The toggle takes over the key Back was on. The second tap of a
+        // double-tap must not also change a saved setting.
+        if (
+          a === 'groupSessions' &&
+          (display.pressedAt ?? clock()) < viewChangedAt + VIEW_SETTLE_MS
+        )
+          return;
+        viewChangedAt = clock();
+      }
       if (a === 'collapse') {
         const result: any = await bridge.collapse();
-        bank = Math.min(
-          bank,
-          Math.max(0, Math.ceil(bridge.slots.length / 5) - 1),
-        );
+        // Collapse can remove the open session's last slot.
+        if (openSession !== null && !rowSlots().length) openSession = null;
+        bank = Math.min(bank, bankCount() - 1);
         return result.removed ? result : undefined;
-      } else if (a === 'banknext')
-        bank = (bank + 1) % Math.max(1, Math.ceil(bridge.slots.length / 5));
+      } else if (a === 'banknext') bank = (bank + 1) % bankCount();
       else if (a === 'bankprev') {
-        const banks: number = Math.max(1, Math.ceil(bridge.slots.length / 5));
+        const banks: number = bankCount();
         bank = (bank + banks - 1) % banks;
+      } else if (a === 'groupSessions') {
+        // Saving before the host's settings arrive would replace the user's
+        // stored preferences, consent included, with defaults.
+        if (!loadedV2) throw Error('Not ready; press again');
+        saved = preferences.update(saved, scope, {
+          groupBySession: !grouped(),
+        });
+        persist();
+        applyAllSettings();
+        reveal(navigationTarget(), false);
+      } else if (a === 'sessions') {
+        const left = openSession;
+        openSession = null;
+        bank = Math.floor(
+          Math.max(
+            0,
+            rowSlots().findIndex((slot) => slot.session === left),
+          ) / BANK_SIZE,
+        );
+      } else if (a.startsWith('session:')) {
+        if (
+          offline ||
+          !display.session ||
+          !bridge.agents?.some(
+            (agent: AgentSnapshot) => agent.session === display.session,
+          )
+        )
+          throw Error('No live session');
+        openSession = display.session;
+        bank = 0;
       } else if (a.startsWith('agent:') || a === 'attention') {
         if (!display.target || offline) throw Error('No live agent');
         await bridge.focus(display.target);
-        if (a === 'attention') {
-          const index: number = bridge.slots.findIndex(
-            (s: any) =>
-              s.session === display.target.session &&
-              s.block === display.target.block,
-          );
-          if (index >= 0) bank = Math.floor(index / 5);
-        }
+        if (a === 'attention') reveal(display.target, true);
       } else if (a === 'next' || a === 'previous') {
         await bridge.navigate(a === 'next' ? 1 : -1);
-        const index: any = bridge.slots.findIndex(
-          (s: any) =>
-            s.session === bridge.lastTarget?.session &&
-            s.block === bridge.lastTarget?.block,
-        );
-        if (index >= 0) bank = Math.floor(index / 5);
+        reveal(bridge.lastTarget, true);
       } else if (['effortIncrease', 'effortDecrease'].includes(a))
         return bridge.adjustEffort(
           a === 'effortDecrease' ? 'decrease' : 'increase',
@@ -1145,69 +1238,8 @@ function createApplication(dependencies: Record<string, any>) {
           result = await bridge.withContext(display, () => perform(a, display));
         } else result = await perform(a, display);
         guards.postflight(display);
-        if (
-          settingsRead &&
-          display.target?.app === 'claude-code' &&
-          sameNavigationTarget(settingsRead.target, display.target) &&
-          settingsRead.values.process &&
-          settingsRead.values.process === display.target.rexSettings?.process
-        ) {
-          if (a === 'effort' && result?.label)
-            settingsRead.lastEffort = {
-              process: settingsRead.values.process,
-              label: result.label,
-            };
-          if (a === 'model')
-            settingsRead.lastEffort = result?.appliedEffort
-              ? {
-                  process: settingsRead.values.process,
-                  label: result.appliedEffort,
-                }
-              : undefined;
-          if (a === 'model' || a === 'effort') {
-            // A poll begun before the picker closed must not publish its old
-            // digest for the next key. Keep only the process-bound effort hint.
-            settingsRead = {
-              ...settingsRead,
-              values: {},
-              readAt: 0,
-              pending: false,
-            };
-            refreshSettings = true;
-          }
-        }
-        if (
-          a === 'permissions' &&
-          display.target?.app === 'codex' &&
-          result?.label &&
-          settingsRead?.values.process &&
-          settingsRead.values.process === display.target.rexSettings?.process &&
-          sameNavigationTarget(settingsRead.target, display.target) &&
-          settingsRead.chatId === display.target.chatId
-        ) {
-          // Ignore any passive picker read begun before the new selection.
-          settingsRead = {
-            ...settingsRead,
-            pending: false,
-            lastPermissions: {
-              process: settingsRead.values.process,
-              label: result.label,
-            },
-          };
-        }
-        if (
-          display.target?.app === 'codex' &&
-          rexSettingsAction(a) &&
-          settingsRead
-        ) {
-          settingsRead = {
-            ...settingsRead,
-            pending: false,
-            values: {},
-            readAt: 0,
-          };
-          refreshSettings = true;
-        }
+        refreshSettings =
+          observations?.pickerConfirmed(display.target, a, result) ?? false;
         completed = true;
         k.feedback = null;
         if (result)
@@ -1242,6 +1274,12 @@ function createApplication(dependencies: Record<string, any>) {
       } finally {
         actionBusy = false;
         activePress = null;
+      }
+      // Nothing native changed, so show the view now instead of after a full
+      // discovery, which is slow with many panes.
+      if (completed && changesView(a)) {
+        render();
+        return;
       }
       if (
         completed &&
@@ -1511,7 +1549,6 @@ function createApplication(dependencies: Record<string, any>) {
       const hadConsent: any = config.allowClipboardFocus;
       loadConfig();
       if (scope === 'rex' && hadConsent && !config.allowClipboardFocus) {
-        settingsRead = undefined;
         bridge.lastTarget = null;
         bridge.lastNavigationTarget = null;
         bridge.draft = null;
@@ -1527,6 +1564,7 @@ function createApplication(dependencies: Record<string, any>) {
     function detach(context: any) {
       keys.delete(context);
       if (!keys.size) {
+        observations?.clear();
         visibility++;
         bridge.draft = null;
         bridge.picker = null;

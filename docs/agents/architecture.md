@@ -45,6 +45,16 @@ rows are conventions:
   only the action and passes the same guards. No holds in the `herdr-app` scope.
 - Input reaches a terminal only through the guarded `deliver()` in
   `src/app/delivery.ts`, with a single-use permit and no retries (ADR 0002).
+- The Rex controller schedules focused settings reads. `src/app/rex-settings-observations.ts`
+  shares pending reads for the same focus and rechecks the live roster before
+  publishing. A confirmed picker change retires the old read and releases its
+  waiters immediately. A brief redraw can preserve a caption for the same
+  process. The controller waits for the post-picker pane observation before
+  repainting. Optional Codex metadata refreshes independently and cannot hold
+  the completed frame or press queue. The next settings press still requires
+  fresh pane evidence. Before its first verified Codex view, a torn passive
+  read gets one recovery read after 50 ms, with focus and lifetime rechecked
+  before and after it. A failed recovery exposes no digest and grants no input.
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends
@@ -78,6 +88,36 @@ App provider overrides stay inactive and the third row defaults to blank.
 App selection changes reveal its bank once; identical polls preserve later Page
 browsing. Production verifies Herdr’s publisher, live peer, helper and command
 contract without a marketing-version pin. It grants no provider capability.
+
+`src/domain/app-roster.ts` owns App slots, deck selection and bank browsing.
+The controller uses one frozen roster view for key faces and press capture.
+An acknowledged focus request reconciles the preflight App observation and the
+deck choice together. Suspension keeps slot order for recovery, while source
+retirement resets the roster. The controller rechecks Next and Attention
+ranking against the captured slots using a fresh App observation.
+
+`src/app/herdr-app-source.ts` owns the verified port and independent App reader,
+shared polls and retirement. Presses capture its source identity as well as the
+endpoint generation. Retirement releases poll waiters immediately and rejects
+late completions. A press waits within its original deadline before requesting
+a fresh read. The controller applies source outcomes to the roster and retains
+the press guards and explicit guarded focus delivery. An initial connection
+probe can await an independent fallback before its first observation. Replacing
+an established source releases its callers before the fallback observation.
+
+With the opt-in `groupBySession` Rex preference, row 1 pages through
+`rowSlots()` (`src/domain/session-groups.ts`): one `session:N` key per Rex
+session, or the open session's `agent:N` keys. `mapping` derives `session:N`
+from the agent keys, so it is never a saved override. Row 2, column 4 is
+`sessions` (Back) while a session is open and otherwise `groupSessions`, which
+saves the preference. It shows when grouping is on or Rex has agents in more than
+one session. It refuses before the host's settings load, so it cannot overwrite
+them with defaults, and ignores a tap within 350 ms of a view change. All are
+local and send nothing to Rex. Presses capture the open session and the session shown at key-down, and
+view and Page presses refuse after the view changed. A native selection change
+moves an open session but never closes the list; Attention and Next open the
+agent's session. With the preference off, only the `groupSessions` key differs
+from the flat layout.
 
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and

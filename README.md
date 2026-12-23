@@ -4,7 +4,7 @@ DeckShep puts the Codex CLI and Claude Code sessions you already run in Rex on y
 
 ![DeckShep’s virtual Rex profile with two Codex sessions, a white dot on the selected agent, and ready-state controls along the bottom row](tests/e2e/__screenshots__/idle-darwin.png)
 
-**Beta scope.** Version 1.5.0 beta 1 adds [Herdr App navigation](docs/HERDR-APP.md), with agent tiles, Next, Page, Collapse and Attention. Its bottom row stays blank while agent controls are deferred. Rex retains its existing controls. Herdr TUI remains experimental.
+**Beta scope.** Version 1.5.0 beta 2 adds [grouping by Rex session](docs/PROFILES.md#group-agents-by-rex-session) and support for the stable Rex app. It includes [Herdr App navigation](docs/HERDR-APP.md), with agent tiles, Next, Page, Collapse and Attention. Its bottom row stays blank while agent controls are deferred. Rex retains its existing controls. Herdr TUI remains experimental.
 
 ## Get started
 
@@ -14,7 +14,7 @@ You’ll need Rex, Codex CLI or native Claude Code, the Elgato Stream Deck app, 
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.5.0 beta 1 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.1/deckshep-1.5.0-beta.1-macos.zip).
+1. [Download DeckShep 1.5.0 beta 2 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.2/deckshep-1.5.0-beta.2-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
 3. Accept the bundled **Rex** and **Herdr App** profiles in the Stream Deck app. Choose Rex for agent controls, or Herdr App for navigation and follow its [setup guide](docs/HERDR-APP.md).
 
@@ -54,7 +54,7 @@ These agent controls apply to Rex. Herdr App provides the first two rows with ta
 
 | Row | What it does |
 | --- | --- |
-| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. |
+| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. In Rex, you can [group this row by session](docs/PROFILES.md#group-agents-by-rex-session). |
 | **2 · Navigation** | **Next agent** moves between sessions. **Page** appears when there are more than five slots. Hold either key to go backward. **Collapse** closes gaps left by ended sessions. **Attention** takes you to another agent waiting for an answer, reporting an error, or finished, in that priority order. |
 | **3 · Selected agent** | Shows the actions available for the focused agent’s current state. |
 

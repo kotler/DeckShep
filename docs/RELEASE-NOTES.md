@@ -1,3 +1,22 @@
+## 1.5.0 beta 2 — group agents by Rex session
+
+- Adds a **Group by session** key on row 2, column 4 of the Rex profile. Row 1
+  then lists your Rex sessions with their agent count and most urgent state.
+  Press one to see its agents, **Back** to return, and **Show all agents** to
+  ungroup. It is off by default and appears once Rex has agents in more than one
+  session. See [Profiles](PROFILES.md#group-agents-by-rex-session).
+- Recognizes the stable Rex app, which beta 1 reported as **Rex offline**.
+- Rex setting keys update as soon as a change is confirmed, recover from an
+  incomplete first read of a fresh Codex session, and accept more native Codex
+  and Claude layouts.
+- Herdr App keys no longer show the **On deck** caption.
+- Existing identities, profiles and explicit consents are preserved. Beta 1
+  cannot read settings saved after grouping is used: after a downgrade it uses
+  its defaults with consent off.
+- The [release record](validation/2026-12-22-1.5.0-beta.2-release.md) lists what
+  was tested. The Herdr App background-editor assertion, clean-Mac and Intel
+  limits from beta 1 are unchanged.
+
 ## 1.5.0 beta 1 — Herdr App navigation
 
 - Adds the Herdr App profile alongside Rex, with chat/folder agent tiles,

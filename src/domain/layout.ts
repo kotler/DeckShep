@@ -143,6 +143,8 @@ export const localActions: Set<string> = new Set([
   'questions',
   'prompts',
   'back',
+  'sessions',
+  'groupSessions',
   'collapse',
   'banknext',
   'bankprev',
@@ -151,7 +153,11 @@ export const localActions: Set<string> = new Set([
   'attention',
 ]);
 export function needsContext(action: string) {
-  return !localActions.has(action) && !action.startsWith('agent:');
+  return (
+    !localActions.has(action) &&
+    !action.startsWith('agent:') &&
+    !action.startsWith('session:')
+  );
 }
 /**
  * The long-press action of a key, or null. `previous` and `bankprev` are
