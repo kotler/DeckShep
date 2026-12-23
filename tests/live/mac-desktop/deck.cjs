@@ -193,10 +193,43 @@ async function openDeck(
   const onScreen = ({ provider, id }) =>
     seen.shown[provider] === id &&
     seen.apps.some((app) => app.provider === provider && app.front);
-  /** Reads the apps again, and follows how long each reply was on screen. */
+  /** Follows how long each reply was on screen, from what one reading said. */
+  function follow() {
+    for (const chat of chats) {
+      const reports = (seen.reports[chat.provider] ?? []).filter(
+        (report) => report.chat === chat.id,
+      );
+      const activity = reports.length === 1 ? reports[0].activity : undefined;
+      const stamp = JSON.stringify(activity);
+      if (chat.stamp !== stamp)
+        Object.assign(chat, { stamp, since: null, read: 0, visited: false });
+      chat.activity = activity;
+      if (onScreen(chat)) {
+        chat.visited = true;
+        chat.since ??= now();
+        chat.read = Math.max(chat.read, now() - chat.since);
+      } else chat.since = null;
+    }
+  }
+  const interrupted = () => {
+    for (const chat of chats) chat.since = null;
+  };
+  // A press reads the apps several times, and the keys follow each reading.
+  const snapshot = source.snapshot.bind(source);
+  source.snapshot = async () => {
+    try {
+      const observation = await snapshot();
+      follow();
+      return observation;
+    } catch (error) {
+      interrupted();
+      throw error;
+    }
+  };
+  /** Reads the apps again. Refuses when that says nothing about them. */
   async function refresh() {
     const unread = (message) => {
-      for (const chat of chats) chat.since = null;
+      interrupted();
       throw new Refusal(message);
     };
     if (!(await app.refresh(true))) unread('The apps could not be read.');
@@ -209,37 +242,17 @@ async function openDeck(
       if (!seen.listed[provider])
         unread(`${name}: the chats could not be read.`);
     }
-    for (const chat of chats) {
-      const reports = (seen.reports[chat.provider] ?? []).filter(
-        (report) => report.chat === chat.id,
-      );
-      const activity = reports.length === 1 ? reports[0].activity : undefined;
-      const stamp = JSON.stringify(activity);
-      if (chat.stamp !== stamp)
-        Object.assign(chat, {
-          stamp,
-          since: null,
-          cleared: false,
-          visited: false,
-        });
-      chat.activity = activity;
-      if (onScreen(chat)) {
-        chat.visited = true;
-        chat.since ??= now();
-      } else chat.since = null;
-    }
   }
   /** The states a key may show, from what the hooks reported. */
   function allowed(chat) {
     const { activity, provider } = chat;
     if (!activity) return [seen.heard[provider] ? 'ready' : 'unknown'];
     if (activity.state !== 'done') return [activity.state];
-    // Done turns to Ready once its chat was on screen for two seconds. The
-    // controller may have noticed the chat a little before this did.
-    if (chat.cleared) return ['ready'];
     if (seen.shown[provider] === undefined) return ['done', 'ready'];
-    const read = chat.since === null ? 0 : now() - chat.since;
-    return read < 1000 ? ['done'] : read < 5000 ? ['done', 'ready'] : ['ready'];
+    // Done turns to Ready once its chat was on screen for two seconds without
+    // a break. It stays Ready after that.
+    const near = Math.abs(chat.read - 2000) < 100;
+    return near ? ['done', 'ready'] : chat.read < 2000 ? ['done'] : ['ready'];
   }
   /** What is wrong with one trial chat's key. Empty when nothing is. */
   function keyProblems(chat, dot) {
@@ -250,9 +263,10 @@ async function openDeck(
     const states = allowed(chat);
     const state = states.find((name) => FACES[name].word === face.lines[2]);
     if (!state)
-      return [`does not say ${states.map((s) => FACES[s].word).join(' or ')}`];
-    if (state === 'ready' && chat.activity?.state === 'done')
-      chat.cleared = true;
+      return [
+        `does not say ${states.map((s) => FACES[s].word).join(' or ')}` +
+          (FACES[face.symbol] ? `, but ${FACES[face.symbol].word}` : ''),
+      ];
     return [
       ...(face.symbol === state && face.shape ? [] : ['has the wrong symbol']),
       ...(face.colour === FACES[state].colour ? [] : ['has the wrong colour']),

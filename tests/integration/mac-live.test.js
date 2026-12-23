@@ -10,6 +10,7 @@ const { CodexDesktopSetup } = require('../../src/app/codex-setup');
 const { WindowController } = require('../../src/app/window-controller');
 const { recordDesktopHook } = require('../../src/mac/status');
 const { pluginName } = require('../../src/platform/paths');
+const { CompletionDisplay } = require('../../src/render/completion');
 const { statusColors } = require('../../src/render/spec');
 const { main } = require('../live/mac-desktop.cjs');
 const {
@@ -75,6 +76,8 @@ function mac({ hooks = true } = {}) {
     front: null,
     running: ['claude', 'codex'],
     copies: 1,
+    /** How long one reading of the apps takes. */
+    slow: 0,
     unsigned: [],
     threads: Object.entries(ids.codex).map(([label, id], n) => ({
       id,
@@ -170,12 +173,14 @@ function mac({ hooks = true } = {}) {
       ...f.running.map((provider) => f.entry?.(provider) ?? entry(provider)),
       ...(f.copies > 1 ? [entry('claude', serial.copy)] : []),
     ];
-    if (name === 'lsappinfo' && args[0] === 'front')
+    if (name === 'lsappinfo' && args[0] === 'front') {
+      clock += f.slow;
       return [
         `ASN:${serial[f.front] ?? '0x0-0x9'}:`,
         ...entries().map((text) => /ASN:[^:]+/.exec(text)[0] + '-"App":'),
         '',
       ].join('\n');
+    }
     if (name === 'lsappinfo') return entries().join('');
     if (name === 'codesign') {
       if (
@@ -551,6 +556,39 @@ test('jump checks the state that every key draws', async (t) => {
   t.mock.getter(WindowController.prototype, 'dot', () => undefined);
   assert.match(await f.run('jump', 'codex'), /FAIL.*has no dot/);
   assert.equal(f.code, 1);
+});
+
+test('jump knows that Done was read while the next key was being pressed', async () => {
+  // On the owner's Mac a reading takes long enough for the two seconds to pass
+  // inside the next press, between two of the check's own readings.
+  for (const slow of [0, 50, 100, 150, 200, 300]) {
+    const f = await reported();
+    f.slow = slow;
+    await f.hook('codex', 'B', 'UserPromptSubmit');
+    await f.hook('codex', 'B', 'Stop');
+    const text = await f.run('jump');
+    assert.equal(f.code, 0, `${slow} ms\n${text}`);
+  }
+});
+
+test('jump notices a Done that never clears, or clears too early', async (t) => {
+  for (const [acknowledged, message] of [
+    [false, /ChatGPT B does not say Ready, but Done/],
+    [true, /ChatGPT B does not say Done, but Ready/],
+  ]) {
+    const f = await reported();
+    f.slow = 200;
+    await f.hook('codex', 'B', 'UserPromptSubmit');
+    await f.hook('codex', 'B', 'Stop');
+    t.mock.method(
+      CompletionDisplay.prototype,
+      'acknowledged',
+      () => acknowledged,
+    );
+    assert.match(await f.run('jump'), message);
+    assert.equal(f.code, 1);
+    t.mock.restoreAll();
+  }
 });
 
 /** The prompts from the guide, as each app's hooks would report them. */
