@@ -45,8 +45,8 @@ stay unchanged.
 
 - The chat records and the exact-session links are partly undocumented. An app
   update can break them, which drops that app to a single key.
-- A Codex chat read with the mouse can stay on **Done** until the next prompt or
-  deck jump.
+- If ChatGPT's saved view cannot be read, a Codex chat read with the mouse can
+  stay on **Done** until the next prompt or deck jump.
 - The profile, page and key IDs derived from `mac` are frozen once released.
 - An older DeckShep rejects settings that include the new profile and starts
   from defaults with consent off.
