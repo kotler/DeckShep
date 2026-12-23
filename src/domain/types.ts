@@ -100,6 +100,8 @@ export interface AgentSnapshot extends TargetRef {
 }
 export type ControlId =
   | `agent:${number}`
+  | `session:${number}`
+  | 'sessions'
   | 'focus'
   | 'collapse'
   | 'banknext'
@@ -162,6 +164,10 @@ export interface PressContext {
   pressedAt?: number;
   setupBusy: boolean;
   verifyChat: boolean;
+  /** Grouped Rex row at key-down: the open session, or null for the list. */
+  openSession?: string | null;
+  /** The session a session key displayed at key-down. */
+  session?: string;
 }
 export interface PreferencePatch {
   backend?: ProfileScope;
@@ -169,6 +175,7 @@ export interface PreferencePatch {
   bringToFront?: boolean;
   claudeEnabled?: boolean;
   animationEnabled?: boolean;
+  groupBySession?: boolean;
   herdrTitleIdentity?: boolean;
   herdrSocketPath?: string;
   prompts?: Partial<Record<'review' | 'tests' | 'continue', string>>;
@@ -180,7 +187,10 @@ export interface Preferences {
   profiles: {
     rex: Pick<
       PreferencePatch,
-      'allowClipboardFocus' | 'bringToFront' | 'claudeEnabled'
+      | 'allowClipboardFocus'
+      | 'bringToFront'
+      | 'claudeEnabled'
+      | 'groupBySession'
     >;
     herdr: Pick<
       PreferencePatch,
@@ -230,6 +240,8 @@ export interface Config {
   palette: Record<string, string>;
   bringToFront: boolean;
   allowClipboardFocus: boolean;
+  /** Opt-in: the Rex agent row lists sessions, then one session's agents. */
+  groupBySession?: boolean;
   cycles: {
     models: { id: string; label: string }[];
     efforts: string[];

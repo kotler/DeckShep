@@ -130,6 +130,33 @@ test('Rex navigation uses terminal titles with provider identity unavailable', a
   expect(await trace(page)).toEqual([focus(), focus('b')]);
   expect((await command(page, 'snapshot')).alerts).toEqual([]);
 });
+test('grouped Rex row opens a session and Back returns to the session list', async ({
+  page,
+}) => {
+  const value = scenario('overflow-banks');
+  value.agents.forEach((agent, index) => {
+    agent.session = index < 2 ? 'one' : 'two';
+    agent.sessionLabel = index < 2 ? 'SLACK' : 'topics';
+  });
+  value.agents[3].state = 'error';
+  await command(page, 'setScenario', value);
+  await command(page, 'setPreferences', {
+    allowClipboardFocus: true,
+    groupBySession: true,
+  });
+  expect(await labels(page, 0, 0)).toEqual(['SLACK', '2 agents', 'Ready']);
+  expect(await labels(page, 0, 1)).toEqual(['topics', '5 agents', 'Error']);
+  expect(await labels(page, 1, 3)).toEqual([]);
+  await command(page, 'press', 0, 1);
+  expect(await labels(page, 0, 0)).toEqual(['Chat c', 'Fixture c', 'Ready']);
+  expect(await labels(page, 1, 3)).toEqual(['Back', 'topics']);
+  expect(await trace(page)).toEqual([]);
+  await command(page, 'press', 1, 3);
+  expect(await labels(page, 0, 0)).toEqual(['SLACK', '2 agents', 'Ready']);
+  await command(page, 'setPreferences', { groupBySession: false });
+  expect(await labels(page, 0, 0)).toEqual(['Chat a', 'Fixture a', 'Ready']);
+  expect(await trace(page)).toEqual([]);
+});
 test('Codex settings use keyboard macros in the selected pane without thread metadata', async ({
   page,
 }) => {
