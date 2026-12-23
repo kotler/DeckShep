@@ -148,6 +148,14 @@ test('inspector', () => {
       },
     }),
   });
+  assert.equal(node('groupBySession').checked, false);
+  assert.equal(node('groupBySession').disabled, false);
+  node('groupBySession').checked = true;
+  node('groupBySession').handlers.change();
+  assert.deepEqual(
+    { ...frames.at(-1).payload.preferences },
+    { groupBySession: true },
+  );
   assert.equal(node('setup').disabled, false);
   node('setup').handlers.click();
   assert.equal(frames.at(-1).payload.kind, 'setupFooter');
@@ -178,6 +186,7 @@ test('inspector', () => {
   });
   assert.equal(node('herdrConnection').hidden, false);
   assert.equal(node('rexSetup').hidden, true);
+  assert.equal(node('groupBySession').disabled, true);
   assert.equal(node('allowClipboardFocus').disabled, true);
   assert.equal(node('setup').disabled, true);
   assert.equal(node('backend').value, 'herdr');

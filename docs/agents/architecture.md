@@ -105,6 +105,16 @@ the press guards and explicit guarded focus delivery. An initial connection
 probe can await an independent fallback before its first observation. Replacing
 an established source releases its callers before the fallback observation.
 
+With the opt-in `groupBySession` Rex preference, row 1 pages through
+`rowSlots()` (`src/domain/session-groups.ts`): one `session:N` key per Rex
+session, or the open session's `agent:N` keys. `mapping` derives `session:N`
+from the agent keys, so it is never a saved override. `sessions` (Back) takes
+row 2, column 4 only while a session is open. Both are local and send nothing to
+Rex. Presses capture the open session and the session shown at key-down, and
+view and Page presses refuse after the view changed. A native selection change
+moves an open session but never closes the list; Attention and Next open the
+agent's session. With the preference off, layouts and captures are unchanged.
+
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and
 `docs/plans/herdr-app-agent-controls/herdr-mod-model-delivery-prototype.md`.

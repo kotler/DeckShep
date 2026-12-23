@@ -5,6 +5,14 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Group the Rex agent row by session (**Group agent keys by Rex session** in a
+  key's settings, off by default). Row 1 lists your sessions with their agent
+  count and most urgent state. Press one to see only its agents, and **Back** to
+  return. Attention and Next agent still cover every session and open the right
+  one. (#27)
+
 ### Fixed
 
 - Recognize the stable Rex app, which reports its client name as `Rex`. Agent

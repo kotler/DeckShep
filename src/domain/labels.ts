@@ -118,11 +118,8 @@ export function agentTileLines(
     status,
   ];
 }
-export function agentLines(
-  agent: AgentSnapshot,
-  aliases: Record<string, string | undefined> = {},
-) {
-  const status: string = isBackground(agent)
+function agentStatus(agent: AgentSnapshot): string {
+  return isBackground(agent)
     ? 'Bg task'
     : {
         idle: 'Ready',
@@ -132,12 +129,29 @@ export function agentLines(
         error: 'Error',
         unknown: 'Unknown',
       }[agent.state] || 'Unknown';
+}
+/** A session key: its label, live agent count and most urgent agent's state. */
+export function sessionLines(
+  label: string,
+  count: number,
+  shown: AgentSnapshot,
+) {
+  return agentTileLines(
+    label,
+    `${count} agent${count === 1 ? '' : 's'}`,
+    agentStatus(shown),
+  );
+}
+export function agentLines(
+  agent: AgentSnapshot,
+  aliases: Record<string, string | undefined> = {},
+) {
   return agentTileLines(
     aliases[agent.block] ||
       agent.chatName ||
       (agent.app === 'codex' ? 'Unnamed' : 'Untitled'),
     agent.project,
-    status,
+    agentStatus(agent),
   );
 }
 export function shortModel(model: unknown) {

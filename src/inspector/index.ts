@@ -34,6 +34,7 @@ const connectionFields: string[] = [
 const booleans: string[] = [
     'allowClipboardFocus',
     'bringToFront',
+    'groupBySession',
     'animationEnabled',
     'herdrTitleIdentity',
     'claudeEnabled',
@@ -47,6 +48,7 @@ for (const action of [
   'banknext',
   'next',
   'attention',
+  'sessions',
   'model',
   'effort',
   'plan',
@@ -89,6 +91,7 @@ for (const action of [
         banknext: 'Page',
         next: 'Next agent',
         attention: 'Attention (agent needing you)',
+        sessions: 'Back to sessions (grouped Rex row)',
         approvalConfirm: 'Confirm shown approval choice',
       }[action] || action,
       action,
@@ -166,6 +169,7 @@ function fill(status: any) {
   byId('herdrTitleIdentity').disabled = !herdr || status.setupBusy;
   byId('allowClipboardFocus').disabled = herdr || app || status.setupBusy;
   byId('bringToFront').disabled = herdr || app || status.setupBusy;
+  byId('groupBySession').disabled = herdr || app || status.setupBusy;
   byId('claudeEnabled').disabled = app || status.setupBusy;
   byId('herdrAppHome').disabled = !app || status.setupBusy;
   byId('herdrAppFocusRequestEnabled').disabled = !app || status.setupBusy;

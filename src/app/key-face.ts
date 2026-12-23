@@ -6,6 +6,7 @@ import { BLOCKER_TEXT, controlBlocker } from '../domain/blockers';
 
 const {
   agentLines,
+  sessionLines,
   modelLines,
   modeLines,
   effortLines,
@@ -93,7 +94,14 @@ export interface KeyFaceInput {
   /** `bridge.slotGaps()`; only read for non-agent keys. */
   gaps: number;
   config: FaceConfig;
+  /** The slot of an agent key, or of a session key's most urgent agent. */
   agentView?: FaceAgent;
+  /** A session key: its label and how many agents are live in it. */
+  sessionView?: { label: string; count: number } | undefined;
+  /** The Back key: label of the session whose agents are shown. */
+  openLabel?: string | undefined;
+  /** What the Page key pages through; the whole bridge without grouping. */
+  paged?: Pick<FaceBridge, 'slots' | 'agents'> | undefined;
   feedback: FaceFeedback | null | undefined;
   notice: FaceNotice | null | undefined;
   pulse: PulseFunction;
@@ -125,6 +133,7 @@ const ICON_ALIASES: Record<string, string> = {
   approvalConfirm: 'permissions',
   approvalEscape: 'escape',
   none: 'blank',
+  sessions: 'left',
   inputInfo: 'blank',
   status: 'blank',
   claudeInfo: 'claude-code',
@@ -171,7 +180,7 @@ function clean(value: unknown): string {
 
 /** The Page key's captions: bank position and agents hidden off-page. */
 export function bankLines(
-  bridge: FaceBridge,
+  bridge: Pick<FaceBridge, 'slots' | 'agents'>,
   bank: number,
   offline: boolean,
   backendName: string,
@@ -230,14 +239,17 @@ function agentFace(input: KeyFaceInput): {
   state: AgentFaceState;
 } {
   const { config, offline, backendName } = input;
-  const view = input.agentView;
+  const view = input.agentView,
+    session = input.sessionView;
   const agent = view?.agent,
     shown = view?.shown;
   if (view && agent && shown) {
     const background = isBackground(shown);
     return {
-      icon: agent.app,
-      lines: agentLines(shown, config.aliases),
+      icon: session ? 'blank' : agent.app,
+      lines: session
+        ? sessionLines(session.label, session.count, shown)
+        : agentLines(shown, config.aliases),
       color: background
         ? '#126b78'
         : config.palette[shown.state === 'idle' ? 'ready' : shown.state] ||
@@ -257,7 +269,7 @@ function agentFace(input: KeyFaceInput): {
       ? [backendName + ' offline']
       : view?.slotPresent
         ? ['Closed']
-        : ['No agent'],
+        : [input.action.startsWith('session:') ? 'No session' : 'No agent'],
     color: offline ? config.palette.error : config.palette.idle,
     pulse: 0,
     badge: '',
@@ -307,7 +319,13 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
           ? [`${gaps} gap${gaps === 1 ? '' : 's'}`]
           : []),
     ],
-    banknext: bankLines(bridge, input.bank, offline, backendName),
+    banknext: bankLines(
+      input.paged ?? bridge,
+      input.bank,
+      offline,
+      backendName,
+    ),
+    sessions: ['Back', input.openLabel || 'Sessions'],
     next: ['Next agent'],
     attention: input.attention
       ? [
@@ -449,7 +467,7 @@ function controlFace(input: KeyFaceInput): { lines: string[]; color: string } {
  */
 export function keyFace(input: KeyFaceInput): KeySpec {
   const { action } = input;
-  const isAgent = action.startsWith('agent:');
+  const isAgent = action.startsWith('agent:') || action.startsWith('session:');
   let icon: string = ICON_ALIASES[action] || action;
   let lines: string[];
   let color: string;

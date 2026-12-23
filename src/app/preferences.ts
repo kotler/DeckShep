@@ -6,6 +6,7 @@ type PressContext = import('../domain/types').PressContext;
   const bools: string[] = [
       'allowClipboardFocus',
       'bringToFront',
+      'groupBySession',
       'animationEnabled',
       'herdrTitleIdentity',
       'claudeEnabled',
@@ -92,6 +93,7 @@ type PressContext = import('../domain/types').PressContext;
       herdrTitleIdentity: config.herdr?.titleIdentity === true,
       allowClipboardFocus: config.allowClipboardFocus === true,
       bringToFront: config.bringToFront !== false,
+      groupBySession: config.groupBySession === true,
       animationEnabled: config.animation?.enabled !== false,
       prompts: Object.fromEntries(
         prompts.map((name: string) => [name, config.prompts?.[name] || '']),
@@ -104,7 +106,12 @@ type PressContext = import('../domain/types').PressContext;
       rex: string[];
       herdr: string[];
     } = {
-      rex: ['allowClipboardFocus', 'bringToFront', 'claudeEnabled'],
+      rex: [
+        'allowClipboardFocus',
+        'bringToFront',
+        'claudeEnabled',
+        'groupBySession',
+      ],
       herdr: ['herdrSocketPath', 'herdrTitleIdentity', 'claudeEnabled'],
     };
   function subset(input: any, allowed: string[]) {
@@ -280,6 +287,7 @@ type PressContext = import('../domain/types').PressContext;
       herdrTitleIdentity: boolean;
       allowClipboardFocus: boolean;
       bringToFront: boolean;
+      groupBySession: boolean;
       animationEnabled: boolean;
       prompts: {
         [k: string]: any;

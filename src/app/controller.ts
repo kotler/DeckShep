@@ -20,6 +20,7 @@ const {
     footerMissing,
     sameTarget,
     keyMessage,
+    clean: cleanLabel,
   } = require('../domain/labels'),
   { AgentMetadata } = require('../agents/codex/metadata');
 const C = require('../guards/context');
@@ -68,6 +69,13 @@ import { keyFace } from './key-face';
 import { RexSettingsObservations } from './rex-settings-observations';
 import { holdActionOf } from '../domain/layout';
 import { controlBlocker } from '../domain/blockers';
+import {
+  BANK_SIZE,
+  rowSlots as groupedRowSlots,
+  sessionSlots,
+  summarizeSession,
+} from '../domain/session-groups';
+import type { RowSlot } from '../domain/session-groups';
 import { createPressGestures } from './press-gesture';
 import type { HostFrame } from './host-frame';
 import type { FaceAgent, FaceMode } from './key-face';
@@ -344,6 +352,8 @@ function createApplication(dependencies: Record<string, any>) {
       transitions: Map<any, any> = new Map();
     let page: number = 0,
       bank: number = 0,
+      /** Grouped Rex row only: the session whose agents show, or the list. */
+      openSession: string | null = null,
       busy: boolean = false,
       refreshDone: Promise<void> = Promise.resolve(),
       offline: boolean = true,
@@ -376,6 +386,7 @@ function createApplication(dependencies: Record<string, any>) {
         if (metadataBusy) metadataAgain = true;
         startupSelectionRead = false;
         bank = 0;
+        openSession = null;
         page = 0;
         transitions.clear();
         contextState = {
@@ -392,6 +403,10 @@ function createApplication(dependencies: Record<string, any>) {
       }
       if (config.allowClipboardFocus && !next.allowClipboardFocus)
         observations?.clear();
+      if ((next.groupBySession === true) !== (config.groupBySession === true)) {
+        bank = 0;
+        openSession = null;
+      }
       config = next;
       bridge.config = config;
     }
@@ -402,6 +417,51 @@ function createApplication(dependencies: Record<string, any>) {
         sameTarget(bridge.lastTarget, a),
       );
       return scope === 'rex' && agent ? rexDisplayAgent(agent) : agent;
+    }
+    /** The Rex agent row lists sessions first (opt-in). */
+    function grouped(): boolean {
+      return scope === 'rex' && config.groupBySession === true;
+    }
+    /** What row 1 pages through in the current view. */
+    function rowSlots(): readonly RowSlot[] {
+      return groupedRowSlots(bridge.slots, grouped(), openSession);
+    }
+    function bankCount(): number {
+      return Math.max(1, Math.ceil(rowSlots().length / BANK_SIZE));
+    }
+    /**
+     * Show the bank holding an agent. In the session list this is its session's
+     * key, unless `open` asks for the agent itself. An open session follows the
+     * agent into another session.
+     */
+    function reveal(
+      target: { session: string; block: string } | null | undefined,
+      open: boolean,
+    ) {
+      const present = (bridge.slots as RowSlot[]).some(
+        (slot) =>
+          slot.session === target?.session && slot.block === target?.block,
+      );
+      if (!target || !present) return;
+      if (grouped() && (open || openSession !== null))
+        openSession = target.session;
+      const listing = grouped() && openSession === null;
+      const index = rowSlots().findIndex(
+        (slot) =>
+          slot.session === target.session &&
+          (listing || slot.block === target.block),
+      );
+      if (index >= 0) bank = Math.floor(index / BANK_SIZE);
+    }
+    /** Rex's session label, or the session's place in the list without one. */
+    function sessionLabel(session: string, agents: AgentSnapshot[]): string {
+      const label = cleanLabel(
+        agents.find((agent) => agent.session === session)?.sessionLabel,
+      ).trim();
+      return (
+        label ||
+        `Session ${sessionSlots(bridge.slots).findIndex((slot) => slot.session === session) + 1}`
+      );
     }
     function navigationAgents() {
       return scope === 'rex'
@@ -458,6 +518,8 @@ function createApplication(dependencies: Record<string, any>) {
         return override;
       }
       const { column: c, row: r } = k.coordinates;
+      // The one key row 2 leaves blank leads back to the session list.
+      if (grouped() && r === 1 && c === 3) return 'sessions';
       if (scope === 'rex' && !offline && r === 2 && !selected()) return 'none';
       return r === 0
         ? 'agent:' + c
@@ -479,36 +541,60 @@ function createApplication(dependencies: Record<string, any>) {
         ? sameNavigationTarget(navigationTarget(), a)
         : sameTarget(bridge.lastTarget, a);
     }
+    /** Every slot's live agent as the keys show it, in slot order. */
+    function slotEntries(): (
+      { agent: AgentSnapshot; shown: AgentSnapshot } | undefined
+    )[] {
+      const nav: AgentSnapshot[] = navigationAgents();
+      return (bridge.slots as RowSlot[]).map((slot) => {
+        const agent = nav.find(
+          (a) => a.block === slot.block && a.session === slot.session,
+        );
+        return agent && { agent, shown: completion.agent(agent) };
+      });
+    }
     /** Ranked agents needing the user: the same list and states the agent keys show. */
     function attentionList(): {
       agent: AgentSnapshot;
       kind: import('../domain/navigation').AttentionKind;
       slot: number;
     }[] {
-      const nav: AgentSnapshot[] = navigationAgents();
       return attentionCandidates(
-        (bridge.slots as { session: string; block: string }[]).map((slot) => {
-          const agent = nav.find(
-            (a) => a.block === slot.block && a.session === slot.session,
-          );
-          return agent
-            ? {
-                agent,
-                state: completion.agent(agent).state,
-                selected: isSelectedAgent(agent) || isControlTarget(agent),
-              }
-            : undefined;
-        }),
+        slotEntries().map(
+          (entry) =>
+            entry && {
+              agent: entry.agent,
+              state: entry.shown.state,
+              selected:
+                isSelectedAgent(entry.agent) || isControlTarget(entry.agent),
+            },
+        ),
       );
+    }
+    /** The Page key counts sessions in the list and agents in a session. */
+    function pagedView(row: readonly RowSlot[], agents: AgentSnapshot[]) {
+      return {
+        slots: [...row],
+        agents:
+          openSession === null
+            ? sessionSlots(agents)
+            : agents.filter((agent) => agent.session === openSession),
+      };
     }
     function mapping(k: any) {
       const action = rawMapping(k),
         backend = bridge.delivery?.backend;
+      // Session keys exist only as the grouped form of the agent keys.
+      if (action.startsWith('session:')) return 'none';
+      if (action === 'sessions')
+        return grouped() && openSession !== null ? action : 'none';
+      if (action.startsWith('agent:') && grouped() && openSession === null)
+        return action.replace('agent:', 'session:');
       // Group controls are useful only when topology offers work to do.
       if (action === 'next' && (bridge.agents?.length || 0) <= 1) return 'none';
       if (action === 'collapse' && (offline || !bridge.slotGaps()))
         return 'none';
-      if (action === 'banknext' && bridge.slots.length <= 5) return 'none';
+      if (action === 'banknext' && bankCount() <= 1) return 'none';
       if (
         action === 'attention' &&
         (scope === 'herdr-app' ||
@@ -549,6 +635,8 @@ function createApplication(dependencies: Record<string, any>) {
         ),
         armedAt: contextState.armedAt,
         verifyChat: C.needsChat(action, target),
+        ...(grouped() ? { openSession } : {}),
+        ...(action.startsWith('session:') ? { session: k.session } : {}),
       };
     }
     function present(ctx: string, k: any, spec: KeySpec) {
@@ -598,9 +686,63 @@ function createApplication(dependencies: Record<string, any>) {
       );
       if (contextState.stamp !== contextStamp)
         contextState = { stamp: contextStamp, armedAt: now + 350 };
+      const row = rowSlots(),
+        paged = grouped() ? pagedView(row, navigation) : undefined,
+        entries = grouped() ? slotEntries() : [];
+      /** Milliseconds since this key began to show this state of this agent. */
+      const stateElapsed = (id: string, shown: AgentSnapshot): number => {
+        const prior: any = transitions.get(id);
+        if (
+          !prior ||
+          prior.state !== shown.state ||
+          prior.pid !== shown.pid ||
+          prior.statusAt !== shown.statusAt
+        )
+          transitions.set(id, {
+            state: shown.state,
+            pid: shown.pid,
+            statusAt: shown.statusAt,
+            at: now,
+          });
+        return now - transitions.get(id).at;
+      };
       for (const [ctx, k] of keys) {
         const action: string = mapping(k);
         let agentView: FaceAgent | undefined;
+        let sessionView: { label: string; count: number } | undefined;
+        k.session = undefined;
+        if (action.startsWith('session:')) {
+          const slot = row[bank * BANK_SIZE + Number(action.split(':')[1])];
+          const summary =
+            slot &&
+            summarizeSession(
+              entries.flatMap((entry) =>
+                entry?.agent.session === slot.session
+                  ? [
+                      {
+                        shown: entry.shown,
+                        selected: isSelectedAgent(entry.agent),
+                      },
+                    ]
+                  : [],
+              ),
+            );
+          k.session = slot?.session;
+          agentView = { slotPresent: !!slot, selected: false, elapsedMs: 0 };
+          if (slot && summary) {
+            agentView = {
+              slotPresent: true,
+              agent: summary.shown,
+              shown: summary.shown,
+              elapsedMs: stateElapsed('session:' + slot.session, summary.shown),
+              selected: summary.selected,
+            };
+            sessionView = {
+              label: sessionLabel(slot.session, navigation),
+              count: summary.count,
+            };
+          }
+        }
         let attention: { kind: any; count: number } | undefined;
         if (action === 'attention') {
           const ranked = attentionList();
@@ -610,7 +752,7 @@ function createApplication(dependencies: Record<string, any>) {
         }
         if (action.startsWith('agent:')) {
           const slot: any =
-              bridge.slots[bank * 5 + Number(action.split(':')[1])],
+              row[bank * BANK_SIZE + Number(action.split(':')[1])],
             a: AgentSnapshot | undefined = navigationAgents().find(
               (a: any) =>
                 a.block === slot?.block && a.session === slot?.session,
@@ -618,25 +760,12 @@ function createApplication(dependencies: Record<string, any>) {
           k.target = a;
           agentView = { slotPresent: !!slot, selected: false, elapsedMs: 0 };
           if (a) {
-            const shown: AgentSnapshot = completion.agent(a),
-              prior: any = transitions.get(a.block);
-            if (
-              !prior ||
-              prior.state !== shown.state ||
-              prior.pid !== a.pid ||
-              prior.statusAt !== a.statusAt
-            )
-              transitions.set(a.block, {
-                state: shown.state,
-                pid: a.pid,
-                statusAt: a.statusAt,
-                at: now,
-              });
+            const shown: AgentSnapshot = completion.agent(a);
             agentView = {
               slotPresent: !!slot,
               agent: a,
               shown,
-              elapsedMs: now - transitions.get(a.block).at,
+              elapsedMs: stateElapsed(a.block, shown),
               selected: isSelectedAgent(a),
             };
           }
@@ -655,6 +784,12 @@ function createApplication(dependencies: Record<string, any>) {
           gaps: agentView ? 0 : bridge.slotGaps(),
           config,
           agentView,
+          sessionView,
+          openLabel:
+            action === 'sessions' && openSession !== null
+              ? sessionLabel(openSession, navigation)
+              : undefined,
+          paged,
           feedback: k.feedback,
           notice: k.notice,
           pulse,
@@ -810,11 +945,7 @@ function createApplication(dependencies: Record<string, any>) {
           bridge.draft = null;
           bridge.picker = null;
           if (bridge.claude) bridge.claude.picker = null;
-          const slot = bridge.slots.findIndex(
-            (entry: any) =>
-              entry.session === agent.session && entry.block === agent.block,
-          );
-          if (slot >= 0) bank = Math.floor(slot / 5);
+          reveal(agent, false);
         }
         const observation = observations.observe(currentSettingsFocus());
         if (waitForSettings) await observation;
@@ -890,38 +1021,55 @@ function createApplication(dependencies: Record<string, any>) {
         render();
       }
     }
+    /** Moves the row between views; nothing is sent to Rex. */
+    function changesView(a: string): boolean {
+      return a === 'sessions' || a.startsWith('session:');
+    }
     async function performLegacy(a: any, display: any) {
+      // A queued press belongs to the view it was made in: after another key
+      // opened or closed a session, the same position means something else.
+      if (
+        (changesView(a) || a === 'banknext' || a === 'bankprev') &&
+        display.openSession !== (grouped() ? openSession : undefined)
+      )
+        throw Error('Agent row changed; press again');
       if (a === 'collapse') {
         const result: any = await bridge.collapse();
-        bank = Math.min(
-          bank,
-          Math.max(0, Math.ceil(bridge.slots.length / 5) - 1),
-        );
+        // Collapse can remove the open session's last slot.
+        if (openSession !== null && !rowSlots().length) openSession = null;
+        bank = Math.min(bank, bankCount() - 1);
         return result.removed ? result : undefined;
-      } else if (a === 'banknext')
-        bank = (bank + 1) % Math.max(1, Math.ceil(bridge.slots.length / 5));
+      } else if (a === 'banknext') bank = (bank + 1) % bankCount();
       else if (a === 'bankprev') {
-        const banks: number = Math.max(1, Math.ceil(bridge.slots.length / 5));
+        const banks: number = bankCount();
         bank = (bank + banks - 1) % banks;
+      } else if (a === 'sessions') {
+        const left = openSession;
+        openSession = null;
+        bank = Math.floor(
+          Math.max(
+            0,
+            rowSlots().findIndex((slot) => slot.session === left),
+          ) / BANK_SIZE,
+        );
+      } else if (a.startsWith('session:')) {
+        if (
+          offline ||
+          !display.session ||
+          !bridge.agents?.some(
+            (agent: AgentSnapshot) => agent.session === display.session,
+          )
+        )
+          throw Error('No live session');
+        openSession = display.session;
+        bank = 0;
       } else if (a.startsWith('agent:') || a === 'attention') {
         if (!display.target || offline) throw Error('No live agent');
         await bridge.focus(display.target);
-        if (a === 'attention') {
-          const index: number = bridge.slots.findIndex(
-            (s: any) =>
-              s.session === display.target.session &&
-              s.block === display.target.block,
-          );
-          if (index >= 0) bank = Math.floor(index / 5);
-        }
+        if (a === 'attention') reveal(display.target, true);
       } else if (a === 'next' || a === 'previous') {
         await bridge.navigate(a === 'next' ? 1 : -1);
-        const index: any = bridge.slots.findIndex(
-          (s: any) =>
-            s.session === bridge.lastTarget?.session &&
-            s.block === bridge.lastTarget?.block,
-        );
-        if (index >= 0) bank = Math.floor(index / 5);
+        reveal(bridge.lastTarget, true);
       } else if (['effortIncrease', 'effortDecrease'].includes(a))
         return bridge.adjustEffort(
           a === 'effortDecrease' ? 'decrease' : 'increase',
@@ -1091,6 +1239,12 @@ function createApplication(dependencies: Record<string, any>) {
       } finally {
         actionBusy = false;
         activePress = null;
+      }
+      // Nothing native changed, so show the view now instead of after a full
+      // discovery, which is slow with many panes.
+      if (completed && changesView(a)) {
+        render();
+        return;
       }
       if (
         completed &&
