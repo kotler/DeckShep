@@ -3,7 +3,7 @@ type Config = import('../domain/types').Config;
 type PressContext = import('../domain/types').PressContext;
 type KeySpec = import('./spec').KeySpec;
 ('use strict');
-const { pluginDirectory } = require('../platform/paths.ts');
+const { assetDirectory: pluginDirectory } = require('./assets');
 const esc: (s: any) => string = (s: any) =>
   String(s || '')
     .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')

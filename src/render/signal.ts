@@ -3,7 +3,7 @@ type AgentSnapshot = import('../domain/types').AgentSnapshot;
 type Config = import('../domain/types').Config;
 type PressContext = import('../domain/types').PressContext;
 ('use strict');
-const { pluginDirectory } = require('../platform/paths.ts');
+const { assetDirectory: pluginDirectory } = require('./assets');
 const fs = require('node:fs'),
   path = require('node:path');
 const icons: {

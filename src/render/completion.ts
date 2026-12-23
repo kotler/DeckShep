@@ -1,16 +1,18 @@
-type AgentSnapshot = import('../domain/types').AgentSnapshot;
-type Config = import('../domain/types').Config;
-type PressContext = import('../domain/types').PressContext;
-('use strict');
-const { sameTarget } = require('../domain/labels');
+import type { AgentSnapshot, TargetRef } from '../domain/types';
+import { sameTarget } from '../domain/labels';
+
+interface FinishedTurn {
+  key: string;
+  statusAt?: string;
+  selected: boolean;
+}
 class CompletionDisplay {
-  declare dwellMs: any;
-  declare entries: Map<any, any>;
-  constructor(dwellMs: any = 2000) {
-    this.dwellMs = dwellMs;
-    this.entries = new Map();
-  }
-  key(agent: import('../domain/types').AgentSnapshot) {
+  private readonly entries = new Map<
+    string,
+    { statusAt?: string; since: number | null; acknowledged: boolean }
+  >();
+  constructor(private readonly dwellMs = 2000) {}
+  private key(agent: AgentSnapshot) {
     return JSON.stringify([
       agent.session,
       agent.block,
@@ -20,38 +22,56 @@ class CompletionDisplay {
     ]);
   }
   update(
-    agents: import('../domain/types').AgentSnapshot[],
-    selected: any,
+    agents: AgentSnapshot[],
+    selected: Partial<TargetRef> | null | undefined,
     now: number,
   ) {
-    const live: Set<any> = new Set();
-    for (const agent of agents) {
-      const key: string = this.key(agent);
+    this.updateFinished(
+      agents
+        .filter((agent) => agent.state === 'done')
+        .map((agent) => ({
+          key: this.key(agent),
+          statusAt: agent.statusAt,
+          selected: Boolean(sameTarget(agent, selected)),
+        })),
+      now,
+    );
+  }
+  updateFinished(
+    turns: FinishedTurn[],
+    now: number,
+    presentKeys?: ReadonlySet<string>,
+  ) {
+    const live = new Set<string>();
+    for (const { key, statusAt, selected } of turns) {
       live.add(key);
-      if (agent.state !== 'done') {
-        this.entries.delete(key);
-        continue;
-      }
-      let entry: any = this.entries.get(key);
-      if (!entry || entry.statusAt !== agent.statusAt) {
-        entry = { statusAt: agent.statusAt, since: null, acknowledged: false };
+      let entry = this.entries.get(key);
+      if (!entry || entry.statusAt !== statusAt) {
+        entry = { statusAt, since: null, acknowledged: false };
         this.entries.set(key, entry);
       }
       if (!entry.acknowledged) {
-        if (sameTarget(agent, selected)) {
+        if (selected) {
           entry.since ??= now;
           if (now - entry.since >= this.dwellMs) entry.acknowledged = true;
         } else entry.since = null;
       }
     }
-    for (const key of this.entries.keys())
-      if (!live.has(key)) this.entries.delete(key);
+    for (const [key, entry] of this.entries) {
+      if (live.has(key)) continue;
+      // A window can briefly lose provider evidence for an already seen turn.
+      if (entry.acknowledged && presentKeys?.has(key)) continue;
+      this.entries.delete(key);
+    }
   }
-  agent(
-    agent: import('../domain/types').AgentSnapshot,
-  ): import('../domain/types').AgentSnapshot {
-    return agent.state === 'done' &&
-      this.entries.get(this.key(agent))?.acknowledged
+  acknowledged(key: string): boolean {
+    return this.entries.get(key)?.acknowledged === true;
+  }
+  interruptDwell(): void {
+    for (const entry of this.entries.values()) entry.since = null;
+  }
+  agent(agent: AgentSnapshot): AgentSnapshot {
+    return agent.state === 'done' && this.acknowledged(this.key(agent))
       ? { ...agent, state: 'idle' }
       : agent;
   }

@@ -97,7 +97,7 @@ test('disposable setup seeds only the reviewed welcome/version state and preserv
 });
 
 test('disposable setup seeds the selected App version in its own home', (t) => {
-  const root = fs.mkdtempSync('/private/tmp/dsh-app-version-');
+  const root = fs.mkdtempSync(fs.realpathSync('/tmp') + '/dsh-app-version-');
   fs.chmodSync(root, 0o700);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const env = appEnvironment(root, root + '/herdr-core', '0.1.16');

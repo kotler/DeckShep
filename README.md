@@ -6,6 +6,8 @@ DeckShep puts the Codex CLI and Claude Code sessions you already run in Rex on y
 
 **Beta scope.** Version 1.5.0 beta 2 adds [grouping by Rex session](docs/PROFILES.md#group-agents-by-rex-session) and support for the stable Rex app. It includes [Herdr App navigation](docs/HERDR-APP.md), with agent tiles, Next, Page, Collapse and Attention. Its bottom row stays blank while agent controls are deferred. Rex retains its existing controls. Herdr TUI remains experimental.
 
+On Linux, the Omarchy preview discovers coding-agent terminals and windows from the Codex and Claude desktop apps. Its OpenDeck profile can also show individual local chats when desktop conversation discovery is enabled. [Omarchy setup and supported apps](docs/OMARCHY.md) · [Product roadmap](docs/ROADMAP.md)
+
 ## Get started
 
 You’ll need Rex, Codex CLI or native Claude Code, the Elgato Stream Deck app, and a 15-key Stream Deck MK.2. Connect the deck and open the Stream Deck app once so it creates the device profile.

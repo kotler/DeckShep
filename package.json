@@ -26,6 +26,7 @@
     "format": "node scripts/tool.mjs prettier --write \"**/*.{js,cjs,mjs,ts,mts,html,json,yml,yaml}\"",
     "format:check": "node scripts/tool.mjs prettier --check \"**/*.{js,cjs,mjs,ts,mts,html,json,yml,yaml}\"",
     "build": "node scripts/build.mjs",
+    "build:omarchy": "node scripts/build-omarchy.mjs",
     "clean": "node scripts/clean.mjs",
     "knip": "node scripts/tool.mjs knip --include files,dependencies,unlisted,binaries --no-config-hints",
     "typecheck": "node scripts/tool.mjs @typescript/native --pretty false && node scripts/tool.mjs @typescript/native --project tsconfig.e2e.json --pretty false",
