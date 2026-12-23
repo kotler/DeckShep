@@ -29,8 +29,8 @@ a title, path, prompt or chat ID other than the trial names.
 
 ### Prepare
 
-1. Install a source build and turn on **Show status** for both apps, as in
-   [Profiles](../../docs/PROFILES.md#mac-profile-experimental). `jump` works without
+1. Install a build with the Mac profile and turn on **Show status** for both
+   apps, as in [Profiles](../../docs/PROFILES.md#mac-profile). `jump` works without
    it, but its keys then say **No status**.
 2. In each app, start two local coding chats and name them exactly as above. Set
    chat B to a mode that asks before it runs commands.

@@ -18,6 +18,15 @@ This revokes the private Codex setup epoch before removing only DeckShep's exact
 hook commands. Other Codex hooks and config.toml remain unchanged. Keep the
 private backups. The inspector's Claude removal flow does not remove Codex hooks.
 
+If you turned on **Show status** in the Mac profile, turn it off for each app
+before deleting the plugin. The steps above leave it on. Open a Mac key's setup
+panel, preview the change and click **Turn status off**, or run:
+
+```sh
+node <installed-plugin>/configure-claude.js --remove-desktop --apply
+node <installed-plugin>/configure-codex.js --remove-desktop --apply
+```
+
 Then remove DeckShep from Stream Deck and delete its profiles if wanted.
 The App peer helper is inside DeckShep's plugin folder and is removed with it;
 this focus-request path installs no Herdr mod or layout changes.

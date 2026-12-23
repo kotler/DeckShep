@@ -340,12 +340,13 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
   );
   assert(fs.existsSync(result.backup));
   assert(!fs.existsSync(path.join(root, 'checkout/backups')));
+  assert(fs.existsSync(path.join(profiles, P.PROFILE_IDS.mac + '.sdProfile')));
   // A build with an experimental profile installs it, and keeps other keys.
-  const mac = path.join(profiles, P.PROFILE_IDS.mac + '.sdProfile');
-  assert(!fs.existsSync(mac));
+  const herdr = path.join(profiles, P.PROFILE_IDS.herdr + '.sdProfile');
+  assert(!fs.existsSync(herdr));
   fs.writeFileSync(
     path.join(source, 'config.json'),
-    JSON.stringify({ experimental: { herdr: false, mac: true } }),
+    JSON.stringify({ experimental: { herdr: true } }),
   );
   I.installLocal({
     root: path.join(root, 'checkout'),
@@ -353,10 +354,7 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
     processStatus: 1,
   });
   assert.deepEqual(Z.tree(existing), before);
-  assert(fs.existsSync(path.join(mac, 'manifest.json')));
-  assert(
-    !fs.existsSync(path.join(profiles, P.PROFILE_IDS.herdr + '.sdProfile')),
-  );
+  assert(fs.existsSync(path.join(herdr, 'manifest.json')));
 });
 test('bundle rejects missing files and modified checksums', async () => {
   const [Z, A] = await api();
@@ -629,13 +627,14 @@ test('deep release verification checks provenance, checksums, each helper slice,
   assert.equal(fs.existsSync(path.dirname(failedCalls[0][1][0])), false);
 });
 
-test('release builds ship Rex and Herdr App navigation, with Herdr TUI only in explicit source previews', async () => {
+test('release builds ship Rex, Herdr App and Mac navigation, with Herdr TUI only in explicit source previews', async () => {
   const [, A, P] = await api();
-  const released = ['rex', 'herdr-app'];
+  const released = ['rex', 'herdr-app', 'mac'];
   assert.deepEqual([...P.RELEASE_BACKENDS], released);
   assert.deepEqual(A.PROFILES, [
     'Rex.streamDeckProfile',
     'Herdr App.streamDeckProfile',
+    'Mac.streamDeckProfile',
   ]);
   assert.deepEqual(P.buildBackends(), released);
   assert.deepEqual(
@@ -648,12 +647,15 @@ test('release builds ship Rex and Herdr App navigation, with Herdr TUI only in e
     ...released,
     'herdr',
   ]);
-  assert.deepEqual(P.buildBackends({ mac: true }), [...released, 'mac']);
+  assert.deepEqual(P.buildBackends({ mac: true }), released);
   assert.equal(P.PROFILE_IDS.herdr, 'AB25F8CF-5D02-51A5-8904-F666E35A500A');
   assert.deepEqual(
     require('../../com.kotl3r.deckshep.sdPlugin/config.json').experimental,
     { herdr: false, herdrApp: false, mac: false },
   );
   const { applicationDependencies } = require('../../src/plugin/dependencies');
-  assert.deepEqual(applicationDependencies(), { experimentalHerdrApp: true });
+  const { experimentalHerdrApp, mac, ...others } = applicationDependencies();
+  assert.equal(experimentalHerdrApp, true);
+  assert.equal(typeof mac?.source, 'function');
+  assert.deepEqual(others, {});
 });

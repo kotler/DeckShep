@@ -22,10 +22,10 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Experimental **Mac** profile for chats in the Claude and ChatGPT desktop apps,
-  only in source builds with `experimental.mac: true`. Once a Mac setting is
-  changed, older versions cannot read the saved settings and use their defaults
-  with consent off. See [Profiles](docs/PROFILES.md#mac-profile-experimental).
+- **Mac** profile for local coding chats in the Claude and ChatGPT desktop apps.
+  Reading chats and showing their status are off until you turn them on. Once a
+  Mac setting is changed, older versions cannot read the saved settings and use
+  their defaults with consent off. See [Profiles](docs/PROFILES.md#mac-profile).
 - Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
   agent count and most urgent state.
 - Omarchy preview: agent status and Attention work in a Ghostty process with one
@@ -41,6 +41,8 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Restoring an upgrade backup no longer refuses because a desktop chat reported
+  its status in the meantime.
 - Omarchy preview: a Claude question shows Asking instead of Approve, an approved
   request in the Claude desktop app returns to Working when its tool finishes,
   and a denied request clears when the turn ends or continues. Run `enable claude`

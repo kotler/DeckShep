@@ -253,3 +253,39 @@ for (const suffix of ['json', 'panel.json', 'panel-status.json'])
       'new runtime',
     );
   });
+
+test('upgrade keeps desktop chat statuses reported since the backup, and never restores their lock', async (t) => {
+  const f = await fixture(t);
+  const desktop = path.join(f.installed, 'state/desktop');
+  const id = '01a1ae31-d050-7503-afec-fd2b40d2bc26';
+  const write = (name, text) => {
+    fs.mkdirSync(desktop, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(desktop, name), text, { mode: 0o600 });
+  };
+  const read = (name) => fs.readFileSync(path.join(desktop, name), 'utf8');
+  write(`claude-${id}.json`, 'old status');
+  write(`codex-${id}.json`, 'saved status');
+  write('events.lock', 'old hook lock');
+  const backup = f.backupUpgrade(f.options).backup;
+  f.upgrade();
+  // An app's hook reports while Stream Deck is closed for the upgrade.
+  write(`claude-${id}.json`, 'new status');
+  f.restoreUpgrade({ ...f.options, backup, apply: true });
+  assert.equal(read(`claude-${id}.json`), 'new status');
+  assert.equal(read(`codex-${id}.json`), 'saved status');
+  assert(!fs.existsSync(path.join(desktop, 'events.lock')));
+});
+test('upgrade still refuses an unknown changed file beside the desktop statuses', async (t) => {
+  const f = await fixture(t);
+  const file = path.join(f.installed, 'state/desktop/other.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, 'old', { mode: 0o600 });
+  const backup = f.backupUpgrade(f.options).backup;
+  f.upgrade();
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, 'new', { mode: 0o600 });
+  assert.throws(
+    () => f.restoreUpgrade({ ...f.options, backup, apply: true }),
+    /state changed/,
+  );
+});

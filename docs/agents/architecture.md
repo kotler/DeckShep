@@ -129,9 +129,9 @@ controller reaches the desktop only through its `WindowPort`, implemented by
 `windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys
 can focus anything.
 
-`src/mac` is the Mac profile's port (ADR 0009). Only a source build with
-`experimental.mac: true` uses it: `src/plugin/dependencies.ts` then passes
-`macDesktop()` to the application, and `src/app/mac-controller.ts` connects its
+`src/mac` is the Mac profile's port (ADR 0009). `src/plugin/dependencies.ts`
+passes `macDesktop()` to the application, which reads nothing until a Mac key
+appears, and `src/app/mac-controller.ts` connects its
 keys and panel. Its presses skip the shared queue. `system.ts` finds the running, signed desktop apps and opens links.
 `claude-chats.ts` and `codex-chats.ts` read only the fields named in
 `src/schemas/mac.ts`, and only with that app's **Show chats** consent. Codex's

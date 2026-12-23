@@ -21,17 +21,16 @@ export const PROFILE_NAMES = {
   mac: 'Mac',
 };
 /**
- * The owner approved Herdr App navigation for the next release on 2026-11-15.
- * Herdr TUI stays in source behind `experimental.herdr`, and Mac behind
- * `experimental.mac` until its MK.2 check (ADR 0009). IDs stay fixed.
+ * The owner approved Herdr App navigation on 2026-11-15 and the Mac profile on
+ * 2026-12-23, after its MK.2 check (ADR 0009). Herdr TUI stays in source behind
+ * `experimental.herdr`. IDs stay fixed.
  */
-export const RELEASE_BACKENDS = Object.freeze(['rex', 'herdr-app']);
+export const RELEASE_BACKENDS = Object.freeze(['rex', 'herdr-app', 'mac']);
 /** Profiles for one build: the release set plus explicitly enabled previews. */
 export function buildBackends(experimental = {}) {
   return [
     ...RELEASE_BACKENDS,
     ...(experimental?.herdr === true ? ['herdr'] : []),
-    ...(experimental?.mac === true ? ['mac'] : []),
   ];
 }
 export const deviceTemplate = { Model: '20GBL9901', UUID: '@(0)[]' };

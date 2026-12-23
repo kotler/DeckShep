@@ -49,5 +49,15 @@ stored statuses and app records supplied the times below.
 - **Codex trust survives the timeout change.** Its saved hashes for the two
   events already matched 3 seconds.
 
+## Final check
+
+The owner then installed a source build of `main` at `906ee76` and repeated four
+steps. A Claude chat and both Codex chats opened, with readable titles that
+matched. A Claude question showed **Asking** and lit **Attention**, **Attention**
+opened that chat, and **Asking** became **Done** after the answer. The owner
+could not confirm the dot in this run. It passed earlier, and its code had not
+changed since. The owner read **Attention** as "1 agents". The same code renders
+"1 agent", so that is unexplained.
+
 Not covered: failed turns, interrupts, several requests at once, several windows
 or accounts, light appearance, other Stream Deck models, and packaged builds.
