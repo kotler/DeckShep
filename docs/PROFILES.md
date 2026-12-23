@@ -102,6 +102,9 @@ in `config.json`, until it passes a check on a physical MK.2.
 - **Show chats** in the key settings gives each chat active in the last 24 hours
   its own key. **Show status** adds Working, Asking, Approve and Done, after a
   preview of the hook changes. Both are separate for each app and off by default.
+- A long chat title takes two lines, and the logo shows the app. Titles that
+  would look the same show the part where they differ, such as **…tests** and
+  **…docs**.
 - A Claude jump is confirmed on the deck, and the dot marks the chat Claude
   showed last. ChatGPT does not report which chat it shows, so its keys say
   **Chat requested** and have no dot.

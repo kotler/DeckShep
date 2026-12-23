@@ -23,6 +23,7 @@ async function deck({ appear = true } = {}) {
     ],
     codex: [{ id: uuid(1), label: 'Gamma', activeAt: now - 3 }],
   };
+  f.chats = chats;
   const setup = (provider) => ({
     enabled: () => f.enabled[provider],
     preview: (enable) => {
@@ -304,4 +305,31 @@ test('a key that moves from Rex to Mac belongs to one profile only', async () =>
   assert.equal(f.h.controller('mac').keys.size, 14);
   await f.tap(0);
   assert.deepEqual(f.opened, []);
+});
+
+test('a long chat title takes two lines, and chats without a status say so', async () => {
+  const f = await deck();
+  f.chats.claude[0].label = 'DeckShep trial A';
+  f.chats.claude[1].label = 'DeckShep trial B';
+  await f.save({ macShowClaudeChats: true });
+  const keys = [0, 1, 2].map((k) => f.text(k));
+  assert.deepEqual(keys.sort(), [
+    ['Codex app', 'Desktop', 'Window'],
+    ['DeckShep', 'trial A', 'No status'],
+    ['DeckShep', 'trial B', 'No status'],
+  ]);
+  const a = [0, 1, 2].find((k) => f.text(k)[1] === 'trial A');
+  assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 3);
+  // A notice replaces the title, in the usual style.
+  f.chats.codex[0].label = 'Fix login redirect loop';
+  await f.save({ macShowCodexChats: true });
+  const codex = [0, 1, 2].find((k) => f.text(k)[0] === 'Fix login');
+  await f.tap(codex);
+  assert.deepEqual(f.text(codex).slice(0, 2), ['Chat', 'requested']);
+  assert.match(f.svg(codex), /font-weight="normal"[^>]*>requested/);
+  // A title that fits keeps the app's name in the lighter style.
+  f.chats.claude[0].label = 'Alpha';
+  await f.settle();
+  assert.deepEqual(f.text(a), ['Alpha', 'Claude app', 'No status']);
+  assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 2);
 });

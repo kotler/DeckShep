@@ -36,6 +36,8 @@ export interface KeySpec {
   icon: string;
   /** At most three caption lines. */
   lines: string[];
+  /** The first two lines are one title, so both use the heading style. */
+  longTitle?: boolean;
   /** #rrggbb surface/state colour. */
   color: string;
   /** 0..0.22 highlight over the surface. */

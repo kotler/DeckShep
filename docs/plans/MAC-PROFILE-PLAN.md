@@ -24,7 +24,7 @@ A chat gets a key when its app is running and one of these is true:
 
 Archived chats never appear. A Codex thread started in the CLI appears only while the desktop app is running it, so the same agent will not show twice once Rex joins. A chat that no longer qualifies leaves a gap until **Collapse**, as in Rex.
 
-Each key shows the chat title, or the folder name when there is no title. An untitled Codex thread shows its folder, because Codex fills the title with the first prompt until it is named.
+Each key shows the chat title, or the folder name when there is no title. An untitled Codex thread shows its folder, because Codex fills the title with the first prompt until it is named. A title that does not fit on one line takes the app's line too, because the logo already names the app. If two shortened titles would look the same, each shows the part where it differs.
 
 ### Pressing a key
 
