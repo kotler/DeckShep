@@ -37,7 +37,8 @@ interface AppView {
   list?: ChatList;
   /** Empty without consent. */
   reports: DesktopReport[];
-  /** Its hooks work, so a chat that has said nothing is not doing anything. */
+  /** Its hooks work and could be read, so a chat that has said nothing is not
+   * doing anything. */
   heard: boolean;
 }
 /** A chat that is busy or waiting keeps its key, however old it is. */
@@ -76,9 +77,14 @@ export class MacSource implements WindowPort {
           settings.showChats[app.provider]
             ? this.readers[app.provider].list().catch(() => undefined)
             : undefined,
-          this.status.reports(app).catch(() => []),
+          this.status.reports(app).catch(() => undefined),
         ]);
-        return { app, list, reports, heard: this.heard(app) };
+        return {
+          app,
+          list,
+          reports: reports ?? [],
+          heard: !!reports && this.heard(app),
+        };
       }),
     );
     if (JSON.stringify(this.settings.read()) !== JSON.stringify(settings))
@@ -219,13 +225,15 @@ export class MacSource implements WindowPort {
         throw Error('Chat changed');
       link = links[provider] + id;
     }
-    // The reason for the press, such as an approval, may be over.
+    // The reason for the press, such as an approval, may be over. The key may
+    // show what an earlier reading proved, but a press needs proof from now.
     const alert = (reports: DesktopReport[]) =>
       activityFor(reports, target.conversation).alert?.attentionId;
     const waiting = alert(view.reports);
     if (
       waiting &&
-      alert(await this.status.reports(view.app).catch(() => [])) !== waiting
+      alert(await this.status.reports(view.app, true).catch(() => [])) !==
+        waiting
     )
       throw Error('Chat status changed');
     // Last, because opening a link would launch an app that has quit.

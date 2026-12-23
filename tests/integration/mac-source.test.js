@@ -426,7 +426,10 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
     },
     { claude: reader('claude'), codex: reader('codex') },
     {
-      reports: async ({ provider }) => f.reports[provider] ?? [],
+      reports: async ({ provider }, fresh) => {
+        if (f.unread || (fresh && f.unproven)) throw Error('unreadable');
+        return f.reports[provider] ?? [];
+      },
       heard: (provider) => f.heard.includes(provider),
     },
     () => NOW,
@@ -837,6 +840,35 @@ test('a chat key shows its own status, and other chats keep none', async () => {
   assert.equal(state('Beta'), 'working');
   assert.equal(state('Gamma'), 'approval');
   assert.equal(state('Alpha'), 'unknown');
+});
+
+test('a status that cannot be read is not shown as Ready', async () => {
+  const f = deck();
+  f.heard = ['claude'];
+  f.report('claude', 'local_b', 'approval', 'ask-1');
+  await f.app.refresh();
+  assert.deepEqual([f.text(0)[2], f.text(2)[2]], ['Ready', 'Approve']);
+  f.unread = true;
+  await f.app.refresh();
+  assert.deepEqual([f.text(0)[2], f.text(2)[2]], ['No status', 'No status']);
+  f.unread = false;
+  await f.app.refresh();
+  assert.deepEqual([f.text(0)[2], f.text(2)[2]], ['Ready', 'Approve']);
+  assert.equal(f.text(9)[0], 'Waiting');
+});
+
+test('a press opens nothing unless its request is confirmed at that moment', async () => {
+  const f = deck();
+  f.report('claude', 'local_b', 'approval', 'ask-1');
+  await f.app.refresh();
+  // The keys may show what an earlier reading proved. A press may not use it.
+  f.unproven = true;
+  await f.tap(2);
+  assert.deepEqual(f.opened, []);
+  assert.deepEqual(f.text(2).slice(0, 2), ['Press', 'again']);
+  f.unproven = false;
+  await f.tap(2);
+  assert.deepEqual(f.opened, [claudeLink('local_b')]);
 });
 
 test('an old chat keeps a key while it works or waits, but not once it is done', async () => {

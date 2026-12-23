@@ -24,6 +24,9 @@ import {
 } from './workers';
 
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long an app's processes count as running once they cannot be read. It
+ * covers a few readings, each up to 1.8 s late, and little that has ended. */
+const PROVEN_MS = 10_000;
 const stateDirectory = () => path.join(pluginDirectory, 'state');
 const recordsIn = (state: string) => path.join(state, 'desktop');
 
@@ -170,17 +173,55 @@ export function clearDesktopStatus(
 }
 
 export interface StatusReader {
-  /** The newest status of each chat. Empty while Show status is off. */
-  reports(app: RunningApp): Promise<DesktopReport[]>;
+  /** The newest status of each chat. Empty while Show status is off. Rejects
+   * when it cannot tell. `fresh` accepts only processes seen running now. */
+  reports(app: RunningApp, fresh?: boolean): Promise<DesktopReport[]>;
   /** Whether this app's hooks have reported since Show status was turned on.
    * Until then its hooks may not be trusted, so silence says nothing. */
   heard(provider: WindowProvider): boolean;
 }
+interface Proof {
+  launch: string;
+  at: number;
+  asked: Set<number>;
+  facts: Map<number, ProcessId>;
+}
 export class HookStatus implements StatusReader {
+  /** Each app's processes, as last read. */
+  readonly #proofs = new Map<WindowProvider, Proof>();
   constructor(
     private readonly state = stateDirectory(),
     private readonly list = processes,
+    private readonly now: () => number = Date.now,
   ) {}
+  /** One slow `ps` must not make a waiting chat look idle. The records are read
+   * again every time, so only the proof that a process still runs is reused. */
+  private async running(
+    { provider, launch }: RunningApp,
+    pids: number[],
+    fresh: boolean,
+  ): Promise<Map<number, ProcessId>> {
+    try {
+      const facts = await this.list(pids);
+      this.#proofs.set(provider, {
+        launch,
+        at: this.now(),
+        asked: new Set(pids),
+        facts,
+      });
+      return facts;
+    } catch (error) {
+      const proof = this.#proofs.get(provider);
+      if (
+        fresh ||
+        proof?.launch !== launch ||
+        this.now() - proof.at > PROVEN_MS ||
+        !pids.every((pid) => proof.asked.has(pid))
+      )
+        throw error;
+      return proof.facts;
+    }
+  }
   heard(provider: WindowProvider): boolean {
     const epoch = consent(provider, this.state);
     const directory = recordsIn(this.state);
@@ -194,7 +235,8 @@ export class HookStatus implements StatusReader {
           !!stored(path.join(directory, name), epoch)?.desktop,
       );
   }
-  async reports({ provider, pid }: RunningApp): Promise<DesktopReport[]> {
+  async reports(app: RunningApp, fresh = false): Promise<DesktopReport[]> {
+    const { provider, pid } = app;
     const epoch = consent(provider, this.state);
     const directory = recordsIn(this.state);
     if (!epoch || !fs.existsSync(directory)) return [];
@@ -210,9 +252,11 @@ export class HookStatus implements StatusReader {
         : [];
     });
     if (!records.length) return [];
-    const live = await this.list([
-      ...new Set([pid, ...records.map(({ record }) => record.pid)]),
-    ]);
+    const live = await this.running(
+      app,
+      [...new Set([pid, ...records.map(({ record }) => record.pid)])],
+      fresh,
+    );
     const newest = new Map<string, DesktopReport>();
     for (const { record, desktop } of records.sort((a, b) => b.at - a.at)) {
       const activity = reportedActivity(record);
