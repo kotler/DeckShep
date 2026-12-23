@@ -1,29 +1,37 @@
 # DeckShep
 
-DeckShep puts the Codex CLI and Claude Code sessions you already run in Rex on your 15-key Stream Deck MK.2. Tap an agent to focus its terminal pane. The bottom row follows that agent, so the same keys you use to change models while idle can steer a reply or answer a question when the session needs you.
+DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream Deck MK.2. In Rex, tap an agent to focus its pane. The bottom row follows the selected agent, so you can change models while idle, steer a reply while it’s working, or answer a question when it needs you.
 
 ![DeckShep’s virtual Rex profile with two Codex sessions, a white dot on the selected agent, and ready-state controls along the bottom row](tests/e2e/__screenshots__/idle-darwin.png)
 
-**Beta scope.** Version 1.5.0 beta 2 adds [grouping by Rex session](docs/PROFILES.md#group-agents-by-rex-session) and support for the stable Rex app. It includes [Herdr App navigation](docs/HERDR-APP.md), with agent tiles, Next, Page, Collapse and Attention. Its bottom row stays blank while agent controls are deferred. Rex retains its existing controls. Herdr TUI remains experimental.
+## Choose your setup
 
-On Linux, the Omarchy preview discovers coding-agent terminals and windows from the Codex and Claude desktop apps. Its OpenDeck profile can also show individual local chats when desktop conversation discovery is enabled. [Omarchy setup and supported apps](docs/OMARCHY.md) · [Product roadmap](docs/ROADMAP.md)
+| Platform | What you can do |
+| --- | --- |
+| **macOS · Rex** | Focus panes, [group agents by Rex session](docs/PROFILES.md#group-agents-by-rex-session), and control the selected agent. Both Rex 1.0 and Rex Beta work. Connect only one at a time. |
+| **macOS · [Herdr App](docs/HERDR-APP.md)** | Browse agents and use Next, Page, Collapse and Attention. Selection stays on the deck until you enable **Allow plain focus requests**. The bottom row stays blank. |
+| **Linux · [Omarchy preview](#omarchy-preview-on-linux)** | Use OpenDeck on Hyprland to focus terminal agents, desktop windows and individual local chats. Build the separate Linux plugin from source. |
 
-## Get started
+Source builds from `main` also let you [group Herdr App agents by space](docs/PROFILES.md#group-agents-by-herdr-space) and hold **Next agent** or **Page** to go backward. These Herdr App features arrived after beta 3.
 
-You’ll need Rex, Codex CLI or native Claude Code, the Elgato Stream Deck app, and a 15-key Stream Deck MK.2. Connect the deck and open the Stream Deck app once so it creates the device profile.
+[Herdr TUI](docs/HERDR.md) remains experimental and requires a source build. [Product roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
+## Get started on macOS
+
+You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream Deck MK.2. Connect the deck and open the Stream Deck app once so it creates the device profile.
 
 ### Install the plugin
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.5.0 beta 2 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.2/deckshep-1.5.0-beta.2-macos.zip).
+1. [Download DeckShep 1.5.0 beta 3 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.3/deckshep-1.5.0-beta.3-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
 3. Accept the bundled **Rex** and **Herdr App** profiles in the Stream Deck app. Choose Rex for agent controls, or Herdr App for navigation and follow its [setup guide](docs/HERDR-APP.md).
 
 <details>
 <summary>Install from a source checkout</summary>
 
-With Node.js 22.13 or later and Xcode Command Line Tools installed, run these commands from the repository root.
+With Node.js 22 (22.13 or later) and Xcode Command Line Tools installed, run these commands from the repository root.
 
 ```sh
 npm ci
@@ -41,29 +49,27 @@ If you have multiple MK.2 devices, pass `--device-uuid <uuid>` to the installer.
 
 </details>
 
-### Connect your first agent
+### Connect your first agent in Rex
 
-1. Enable **Remote Control** in Rex and open a Codex CLI or Claude Code session.
+1. Enable **Remote Control** in Rex and open a Codex CLI or native Claude Code session.
 2. Choose the **Rex** profile in Stream Deck. Select a **DeckShep Key** in the editor, then click **Enable visible-pane checks**. This lets DeckShep verify where a press will go. When the check uses the clipboard, it temporarily copies the pane ID and restores the clipboard afterward.
 3. For Claude Code, also click **Enable Claude native controls** and use the CLI’s default keybindings.
 4. Tap the agent in the top row. Rex focuses its pane, and a white dot marks the selection on the deck. With the agent idle and its prompt empty, try **Effort** to cycle the session’s reasoning level.
 
-Agent selection, ready-state settings, and Interrupt on a verified running turn work without hooks. You can add hooks later for the controls described below.
+You can select agents and change ready-state settings without hooks. Claude can also interrupt a verified running turn with an empty prompt. For Codex **Interrupt**, DeckShep needs to verify the thread through [Codex hooks](#optional-hooks) or the session ID in your footer. If you see **No footer ID**, follow the [Codex setup steps](docs/INSTALL.md).
 
-## Using the deck
-
-These agent controls apply to Rex. Herdr App provides the first two rows. Its bottom row is reserved for a later release.
+## Using the deck in Rex
 
 | Row | What it does |
 | --- | --- |
-| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. In Rex, you can [group this row by session](docs/PROFILES.md#group-agents-by-rex-session); in Herdr App, [by space](docs/PROFILES.md#group-agents-by-herdr-space). |
-| **2 · Navigation** | **Next agent** moves between sessions. **Page** appears when there are more than five slots. Hold either key to go backward. **Collapse** closes gaps left by ended sessions. **Attention** takes you to another agent waiting for an answer, reporting an error, or finished, in that priority order. |
+| **1 · Agents** | Shows up to five agents at a time, with their project and state. Tap one to focus it. Codex and Claude sessions can share the same row. |
+| **2 · Navigation** | **Next agent** focuses the next agent. **Page** appears when there are more than five slots. Hold either key to go backward. **Collapse** closes gaps left by ended sessions. **Group by session** appears when agents span multiple Rex sessions. **Attention** takes you to another agent waiting for an answer, reporting an error, or finished, in that priority order. |
 | **3 · Selected agent** | Shows the actions available for the focused agent’s current state. |
 
 | When the agent is… | What you can do |
 | --- | --- |
 | **Ready** | Cycle **Model**, **Effort**, or **Permissions**. Codex has a separate **Mode** key for Plan and Default. In Claude, Plan is part of the **Permissions** cycle. |
-| **Working** | Press **Interrupt** to stop the current reply. With a verified turn and text in the agent’s input box, **Steer** sends the text to the current turn and **Queue** schedules it for the next one. Claude requires hooks for Steer and Queue. |
+| **Working** | Press **Interrupt** to stop the current reply. With a verified turn and text in the agent’s input box, **Steer** sends the text to the current turn and **Queue** schedules it for the next one. Claude requires hooks for Steer and Queue. Codex also checks the visible footer and cursor before sending text. |
 | **Asking a question or requesting approval** | Use **Up** or **Down** to highlight an option, **Confirm** to accept it, or **Esc** to go back. Claude requires hooks for these controls. Its multi-select questions can also show **Toggle**, **Review**, and **Submit**. |
 | **Running only background terminals** | Codex shows **Stop** with the number of background terminals for the selected chat. |
 
@@ -86,7 +92,7 @@ Hooks let DeckShep associate a terminal pane with a particular agent session or 
 <details>
 <summary>Preview and install hooks from Terminal</summary>
 
-Use Node.js 22.13 or later. Set the path to the installed plugin, then run the pair of commands for the CLI you want. The first command previews the changes and the second applies them.
+Use Node.js 22 (22.13 or later). Set the path to the installed plugin, then run the pair of commands for the CLI you want. The first command previews the changes and the second applies them.
 
 ```sh
 plugin_dir="$HOME/Library/Application Support/com.elgato.StreamDeck/Plugins/com.kotl3r.deckshep.sdPlugin"
@@ -108,13 +114,21 @@ node "$plugin_dir/configure-codex.js" --apply
 
 </details>
 
+## Omarchy preview on Linux
+
+Download the [beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
+
+The second row has **Next agent**, **Page**, **Collapse**, **Group by app** and **Attention**. Agents keep their keys until you press **Collapse**. **Attention** visits questions and approvals first, then errors, then unseen replies.
+
+**Upgrading the preview?** Close OpenDeck and run `node bin/deckshep.cjs profile` from the installed plugin directory to replace the old layout. If you previously enabled Claude and are upgrading to `main`, rerun `node bin/deckshep.cjs enable claude` there so denied or blocked requests clear correctly.
+
 ## Troubleshooting and privacy
 
-If a key is blank or shows **Unavailable**, select it in the Stream Deck editor and click **Refresh status**. Check that Rex is reachable, the white dot is on the intended agent, and the CLI is in the state the action expects. If you switched tabs or closed a session, select the intended agent again. [Setup and diagnostics](docs/INSTALL.md#diagnose) · [Uninstall and cleanup](docs/UNINSTALL.md)
+In Rex, if a key is blank or shows **Unavailable**, select it in the Stream Deck editor and click **Refresh status**. Check that Rex is reachable, the white dot is on the intended agent, and the CLI is in the state the action expects. If you switched tabs or closed a session, select the intended agent again. [Setup and diagnostics](docs/INSTALL.md#diagnose) · [Uninstall and cleanup](docs/UNINSTALL.md)
 
-DeckShep runs locally on your Mac and uses your existing CLI sessions. Some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
+DeckShep runs locally. Some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
 
-The beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
+The macOS beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 
 ## License and attribution
 
