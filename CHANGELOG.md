@@ -9,8 +9,8 @@ preview artifacts use `-beta.N` release tags.
 
 - Omarchy preview: row 2 and the key design now match the Rex profile: Next
   agent, Page, Collapse, Group by app and Attention. Hold Next or Page to go
-  backward. Add a DeckShep key at row 2, column 5 of an existing profile. The
-  key that returned to the previous window is removed. So is the Fixed and
+  backward. When upgrading, close OpenDeck and run the `profile` command: it now
+  replaces an existing Omarchy profile and saves a backup. The key that returned to the previous window is removed. So is the Fixed and
   Dynamic toggle: agents keep their keys until Collapse, as in Rex.
 
 ### Added

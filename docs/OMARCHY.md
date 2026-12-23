@@ -15,7 +15,7 @@ The profile is enough for desktop window keys. For terminal agent tracking, run 
 
 If you used the earlier preview, remove its `init codex` line from your shell startup file and open a fresh shell. The old shell function passed a title override that caused ordinary Codex launches to skip their daemon. [Codex 0.171 daemon selection](https://github.com/openai/codex/blob/rust-v0.171.0/codex-rs/tui/src/daemon_startup.rs#L80-L114)
 
-The profile command adds a new **Omarchy** profile for an existing device. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
+The profile command adds a new **Omarchy** profile for an existing device. It replaces an existing Omarchy profile, so run it after every upgrade. Close OpenDeck first, because it saves its own copy. With multiple devices, pass its directory name from OpenDeck's `profiles` folder. Open OpenDeck and select **Omarchy**. [OpenDeck profile storage](https://github.com/nekename/OpenDeck/blob/main/src-tauri/src/store/profiles.rs)
 
 Enabling a provider installs observational command hooks in its user hooks file and records the executable. Setup looks past Omarchy’s account launchers. DeckShep follows the packaged Codex and Claude Code launchers on each scan, including when an earlier mise installation disappears. If one CLI is missing during an update, the other CLI and desktop windows remain available. Start a fresh terminal session after an upgrade to use the new executable.
 
@@ -76,7 +76,9 @@ Press an app to see only its agents. Key four becomes **Back**, which returns to
 
 ### Update an earlier Omarchy profile
 
-Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone, and Attention is now on key five. Holding Collapse no longer switches position modes: keys always stay in place until you press it. An existing profile has no DeckShep key there. In OpenDeck, drag **DeckShep Key** onto row two, key five. If a former **Status** action is there, it now shows Attention. Row three stays unassigned.
+Replacing the profile is part of upgrading. Close OpenDeck, install the new plugin directory, then run `node bin/deckshep.cjs profile` from it. Rows one and two get the current layout, including **Attention** on row two, key five. Your own actions on row three stay. The command first saves the old profile and prints the backup’s location.
+
+Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays unassigned.
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 

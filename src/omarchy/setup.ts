@@ -166,3 +166,17 @@ export function openDeckProfile(device: string) {
     infobars: [],
   };
 }
+
+/**
+ * The current layout for an existing profile. Rows one and two are DeckShep's
+ * and are replaced. The user's own actions on row three stay.
+ */
+export function replaceProfile(bytes: Buffer, device: string) {
+  const old = parse('omarchyProfile', bytes);
+  const fresh = openDeckProfile(device);
+  const keys = fresh.keys.map((key, index) => {
+    const own = old.keys[index];
+    return key ?? (own?.action.uuid === pluginId + '.key' ? null : own);
+  });
+  return { old, profile: { ...fresh, ...old, keys } };
+}

@@ -948,7 +948,40 @@ test(
         JSON.parse(fs.readFileSync(path.join(profiles, 'Omarchy.json'))),
         openDeckProfile(device),
       );
+      const saved = path.join(profiles, 'Omarchy.json');
+      const backups = path.join(
+        dir,
+        'config',
+        'deckshep-omarchy',
+        'profile-backups',
+      );
+      // An earlier profile as OpenDeck saves it, with the user's own actions.
+      const fresh = openDeckProfile(device);
+      const other = { action: { uuid: 'other.action' }, context: 'x' };
+      const earlier = structuredClone(fresh);
+      earlier.keys[0].context = 'Keypad.0.0';
+      earlier.keys[6] = other;
+      earlier.keys[9] = null;
+      earlier.keys[12] = other;
+      earlier.keys[14] = fresh.keys[0];
+      earlier.sliders = ['kept'];
+      fs.writeFileSync(saved, JSON.stringify(earlier));
+      run('profile');
+      assert.deepEqual(JSON.parse(fs.readFileSync(saved)), {
+        ...fresh,
+        keys: fresh.keys.with(12, other),
+        sliders: ['kept'],
+      });
+      const [backup, ...more] = fs.readdirSync(backups);
+      assert.deepEqual(more, []);
+      assert.deepEqual(
+        JSON.parse(fs.readFileSync(path.join(backups, backup))),
+        earlier,
+      );
+      fs.writeFileSync(saved, '{');
       assert.throws(() => run('profile'));
+      assert.equal(fs.readFileSync(saved, 'utf8'), '{');
+      assert.equal(fs.readdirSync(backups).length, 1);
     }
     const wss = new WebSocketServer({ host: '127.0.0.1', port: 0 });
     t.after(() => wss.close());

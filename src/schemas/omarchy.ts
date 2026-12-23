@@ -80,6 +80,18 @@ export const omarchySchemas = {
     claude: settings.optional(),
     names: z.record(z.string().max(196), z.string().max(64)).default({}),
   }),
+  // OpenDeck owns this file, so fields DeckShep does not read are kept.
+  omarchyProfile: z.looseObject({
+    keys: z
+      .array(
+        z
+          .looseObject({
+            action: z.looseObject({ uuid: z.string() }),
+          })
+          .nullable(),
+      )
+      .length(15),
+  }),
   omarchySettings: z.record(z.string(), z.unknown()),
   omarchyHook: z.object({
     session_id: uuid,

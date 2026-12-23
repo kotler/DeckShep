@@ -4,13 +4,15 @@ import path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import {
+  configDir,
   configFile,
   withSettingsLock,
   readConfig,
+  readOwned,
   writeOwned,
   ownedDirectory,
 } from '../omarchy/files';
-import { configure, openDeckProfile } from '../omarchy/setup';
+import { configure, openDeckProfile, replaceProfile } from '../omarchy/setup';
 import { recordHook } from '../omarchy/providers';
 import { Hyprland } from '../omarchy/hyprland';
 import { clean } from '../domain/labels';
@@ -63,11 +65,26 @@ async function main() {
       throw Error('Select an existing OpenDeck device');
     const dir = path.join(root, device);
     ownedDirectory(dir, false);
-    fs.writeFileSync(
-      path.join(dir, 'Omarchy.json'),
-      JSON.stringify(profile, null, 2) + '\n',
-      { flag: 'wx', mode: 0o600 },
-    );
+    const file = path.join(dir, 'Omarchy.json');
+    if (fs.existsSync(file)) {
+      const bytes = readOwned(file, false, 1 << 20);
+      const { old, profile } = replaceProfile(bytes, device);
+      const backup = path.join(
+        configDir(),
+        'profile-backups',
+        `${device}-Omarchy-${Date.now()}.json`,
+      );
+      writeOwned(backup, old);
+      writeOwned(file, profile, false);
+      process.stdout.write(
+        'Replaced the Omarchy profile. Backup: ' + backup + '\n',
+      );
+      return;
+    }
+    fs.writeFileSync(file, JSON.stringify(profile, null, 2) + '\n', {
+      flag: 'wx',
+      mode: 0o600,
+    });
     return;
   }
   if (action === 'name') {
