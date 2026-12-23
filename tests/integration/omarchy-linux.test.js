@@ -505,13 +505,15 @@ test(
     hook('Interrupt');
     assert.equal(JSON.parse(readOwned(privateFile, true)).request, null);
     assert.deepEqual(activity(), { state: 'ready', attentionId: null });
-    // An earlier setup gains the event when Claude is enabled again.
+    // An earlier setup gains the events when Claude is enabled again.
     const earlier = JSON.parse(readOwned(file));
-    assert.equal(earlier.hooks.Interrupt.length, 1);
     delete earlier.hooks.Interrupt;
+    delete earlier.hooks.PostToolBatch;
     writeOwned(file, earlier, false);
     configure('claude', true, '/bin/fixture.cjs', executable);
-    assert.equal(JSON.parse(readOwned(file)).hooks.Interrupt.length, 1);
+    const { hooks } = JSON.parse(readOwned(file));
+    assert.equal(hooks.Interrupt.length, 1);
+    assert.equal(hooks.PostToolBatch.length, 1);
     hook('SessionEnd');
     assert.equal(fs.existsSync(privateFile), false);
     configure('claude', true, '/bin/fixture.cjs', executable);

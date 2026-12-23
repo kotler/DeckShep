@@ -55,6 +55,7 @@ export const hookEvents = {
     'PermissionRequest',
     'PostToolUse',
     'PostToolUseFailure',
+    'PostToolBatch',
     'PermissionDenied',
     'Stop',
     'StopFailure',

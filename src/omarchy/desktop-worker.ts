@@ -152,7 +152,12 @@ interface DesktopReport {
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };
 }
-const toolResults = ['PostToolUse', 'PostToolUseFailure', 'PermissionDenied'];
+const toolResults = [
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionDenied',
+  'PostToolBatch',
+];
 /** What an event without a request or completion changes, if anything. */
 export function nextActivity(
   prior:
@@ -190,7 +195,8 @@ type ToolCall = NonNullable<
 >[number];
 /** Claude's permission request names its tool but not the call. Every
  * unfinished call of that tool may own it, so all of them have to finish
- * before the request clears. One with no such call lasts until the turn ends. */
+ * before the request clears. A blocked or refused call sends no result. It
+ * lasts until its batch ends, which is when Claude has resolved every call. */
 function claudeReport(
   prior: DesktopRecord | undefined,
   event: DesktopRecord,
@@ -205,23 +211,25 @@ function claudeReport(
     desktop: record.desktop && { ...record.desktop, calls: next },
   });
   const add = (call: ToolCall) => [...calls.slice(0, maxToolCalls - 1), call];
-  if (event.kind && toolName) {
+  const { kind: asked } = event;
+  if (asked && toolName) {
     if (name === 'PreToolUse')
-      return withCalls(event, add({ id, name: toolName, asked: true }));
+      return withCalls(event, add({ id, name: toolName, asked }));
     // The question tool already raised this question.
-    if (event.kind === 'question' && prior?.kind === 'question') return;
+    if (asked === 'question' && prior?.kind === 'question') return;
     const owns = (call: ToolCall) =>
       id ? call.id === id : call.name === toolName;
     return withCalls(
       event,
       calls.some(owns)
-        ? calls.map((call) => (owns(call) ? { ...call, asked: true } : call))
-        : add({ id, name: toolName, asked: true }),
+        ? calls.map((call) => (owns(call) ? { ...call, asked } : call))
+        : add({ id, name: toolName, asked }),
     );
   }
-  if (event.kind) return event;
+  if (asked) return event;
   const started = name === 'PreToolUse';
-  const finished = toolResults.includes(name);
+  const batch = name === 'PostToolBatch';
+  const finished = !batch && toolResults.includes(name);
   let left: ToolCall[] = [];
   if (started && toolName)
     // A call beyond the limit loses its ID, so its request cannot clear early.
@@ -231,17 +239,21 @@ function claudeReport(
     });
   else if (started || finished)
     left = calls.filter((call) => !id || call.id !== id);
-  let kind = prior?.kind ?? null;
-  if (kind && (started || finished)) {
+  if (prior?.kind && (started || finished)) {
     const answered =
-      finished &&
-      calls.some((call) => call.asked && call.id && call.id === id) &&
-      !left.some((call) => call.asked);
-    if (!answered) return prior && withCalls(prior, left);
-    kind = null;
+      finished && calls.some((call) => call.asked && call.id && call.id === id);
+    const waiting = left.flatMap((call) => call.asked ?? []);
+    if (!answered || waiting.includes(prior.kind))
+      return withCalls(prior, left);
+    // The other kind was hidden behind this one, so it alerts as a new request.
+    if (waiting.length)
+      return withCalls(
+        { ...event, kind: waiting[0], request: event.revision ?? null },
+        left,
+      );
   }
   const activity = nextActivity(
-    prior && { ...prior.desktop, ...prior, kind },
+    prior && { ...prior.desktop, ...prior, kind: null },
     name,
     undefined,
   );
@@ -289,7 +301,9 @@ export function writeDesktopReport(
       const stored = parse('omarchyRequest', readOwned(file, true, 4096));
       if (stored.epoch === event.epoch) prior = stored;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      // An unreadable Claude record is replaced, or it would block every event.
+      if (codex && (error as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw error;
     }
     if (!codex) {
       const next = claudeReport(prior, event, name, toolName);

@@ -568,6 +568,82 @@ test('a denied Claude app request stops showing when the interrupt ends its turn
   await face('Working', null);
 });
 
+test('a finished Claude app tool batch clears a request held by a call that never reported', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  // A blocked or refused call sends no result of its own.
+  hook('PreToolUse', 'Bash', 'blocked');
+  hook('PreToolUse', 'Bash', 'next');
+  hook('PermissionRequest', 'Bash');
+  hook('PostToolUse', 'Bash', 'next');
+  await face('Approve', 'Waiting');
+  hook('PostToolBatch');
+  await face('Working', null);
+
+  // The user refuses, and Claude continues the same turn.
+  hook('PreToolUse', 'Bash', 'refused');
+  hook('PermissionRequest', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolBatch');
+  await face('Working', null);
+  hook('PreToolUse', 'Bash', 'later');
+  hook('PermissionRequest', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'later');
+  await face('Working', null);
+
+  // A late batch cannot reopen a finished or interrupted turn.
+  hook('Stop');
+  hook('PostToolBatch');
+  await face('Done', 'Done');
+  hook('UserPromptSubmit');
+  hook('Interrupt');
+  hook('PostToolBatch');
+  await face('Ready', null);
+});
+
+test('answering one Claude app request shows the other kind that is still waiting', async (t) => {
+  const f = claudeTurn(t);
+  const { hook, face } = f;
+  hook('PreToolUse', 'Bash', 'bash');
+  hook('PermissionRequest', 'Bash');
+  hook('PreToolUse', 'AskUserQuestion', 'ask');
+  hook('PermissionRequest', 'AskUserQuestion');
+  // Looking at the question does not acknowledge the approval behind it.
+  f.desktop.active = 'b';
+  await face('Asking', 'Waiting');
+  f.advance(2100);
+  await face('Asking', null);
+  f.desktop.active = 'ed';
+  hook('PostToolUse', 'AskUserQuestion', 'ask');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'bash');
+  await face('Working', null);
+
+  hook('PreToolUse', 'AskUserQuestion', 'ask');
+  hook('PreToolUse', 'Bash', 'bash');
+  hook('PermissionRequest', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'bash');
+  await face('Asking', 'Waiting');
+  hook('PostToolUse', 'AskUserQuestion', 'ask');
+  await face('Working', null);
+});
+
+test('an unreadable Claude app record is replaced by the next prompt', async (t) => {
+  const f = claudeTurn(t);
+  const root = path.join(f.dir, 'deckshep-omarchy');
+  const folder = fs
+    .readdirSync(root)
+    .find((name) => name.startsWith('desktop-claude-'));
+  const file = fs
+    .readdirSync(path.join(root, folder))
+    .find((name) => name.endsWith('.json'));
+  fs.writeFileSync(path.join(root, folder, file), '{', { mode: 0o600 });
+  await f.face('Window', null);
+  f.hook('UserPromptSubmit');
+  await f.face('Working', null);
+});
+
 test('a waiting Claude app request keeps one identity and stores no tool names', async (t) => {
   const f = claudeTurn(t);
   const stored = () => {

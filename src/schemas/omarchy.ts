@@ -39,6 +39,7 @@ const file = z
   .max(4096)
   .regex(/^\/[^\x00-\x1f\x7f]*$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const requestKind = z.enum(['permission', 'question']);
 /** The most tool calls one record holds. Records stay under 4096 bytes. */
 export const maxToolCalls = 12;
 const settings = z.object({
@@ -126,7 +127,7 @@ export const omarchySchemas = {
             z.object({
               id: digest.optional(),
               name: digest,
-              asked: z.literal(true).optional(),
+              asked: requestKind.optional(),
             }),
           )
           .max(maxToolCalls)
@@ -134,7 +135,7 @@ export const omarchySchemas = {
       })
       .optional(),
     request: uuid.nullable(),
-    kind: z.enum(['permission', 'question']).nullable(),
+    kind: requestKind.nullable(),
     revision: uuid.optional(),
     completion: z.enum(['done', 'error']).optional(),
     // A Codex CLI without the shared daemon reports only through its hooks.
