@@ -26,8 +26,9 @@ The fake native operations fail closed if an unsupported read/control is invoked
 
 `pauseFocus()` pauses the next fixture focus verification. A following `down()`
 returns when that verification is suspended; scenario/profile changes may then
-interleave, and `up()` releases it. Production actions run on key-down and ignore
-key-up: this tests a pending guarded action, not a new long-press behavior.
+interleave, and `up()` releases it. Next and Page act on key-up because they have
+a hold action, so use `tap()` for them: it sends both events, then waits for the
+suspended verification like `down()`. Neither tests a long press.
 A disappeared key is unregistered, dimmed and disabled in the page; a synthetic
 press on its former context is ignored with no input. No production error is
 invented for that event. Context changes can replace a brief refusal image with

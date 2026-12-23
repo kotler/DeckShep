@@ -32,11 +32,20 @@ function isAgent(pane: AppPaneStatus): boolean {
   return !!pane.reportedStatus && !!appProvider(pane.reportedApp);
 }
 
-/** Reconcile the complete validated App observation in stable physical slot order. */
+export function isFinished(pane: AppPaneStatus): boolean {
+  return isAgent(pane) && pane.reportedStatus?.toLowerCase() === 'done';
+}
+
+/**
+ * Reconcile the complete validated App observation in stable physical slot
+ * order. `viewed` holds the pane keys of finished agents the user has already
+ * seen; those read as idle, as in Rex.
+ */
 export function appRoster(
   previous: readonly AppPaneRef[],
   snapshot: AppSelectionSnapshot | null,
   selected: AppPaneRef | null,
+  viewed: readonly string[] = [],
 ) {
   const slots = [...previous];
   const indices = new Map(slots.map((slot, i) => [paneKey(slot), i]));
@@ -44,7 +53,12 @@ export function appRoster(
   for (const pane of snapshot?.panes ?? []) {
     if (!isAgent(pane)) continue;
     const key = paneKey(pane.target);
-    live.set(key, pane);
+    live.set(
+      key,
+      isFinished(pane) && viewed.includes(key)
+        ? Object.freeze({ ...pane, reportedStatus: 'idle' })
+        : pane,
+    );
     if (!indices.has(key)) {
       indices.set(key, slots.length);
       slots.push(pane.target);
@@ -52,9 +66,10 @@ export function appRoster(
   }
   const entries = slots.map((slot) => live.get(paneKey(slot)));
   const occupied = entries.filter((p): p is AppPaneStatus => !!p);
+  const count = occupied.length;
   const current = paneKey(selected);
   const index = occupied.findIndex((p) => paneKey(p.target) === current);
-  const attention = attentionCandidates(
+  const candidates = attentionCandidates(
     entries.map(
       (p) =>
         p && {
@@ -63,23 +78,26 @@ export function appRoster(
           state: p.reportedStatus?.toLowerCase() || 'unknown',
         },
     ),
-  )[0];
+  );
   return {
     slots,
     indices,
     entries,
     occupied,
     live,
-    attention,
-    next:
-      occupied.length >= 2
-        ? occupied[(index + 1) % occupied.length]
+    attention: candidates[0],
+    attentionCount: candidates.length,
+    next: count >= 2 ? occupied[(index + 1) % count] : undefined,
+    // A selected shell has no slot: Next starts at the first, this at the last.
+    previous:
+      count >= 2
+        ? occupied[index < 0 ? count - 1 : (index + count - 1) % count]
         : undefined,
   };
 }
 
 export interface AppTargetConditions {
-  action: 'tile' | 'next' | 'attention' | 'calibration';
+  action: 'tile' | 'next' | 'previous' | 'attention' | 'calibration';
   provider: string | null;
   name: string;
   reason: AttentionKind | null;
@@ -93,6 +111,7 @@ export function matchesAppTarget(
   target: AppPaneRef,
   c: AppTargetConditions,
   slotOrder?: readonly AppPaneRef[],
+  viewed?: readonly string[],
 ): boolean {
   const targetKey = paneKey(target);
   const matches = snapshot.panes.filter((p) => paneKey(p.target) === targetKey);
@@ -116,8 +135,9 @@ export function matchesAppTarget(
           (p) => isAgent(p) && paneKey(p.target) === c.effectiveSelection,
         )?.target;
   if (start === undefined) return false;
-  const fresh = appRoster(slotOrder, snapshot, start);
-  if (c.action === 'next') return paneKey(fresh.next?.target) === targetKey;
+  const fresh = appRoster(slotOrder, snapshot, start, viewed);
+  if (c.action === 'next' || c.action === 'previous')
+    return paneKey(fresh[c.action]?.target) === targetKey;
   return (
     fresh.attention?.kind === c.reason &&
     paneKey(fresh.attention?.agent.target) === targetKey

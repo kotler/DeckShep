@@ -133,6 +133,7 @@ window.deck = Object.fromEntries(
   [
     'press',
     'down',
+    'tap',
     'up',
     'setScenario',
     'advance',

@@ -230,6 +230,7 @@ function createApplication(dependencies: Record<string, any>) {
                 },
                 emit,
                 frames,
+                pulse,
                 queueStaleMs: QUEUE_STALE_MS,
                 clock: focusClock,
                 nextGeneration: () => ++sequence,
@@ -1747,13 +1748,16 @@ function createApplication(dependencies: Record<string, any>) {
           gestures.cancel(e.context);
           return;
         }
-        // The herdr-app scope keeps its per-control records: no holds there.
-        const hold: string | null =
-          shown && scope !== 'herdr-app' ? holdActionOf(shown.action) : null;
+        // Herdr App captures the hold's own target with the face it presented.
+        const holdAction: string | null = holdActionOf(shown.action);
+        const hold: { action: string } | null =
+          scope === 'herdr-app'
+            ? (shown.hold ?? null)
+            : holdAction && { action: holdAction };
         gestures.down(e.context, hold !== null, (kind) => {
           // Both gestures act on the context presented at key down.
           const pressed: any =
-            kind === 'hold' && display ? { ...display, action: hold } : display;
+            kind === 'hold' && display ? { ...display, ...hold } : display;
           // Reserve this key appearance before queueing so a second keyDown
           // cannot replay the action after the first one changes the screen.
           k.loadingAt = clock() + LOADING_DELAY_MS;

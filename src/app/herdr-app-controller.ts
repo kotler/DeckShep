@@ -15,16 +15,22 @@ import {
 export type { AppSelectionObserver } from './herdr-app-source';
 import { appInspectorRequest } from './herdr-app-inspector';
 import type { FrameCache } from '../render/frame';
+import { CompletionDisplay } from '../render/completion';
+import type { PulseFunction } from './key-face';
+import { holdActionOf } from '../domain/layout';
 import {
   appProvider,
   destinationName,
+  isFinished,
   matchesAppTarget,
   paneKey,
   type AppTargetConditions,
 } from '../domain/app-navigation';
 import {
-  defaultAppAction,
+  appAction,
   appTile,
+  pulseState,
+  type AppHold,
   type AppKey,
   type AppPresentation,
 } from './herdr-app-view';
@@ -35,6 +41,7 @@ interface Options {
   save(patch: unknown): void;
   emit(event: string, context: string, payload: Record<string, unknown>): void;
   frames: FrameCache;
+  pulse: PulseFunction;
   queueStaleMs: number;
   clock(): number;
   nextGeneration(): number;
@@ -46,6 +53,17 @@ interface Options {
 
   /** Optional Core readback for the inspector. */
   core?: (config: Config) => AppCoreStatusPort | null;
+}
+/** Changes what row 1 shows; nothing is sent to Herdr. */
+function changesView(action: string): boolean {
+  return (
+    action === 'sessions' ||
+    action === 'groupSessions' ||
+    action.startsWith('space:')
+  );
+}
+function pagesOrCycles(action: string): boolean {
+  return ['next', 'previous', 'banknext', 'bankprev'].includes(action);
 }
 function digest(value: unknown): string {
   return createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -66,12 +84,19 @@ export class HerdrAppController {
   #coreReading: AppCoreStatusPort | null = null;
   #slotEpoch = 0;
   #active: string | null = null;
+  /** The active press is a hold: the permit covers its target, not the tap's. */
+  #held = false;
   #settingsError = false;
   #message = '';
+  /** When each agent or space key began to show its current state. */
+  readonly #stateSince = new Map<string, { state: string; at: number }>();
+  /** Rex's rule: a finished agent seen for two seconds shows Ready. */
+  readonly #completion = new CompletionDisplay();
   constructor(private readonly options: Options) {
     this.#config = options.config();
     this.#generation = options.nextGeneration();
     this.#backendKey = digest(this.#config.herdrApp);
+    this.#roster.setGrouped(this.#config.groupBySpace === true);
     this.#authority = new AppFocusAuthority(() => this.#state(), options.clock);
     this.#source = new HerdrAppSource({
       config: () => this.#config,
@@ -132,11 +157,45 @@ export class HerdrAppController {
         key.notice.generation === this.#generation)
     )
       return 'none';
-    const action = defaultAppAction(key);
+    const action = appAction(key, view);
+    if (action === 'sessions') return view.openSpace === null ? 'none' : action;
+    if (action === 'groupSessions') return view.canGroup ? action : 'none';
+    if (action.startsWith('space:'))
+      return this.#space(action, view)?.count ? action : 'none';
     if (action === 'collapse') return view.canCollapse ? action : 'none';
     if (action === 'banknext') return view.banks > 1 ? action : 'none';
     // The App cannot bind its pane to a Core connection (ADR 0007). Saved provider overrides stay inert.
     return view.destinations[action] ? action : 'none';
+  }
+  #space(action: string, view: AppRosterView) {
+    return /^space:[0-4]$/.test(action)
+      ? view.tiles[Number(action.slice(6))].space
+      : undefined;
+  }
+  #conditions(action: string, view: AppRosterView): AppTargetConditions | null {
+    const pane = view.destinations[action];
+    if (!pane) return null;
+    const tile = action.startsWith('agent:');
+    return {
+      action:
+        action === 'next' || action === 'previous' || action === 'attention'
+          ? action
+          : 'tile',
+      provider: appProvider(pane.reportedApp),
+      name: destinationName(pane),
+      reason: action === 'attention' ? view.attention!.kind : null,
+      appSelection: tile ? '' : paneKey(view.appSelected),
+      effectiveSelection: tile ? '' : paneKey(view.selected),
+    };
+  }
+  #hold(action: string, view: AppRosterView): AppHold | undefined {
+    const hold = holdActionOf(action);
+    if (!hold) return undefined;
+    return {
+      action: hold,
+      target: view.destinations[hold]?.target ?? null,
+      conditions: this.#conditions(hold, view),
+    };
   }
   #presentation(
     key: AppKey,
@@ -144,21 +203,9 @@ export class HerdrAppController {
     view: AppRosterView,
   ): AppPresentation {
     const action = this.mapping(key, view),
-      pane = view.destinations[action];
-    const conditions: AppTargetConditions | null = pane
-      ? {
-          action: action === 'next' || action === 'attention' ? action : 'tile',
-          provider: appProvider(pane.reportedApp),
-          name: destinationName(pane),
-          reason: action === 'attention' ? view.attention!.kind : null,
-          appSelection: action.startsWith('agent:')
-            ? ''
-            : paneKey(view.appSelected),
-          effectiveSelection: action.startsWith('agent:')
-            ? ''
-            : paneKey(view.selected),
-        }
-      : null;
+      pane = view.destinations[action],
+      conditions = this.#conditions(action, view),
+      space = this.#space(action, view)?.id;
     const source = this.#source.stamp;
     const endpointGeneration = this.#source.snapshot?.endpointGeneration ?? 0;
     const signature = JSON.stringify([
@@ -175,6 +222,10 @@ export class HerdrAppController {
       paneKey(pane?.target),
       focus,
       action === 'collapse' || action === 'banknext' ? view.layoutKey : null,
+      // The same position means something else once the row shows another view.
+      action === 'collapse' || action === 'banknext' || changesView(action)
+        ? [view.grouped, view.openSpace, space]
+        : null,
     ]);
     if (key.signature !== signature) {
       key.signature = signature;
@@ -193,8 +244,11 @@ export class HerdrAppController {
           ? key.presented.armedAt
           : this.options.clock() + 350,
       conditions,
+      hold: this.#hold(action, view),
+      space,
       slotOrder:
         action === 'next' || action === 'attention' ? view.slots : undefined,
+      viewed: action === 'attention' ? view.viewed : undefined,
       focus,
       target: pane?.target ?? null,
       endpointGeneration,
@@ -205,7 +259,11 @@ export class HerdrAppController {
   }
   #state(): AppFocusState {
     const key = this.#active && this.keys.get(this.#active);
-    const shown = key ? key.presented : undefined;
+    const presented = key ? key.presented : undefined;
+    const shown =
+      presented && this.#held
+        ? presented.hold && { ...presented, ...presented.hold }
+        : presented;
     if (!shown?.conditions) throw Error('Focus refused');
     return {
       ...shown,
@@ -218,8 +276,35 @@ export class HerdrAppController {
       focusRequestEnabled: this.#focusConsented(),
     };
   }
+  #pulse(id: string, status: string | null): number {
+    const now = this.options.clock(),
+      state = pulseState(status);
+    let since = this.#stateSince.get(id);
+    if (since?.state !== state)
+      this.#stateSince.set(id, (since = { state, at: now }));
+    return this.options.pulse(state, now - since.at, this.#config.animation);
+  }
+  /**
+   * Only the selection Herdr reports counts as seen; a deck-only choice has not
+   * shown the agent. Herdr gives no finish time, so a second finish is noticed
+   * only if an observation between them shows another state.
+   */
+  #settle(snapshot: AppSelectionSnapshot) {
+    const selected = paneKey(snapshot.selected);
+    const finished = snapshot.panes.filter(isFinished).map(({ target }) => {
+      const key = paneKey(target);
+      return { key, selected: key === selected };
+    });
+    this.#completion.updateFinished(finished, this.options.clock());
+    this.#roster.setViewed(
+      finished
+        .map(({ key }) => key)
+        .filter((key) => this.#completion.acknowledged(key)),
+    );
+  }
   render() {
     if (!this.#source.check()) return;
+    if (this.#source.snapshot) this.#settle(this.#source.snapshot);
     const view = this.#roster.view;
     const focus =
       this.#source.verified &&
@@ -232,10 +317,21 @@ export class HerdrAppController {
       )
         delete key.notice;
       const shown = (key.presented = this.#presentation(key, focus, view));
-      const action = defaultAppAction(key);
+      const action = appAction(key, view);
+      const pane = view.destinations[action],
+        space = this.#space(action, view);
       const spec = appTile({
         key,
-        pane: view.destinations[action],
+        action,
+        space,
+        grouped: view.grouped,
+        openLabel: view.openLabel,
+        pane,
+        pulse: space?.count
+          ? this.#pulse('space:' + space.id, space.status)
+          : pane && action.startsWith('agent:')
+            ? this.#pulse(paneKey(pane.target), pane.reportedStatus)
+            : 0,
         slot:
           view.available && /^agent:[0-4]$/.test(action)
             ? view.tiles[Number(action.slice(6))].slot
@@ -248,6 +344,9 @@ export class HerdrAppController {
         reason: shown.conditions?.reason ?? undefined,
         bank: view.bank,
         banks: view.banks,
+        offPage: view.offPage,
+        gaps: view.gaps,
+        attentionCount: view.attentionCount,
         now: this.options.clock(),
         palette: this.#config.palette as Record<string, string>,
         style: this.#config.appearance?.style,
@@ -272,14 +371,18 @@ export class HerdrAppController {
       return;
     }
     this.#generation = this.options.nextGeneration();
-    if (change.kind === 'suspended') this.#roster.suspend();
-    else {
+    if (change.kind === 'suspended') {
+      this.#completion.interruptDwell();
+      this.#roster.suspend();
+    } else {
       this.#message = '';
       this.#coreReader?.close();
       this.#coreReader = null;
       this.#coreReading = null;
       this.#coreCount = undefined;
       this.#slotEpoch = 0;
+      this.#stateSince.clear();
+      this.#completion.updateFinished([], this.options.clock());
       this.#roster.reset();
     }
     this.render();
@@ -294,6 +397,7 @@ export class HerdrAppController {
         this.#backendKey = key;
       }
       this.#config = config;
+      this.#roster.setGrouped(config.groupBySpace === true);
     } catch {
       this.#settingsError = true;
       this.#source.retire();
@@ -318,8 +422,10 @@ export class HerdrAppController {
   #accept(snapshot: AppSelectionSnapshot, confirmed?: AppPaneRef) {
     if (this.#slotEpoch && this.#slotEpoch !== snapshot.endpointGeneration) {
       this.#generation = this.options.nextGeneration();
+      this.#completion.updateFinished([], this.options.clock());
       this.#roster.reset();
     }
+    this.#settle(snapshot);
     if (confirmed) this.#roster.acknowledgeFocus(snapshot, confirmed);
     else this.#roster.observe(snapshot);
     this.#source.accept(this.#source.stamp.sourceId, snapshot);
@@ -364,6 +470,7 @@ export class HerdrAppController {
   }
   #assertShown(context: string, display: AppPresentation) {
     const key = this.keys.get(context);
+    const mapped = key && this.mapping(key);
     if (
       !key ||
       display.setupBusy ||
@@ -379,7 +486,10 @@ export class HerdrAppController {
       display.pressedAt > this.options.clock() ||
       this.options.clock() - display.pressedAt > this.options.queueStaleMs ||
       display.focus !== this.#focusConsented() ||
-      display.action !== this.mapping(key)
+      // A hold's target is not on the key face, so it is left out of the stamp,
+      // where it would disarm the tap. The permit and the ranking check on the
+      // fresh read refuse a hold whose target has changed.
+      display.action !== (this.#held ? holdActionOf(mapped ?? 'none') : mapped)
     )
       throw Error('Request stale');
   }
@@ -389,16 +499,19 @@ export class HerdrAppController {
     display ??= key.presented;
     if (!display || display.action === 'none') return;
     if (display.appearance !== key.appearance) return;
-    const pagingOrCycling =
-      display.action === 'next' || display.action === 'banknext';
+    const { action } = display;
+    const pagingOrCycling = pagesOrCycles(action);
     if (
       display.pressedAt !== undefined &&
       display.pressedAt < display.armedAt
     ) {
-      if (!pagingOrCycling) this.options.emit('showAlert', context, {});
+      // The second tap of a double-tap on Back or the toggle lands here.
+      if (!pagingOrCycling && !changesView(action))
+        this.options.emit('showAlert', context, {});
       return;
     }
     this.#active = context;
+    this.#held = action === 'previous' || action === 'bankprev';
     try {
       this.#assertShown(context, display);
       if (display.pressedAt === undefined) throw Error('Request stale');
@@ -409,8 +522,16 @@ export class HerdrAppController {
       const signal = AbortSignal.timeout(Math.ceil(remaining));
       await this.#source.waitForPoll(display.sourceId, signal);
       this.#assertShown(context, display);
-      if (display.action === 'banknext') this.#roster.page();
-      else if (display.action === 'collapse') this.#roster.collapse();
+      if (action === 'banknext') this.#roster.page();
+      else if (action === 'bankprev') this.#roster.page(-1);
+      else if (action === 'collapse') this.#roster.collapse();
+      else if (action === 'sessions') this.#roster.closeSpace();
+      else if (action === 'groupSessions')
+        // An available roster needs the saved App home, so stored settings have
+        // loaded and this cannot replace them with defaults.
+        this.options.save({ herdrAppGroupBySpace: !this.#roster.view.grouped });
+      else if (action.startsWith('space:'))
+        this.#roster.openSpace(display.space ?? '');
       else {
         if (!display.target || !display.conditions)
           throw Error('Request stale');
@@ -452,6 +573,7 @@ export class HerdrAppController {
               display.target,
               display.conditions,
               display.slotOrder,
+              display.viewed,
             )
           )
             throw Error('Request stale');
@@ -497,7 +619,8 @@ export class HerdrAppController {
         key.notice = {
           until:
             this.options.clock() +
-            (display.action === 'next' && message === 'Press again'
+            ((action === 'next' || action === 'previous') &&
+            message === 'Press again'
               ? 350
               : 2500),
           message,
@@ -509,6 +632,7 @@ export class HerdrAppController {
       if (sameSource) this.#message = message;
     } finally {
       this.#active = null;
+      this.#held = false;
       this.render();
     }
   }

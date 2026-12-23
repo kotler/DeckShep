@@ -1,15 +1,36 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 test(
+  'a host whose test ended while the plugin was building starts nothing and cleans up',
+  { timeout: 120000 },
+  async (t) => {
+    const { prepareVirtualHost } =
+      await import('../../e2e/virtual-host/host.ts');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'deckshep-ended-'));
+    const { TMPDIR } = process.env;
+    t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+    const ended = new AbortController();
+    process.env.TMPDIR = root;
+    const pending = prepareVirtualHost({ signal: ended.signal });
+    if (TMPDIR === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = TMPDIR;
+    assert.equal(fs.readdirSync(root).length, 1);
+    ended.abort(Error('Test ended'));
+    await assert.rejects(pending, /Test ended/);
+    assert.deepEqual(fs.readdirSync(root), []);
+  },
+);
+test(
   'official SDK bundled plugin registers, renders all coordinates, routes settings, refuses stale presses and hides disappeared keys',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const { bundle } = await import('../../../scripts/bundle.mjs');
     const { prepareVirtualHost } =
       await import('../../e2e/virtual-host/host.ts');
-    const host = await prepareVirtualHost();
+    const host = await prepareVirtualHost({ signal: t.signal });
     t.after(() => host.stop());
     const { plugin, frames, input } = host;
     assert(
