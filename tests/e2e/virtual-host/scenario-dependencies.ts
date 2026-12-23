@@ -9,6 +9,7 @@ import { scenario, type Scenario, type ScenarioName } from './scenarios';
 import { ClaudeKeyboardScreen } from '../../helpers/claude-keyboard-screen';
 import { KeyboardScreen } from '../../helpers/keyboard-screen';
 import { virtualAppFocus } from './app-focus';
+import { changeApps, virtualMac, type AppChange } from './mac-apps';
 const { Bridge } = require('../../../src/app/session');
 const C = require('../../../src/guards/context');
 let current = scenario('idle-two-codex');
@@ -204,6 +205,10 @@ async function command(message: Record<string, unknown>): Promise<void> {
       } else if (current.keyboard && current.agents[0]?.state === 'working')
         keyboard.surface = 'working';
       for (const timer of timers) if (timer.period !== 250) timer.callback();
+    } else if (message.command === 'changeApps') {
+      if (!current.mac) throw Error('No fixture apps');
+      changeApps(current.mac, message.value as AppChange);
+      for (const timer of timers) if (timer.period !== 250) timer.callback();
     } else if (message.command === 'advance') {
       const amount = Number(message.value);
       if (!Number.isFinite(amount) || amount < 0 || amount > 86400000)
@@ -221,8 +226,9 @@ async function command(message: Record<string, unknown>): Promise<void> {
     } else if (message.command !== 'barrier')
       throw Error('Unknown fixture command');
     // All fixture I/O is in-memory. Drain its promise continuations, including
-    // refreshMetadata/render, before acknowledging; no wall-clock sleep.
-    await nextTurn();
+    // refreshMetadata/render, before acknowledging; no wall-clock sleep. A Mac
+    // press reads its apps several times, in its own queue.
+    for (let turn = 0; turn < 20; turn++) await nextTurn();
     process.send?.({ kind: 'fixtureAck', id: message.id, clock });
   } catch {
     process.send?.({
@@ -241,6 +247,11 @@ export function applicationDependencies() {
   });
   return {
     experimentalHerdrApp: true,
+    mac: virtualMac(
+      () => current.mac,
+      () => clock,
+      (args) => process.send?.({ kind: 'fixtureInput', args }),
+    ),
     diagnostics: async () => [
       { id: 'rex-api', ok: true, reason: 'Fixture server API 23 (minimum 17)' },
     ],

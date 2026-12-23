@@ -91,6 +91,8 @@ const fixtureMarkers = [
   'overflow-banks',
   'claude-mixed',
   'herdr-app-panes',
+  'mac-chats',
+  'mac-overflow',
   'virtual-app-peer-',
   'fixture-post-close-peer-lease',
   'fixture-app-hardware-test',
