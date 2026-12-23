@@ -18,9 +18,10 @@ stay unchanged.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
   chat records and does not ask for Accessibility permission.
 - **The dot follows the last known chat.** Claude records which session was
-  focused last. Nothing equivalent was found for Codex, so its dot marks the chat
-  last opened from the deck, once ChatGPT is in front. It can be wrong after a
-  chat is changed inside ChatGPT. It never counts as proof that a reply was seen.
+  focused last. Nothing equivalent was found for Codex, so while ChatGPT is in
+  front the dot marks the chat last opened from the deck or sent a message,
+  whichever is newer. It can be wrong after a chat is changed inside ChatGPT,
+  until a message is sent. It never counts as proof that a reply was seen.
   The first version said **Chat requested** and set no dot. The owner changed
   this in the deck trial on 2026-12-23, so that both apps behave the same.
 - **Navigation only.** The profile grants no provider input capability. Jumps use

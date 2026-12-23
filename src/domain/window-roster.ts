@@ -51,6 +51,8 @@ export interface WindowObservation {
   uncertain?: Set<string>;
   /** Apps that never report which of their chats is on screen. */
   unconfirmed?: Set<string>;
+  /** The chat last used in such an app, which is probably the one shown. */
+  used?: Map<string, string>;
   agents: WindowAgent[];
   appAlerts?: WindowAgent[];
   live: Set<string>;
@@ -161,7 +163,7 @@ export class WindowRoster {
       });
       this.label(agent);
     }
-    this.lastAgent = this.at(next.active)?.id ?? this.lastAgent;
+    this.lastAgent = this.focused?.id ?? this.lastAgent;
   }
   private label(agent: WindowAgent): void {
     const base =
@@ -223,6 +225,11 @@ export class WindowRoster {
       ),
       gap: slots.every((slot) => slot.gap),
     };
+  }
+  /** The agent in front, or probably in front. Never proof that it was seen. */
+  get focused(): WindowAgent | undefined {
+    const { active = null, used } = this.snapshot ?? {};
+    return this.at(active) ?? this.at(used?.get(active ?? '') ?? null);
   }
   /** The agent whose window or chat has focus. */
   at(active: string | null): WindowAgent | undefined {

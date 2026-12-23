@@ -108,9 +108,9 @@ in `config.json`, until it passes a check on a physical MK.2.
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
 - One dot marks the chat you looked at last. Claude reports which chat it shows.
-  ChatGPT does not, so the dot moves to a Codex chat when you open it from the
-  deck and ChatGPT comes to the front. If you then switch chats inside ChatGPT,
-  the dot cannot follow.
+  ChatGPT does not, so while it is in front the dot marks the Codex chat you
+  last opened from the deck or sent a message in, whichever is newer. If you
+  switch chats inside ChatGPT, the dot follows once you send a message.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 

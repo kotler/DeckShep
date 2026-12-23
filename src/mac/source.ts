@@ -18,6 +18,8 @@ import type { MacSystem, RunningApp } from './system';
 /** A chat without recent activity has no key. */
 const RECENT_MS = 24 * 60 * 60 * 1000;
 const INSTANCE = 'mac';
+/** Apps that never report which chat is on screen. */
+const unconfirmed: ReadonlySet<string> = new Set(['codex']);
 const links: Record<WindowProvider, string> = {
   claude: 'claude://code/continue?session=',
   codex: 'codex://threads/',
@@ -58,6 +60,8 @@ export class MacSource implements WindowPort {
   #seen?: { settings: string; views: AppView[] };
   /** The chat keys each running app had when its list last worked. */
   #listed = new Map<string, string[]>();
+  /** The chat last opened from the deck in each app. */
+  readonly #opened = new Map<WindowProvider, { id: string; at: number }>();
   constructor(
     private readonly settings: MacSettingsPort,
     private readonly system: MacSystem,
@@ -95,6 +99,7 @@ export class MacSource implements WindowPort {
     const listed = new Map<string, string[]>();
     const uncertain = new Set<string>();
     const displayed = new Map<string, string>();
+    const used = new Map<string, string>();
     const keys: { agent: WindowAgent; activeAt: number }[] = [];
     let active: string | null = null;
     for (const { app, list, reports, heard } of views) {
@@ -114,13 +119,9 @@ export class MacSource implements WindowPort {
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),
       });
-      const shown = list?.shown
-        ? selectionId({
-            instance: INSTANCE,
-            stableId: provider,
-            conversation: list.shown,
-          })
-        : undefined;
+      const chatKey = (conversation: string) =>
+        selectionId({ instance: INSTANCE, stableId: provider, conversation });
+      const shown = list?.shown ? chatKey(list.shown) : undefined;
       if (shown) displayed.set(provider, shown);
       if (app.front) active = shown ?? provider;
       const before = this.#listed.get(launch);
@@ -136,17 +137,12 @@ export class MacSource implements WindowPort {
           current.has(activityFor(reports, id).status.state),
       );
       const agents = recent.map(({ id, label, activeAt }) => ({
-        agent: key(
-          selectionId({
-            instance: INSTANCE,
-            stableId: provider,
-            conversation: id,
-          }),
-          label,
-          id,
-        ),
+        agent: key(chatKey(id), label, id),
         activeAt,
       }));
+      const latest = this.lastUsed(provider, recent);
+      if (latest && unconfirmed.has(provider))
+        used.set(provider, chatKey(latest));
       listed.set(
         launch,
         agents.map(({ agent }) => agent.id),
@@ -172,10 +168,25 @@ export class MacSource implements WindowPort {
       active,
       displayed,
       uncertain,
-      unconfirmed: new Set(['codex']),
+      unconfirmed: new Set(unconfirmed),
+      used,
       agents,
       unmatched: 0,
     };
+  }
+  /** The chat last opened from the deck or sent a message, whichever is newer. */
+  private lastUsed(
+    provider: WindowProvider,
+    chats: ChatList['chats'],
+  ): string | undefined {
+    const latest = chats.toSorted((a, b) => b.activeAt - a.activeAt).at(0);
+    const opened = this.#opened.get(provider);
+    return latest &&
+      opened &&
+      opened.at >= latest.activeAt &&
+      chats.some(({ id }) => id === opened.id)
+      ? opened.id
+      : latest?.id;
   }
   toggleGroups(expected: boolean, check: () => void): void {
     if (this.settings.read().groupByApp !== expected)
@@ -228,5 +239,7 @@ export class MacSource implements WindowPort {
       throw Error('Desktop changed');
     beforeWrite();
     await this.system.open(app, link);
+    if (target.conversation)
+      this.#opened.set(provider, { id: target.conversation, at: this.now() });
   };
 }

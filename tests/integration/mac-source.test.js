@@ -521,6 +521,52 @@ test('a Codex jump looks like a Claude one, and the one dot moves to its chat', 
   assert.equal(f.opened.at(-1), codexLink(2));
 });
 
+test('bringing ChatGPT forward moves the dot to the Codex chat used last', async () => {
+  const f = deck();
+  f.front('claude');
+  await f.app.refresh();
+  const { chats } = f.lists.codex;
+  const show = async (front) => {
+    f.front(front);
+    await f.app.refresh();
+    return f.dot();
+  };
+  // Nothing was opened from the deck yet: Gamma had the newest message.
+  assert.equal(await show('codex'), 'Gamma');
+  assert.equal(await show(null), 'Gamma', 'it stays behind another app');
+  assert.equal(await show('claude'), 'Alpha');
+  // A chat opened from the deck is newer than any message.
+  await f.tap(3);
+  assert.equal(await show('claude'), 'Alpha');
+  assert.equal(await show('codex'), 'Delta');
+  // A message sent after that says which chat is on screen now.
+  chats[0].activeAt = NOW + 1;
+  assert.equal(await show('codex'), 'Gamma');
+  // A chat that lost its key cannot have the dot.
+  chats[0].activeAt = NOW - 1;
+  assert.equal(await show('codex'), 'Delta');
+  const [delta] = chats.splice(1, 1);
+  assert.equal(await show('codex'), 'Gamma');
+  chats.splice(0, 1, delta);
+  assert.equal(await show('codex'), 'Delta');
+  f.lists.codex.chats = [];
+  await f.tap(7);
+  assert.equal(await show('codex'), 'Codex app');
+});
+
+test('a Codex reply is not seen just because ChatGPT comes forward', async () => {
+  const f = deck();
+  f.report('codex', thread(1), 'done', 'reply-1');
+  f.front('codex');
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Gamma');
+  for (let n = 0; n < 4; n++) {
+    f.wait(1500);
+    await f.app.refresh();
+  }
+  assert.equal(f.text(1)[2], 'Done');
+});
+
 test('both apps show the busy ring while a chat takes time to open', async () => {
   for (const key of [1, 2]) {
     const f = deck();

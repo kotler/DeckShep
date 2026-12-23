@@ -33,7 +33,7 @@ A press opens the exact chat through the app's own link. Just before opening the
 | | Claude | Codex |
 | --- | --- | --- |
 | After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | The jump is confirmed when ChatGPT is in front. Nothing yet shows which thread is on screen |
-| Selection dot | On the most recently focused chat | On the chat last opened from the deck, until you focus a Claude chat |
+| Selection dot | On the most recently focused chat | While ChatGPT is in front, on the chat last opened from the deck or sent a message, whichever is newer |
 | **Done** clears | After two seconds on screen with Claude in front | After the next prompt, or two seconds after a deck jump if the app is still in front |
 
 A Codex chat opened with the mouse can therefore stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.

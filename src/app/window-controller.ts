@@ -261,7 +261,7 @@ export class WindowController {
       appAlerts: next.appAlerts?.map(displayed),
     });
     // Like Rex: focusing an agent turns the row to it once.
-    const focused = r.at(next.active)?.id ?? null;
+    const focused = r.focused?.id ?? null;
     if (focused && (regrouped || focused !== this.#followed))
       r.reveal(focused, false);
     this.#followed = focused;
@@ -733,7 +733,6 @@ export class WindowController {
     const to = selectionId(target),
       front = this.#active?.split('/')[0] === target.stableId;
     // The app cannot say which chat it opened, so only its window is checked.
-    // The dot then moves to that chat, but never marks a later reply as seen.
     const requested =
       !!target.conversation && !!r.snapshot.unconfirmed?.has(target.stableId);
     const anyChat = requested || !target.conversation;
@@ -812,10 +811,8 @@ export class WindowController {
         );
         if (shown) r.reveal(shown.id, true);
       }
-      if (requested) {
-        r.lastAgent = jump.to;
+      if (requested)
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };
-      }
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
     } finally {

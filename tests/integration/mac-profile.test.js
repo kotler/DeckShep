@@ -211,7 +211,7 @@ test('Mac keys open the exact chat and send nothing to Rex', async () => {
   assert.equal(f.opened.length, 1);
 });
 
-test('the Claude dot stays on its last shown chat behind another app', async () => {
+test('the dot follows whichever app comes forward, and stays when neither is in front', async () => {
   const f = await deck();
   f.front = 'claude';
   await f.save(both);
@@ -219,9 +219,13 @@ test('the Claude dot stays on its last shown chat behind another app', async () 
     [0, 1, 2].filter((k) => f.svg(k).includes('selected-agent'));
   const alpha = [0, 1, 2].find((k) => f.text(k)[0] === 'Alpha');
   assert.deepEqual(dotted(), [alpha]);
-  f.front = 'codex';
+  f.front = null;
   await f.settle();
   assert.deepEqual(dotted(), [alpha]);
+  f.front = 'codex';
+  await f.settle();
+  assert.equal(dotted().length, 1);
+  assert.notDeepEqual(dotted(), [alpha]);
 });
 
 test('grouping from the deck is saved, and settings of other profiles stay', async () => {

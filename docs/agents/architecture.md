@@ -138,8 +138,9 @@ keys and panel. Its presses skip the shared queue. `system.ts` finds the running
 `title` column repeats the first prompt, so never read it. `source.ts` turns both
 into keys. Claude's last reported chat may be covered by another view, so a press
 always opens the link (`reopens`). Codex reports no chat, so its jumps count as
-requested once the app is in front (`unconfirmed`). The dot then moves to that
-chat, but it is a guess: never use it to clear **Done**.
+requested once the app is in front (`unconfirmed`). While ChatGPT is in front the
+dot marks the chat last opened from the deck or sent a message (`used`). That is
+a guess: never use it to clear **Done**.
 
 Chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`

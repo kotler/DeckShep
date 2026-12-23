@@ -341,3 +341,23 @@ test('Mac choices are saved apart from the other profiles, and only once changed
   assert.deepEqual(rexChange.profiles.mac, { macShowCodexChats: true });
   assert.equal('mac' in rollbackV2(rexChange).profiles, false);
 });
+
+test('Codex is asked for no more time than it allows each event', () => {
+  configureHooks({
+    directory: plugin,
+    home: codexHome,
+    desktop: true,
+    apply: true,
+  });
+  const own = Object.entries(json(hooksFile).hooks).flatMap(([event, groups]) =>
+    groups
+      .flatMap(({ hooks }) => hooks)
+      .filter(({ command }) => command !== 'mine')
+      .map(({ timeout }) => [event, timeout]),
+  );
+  assert.deepEqual(own.filter(([, timeout]) => timeout !== 5).sort(), [
+    ['Interrupt', 3],
+    ['SessionEnd', 3],
+  ]);
+  assert.equal(own.length, hookEvents.codex.length);
+});

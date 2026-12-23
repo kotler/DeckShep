@@ -78,7 +78,9 @@ export function macInspectorRequest(
           provider,
           ...target.preview(!target.enabled()),
         });
-        return status('Review the exact changes below, then click Apply');
+        return status(
+          `Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
+        );
       case 'desktopStatusApply':
         target.apply();
         break;

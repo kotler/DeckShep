@@ -158,6 +158,7 @@ function fillMac(status: any) {
     byId(id + 'Preview').textContent = on
       ? 'Preview turning status off'
       : 'Preview turning status on';
+    byId(id + 'Apply').textContent = on ? 'Turn status off' : 'Turn status on';
   }
 }
 function fill(status: any) {
