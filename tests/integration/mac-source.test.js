@@ -8,6 +8,7 @@ const { ClaudeChats } = require('../../src/mac/claude-chats');
 const { CodexChats } = require('../../src/mac/codex-chats');
 const { LaunchServices } = require('../../src/mac/system');
 const { MacSource } = require('../../src/mac/source');
+const { exec } = require('../../src/platform/exec');
 const { WindowController } = require('../../src/app/window-controller');
 
 const HOUR = 3600e3,
@@ -156,10 +157,78 @@ test(
       ['Named', 'folder1', 'Handoff', 'Old app'],
     );
     assert.equal(list.chats[0].activeAt, NOW);
-    assert.equal(list.shown, null);
+    assert.equal(list.shown, undefined);
     assert.doesNotMatch(JSON.stringify(list), /private/);
   },
 );
+
+test(
+  'Codex names the chat on screen, or says that it cannot tell',
+  { skip: !fs.existsSync(sqlite) && 'needs sqlite3' },
+  async () => {
+    database(5, [{}]);
+    const file = path.join(root, '.codex-global-state.sqlite');
+    const save = (...values) => {
+      fs.rmSync(file, { force: true });
+      execFileSync(sqlite, [
+        '-batch',
+        '-init',
+        '/dev/null',
+        file,
+        'create table settings (scope, key, value);' +
+          ["('global', 'prompt-history', '\"private\"')"]
+            .concat(
+              values.map(
+                (value, n) =>
+                  `('owner${n}', 'desktop-last-route-v1', '${value}')`,
+              ),
+            )
+            .map((row) => `insert into settings values ${row};`)
+            .join(''),
+      ]);
+    };
+    const queries = [];
+    const chats = new CodexChats(root, (file, args, options) => {
+      queries.push(args.at(-1));
+      return exec(file, args, options);
+    });
+    const shown = async () => (await chats.list()).shown;
+    const route = (value) => JSON.stringify({ route: value, row: {} });
+    assert.equal(await shown(), undefined, 'no settings');
+    save(route('/local/' + thread(1)));
+    assert.equal(await shown(), thread(1));
+    const before = queries.length;
+    assert.equal(await shown(), thread(1));
+    assert.equal(queries.length, before + 1, 'only the list is read again');
+    save(JSON.stringify('/local/' + thread(2) + '?tab=diff'));
+    assert.equal(await shown(), thread(2));
+    save(route('/settings'));
+    assert.equal(await shown(), null);
+    for (const values of [
+      [],
+      ['not json'],
+      [route(5)],
+      [route('/local/' + thread(1)), route('/local/' + thread(2))],
+    ]) {
+      save(...values);
+      assert.equal(await shown(), undefined, JSON.stringify(values));
+    }
+  },
+);
+
+test('a chat on screen that could not be read once is read again', async () => {
+  for (const name of ['state_5.sqlite', '.codex-global-state.sqlite'])
+    fs.writeFileSync(path.join(root, name), '');
+  let busy = true;
+  const chats = new CodexChats(root, async (_, args) => {
+    if (!args.at(-1).includes('settings')) return '[]';
+    if (busy) throw Error('database is locked');
+    return JSON.stringify([{ route: '/local/' + thread(1) }]);
+  });
+  assert.equal((await chats.list()).shown, undefined);
+  busy = false;
+  assert.equal((await chats.list()).shown, thread(1));
+});
 
 test('Codex records that are missing or in a new format are refused', async () => {
   const answer = (output) => new CodexChats(root, async () => output).list();
@@ -293,7 +362,8 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
       codex: {
         chats: [chat(thread(1), 'Gamma', 2), chat(thread(2), 'Delta', 4)],
-        shown: null,
+        // As when ChatGPT's settings cannot be read.
+        shown: undefined,
       },
     },
     /** What the app does with a link. The test decides how it reports it. */
@@ -519,6 +589,63 @@ test('a Codex jump looks like a Claude one, and the one dot moves to its chat', 
   assert.equal(f.dot(), 'Beta');
   await f.tap(5);
   assert.equal(f.opened.at(-1), codexLink(2));
+});
+
+test('the dot and Done follow the Codex chat on screen, as they do for Claude', async () => {
+  const f = deck();
+  const show = (n) =>
+    (f.lists.codex = { ...f.lists.codex, shown: n && thread(n) });
+  const state = (k) => f.text(k)[2];
+  const wait = async (ms) => {
+    for (let n = 0; n < ms; n += 1000) {
+      f.wait(1000);
+      await f.app.refresh();
+    }
+  };
+  show(1);
+  f.front('codex');
+  f.report('codex', thread(2), 'done', 'reply-1');
+  await wait(4000);
+  assert.equal(f.dot(), 'Gamma');
+  assert.equal(state(3), 'Done', 'another chat was on screen');
+  // The user clicks the chat inside ChatGPT, without sending anything.
+  show(2);
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Delta');
+  assert.equal(state(3), 'Done', 'cleared before it could be seen');
+  await wait(3000);
+  assert.equal(state(3), 'Ready');
+  // A reply that arrives while its chat is on screen clears too, but not
+  // while another app covers it.
+  f.front(null);
+  f.report('codex', thread(2), 'done', 'reply-2');
+  await wait(4000);
+  assert.equal(f.dot(), 'Delta');
+  assert.equal(state(3), 'Done');
+  f.front('codex');
+  await wait(3000);
+  assert.equal(state(3), 'Ready');
+});
+
+test('a Codex jump waits for ChatGPT to show the chat, when it says which', async () => {
+  for (const [shown, first] of [
+    [thread(2), 'Delta'],
+    [thread(1), 'Focus'],
+    [null, 'Focus'],
+  ]) {
+    const f = deck();
+    f.lists.codex = { ...f.lists.codex, shown: thread(1) };
+    await f.app.refresh();
+    f.onOpen = () => {
+      f.front('codex');
+      setTimeout(() => {
+        f.lists.codex = { ...f.lists.codex, shown };
+      }, 100);
+    };
+    await f.tap(3);
+    assert.deepEqual(f.opened, [codexLink(2)]);
+    assert.equal(f.text(3)[0], first, String(shown));
+  }
 });
 
 test('bringing ChatGPT forward moves the dot to the Codex chat used last', async () => {

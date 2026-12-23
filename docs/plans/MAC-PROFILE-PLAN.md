@@ -32,11 +32,11 @@ A press opens the exact chat through the app's own link. Just before opening the
 
 | | Claude | Codex |
 | --- | --- | --- |
-| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | The jump is confirmed when ChatGPT is in front. Nothing yet shows which thread is on screen |
-| Selection dot | On the most recently focused chat | While ChatGPT is in front, on the chat last opened from the deck or sent a message, whichever is newer |
-| **Done** clears | After two seconds on screen with Claude in front | After the next prompt, or two seconds after a deck jump if the app is still in front |
+| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | The same, from the view ChatGPT saves. If that cannot be read, when ChatGPT is in front |
+| Selection dot | On the most recently focused chat | The same. If the view cannot be read, on the chat last opened from the deck or sent a message |
+| **Done** clears | After two seconds on screen with Claude in front | The same. If the view cannot be read, after the next prompt or two seconds after a deck jump |
 
-A Codex chat opened with the mouse can therefore stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.
+When ChatGPT's view cannot be read, a Codex chat opened with the mouse can stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.
 
 ### Status rules from the trial
 
@@ -58,7 +58,7 @@ Row two matches Rex and Omarchy: Next, Page, Collapse, Group by app and Attentio
 
 Setup happens in the key settings panel. Each app has two switches, both off by default:
 
-- **Show chats** lets DeckShep read the chat list. It reads only the ID, title, folder, times, origin and archived flag, and saves none of them.
+- **Show chats** lets DeckShep read the chat list. It reads only the ID, title, folder, times, origin, archived flag and which chat is on screen, and saves none of them.
 - **Show status** uses the provider hooks only, with a preview, apply and undo. Codex users also trust the new entries through `/hooks` in the Codex CLI, then restart ChatGPT. `/hooks` did not work in the app, so the panel must say this, and people without the CLI may not be able to use Codex status.
 
 Desktop status extends the existing Claude and Codex hook setup, so there is one set of hooks per provider. Enabling hooks for Rex does not turn on desktop status. Turning on **Show status** adds the missing events to an existing setup and keeps its command. A setup for Rex alone still registers the same events as before.

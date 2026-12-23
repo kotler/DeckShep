@@ -107,10 +107,12 @@ in `config.json`, until it passes a check on a physical MK.2.
 - A long chat title takes two lines, and the logo shows the app. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
-- One dot marks the chat you looked at last. Claude reports which chat it shows.
-  ChatGPT does not, so while it is in front the dot marks the Codex chat you
-  last opened from the deck or sent a message in, whichever is newer. If you
-  switch chats inside ChatGPT, the dot follows once you send a message.
+- One dot marks the chat you looked at last, however you opened it. **Done**
+  clears after its chat has been on screen for two seconds, with its app in
+  front. Both apps save which chat they show, but not officially. If DeckShep
+  cannot read that for ChatGPT, the dot marks the Codex chat you last opened from
+  the deck or sent a message in, and **Done** clears after you press its key or
+  send another message.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 

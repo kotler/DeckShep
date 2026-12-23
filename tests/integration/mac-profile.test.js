@@ -13,7 +13,7 @@ async function deck({ appear = true } = {}) {
     setups: [],
     enabled: { claude: false, codex: false },
     front: null,
-    shown: 'local_a',
+    shown: { claude: 'local_a', codex: uuid(1) },
     reports: {},
   };
   const chats = {
@@ -54,8 +54,8 @@ async function deck({ appear = true } = {}) {
             f.opened.push(link ?? app.path);
             if (f.stuck) return;
             f.front = app.provider;
-            if (app.provider === 'claude' && link)
-              f.shown = link.split('session=')[1];
+            if (link)
+              f.shown[app.provider] = link.split(/session=|threads\//)[1];
           },
         },
         Object.fromEntries(
@@ -66,7 +66,7 @@ async function deck({ appear = true } = {}) {
                 f.lists[provider]++;
                 return {
                   chats: chats[provider],
-                  shown: provider === 'claude' ? f.shown : null,
+                  shown: f.shown[provider],
                 };
               },
             },

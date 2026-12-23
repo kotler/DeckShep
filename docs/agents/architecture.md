@@ -137,10 +137,12 @@ keys and panel. Its presses skip the shared queue. `system.ts` finds the running
 `src/schemas/mac.ts`, and only with that app's **Show chats** consent. Codex's
 `title` column repeats the first prompt, so never read it. `source.ts` turns both
 into keys. Claude's last reported chat may be covered by another view, so a press
-always opens the link (`reopens`). Codex reports no chat, so its jumps count as
-requested once the app is in front (`unconfirmed`). While ChatGPT is in front the
-dot marks the chat last opened from the deck or sent a message (`used`). That is
-a guess: never use it to clear **Done**.
+always opens the link (`reopens`). ChatGPT's settings
+file holds private text, so `codex-chats.ts` queries one key: the view on screen.
+When that cannot be read, `shown` is undefined and Codex jumps count as requested
+once the app is in front (`unconfirmed`). The dot then marks the chat last opened
+from the deck or sent a message (`used`). That is a guess: never use it to clear
+**Done**.
 
 Chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`

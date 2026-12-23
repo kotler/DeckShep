@@ -18,8 +18,6 @@ import type { MacSystem, RunningApp } from './system';
 /** A chat without recent activity has no key. */
 const RECENT_MS = 24 * 60 * 60 * 1000;
 const INSTANCE = 'mac';
-/** Apps that never report which chat is on screen. */
-const unconfirmed: ReadonlySet<string> = new Set(['codex']);
 const links: Record<WindowProvider, string> = {
   claude: 'claude://code/continue?session=',
   codex: 'codex://threads/',
@@ -99,6 +97,7 @@ export class MacSource implements WindowPort {
     const listed = new Map<string, string[]>();
     const uncertain = new Set<string>();
     const displayed = new Map<string, string>();
+    const unconfirmed = new Set<string>();
     const used = new Map<string, string>();
     const keys: { agent: WindowAgent; activeAt: number }[] = [];
     let active: string | null = null;
@@ -140,9 +139,11 @@ export class MacSource implements WindowPort {
         agent: key(chatKey(id), label, id),
         activeAt,
       }));
-      const latest = this.lastUsed(provider, recent);
-      if (latest && unconfirmed.has(provider))
-        used.set(provider, chatKey(latest));
+      if (list && list.shown === undefined) {
+        unconfirmed.add(provider);
+        const latest = this.lastUsed(provider, recent);
+        if (latest) used.set(provider, chatKey(latest));
+      }
       listed.set(
         launch,
         agents.map(({ agent }) => agent.id),
@@ -168,7 +169,7 @@ export class MacSource implements WindowPort {
       active,
       displayed,
       uncertain,
-      unconfirmed: new Set(unconfirmed),
+      unconfirmed,
       used,
       agents,
       unmatched: 0,

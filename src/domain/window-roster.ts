@@ -49,7 +49,7 @@ export interface WindowObservation {
   active: string | null;
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
-  /** Apps that never report which of their chats is on screen. */
+  /** Apps that do not report which of their chats is on screen. */
   unconfirmed?: Set<string>;
   /** The chat last used in such an app, which is probably the one shown. */
   used?: Map<string, string>;

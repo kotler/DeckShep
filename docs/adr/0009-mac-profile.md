@@ -18,10 +18,11 @@ stay unchanged.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
   chat records and does not ask for Accessibility permission.
 - **The dot follows the last known chat.** Claude records which session was
-  focused last. Nothing equivalent was found for Codex, so while ChatGPT is in
-  front the dot marks the chat last opened from the deck or sent a message,
-  whichever is newer. It can be wrong after a chat is changed inside ChatGPT,
-  until a message is sent. It never counts as proof that a reply was seen.
+  focused last. ChatGPT saves the view it reopens after a restart, which names
+  the thread on screen. This was found during the deck trial. DeckShep reads that
+  one value. If it cannot, the dot marks the chat last opened from the deck or
+  sent a message, whichever is newer. That guess never counts as proof that a
+  reply was seen.
   The first version said **Chat requested** and set no dot. The owner changed
   this in the deck trial on 2026-12-23, so that both apps behave the same.
 - **Navigation only.** The profile grants no provider input capability. Jumps use
@@ -36,7 +37,7 @@ stay unchanged.
 - **A separate plugin**, as on Omarchy, would duplicate hooks and consent and
   make it harder to add Rex and Herdr. Omarchy needed one for OpenDeck on Linux.
 - **Accessibility permission** could reveal the selected Codex thread, but it
-  grants broad access to other apps for one missing dot.
+  grants broad access to other apps, and ChatGPT's saved view names the thread.
 - **Copying the Omarchy controller** would let two versions of the same
   navigation rules drift apart.
 
