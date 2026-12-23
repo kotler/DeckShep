@@ -1,0 +1,635 @@
+// The owner-run live check, against made-up apps and temporary files.
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const { IntegrationSetup } = require('../../src/app/setup');
+const { CodexDesktopSetup } = require('../../src/app/codex-setup');
+const { WindowController } = require('../../src/app/window-controller');
+const { recordDesktopHook } = require('../../src/mac/status');
+const { pluginName } = require('../../src/platform/paths');
+const { statusColors } = require('../../src/render/spec');
+const { main } = require('../live/mac-desktop.cjs');
+const {
+  APPS,
+  AUTHORIZATION,
+  machine,
+} = require('../live/mac-desktop/machine.cjs');
+
+const allowed = { ASW_LIVE: '1', ASW_LIVE_AUTHORIZATION: AUTHORIZATION };
+const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+const ids = {
+  claude: {
+    A: 'local_' + uuid(1),
+    B: 'local_' + uuid(2),
+    other: 'local_' + uuid(3),
+  },
+  codex: { A: uuid(4), B: uuid(5), other: uuid(6) },
+};
+const PRIVATE = /private|local_|0000-4000|\/Library|mac-live-/i;
+let home;
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-live-'));
+});
+afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+
+function write(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(
+    file,
+    typeof value === 'string' ? value : JSON.stringify(value),
+    { mode: 0o600 },
+  );
+}
+/** Every file's content, to prove that a run changed nothing. */
+const contents = () =>
+  Object.fromEntries(
+    fs
+      .readdirSync(home, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => path.join(entry.parentPath, entry.name))
+      .sort()
+      .map((file) => [file, fs.readFileSync(file, 'utf8')]),
+  );
+
+/** A Mac with both apps open, trial chats in each, and status hooks set up. */
+function mac({ hooks = true } = {}) {
+  let clock = 0,
+    saves = 0;
+  const plugin = path.join(
+    home,
+    'Library/Application Support/com.elgato.StreamDeck/Plugins',
+    pluginName,
+  );
+  const sessions = path.join(
+    home,
+    'Library/Application Support/Claude/claude-code-sessions/account/org',
+  );
+  const settings = path.join(home, '.claude/settings.json');
+  const codexHome = path.join(home, '.codex');
+  const f = {
+    opened: [],
+    said: [],
+    front: null,
+    running: ['claude', 'codex'],
+    copies: 1,
+    unsigned: [],
+    threads: Object.entries(ids.codex).map(([label, id], n) => ({
+      id,
+      name: label === 'other' ? 'Private work' : 'DeckShep trial ' + label,
+      cwd: '/private/folder',
+      active: Date.now() - (n + 1) * 1000,
+    })),
+    sessions,
+    settings,
+    codexHome,
+    plugin,
+    session(label, fields = {}) {
+      const file = path.join(sessions, ids.claude[label] + '.json');
+      const before = fs.existsSync(file)
+        ? JSON.parse(fs.readFileSync(file, 'utf8'))
+        : {
+            sessionId: ids.claude[label],
+            title:
+              label === 'other' ? 'Private work' : 'DeckShep trial ' + label,
+            cwd: '/private/folder',
+            isArchived: false,
+            lastActivityAt: Date.now() - 1000,
+            lastFocusedAt: 1000,
+          };
+      write(file, { ...before, ...fields });
+      return file;
+    },
+    route(value) {
+      f.saved = value;
+      write(
+        path.join(codexHome, '.codex-global-state.sqlite'),
+        String(++saves),
+      );
+    },
+    /** What an app does when it shows a chat. */
+    show(provider, id) {
+      f.front = provider;
+      if (provider === 'codex') f.route('/local/' + id);
+      else
+        for (const label of Object.keys(ids.claude))
+          f.session(label, {
+            lastFocusedAt: ids.claude[label] === id ? 5000 + ++saves : 1000,
+          });
+    },
+    onOpen(provider, id) {
+      clock += 700;
+      f.show(provider, id);
+    },
+    onWait() {},
+    /** One hook event from the agent of a chat. */
+    async hook(provider, label, event, fields = {}) {
+      const recorded = await recordDesktopHook(
+        provider,
+        Buffer.from(
+          JSON.stringify({
+            session_id:
+              provider === 'codex'
+                ? ids.codex[label]
+                : uuid(label === 'A' ? 7 : 8),
+            hook_event_name: event,
+            prompt: 'private prompt',
+            ...fields,
+          }),
+        ),
+        {
+          state: path.join(plugin, 'state'),
+          parent: provider === 'claude' ? 13 : 22,
+          environment: {
+            CLAUDE_CODE_ENTRYPOINT: 'claude-desktop',
+            CLAUDE_CODE_HOST_SESSION_ID: ids.claude[label],
+          },
+          processes: f.machine.processes,
+        },
+      );
+      assert.equal(recorded, true);
+    },
+  };
+  const serial = { claude: '0x0-0x1', codex: '0x0-0x2', copy: '0x0-0x3' };
+  const entry = (provider, asn = serial[provider]) =>
+    `"App" ASN:${asn}: \n    bundleID="${APPS[provider].bundle}"\n    bundle path="/Applications/${APPS[provider].name}.app"\n    pid = ${provider === 'claude' ? 10 : 20} !\n\n`;
+  const table = [
+    [10, 1, '/Applications/Claude.app/Contents/MacOS/Claude'],
+    [11, 10, '/Applications/Claude.app/Contents/Helpers/disclaimer'],
+    [12, 11, '/data/claude.app/Contents/MacOS/claude'],
+    [13, 12, '/bin/sh'],
+    [20, 1, '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT'],
+    [21, 20, '/Applications/ChatGPT.app/Contents/Resources/codex'],
+    [22, 21, '/bin/zsh'],
+  ];
+  const run = async (file, args) => {
+    const name = path.basename(file);
+    const entries = () => [
+      ...f.running.map((provider) => f.entry?.(provider) ?? entry(provider)),
+      ...(f.copies > 1 ? [entry('claude', serial.copy)] : []),
+    ];
+    if (name === 'lsappinfo' && args[0] === 'front')
+      return [
+        `ASN:${serial[f.front] ?? '0x0-0x9'}:`,
+        ...entries().map((text) => /ASN:[^:]+/.exec(text)[0] + '-"App":'),
+        '',
+      ].join('\n');
+    if (name === 'lsappinfo') return entries().join('');
+    if (name === 'codesign') {
+      if (
+        f.unsigned.some((provider) => args.at(-1).includes(APPS[provider].name))
+      )
+        throw Error('App unverified');
+      return '';
+    }
+    if (name === 'ps')
+      return table
+        .map(
+          ([pid, parent, command]) =>
+            `${pid} ${parent} Thu Dec 17 09:00:00 2026 ${command}\n`,
+        )
+        .join('');
+    if (name === 'sqlite3') {
+      if (/state_\d/.test(args.at(-2))) return JSON.stringify(f.threads);
+      return JSON.stringify(f.saved === undefined ? [] : [{ route: f.saved }]);
+    }
+    assert.equal(name, 'open');
+    const [, app, link] = args;
+    const provider = Object.keys(APPS).find((p) => app.includes(APPS[p].name));
+    assert.ok(f.running.includes(provider), 'would have launched the app');
+    f.opened.push(link);
+    f.onOpen(provider, link.split(/session=|threads\//)[1]);
+    return '';
+  };
+  for (const label of Object.keys(ids.claude)) f.session(label);
+  write(path.join(codexHome, 'state_5.sqlite'), '');
+  for (const name of ['manifest.json', 'claude-hook.js', 'codex-hook.js'])
+    write(path.join(plugin, name), '{}');
+  write(settings, { theme: 'dark' });
+  f.show('codex', ids.codex.A);
+  f.show('claude', ids.claude.A);
+  f.machine = machine({ home, run });
+  if (hooks) {
+    // The setup that the panel runs, so its own output is what gets checked.
+    const directory = f.machine.plugin;
+    const claude = new IntegrationSetup({ home, plugin: directory, settings });
+    claude.preview(false, false, true);
+    claude.apply();
+    const codex = new CodexDesktopSetup({ directory, home: codexHome });
+    codex.preview(true);
+    codex.apply();
+  }
+  f.ports = {
+    now: () => clock,
+    wait: async (ms) => {
+      clock += ms;
+      await f.onWait();
+    },
+    confirmWithin: 200,
+  };
+  f.run = async (...args) => {
+    f.said = [];
+    f.code = await main(args, {
+      env: allowed,
+      say: (line) => f.said.push(line),
+      on: () => f.machine,
+      ports: f.ports,
+      signal: f.signal,
+    });
+    const text = f.said.join('\n');
+    assert.doesNotMatch(text, PRIVATE);
+    return text;
+  };
+  return f;
+}
+async function reported() {
+  const f = mac();
+  await f.hook('claude', 'B', 'SessionStart');
+  await f.hook('codex', 'B', 'SessionStart');
+  return f;
+}
+
+test('nothing is read without current authorization, or in CI', async () => {
+  for (const env of [
+    {},
+    { ASW_LIVE: '1' },
+    { ASW_LIVE: '1', ASW_LIVE_AUTHORIZATION: 'test-owned-only' },
+    { ...allowed, CI: 'true' },
+  ])
+    for (const command of ['check', 'jump', 'watch']) {
+      const said = [];
+      const code = await main([command], {
+        env,
+        say: (line) => said.push(line),
+        on: () => assert.fail('looked at the Mac'),
+      });
+      assert.equal(code, 1);
+      assert.match(said.join(), /ASW_LIVE=1|never run in CI/);
+    }
+  for (const args of [[], ['hooks'], ['check', 'rex'], ['jump', 'claude', 'x']])
+    assert.equal(
+      await main(args, {
+        env: allowed,
+        say: () => {},
+        on: () => assert.fail('looked at the Mac'),
+      }),
+      1,
+    );
+  assert.throws(() => machine({ home: os.userInfo().homedir }), /temporary/);
+});
+
+test('the command itself refuses, and default tests do not find it', () => {
+  const env = { ...process.env, HOME: home };
+  for (const name of ['CI', 'ASW_LIVE', 'ASW_LIVE_AUTHORIZATION'])
+    delete env[name];
+  const run = spawnSync(
+    process.execPath,
+    ['--import', 'tsx', 'tests/live/mac-desktop.cjs', 'jump'],
+    { env, encoding: 'utf8' },
+  );
+  assert.equal(run.status, 1);
+  assert.match(run.stdout, /ASW_LIVE=1/);
+  assert.ok(!/\.test\./.test('tests/live/mac-desktop.cjs'));
+});
+
+test('check passes on a Mac that is set up, and changes and opens nothing', async () => {
+  const f = await reported();
+  const before = contents();
+  const text = await f.run('check');
+  assert.equal(f.code, 0, text);
+  assert.match(text, /10 passed, 0 failed, 0 not confirmed/);
+  assert.match(text, /3 listed, 3 records read, 0 unreadable/);
+  assert.match(text, /12 of 12 events/);
+  assert.match(text, /8 of 8 events/);
+  assert.deepEqual(contents(), before);
+  assert.deepEqual(f.opened, []);
+  await f.run('check', 'codex');
+  assert.match(f.said.join('\n'), /5 passed/);
+});
+
+test('check says what an app update or an unfinished setup broke', async () => {
+  const cases = [
+    [
+      (f) => (f.running = ['codex']),
+      'FAIL  App running and signed: not running',
+    ],
+    [
+      (f) =>
+        (f.entry = (p) =>
+          `"App" ASN:0x0-0x${p === 'claude' ? 1 : 2}: \n    id=1\n`),
+      'FAIL  App running and signed: not running, or macOS describes it in a new way',
+    ],
+    [
+      (f) => (f.unsigned = ['claude']),
+      'FAIL  App running and signed: the signature',
+    ],
+    [(f) => (f.copies = 2), 'FAIL  App running and signed: two copies'],
+    [
+      // The reader alone would hide this: the older records still parse.
+      (f) => f.session('B', { isArchived: 'no' }),
+      'FAIL  Chat records: 2 listed, 2 records read, 1 unreadable (1 from the last day)',
+    ],
+    [
+      (f) => {
+        const file = f.session('B', { isArchived: 'no' });
+        fs.utimesSync(file, 2, 2);
+      },
+      'pass  Chat records: 2 listed, 2 records read, 1 unreadable (0 from the last day)',
+    ],
+    [
+      (f) => fs.rmSync(f.sessions, { recursive: true }),
+      '?     Chat records: 0 listed',
+    ],
+    [
+      (f) =>
+        fs.rmSync(path.dirname(path.dirname(f.sessions)), { recursive: true }),
+      'FAIL  Chat records: could not be read',
+    ],
+    [
+      (f) =>
+        ['A', 'B', 'other'].forEach((label) =>
+          f.session(label, { lastFocusedAt: undefined, focusedTime: 5 }),
+        ),
+      'FAIL  Chat on screen can be read: no record says when it was shown',
+    ],
+    [
+      (f) => f.session('A', { isArchived: true }),
+      '?     Chat on screen can be read: none is shown',
+    ],
+    [(f) => (f.threads = []), '?     Chat records: 0 listed'],
+    [(f) => (f.threads = [{ id: 5 }]), 'FAIL  Chat records: could not be read'],
+    [(f) => f.route(undefined), 'FAIL  Chat on screen can be read: no'],
+    [
+      (f) => f.route('/settings'),
+      '?     Chat on screen can be read: none is shown',
+    ],
+    [
+      (f) => f.route('/local/' + uuid(9)),
+      '?     Chat on screen can be read: yes, but it is not a listed chat',
+    ],
+    [
+      (f) => fs.rmSync(path.join(f.plugin, 'claude-hook.js')),
+      'FAIL  Hooks installed: DeckShep is not installed',
+    ],
+    [
+      (f) => fs.rmSync(path.join(f.plugin, 'state/codex-setup.json')),
+      'FAIL  Hooks installed: Show status is off',
+    ],
+    [
+      (f) => {
+        const hooks = JSON.parse(fs.readFileSync(f.settings, 'utf8'));
+        delete hooks.hooks.Stop;
+        write(f.settings, hooks);
+      },
+      'FAIL  Hooks installed: 11 of 12 events',
+    ],
+    [
+      (f) => write(path.join(f.codexHome, 'hooks.json'), '{'),
+      'FAIL  Hooks installed: the setup could not be read',
+    ],
+    [
+      (f) =>
+        fs.rmSync(path.join(f.plugin, 'state/desktop'), { recursive: true }),
+      '?     Hooks have reported: not since Show status was turned on. Trust them',
+    ],
+  ];
+  for (const [change, line] of cases) {
+    fs.rmSync(home, { recursive: true });
+    fs.mkdirSync(home, { mode: 0o700 });
+    const f = await reported();
+    change(f);
+    const text = await f.run('check');
+    assert.ok(text.includes(line), `${line}\n---\n${text}`);
+    assert.equal(f.code, line.startsWith('pass') ? 0 : 1, text);
+  }
+});
+
+test('jump opens only the trial chats, and times each one', async () => {
+  const f = await reported();
+  const before = contents();
+  const text = await f.run('jump');
+  assert.equal(f.code, 0, text);
+  // Claude shows A already, so its first press has to be B.
+  const claude = (label) => APPS.claude.link(ids.claude[label]);
+  const codex = (label) => APPS.codex.link(ids.codex[label]);
+  assert.deepEqual(f.opened, [
+    claude('B'),
+    claude('A'),
+    codex('B'),
+    codex('A'),
+    claude('B'),
+    codex('B'),
+  ]);
+  assert.equal(
+    text.match(/link \d+ ms, on screen 700 ms, dot 700 ms$/gm)?.length,
+    6,
+    text,
+  );
+  // Only the made-up apps wrote: no setting, hook or status changed.
+  const ours = (files) =>
+    Object.entries(files).filter(
+      ([file]) => !/claude-code-sessions|global-state/.test(file),
+    );
+  assert.deepEqual(ours(contents()), ours(before));
+});
+
+test('jump keeps a key for trial chats that were last used long ago', async () => {
+  const f = mac({ hooks: false });
+  for (const label of ['A', 'B']) f.session(label, { lastActivityAt: 1000 });
+  const text = await f.run('jump', 'claude');
+  assert.equal(f.code, 0, text);
+  assert.equal(f.opened.length, 3);
+});
+
+test('jump reports a chat that did not open, stay or come to the front', async () => {
+  const cases = [
+    [() => {}, /the key said Focus unknown; another chat or view is on screen/],
+    [
+      (f) => f.show('claude', ids.claude.other),
+      /another chat or view is on screen/,
+    ],
+    [
+      (f, provider, id) => {
+        f.show(provider, id);
+        f.front = null;
+      },
+      /the key said Focus unknown; its app is not in front/,
+    ],
+    [
+      // The user clicks another chat a moment later.
+      (f, provider, id) => {
+        f.show(provider, id);
+        f.onWait = () => f.show(provider, ids.claude.other);
+      },
+      /it did not stay on screen/,
+    ],
+  ];
+  for (const [onOpen, message] of cases) {
+    const f = mac();
+    f.onOpen = (...args) => {
+      f.onWait = () => {};
+      onOpen(f, ...args);
+    };
+    const text = await f.run('jump', 'claude');
+    assert.equal(f.code, 1);
+    assert.match(text, message);
+    assert.match(text, /FAIL {2}Claude B: link \d+ ms/);
+  }
+});
+
+test('jump does not accept a Codex chat that ChatGPT cannot name', async () => {
+  const f = mac();
+  f.route(undefined);
+  f.onOpen = () => (f.front = 'codex');
+  const text = await f.run('jump', 'codex');
+  // The key itself falls back to the app in front, so only this run notices.
+  assert.doesNotMatch(text, /Focus unknown/);
+  assert.match(text, /FAIL.*the chat on screen could not be read/);
+});
+
+test('jump refuses before it opens anything unless each name matches one chat', async () => {
+  const cases = [
+    [(f) => f.session('B', { title: 'DeckShep trial b' }), /0 unarchived/],
+    [(f) => f.session('B', { isArchived: true }), /0 unarchived/],
+    [(f) => f.session('other', { title: 'DeckShep trial B' }), /2 unarchived/],
+    [
+      // A key would show this folder's name, but the chat has no name.
+      (f) => f.session('B', { title: null, cwd: '/private/DeckShep trial B' }),
+      /0 unarchived/,
+    ],
+    [(f) => (f.threads[1].name = null), /ChatGPT: 0 unarchived/],
+    [(f) => (f.threads = [{ id: 5 }]), /could not be read/],
+    [(f) => (f.running = ['claude']), /ChatGPT is not running.*Nothing was/],
+    [(f) => (f.unsigned = ['claude']), /Claude is not running, or could not/],
+  ];
+  for (const [change, message] of cases) {
+    const f = mac({ hooks: false });
+    change(f);
+    assert.match(await f.run('jump'), message);
+    assert.equal(f.code, 1);
+    assert.deepEqual(f.opened, []);
+    fs.rmSync(path.join(home, 'Library'), { recursive: true });
+    fs.rmSync(path.join(home, '.codex'), { recursive: true });
+  }
+});
+
+test('jump stops when an app quits, and cannot open another link', async (t) => {
+  const f = mac({ hooks: false });
+  const { onOpen } = f;
+  f.onOpen = (...args) => {
+    onOpen(...args);
+    f.running = ['codex'];
+  };
+  const text = await f.run('jump');
+  assert.match(text, /stopped here\. Claude is not running/);
+  assert.equal(f.opened.length, 1);
+  const g = mac({ hooks: false });
+  t.mock.method(APPS.claude, 'link', () => 'claude://another');
+  assert.match(await g.run('jump', 'claude'), /FAIL.*link never/);
+  assert.deepEqual(g.opened, []);
+});
+
+test('jump checks the state that every key draws', async (t) => {
+  const f = await reported();
+  await f.hook('claude', 'A', 'UserPromptSubmit');
+  await f.hook('claude', 'B', 'StopFailure');
+  await f.hook('codex', 'A', 'PermissionRequest', { tool_name: 'shell' });
+  const text = await f.run('jump');
+  assert.equal(f.code, 0, text);
+  const { working } = statusColors;
+  try {
+    statusColors.working = '#000000';
+    assert.match(
+      await f.run('jump', 'claude'),
+      /FAIL.*Claude A has the wrong colour/,
+    );
+  } finally {
+    statusColors.working = working;
+  }
+  t.mock.getter(WindowController.prototype, 'dot', () => undefined);
+  assert.match(await f.run('jump', 'codex'), /FAIL.*has no dot/);
+  assert.equal(f.code, 1);
+});
+
+/** The prompts from the guide, as each app's hooks would report them. */
+async function prompts(f, provider) {
+  const ask = provider === 'claude' ? 'AskUserQuestion' : 'request_user_input';
+  const other = provider === 'claude' ? 'codex' : 'claude';
+  const steps = [
+    () => f.show(other, ids[other].A),
+    () => f.hook(provider, 'B', 'UserPromptSubmit'),
+    () => f.hook(provider, 'B', 'Stop'),
+    () => f.show(provider, ids[provider].B),
+    ...Array(8).fill(() => {}),
+    () => f.show(provider, ids[provider].A),
+    () => f.hook(provider, 'B', 'UserPromptSubmit'),
+    () => f.hook(provider, 'B', 'PermissionRequest', { tool_name: 'shell' }),
+    () => f.hook(provider, 'B', 'UserPromptSubmit'),
+    () =>
+      f.hook(provider, 'B', 'PreToolUse', { tool_name: ask, tool_use_id: 'q' }),
+  ];
+  return steps;
+}
+
+test('watch times each status, checks its key, and never opens a chat', async () => {
+  const f = await reported();
+  const steps = [
+    ...(await prompts(f, 'claude')),
+    ...(await prompts(f, 'codex')),
+  ];
+  f.onWait = async () => steps.shift()?.();
+  f.ports.limit = 60_000;
+  const text = await f.run('watch');
+  assert.equal(f.code, 0, text);
+  assert.match(text, /11 passed, 0 failed, 0 not confirmed/);
+  for (const line of [
+    /Claude B: Ready → Working, after \d/,
+    /Claude B: Working → Done, after 0\.5 s/,
+    /Claude B: Done → Ready, after 2\.5 s/,
+    /ChatGPT B: Working → Approve, after 0\.5 s/,
+    /ChatGPT B: Working → Asking, after 0\.5 s/,
+  ])
+    assert.match(text, line);
+  assert.deepEqual(f.opened, []);
+});
+
+test('watch reports a wrong key, a failed reading, and what it did not see', async () => {
+  const f = await reported();
+  const stop = new AbortController();
+  f.signal = stop.signal;
+  const { working } = statusColors;
+  const steps = [
+    () => f.hook('claude', 'B', 'UserPromptSubmit'),
+    () => (f.running = ['codex']),
+    () => (f.running = ['claude', 'codex']),
+    () => stop.abort(),
+  ];
+  f.onWait = async () => steps.shift()();
+  try {
+    statusColors.working = '#000000';
+    const text = await f.run('watch', 'claude');
+    assert.equal(f.code, 1);
+    assert.match(text, /wrong .*Claude B has the wrong colour/);
+    assert.match(text, /FAIL {2}Wrong key: Claude B has the wrong colour/);
+    assert.match(text, /Claude is not running/);
+    assert.match(text, /\? {5}Readings: 1 of \d failed/);
+    assert.match(text, /\? {5}Approve: not seen/);
+  } finally {
+    statusColors.working = working;
+  }
+});
+
+test('an unexpected error prints none of its details', async () => {
+  const said = [];
+  const code = await main(['check'], {
+    env: allowed,
+    say: (line) => said.push(line),
+    on: () => {
+      throw Error('/private/path');
+    },
+  });
+  assert.equal(code, 1);
+  assert.deepEqual(said, ['Stopped by an unexpected error.']);
+});

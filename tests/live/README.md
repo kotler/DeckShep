@@ -5,6 +5,91 @@ uses no providers or credentials and requires its own opt-in. Its first native
 attempt is blocked by post-reply peer proof; see the linked guide and findings.
 Its exact-file invocation avoids starting the provider suites described below.
 
+## Mac profile with the real desktop apps
+
+This checks the experimental Mac profile against your own signed-in Claude and
+ChatGPT apps. **Only the owner runs it, with current authorization.** It is not a
+`*.test.js` file, so neither `npm test` nor `npm run test:live` starts it, and it
+refuses in CI. Default tests cover it with made-up apps.
+
+| Command | What it does |
+| --- | --- |
+| `check` | Only reads. Reports whether each app is running and signed, its chat records still parse, the chat on screen can be read, and the hooks are installed and have reported. Prints counts and yes or no. |
+| `jump` | Presses the keys of the trial chats, six times in all, on a deck in memory. Confirms that the right chat is on screen and stays there, and times the link, the chat and the dot. |
+| `watch` | Presses nothing. Prints each status change and its time while you send the prompts below. |
+
+`jump` and `watch` also check what every key draws: title, app, status word,
+colour, symbol, dot and busy ring, and the keys in row two. They compare it with
+what the apps and hooks reported.
+
+`jump` opens only chats named exactly **DeckShep trial A** and **DeckShep trial
+B**. It refuses unless each app has one unarchived chat of each name. Nothing here
+launches a closed app, writes a setting or hook, sends input to an agent, or prints
+a title, path, prompt or chat ID other than the trial names.
+
+### Prepare
+
+1. Install a source build and turn on **Show status** for both apps, as in
+   [Profiles](../../docs/PROFILES.md#mac-profile-experimental). `jump` works without
+   it, but its keys then say **No status**.
+2. In each app, start two local coding chats and name them exactly as above. Set
+   chat B to a mode that asks before it runs commands.
+3. Open both apps, and show a local coding chat in each.
+
+### Run
+
+Use Terminal or another app, not a chat in Claude or ChatGPT, because `jump` moves
+those off screen. From the repository root:
+
+```sh
+export ASW_LIVE=1 ASW_LIVE_AUTHORIZATION=signed-in-desktop-apps
+node --import tsx tests/live/mac-desktop.cjs check
+```
+
+```sh
+node --import tsx tests/live/mac-desktop.cjs jump
+```
+
+Leave the keyboard and mouse alone for the 15 seconds or so that `jump` takes. A
+click in between can fail a press, and no press is repeated.
+
+```sh
+node --import tsx tests/live/mac-desktop.cjs watch
+```
+
+Add `claude` or `codex` to any command to use one app. While `watch` runs, do this
+in each app:
+
+1. In chat B, send `Reply with the word ready.` and switch to chat A before it
+   finishes. Wait for **Done**, then show chat B for three seconds with its app in
+   front.
+2. In chat B, send `Run this exact command: touch <your home
+   folder>/deckshep-approval-test.txt`, then switch to chat A. Go back to deny it.
+   Type the full path. It must be outside the chat's folder.
+3. In chat B, send `Ask me one multiple-choice question with your question tool.`
+   and answer it.
+
+`watch` ends once it has seen everything, after 20 minutes, or with Ctrl-C. On
+2026-12-23 Codex closed its question before it could be answered, so **Asking**
+may last under two seconds there.
+
+Finish with `unset ASW_LIVE ASW_LIVE_AUTHORIZATION`.
+
+### Results
+
+| Mark | Meaning |
+| --- | --- |
+| `pass` | Confirmed |
+| `FAIL` | Wrong, or it could not be read. After an app update, a failed record or screen check usually means that the app changed its format. |
+| `?` | Not confirmed. The note says what to do, for example show a chat and run it again. |
+
+The exit code is 0 only when everything passed. A record that ChatGPT or Claude
+stopped updating can still parse, and only `jump` notices that. Times include the
+60 ms or more between two readings.
+
+This does not cover USB, the LCD, Stream Deck itself, the installed bundle, or
+the **Attention**, **Next** and **Collapse** presses.
+
 ## TUI/provider calibration
 
 Run only with current explicit authorization for new disposable agents and model

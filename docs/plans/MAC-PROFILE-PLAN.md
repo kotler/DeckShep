@@ -92,7 +92,7 @@ The record formats are undocumented and can change with an app update. Read them
 
 ### The trial
 
-The [trial guide](../../tests/poc/mac-profile/README.md) has the script and steps. The jump questions are [answered](../validation/2026-12-22-mac-profile-jumps.md): both apps opened the right chat every time. The hook questions are [answered](../validation/2026-12-22-mac-profile-hooks.md) too: both apps report prompts, questions, approvals and finished replies for the right chat.
+The trial script is gone: the [live check](#release-check) replaces it. The jump questions are [answered](../validation/2026-12-22-mac-profile-jumps.md): both apps opened the right chat every time. The hook questions are [answered](../validation/2026-12-22-mac-profile-hooks.md) too: both apps report prompts, questions, approvals and finished replies for the right chat.
 
 It answers these questions for each app:
 
@@ -101,13 +101,16 @@ It answers these questions for each app:
 - For Claude, does `lastFocusedAt` change only on the chat that was opened?
 - Do hooks arrive for a prompt, a question, an approval and a finished reply, and can each be matched to the right chat?
 
-The live-test rules in [AGENTS.md](../../AGENTS.md) cover isolated resources that the test owns. This trial uses signed-in apps and real hook files, so the owner must authorize it explicitly. Back up the hook files first and restore them afterwards.
-
 If one app falls short, it ships with less. For example, Codex could have only an app key. The other app does not wait for it.
 
 ### Release check
 
-On an MK.2, switch between two signed-in chats in each app from the deck, and see status and Attention work for both. The profile stays out of packaged builds until this passes.
+The owner runs both parts. The profile stays out of packaged builds until they pass.
+
+1. **Without a deck.** Run the [live check](../../tests/live/README.md#mac-profile-with-the-real-desktop-apps) against the real apps: `check`, then `jump`, then `watch`. It drives the real controller and compares what each key draws with what the apps and hooks report. Run `check` again after every Claude or ChatGPT update, because their record formats are undocumented.
+2. **On an MK.2.** Press one chat key in each app, then press **Attention** while a chat waits. Check that the text can be read, the right chat opens and the dot moves.
+
+The live check never presses **Attention**, **Next** or **Collapse**, and uses only the two trial chats of each app. It does not repeat the first trial's jumps to a minimized window, another Space, or an archived or missing chat. Try those by hand if an app changes how its links work.
 
 ## Settings and downgrades
 
