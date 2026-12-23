@@ -7,9 +7,10 @@ const {
 } = require('./mac-desktop/machine.cjs');
 const { check } = require('./mac-desktop/check.cjs');
 const { jump, watch } = require('./mac-desktop/runs.cjs');
+const { browser } = require('./mac-desktop/browser.cjs');
 
 const USAGE =
-  'Use check, jump or watch, then claude or codex for one app only.';
+  'Use check, jump, watch or browser, then claude or codex for one app only.';
 const MARKS = { pass: 'pass', fail: 'FAIL', unsure: '?   ' };
 
 function report(results, say) {
@@ -35,7 +36,7 @@ async function main(
 ) {
   try {
     if (
-      !['check', 'jump', 'watch'].includes(command) ||
+      !['check', 'jump', 'watch', 'browser'].includes(command) ||
       (provider !== undefined && !Object.hasOwn(APPS, provider)) ||
       rest.length
     )
@@ -48,7 +49,7 @@ async function main(
       const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       return report(await check(mac, providers, wait), say);
     }
-    const run = command === 'jump' ? jump : watch;
+    const run = { jump, watch, browser }[command];
     return report(await run(mac, providers, { say, signal, ports }), say);
   } catch (error) {
     // Any other error could carry a path or a record.
@@ -62,8 +63,10 @@ async function main(
 }
 if (require.main === module) {
   const stop = new AbortController();
-  // Ctrl-C ends a watch with its summary, and stops a jump at once.
-  if (process.argv[2] === 'watch') process.once('SIGINT', () => stop.abort());
+  // Ctrl-C ends a watch or a browser deck properly, and stops a jump at once.
+  if (['watch', 'browser'].includes(process.argv[2]))
+    for (const name of ['SIGINT', 'SIGTERM'])
+      process.once(name, () => stop.abort());
   void main(process.argv.slice(2), { signal: stop.signal }).then((code) => {
     process.exitCode = code;
   });

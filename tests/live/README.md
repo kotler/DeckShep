@@ -12,18 +12,19 @@ ChatGPT apps. **Only the owner runs it, with current authorization.** It is not 
 `*.test.js` file, so neither `npm test` nor `npm run test:live` starts it, and it
 refuses in CI. Default tests cover it with made-up apps.
 
-| Command | What it does |
-| --- | --- |
-| `check` | Only reads. Reports whether each app is running and signed, its chat records still parse, the chat on screen can be read, and the hooks are installed and have reported. Prints counts and yes or no. |
-| `jump` | Presses the keys of the trial chats, six times in all, on a deck in memory. Confirms that the right chat is on screen and stays there, and times the link, the chat and the dot. |
-| `watch` | Presses nothing. Prints each status change and its time while you send the prompts below. |
+| Command   | What it does                                                                                                                                                                                          |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`   | Only reads. Reports whether each app is running and signed, its chat records still parse, the chat on screen can be read, and the hooks are installed and have reported. Prints counts and yes or no. |
+| `jump`    | Presses the keys of the trial chats, six times in all, on a deck in memory. Confirms that the right chat is on screen and stays there, and times the link, the chat and the dot.                      |
+| `watch`   | Presses nothing. Prints each status change and its time while you send the prompts below.                                                                                                             |
+| `browser` | Opens the same deck as a page on this Mac, for a person or an agent to press. Prints its address, and lists the presses when it ends.                                                                 |
 
 `jump` and `watch` also check what every key draws: title, app, status word,
 colour, symbol, dot and busy ring, and the keys in row two. They compare it with
 what the apps and hooks reported.
 
-`jump` opens only chats named exactly **DeckShep trial A** and **DeckShep trial
-B**. It refuses unless each app has one unarchived chat of each name. Nothing here
+`jump` and `browser` open only chats named exactly **DeckShep trial A** and
+**DeckShep trial B**. They refuse unless each app has one unarchived chat of each name. Nothing here
 launches a closed app, writes a setting or hook, sends input to an agent, or prints
 a title, path, prompt or chat ID other than the trial names.
 
@@ -64,7 +65,7 @@ in each app:
    finishes. Wait for **Done**, then show chat B for three seconds with its app in
    front.
 2. In chat B, send `Run this exact command: touch <your home
-   folder>/deckshep-approval-test.txt`, then switch to chat A. Go back to deny it.
+folder>/deckshep-approval-test.txt`, then switch to chat A. Go back to deny it.
    Type the full path. It must be outside the chat's folder.
 3. In chat B, send `Ask me one multiple-choice question with your question tool.`
    and answer it.
@@ -77,20 +78,38 @@ may last under two seconds there.
 
 Finish with `unset ASW_LIVE ASW_LIVE_AUTHORIZATION`.
 
+### Press the keys in a browser
+
+```sh
+node --import tsx tests/live/mac-desktop.cjs browser
+```
+
+Open the printed `http://127.0.0.1:…` address in any browser on this Mac. The
+page is not reachable from another computer. Click a key, or hold it. An agent can
+do the same, or call `deck.press(row, column)`, `deck.keys()` and `deck.presses()`
+in the page. An agent needs the owner's authorization for each run.
+
+- Only the trial chats are on the deck, and each press can open one of them at
+  most. **Group by app** is kept in memory. Nothing is approved, answered or sent.
+- A press brings Claude or ChatGPT in front of the browser. If the agent runs in
+  one of those apps, the app also leaves the agent's own chat.
+- It ends after 20 minutes, with Ctrl-C, or when a trial chat goes away.
+
 ### Results
 
-| Mark | Meaning |
-| --- | --- |
-| `pass` | Confirmed |
+| Mark   | Meaning                                                                                                                             |
+| ------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `pass` | Confirmed                                                                                                                           |
 | `FAIL` | Wrong, or it could not be read. After an app update, a failed record or screen check usually means that the app changed its format. |
-| `?` | Not confirmed. The note says what to do, for example show a chat and run it again. |
+| `?`    | Not confirmed. The note says what to do, for example show a chat and run it again.                                                  |
 
 The exit code is 0 only when everything passed. A record that ChatGPT or Claude
 stopped updating can still parse, and only `jump` notices that. Times include the
 60 ms or more between two readings.
 
 This does not cover USB, the LCD, Stream Deck itself, the installed bundle, or
-the **Attention**, **Next** and **Collapse** presses.
+the **Collapse** press. Only `browser` covers **Attention**, **Next** and **Group
+by app**.
 
 ## TUI/provider calibration
 

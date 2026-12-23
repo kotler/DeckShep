@@ -49,18 +49,11 @@ test(
       { event: 'registerPlugin', uuid: 'com.kotl3r.deckshep' },
     );
     for (let i = 0; i < 15; i++) send('willAppear', i);
-    await until(
-      () =>
-        new Set(
-          frames.filter((f) => f.event === 'setImage').map((f) => f.context),
-        ).size === 15,
-    );
-    assert.equal(
-      new Set(
-        frames.filter((f) => f.event === 'setTitle').map((f) => f.context),
-      ).size,
-      15,
-    );
+    // A key's title follows its image, so wait for both.
+    const drawn = (event) =>
+      new Set(frames.filter((f) => f.event === event).map((f) => f.context))
+        .size;
+    await until(() => drawn('setImage') === 15 && drawn('setTitle') === 15);
     send('propertyInspectorDidAppear', 0);
     send('sendToPlugin', 0, { kind: 'status' });
     await until(() =>
