@@ -1,3 +1,4 @@
+import { reviewedAutomatically } from '../agents/codex/reviewer';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -159,6 +160,7 @@ export function recordHook(
       parent = fact.parent;
       continue;
     }
+    if (provider === 'codex' && reviewedAutomatically(input)) return;
     const { kind, asyncQuestion, completion } = hookMeaning(
       provider,
       input,

@@ -126,11 +126,14 @@ export function nextActivity(
 type ToolCall = NonNullable<
   NonNullable<StatusRecord['desktop']>['calls']
 >[number];
-/** Claude's permission request names its tool but not the call. Every
- * unfinished call of that tool may own it, so all of them have to finish
- * before the request clears. A blocked or refused call sends no result. It
- * lasts until its batch ends, which is when Claude has resolved every call. */
-function claudeReport(
+/** The record an event leaves behind, or undefined when it changes nothing.
+ *
+ * A permission request names its tool but not the call. Every unfinished call
+ * of that tool may own it, so all of them have to finish before the request
+ * clears. A blocked or refused call sends no result. It lasts until its batch
+ * ends, which is when Claude has resolved every call. Codex has no batches, so
+ * there it lasts until the turn ends. */
+export function nextReport(
   prior: StatusRecord | undefined,
   event: StatusRecord,
   name: string,
@@ -138,7 +141,8 @@ function claudeReport(
 ): StatusRecord | undefined {
   if (event.completion) return event;
   const calls = prior?.desktop?.calls ?? [];
-  const id = event.desktop?.tool;
+  // Codex returns from its async question at once, which does not answer it.
+  const id = event.desktop?.asyncQuestion ? undefined : event.desktop?.tool;
   const withCalls = (record: StatusRecord, next: ToolCall[]) => ({
     ...record,
     desktop: record.desktop && { ...record.desktop, calls: next },
@@ -197,31 +201,6 @@ function claudeReport(
       desktop: { ...event.desktop, activity, calls: left },
     }
   );
-}
-/** The record an event leaves behind, or undefined when it changes nothing. */
-export function nextReport(
-  prior: StatusRecord | undefined,
-  event: StatusRecord,
-  name: string,
-  toolName: string | undefined,
-): StatusRecord | undefined {
-  if (event.provider === 'claude')
-    return claudeReport(prior, event, name, toolName);
-  if (event.kind || event.completion) return event;
-  const { desktop } = event;
-  const activity = nextActivity(
-    prior && { ...prior.desktop, ...prior },
-    name,
-    desktop?.tool,
-  );
-  if (
-    !activity ||
-    !desktop ||
-    (prior?.desktop?.activity === activity &&
-      prior.desktop.chat === desktop.chat)
-  )
-    return;
-  return { ...event, desktop: { ...desktop, activity } };
 }
 /** The status a stored record stands for. Contradictory records say nothing. */
 export function reportedActivity(
