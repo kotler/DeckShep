@@ -59,6 +59,7 @@ function localPanes(world: World): AppPaneStatus[] {
             terminal: terminal.terminal,
           },
           folderName,
+          spaceName: space.name,
           reportedApp: terminal.app,
           reportedStatus: terminal.status,
           name: terminal.name,

@@ -97,6 +97,9 @@ function profileConfig(base: Config, saved: unknown, scope: string): Config {
     allowClipboardFocus: false,
     bringToFront: false,
     claude: { ...config.claude, enabled: false },
+    // Kept out of `herdrApp`: that block identifies the App connection, and a
+    // change to it retires the observation source.
+    groupBySpace: app.herdrAppGroupBySpace === true,
     herdrApp: {
       home: app.herdrAppHome ?? '',
       coreSocketPath: app.herdrAppCoreSocketPath ?? '',
@@ -158,6 +161,7 @@ export function preferenceCodec(enabled: boolean): typeof legacy {
             herdrAppFocusRequestEnabled:
               config.herdrApp?.focusRequestEnabled === true,
             herdrAppInputEnabled: config.herdrApp?.inputEnabled === true,
+            herdrAppGroupBySpace: config.groupBySpace === true,
           }
         : legacy.view(config),
   };

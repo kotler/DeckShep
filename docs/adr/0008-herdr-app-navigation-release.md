@@ -14,7 +14,7 @@ The App profile provides the App-reported agent roster, selection dot, stable
 slots and agent/Next/Page/Collapse/Attention navigation. Tiles show chat name
 when available, folder and reported state. Agent, Next and Attention presses
 select on the deck or send one consented plain pane request. Page and Collapse
-are local. App gestures are taps only. App selection changes reveal the target
+are local. App selection changes reveal the target
 bank once, preserving later Page browsing.
 
 The third row defaults to blank. Model, Effort, Permissions, Mode, Interrupt,
@@ -22,6 +22,23 @@ question handling and all other provider input remain deferred. Saved preview
 provider/input choices round-trip for compatibility but project to disabled
 runtime settings. The controller never routes those overrides to provider
 input. No Herdr mod is shipped or installed. Rex behavior stays unchanged.
+
+### Amendment, 2026-12-22: Rex navigation parity
+
+The owner asked for the App profile to match Rex's navigation, grouping by space
+instead of session. This replaces the original taps-only rule.
+
+- Row 2, column 4 toggles `herdrAppGroupBySpace`, an App preference that is off
+  by default. Opening a space, Back and the toggle are local and grant nothing.
+- Holding Next requests the previous agent; holding Page pages back. The hold's
+  target is captured at key-down. It uses the same permit, ranking check on a
+  fresh read, arming delay and single send as Next, and its one-second deadline
+  still runs from key-down, so a hold has about half of it left when it fires.
+- A finished agent selected in Herdr for two seconds reads as Ready, using Rex's
+  completion rule. Attention's ranking check on the fresh read applies the same
+  seen set, which only relabels an agent that is still finished. A deck-only
+  choice does not count, and retiring the App source forgets what was seen.
+- The third row stays blank and provider input stays deferred.
 
 ## Navigation trust and updates
 

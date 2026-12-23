@@ -163,9 +163,8 @@ for (const consent of [false, true]) {
     });
     await command(page, 'advance', 350);
     expect(await labels(page, 1, 4)).toEqual([
-      'Attention',
-      'Review',
-      'waiting',
+      'Waiting',
+      '1 agent',
       ...(consent ? [] : ['Deck only']),
     ]);
     await command(page, 'press', 1, 4);
@@ -242,7 +241,7 @@ test('Next refuses a pane closed mid-press and Collapse restores its slot for th
   const next = page.getByTestId('key-1-0');
   await expect(next).toHaveAccessibleName(/Next agent.*Pane 2/);
   await command(page, 'pauseFocus');
-  await command(page, 'down', 1, 0);
+  await command(page, 'tap', 1, 0);
   await command(page, 'setScenario', world([pane(1), pane(3)]));
   await command(page, 'up', 1, 0);
   expect(await trace(page)).toEqual([]);
@@ -296,11 +295,9 @@ for (const action of ['Attention', 'Next']) {
       : [pane(3), pane(2), pane(1)];
     await command(page, 'setScenario', world(before));
     await command(page, 'advance', 350);
-    expect(await labels(page, 1, col)).toContain(
-      attention ? 'Pane 2' : 'Pane 3',
-    );
+    expect(await labels(page, 1, col)).toContain(attention ? 'Done' : 'Pane 3');
     await command(page, 'pauseFocus');
-    await command(page, 'down', 1, col);
+    await command(page, 'tap', 1, col);
     await command(page, 'setScenario', world(after));
     await command(page, 'up', 1, col);
     expect(await trace(page)).toEqual([]);
@@ -324,4 +321,42 @@ test('a fresh tile preflight updates the App dot independently of the acknowledg
   await command(page, 'setScenario', changed);
   await command(page, 'advance', 2500);
   expect(await labels(page, 0, 1)).toEqual(['Pane 2', 'No folder', 'Ready']);
+});
+test('grouping lists spaces, opens one and returns without a focus request', async ({
+  page,
+}) => {
+  await app(page);
+  const place = (value: ReturnType<typeof pane>, space: string) => ({
+    ...value,
+    target: { ...value.target, space },
+    spaceName: space === 's1' ? 'Website' : 'Infra',
+  });
+  const panes = [
+    place(pane(1), 's1'),
+    place(pane(2, 'blocked'), 's2'),
+    place(pane(3), 's2'),
+  ];
+  await command(page, 'setScenario', {
+    agents: [],
+    focused: '',
+    app: { epoch: 1, panes, selected: panes[0].target },
+  });
+  // The fixture's first seven agents have closed. Clear their slots.
+  await command(page, 'advance', 350);
+  await command(page, 'press', 1, 2);
+  expect(await labels(page, 1, 3)).toEqual(['Group', 'by space']);
+  await command(page, 'press', 1, 3);
+  expect(await labels(page, 0, 0)).toEqual(['Website', '1 agent', 'Ready']);
+  expect(await labels(page, 0, 1)).toEqual(['Infra', '2 agents', 'Waiting']);
+  expect(await labels(page, 1, 3)).toEqual(['Show all', 'agents']);
+  await command(page, 'advance', 350);
+  await command(page, 'press', 0, 1);
+  expect(await labels(page, 0, 1)).toEqual(['Pane 3', 'No folder', 'Ready']);
+  expect(await labels(page, 1, 3)).toEqual(['Back', 'Infra']);
+  await command(page, 'advance', 350);
+  await command(page, 'press', 1, 3);
+  await command(page, 'advance', 350);
+  await command(page, 'press', 1, 3);
+  expect(await labels(page, 0, 0)).toEqual(['Pane 1', 'No folder', 'Ready']);
+  expect(await trace(page)).toEqual([]);
 });

@@ -40,8 +40,7 @@ identity and input guards; provider details do not override the Rex agent bar.
 
 The Herdr App profile uses the same agent and navigation positions. Tiles,
 Next and Attention select locally or request an App pane with verified publisher
-and separate consent. Page and Collapse act locally. App keys support taps
-only. A changed App selection reveals its bank once; later Page browsing is
+and separate consent. Page, Collapse and grouping act locally. A changed App selection reveals its bank once; later Page browsing is
 preserved. The third row is blank while agent controls are deferred, and saved
 provider overrides stay inactive. [Herdr App guide](HERDR-APP.md)
 
@@ -73,6 +72,26 @@ the row changed is refused with **Press again** or an alert. Saved settings that
 include this option are not read by DeckShep 1.5.0-beta.1 or earlier: after a
 downgrade, that version uses its defaults with consent off.
 
+### Group agents by Herdr space
+
+The Herdr App profile groups the same way, by space instead of session. Press
+**Group by space** on row 2, column 4, and **Show all agents** to return to the
+flat row. It is off by default, saved separately from the Rex setting, and
+remembered across restarts.
+
+- **Space list.** Each row 1 key is a space: its Herdr name, how many agents are
+  live, and the most urgent state among them. A space without a name shows its
+  folder. The dot marks the space holding the agent Herdr reports as selected.
+- **Inside a space**, the agent keys, **Back**, **Page**, **Attention** and
+  **Next agent** work as they do inside a Rex session.
+- Choosing a pane in Herdr moves an open space along with you. The space list
+  stays open until you press a key. If Herdr's view becomes unavailable, an open
+  space returns to the one you are using.
+
+Grouping sends nothing to Herdr and needs no focus consent. Once you have used
+the grouping key, DeckShep 1.5.0-beta.2 or earlier cannot read the saved
+settings: after a downgrade it uses its defaults with consent off.
+
 ## Key map (Stream Deck MK.2, 5×3)
 
 One page, no folders. Row 1 shows agents, row 2 navigates, row 3 controls the
@@ -81,7 +100,7 @@ selected agent in Rex. Herdr App’s third row stays blank.
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
 | Row 1 | Agent | Agent | Agent | Agent | Agent |
-| Row 2 | Next agent | Page | Collapse | Group by session, Show all agents or Back | Attention |
+| Row 2 | Next agent | Page | Collapse | Group by session or space, Show all agents or Back | Attention |
 | Row 3, ready | Model | Effort | Permissions | Mode (Codex only) | Interrupt |
 | Row 3, working | Steer | Queue | Permissions | | Interrupt |
 | Row 3, background | | | Permissions | | Stop |
@@ -91,9 +110,9 @@ selected agent in Rex. Herdr App’s third row stays blank.
 | Key | Tap | Hold (450 ms) |
 | --- | --- | --- |
 | Agent | Focus that agent | |
-| Session (grouped Rex row) | Show that session's agents | |
-| Back (grouped Rex row) | Return to the session list | |
-| Group by session / Show all agents (Rex) | Turn grouping on or off | |
+| Session or space (grouped row) | Show its agents | |
+| Back (grouped row) | Return to the session or space list | |
+| Group by session or space / Show all agents | Turn grouping on or off | |
 | Next agent | Focus the next agent | Focus the previous agent |
 | Page | Next group of five | Previous group of five |
 | Attention | Focus the first other agent that needs you | |
@@ -109,7 +128,9 @@ In Rex and Herdr TUI, **Attention** stays blank until another agent is waiting o
 approval, has an error, or has finished, in that order of priority. It shows the
 kind and the count, including agents on other pages. Pressing it focuses the
 first such agent exactly as its own agent key would and moves the page to it.
-In Herdr App, tap Attention to select its displayed agent locally or request its pane when verified focus is enabled. Herdr App has no hold actions.
+In Herdr App, tap Attention to select its first agent locally or request its pane when verified focus is enabled.
+A finished agent that has been selected in the terminal for two seconds shows
+Ready, and Attention stops counting it.
 
 Each agent key pairs its colour with a shape beside the status word: disc Ready,
 triangle Working, half disc Bg task, `?` Asking, `!` Approve, check Done, cross

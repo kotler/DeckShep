@@ -431,7 +431,7 @@ for (const focus of [false, true]) {
     await app.refresh();
     assert.equal(app.selected().pane, 'p6');
     assert.equal(shown().target.pane, 'p2');
-    assert.match(frame(h, 'herdr-app:1,4'), /Pane 2/);
+    assert.match(frame(h, 'herdr-app:1,4'), />Error<.*>1 agent</);
     assert.doesNotMatch(
       frame(h, 'herdr-app:1,4'),
       /Focus requested|Not verified/,

@@ -9,7 +9,8 @@ pane roster and selection. Reports belong to that source’s lifetime and expire
 when it is retired.
 
 **Herdr App roster** is the stable order of agent slots on the Herdr App profile.
-A bank is a group of five slots shown together. A confirmed deck selection
+A bank is a group of five slots shown together. Grouped by space, the row shows
+one key per Herdr space, or the agents of the open space. A confirmed deck selection
 reveals the chosen agent’s bank and sets the starting point for Next. The
 selection dot follows the pane Herdr App reports.
 

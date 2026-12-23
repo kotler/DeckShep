@@ -85,6 +85,7 @@ export const settingsV3 = settingsV2.extend({
         herdrAppReadbackEnabled: bool,
         herdrAppFocusRequestEnabled: bool,
         herdrAppInputEnabled: bool,
+        herdrAppGroupBySpace: bool,
         claudeEnabled: bool,
       })
       .strict(),

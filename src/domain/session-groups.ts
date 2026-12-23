@@ -18,7 +18,7 @@ export interface SessionSummary {
 }
 
 /** Most urgent first; `unknown` never hides a state that was read. */
-const STATE_RANK: Record<AgentSnapshot['state'], number> = {
+export const STATE_RANK: Readonly<Record<AgentSnapshot['state'], number>> = {
   blocked: 0,
   error: 1,
   done: 2,

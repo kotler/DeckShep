@@ -205,6 +205,7 @@ export interface HerdrAppPreferences {
   herdrAppReadbackEnabled?: boolean;
   herdrAppFocusRequestEnabled?: boolean;
   herdrAppInputEnabled?: boolean;
+  herdrAppGroupBySpace?: boolean;
   claudeEnabled?: boolean;
 }
 export interface Config {
@@ -243,6 +244,8 @@ export interface Config {
   allowClipboardFocus: boolean;
   /** Opt-in: the Rex agent row lists sessions, then one session's agents. */
   groupBySession?: boolean;
+  /** Opt-in: the Herdr App agent row lists spaces, then one space's agents. */
+  groupBySpace?: boolean;
   cycles: {
     models: { id: string; label: string }[];
     efforts: string[];
