@@ -120,11 +120,13 @@ export class VirtualDeck {
       this.pauseFrom = this.host.input.length;
       await this.host.command('pauseFocus');
       this.paused = true;
-    } else if (method === 'down' || method === 'up' || method === 'press') {
+    } else if (['down', 'up', 'press', 'tap'].includes(method)) {
+      // With focus paused, `down` waits for the pause on a key that acts on key
+      // down, and `tap` on one that acts on key up. `up` then releases it.
       const i = index();
       if (method !== 'up') this.send('keyDown', i);
       if (method !== 'down') this.send('keyUp', i);
-      if (this.paused && method === 'down')
+      if (this.paused && (method === 'down' || method === 'tap'))
         await this.host.until(() =>
           this.host!.input.slice(this.pauseFrom).some(
             (m) => m.kind === 'fixturePaused',

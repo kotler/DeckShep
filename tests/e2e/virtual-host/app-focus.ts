@@ -49,6 +49,7 @@ export function virtualAppFocus(
               lease.context.target,
               lease.context.conditions,
               lease.context.slotOrder,
+              lease.context.viewed,
             )
           )
             throw new AppTargetChanged(preflight);

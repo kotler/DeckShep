@@ -41,19 +41,29 @@ hooks. Removing DeckShep removes its helper; see [Uninstall](UNINSTALL.md).
   selects locally. With focus requests enabled and available, tapping an agent asks Herdr to select its pane. The dot
   marks Herdr’s reported selection. Your local choice determines the following
   Next and Attention destinations until Herdr reports a selection change.
-- Row two holds **Next agent**, **Page**, **Collapse**, an empty key and
-  **Attention**. Next visits agents across banks. Page changes banks locally.
+- Row two holds **Next agent**, **Page**, **Collapse**, **Group by space** and
+  **Attention**. Hold Next for the previous agent and Page for the previous
+  page; both keys act on release. Next visits agents across banks. Page changes banks locally.
   Next shows the following destination immediately after a successful press.
   A destination that closed before the press leaves a gap and gets no request.
   This includes a terminal that returns to a shell while Herdr still lists its previous provider.
   Collapse clears closed slots. Attention visits another waiting agent first,
   then an errored agent, then a finished agent. Ties follow tile order.
-- After a successful press, Attention shows the next eligible agent or clears. Rapid Next and Page taps
+- **Group by space** appears once Herdr has agents in more than one space. Row
+  one then lists spaces; press one to see its agents and **Back** to return.
+  See [Group agents by Herdr space](PROFILES.md#group-agents-by-herdr-space).
+- Attention shows what the first of them needs and how many there are, as in
+  Rex. After a successful press it moves to the next eligible agent or clears. Rapid Next and Page taps
   during the 350 ms arming interval are ignored. The dot follows the latest
   validated App selection, including the one read just before the request.
   **Focus uncertain** means a write may have reached Herdr.
   DeckShep sends each request once. **Press again** asks you to check the
   newly displayed destination.
+- A finished agent changes from Done to Ready once it has been selected in Herdr
+  for two seconds, and Attention stops counting it. A **Deck only** selection
+  does not count. Herdr reports no finish time, so if a seen agent works and
+  finishes again between two checks (about 0.75 seconds apart), it stays Ready.
+  Hiding the profile or reconnecting to Herdr shows Done again.
 - The optional Core readback shows a separate terminal count in setup.
   Agent names and status on the keys come from the App.
 - A changed App selection reveals its bank once. Later Page browsing stays

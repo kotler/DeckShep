@@ -8,6 +8,8 @@ export interface AppPaneRef {
 export interface AppPaneStatus {
   target: AppPaneRef;
   folderName?: string;
+  /** The App's name for the space, shown when the row groups by space. */
+  spaceName?: string;
   reportedApp: string | null;
   reportedStatus: string | null;
   name: string | null;

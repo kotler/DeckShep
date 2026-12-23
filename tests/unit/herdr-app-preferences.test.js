@@ -227,3 +227,38 @@ test('older v3 stores gain no focus-request consent and request-only consent nei
       codec.update(fresh, scope, { herdrAppFocusRequestEnabled: true }),
     );
 });
+
+test('grouping by space is an opt-in App preference that never reaches Rex or the App connection', () => {
+  const plain = codec.store();
+  assert(!Object.hasOwn(plain.profiles['herdr-app'], 'herdrAppGroupBySpace'));
+  const off = codec.profileConfig(
+    { ...base, groupBySpace: true },
+    plain,
+    'herdr-app',
+  );
+  assert.equal(off.groupBySpace, false);
+  const saved = codec.store(
+    codec.serialize(
+      codec.update(plain, 'herdr-app', { herdrAppGroupBySpace: true }),
+    ),
+  );
+  const on = codec.profileConfig(base, saved, 'herdr-app');
+  assert.equal(on.groupBySpace, true);
+  assert.equal(codec.view(on).herdrAppGroupBySpace, true);
+  assert.deepEqual(on.herdrApp, off.herdrApp);
+  assert.deepEqual(saved.profiles.rex, plain.profiles.rex);
+  assert.deepEqual(
+    { ...rollbackV2(saved), revision: 0 },
+    { ...rollbackV2(plain), revision: 0 },
+  );
+  for (const scope of ['rex', 'herdr'])
+    assert.throws(() =>
+      codec.update(plain, scope, { herdrAppGroupBySpace: true }),
+    );
+  assert.throws(() =>
+    codec.update(plain, 'herdr-app', { herdrAppGroupBySpace: 'yes' }),
+  );
+  assert.throws(() =>
+    codec.update(plain, 'herdr-app', { groupBySession: true }),
+  );
+});

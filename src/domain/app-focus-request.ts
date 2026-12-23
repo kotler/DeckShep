@@ -29,8 +29,10 @@ export interface AppFocusContext {
   recordKey: string;
   target: AppPaneRef;
   conditions: AppTargetConditions;
-  /** Stable slot order at key-down, including gaps, for Next and Attention. */
+  /** Stable slot order at key-down, including gaps, for Next, Previous and Attention. */
   slotOrder?: readonly AppPaneRef[];
+  /** Finished agents already seen, which the displayed Attention left out. */
+  viewed?: readonly string[];
 }
 export interface AppFocusState extends Omit<
   AppFocusContext,

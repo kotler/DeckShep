@@ -127,7 +127,7 @@ test('reconciliation reads each retained reference a bounded number of times as 
   assert(large <= 2 * small && large < 128 * 4);
 });
 
-test('App navigation preserves mode, destination, reason and state at legible sizes in both styles', () => {
+test('App navigation preserves mode, reason, count and state at legible sizes in both styles', () => {
   const { svg } = require('../../src/render/visuals');
   const pane = {
     target,
@@ -145,6 +145,7 @@ test('App navigation preserves mode, destination, reason and state at legible si
           key: { coordinates: { row: 1, column: 4 }, settings: {} },
           mapped: 'attention',
           reason: 'done',
+          attentionCount: 2,
         }),
       );
       const waiting = svg(
@@ -152,7 +153,7 @@ test('App navigation preserves mode, destination, reason and state at legible si
       );
       assert.match(waiting, /id="state-question"/);
       for (const face of [selected, attention, waiting]) {
-        assert.match(face, />Job</);
+        if (face !== attention) assert.match(face, />Job</);
         assert.doesNotMatch(face, />Request(?: only)?</);
         if (!consent) assert.match(face, />Deck only</);
         else assert.doesNotMatch(face, />Deck only</);
@@ -165,8 +166,8 @@ test('App navigation preserves mode, destination, reason and state at legible si
       assert.doesNotMatch(selected, />On deck</);
       assert.match(selected, /id="state-done"/);
       assert.match(selected, /id="selected-agent"/);
-      assert.match(attention, />Attention</);
-      assert.match(attention, />done</);
+      assert.match(attention, />Done</);
+      assert.match(attention, />2 agents</);
       assert.match(attention, /M12 7v6/);
     }
   }
@@ -197,4 +198,127 @@ test('navigation release keeps default bottom-row keys and saved provider overri
       }
     }
   }
+});
+
+test('space, Back and grouping faces pair each state with a shape and mark holds', () => {
+  const { svg } = require('../../src/render/visuals');
+  const space = {
+    id: 's1',
+    label: 'Website',
+    count: 1,
+    status: 'blocked',
+    selected: true,
+  };
+  const live = tile(undefined, { action: 'space:0', space, consent: false });
+  assert.deepEqual(live.lines, ['Website', '1 agent', 'Waiting']);
+  assert.equal(live.state, 'question');
+  assert.equal(live.badge, 'selected');
+  assert.equal(live.modeCaption, undefined, 'opening a space is always local');
+  assert.equal(
+    tile(undefined, { action: 'space:0', space: { ...space, count: 0 } }).state,
+    'closed',
+  );
+  assert.deepEqual(
+    tile(undefined, { action: 'space:0', space, online: false }).lines,
+    ['Herdr App', 'Unavailable'],
+  );
+  const toggle = (grouped) =>
+    tile(undefined, { action: 'groupSessions', grouped });
+  assert.deepEqual(toggle(false).lines, ['Group', 'by space']);
+  assert.deepEqual(toggle(true).lines, ['Show all', 'agents']);
+  assert.notEqual(toggle(false).icon, toggle(true).icon, 'a shape cue too');
+  const back = tile(undefined, { action: 'sessions', openLabel: 'Website' });
+  assert.deepEqual(back.lines, ['Back', 'Website']);
+  const pane = {
+    target,
+    name: 'Job',
+    reportedApp: 'codex',
+    reportedStatus: 'idle',
+  };
+  for (const style of ['classic', 'signal']) {
+    for (const face of [live, toggle(true), toggle(false), back])
+      assert(
+        [...svg({ ...face, style }).matchAll(/font-size="(\d+)"/g)].every(
+          ([, size]) => Number(size) >= 20,
+        ),
+      );
+    for (const [action, held] of [
+      ['next', true],
+      ['banknext', true],
+      ['attention', false],
+      ['collapse', false],
+    ])
+      assert.equal(
+        svg(tile(pane, { action, style })).includes('id="hold-hint"'),
+        held,
+        action,
+      );
+  }
+});
+
+test('App control keys show the same captions and colours as Rex', () => {
+  const { keyFace } = require('../../src/app/key-face');
+  const config = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const pane = {
+    target,
+    name: 'Job',
+    reportedApp: 'codex',
+    reportedStatus: 'idle',
+  };
+  const slot = (block) => ({ session: 's', block });
+  const slots = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(slot);
+  const rex = (action, over = {}) =>
+    keyFace({
+      action,
+      scope: 'rex',
+      backendName: 'Rex',
+      offline: false,
+      now: 0,
+      contextStamp: '',
+      mode: 'unknown',
+      target: undefined,
+      bridge: { slots, agents: slots },
+      bank: 0,
+      gaps: 0,
+      config,
+      feedback: null,
+      notice: null,
+      pulse: () => 0,
+      ...over,
+    });
+  const same = (app, expected) => {
+    for (const field of ['lines', 'color', 'accent', 'icon'])
+      assert.deepEqual(app[field], expected[field], field);
+  };
+  for (const kind of ['waiting', 'error', 'done'])
+    for (const count of [1, 3])
+      same(
+        tile(pane, {
+          action: 'attention',
+          reason: kind,
+          attentionCount: count,
+        }),
+        rex('attention', { attention: { kind, count } }),
+      );
+  same(
+    tile(undefined, { action: 'banknext', banks: 2, offPage: 2 }),
+    rex('banknext'),
+  );
+  for (const gaps of [1, 2])
+    same(
+      tile(undefined, { action: 'collapse', gaps }),
+      rex('collapse', { gaps }),
+    );
+  same(
+    tile(undefined, { action: 'sessions', openLabel: 'Site' }),
+    rex('sessions', { openLabel: 'Site' }),
+  );
+  for (const grouped of [false, true]) {
+    const { color, accent, icon } = rex('groupSessions', { grouped });
+    const app = tile(undefined, { action: 'groupSessions', grouped });
+    assert.deepEqual([app.color, app.accent, app.icon], [color, accent, icon]);
+  }
+  const next = tile(pane, { action: 'next' });
+  assert.equal(next.accent, rex('next').accent);
+  assert.deepEqual(next.lines, ['Next agent', 'Job'], 'App names its target');
 });

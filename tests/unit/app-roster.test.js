@@ -287,3 +287,104 @@ test('unsupported destinations and invalid choices cannot partially replace a vi
   );
   assert.equal(roster.view, view);
 });
+
+function spaces(selected = 1) {
+  const input = snapshot(6, selected);
+  // Agents 1, 3 and 5 share one space; 2, 4 and 6 the other.
+  const place = (ref) => ({
+    ...ref,
+    space: Number(ref.pane.slice(1)) % 2 ? 'odd' : 'even',
+  });
+  for (const pane of input.panes) {
+    pane.target = place(pane.target);
+    pane.spaceName = pane.target.space === 'odd' ? ' Website ' : '';
+    pane.folderName = pane.target.space === 'odd' ? 'site' : 'infra';
+  }
+  input.selected = place(input.selected);
+  return input;
+}
+
+test('grouping lists spaces in stable order with a name, live count, urgent status and dot', () => {
+  const roster = new AppRoster();
+  roster.setGrouped(true);
+  assert.equal(roster.view.canGroup, false, 'nothing to toggle before a read');
+  const input = spaces();
+  input.panes[1].reportedStatus = 'nonsense';
+  input.panes[3].reportedStatus = 'Working';
+  let view = roster.observe(input);
+  const list = () =>
+    view.tiles.flatMap(({ space }) =>
+      space ? [[space.label, space.count, space.status, space.selected]] : [],
+    );
+  assert.deepEqual(list(), [
+    ['Website', 3, 'idle', true],
+    ['infra', 3, 'Working', false],
+  ]);
+  assert.equal(view.destinations['agent:0'], undefined);
+  assert.equal(view.destinations.next.target.pane, 'p2');
+  assert(Object.isFrozen(view.tiles[0].space));
+
+  input.panes.reverse();
+  for (const status of ['done', 'error', 'blocked']) {
+    input.panes[0].reportedStatus = status;
+    view = roster.observe(input);
+    assert.deepEqual(list()[1], ['infra', 3, status, false]);
+  }
+  input.panes = input.panes.filter((pane) => pane.target.space === 'odd');
+  view = roster.observe(input);
+  assert.deepEqual(list()[1], ['Space 2', 0, null, false]);
+  assert.throws(() => roster.openSpace('even'), /Request stale/);
+  assert.throws(() => roster.openSpace('missing'), /Request stale/);
+});
+
+test('an open space keeps gaps, follows a chosen agent and closes when Collapse empties it', () => {
+  const roster = new AppRoster();
+  const input = spaces();
+  roster.observe(input);
+  assert.throws(() => roster.openSpace('odd'), /Request stale/);
+  roster.setGrouped(true);
+  let view = roster.openSpace('even');
+  assert.equal(view.openLabel, 'infra');
+  assert.deepEqual(
+    view.tiles.map((tile) => tile.slot?.pane),
+    ['p2', 'p4', 'p6', undefined, undefined],
+  );
+  input.panes.splice(3, 1);
+  view = roster.observe(input);
+  assert.equal(view.tiles[1].slot.pane, 'p4');
+  assert.equal(view.tiles[1].pane, undefined);
+  assert.equal(roster.select(input.panes[2].target).openSpace, 'odd');
+  roster.openSpace('even');
+  input.panes = input.panes.filter((pane) => pane.target.space === 'odd');
+  assert.equal(roster.observe(input).openSpace, 'even');
+  view = roster.collapse();
+  assert.equal(view.openSpace, null);
+  assert.equal(view.canGroup, true, 'grouping can always be undone');
+  assert.equal(roster.setGrouped(false).canGroup, false);
+});
+
+test('Previous mirrors Next, wraps, and starts at the last agent from a shell', () => {
+  const roster = new AppRoster();
+  const input = snapshot(3);
+  assert.equal(roster.observe(input).destinations.previous.target.pane, 'p3');
+  input.selected = target(3);
+  assert.equal(roster.observe(input).destinations.previous.target.pane, 'p2');
+  input.panes[0].reportedStatus = null;
+  input.selected = target(1);
+  const view = roster.observe(input);
+  assert.equal(view.destinations.next.target.pane, 'p2');
+  assert.equal(view.destinations.previous.target.pane, 'p3');
+  const conditions = {
+    action: 'previous',
+    provider: 'codex',
+    name: 'Agent 3',
+    reason: null,
+    appSelection: paneKey(target(1)),
+    effectiveSelection: paneKey(target(1)),
+  };
+  const matches = () =>
+    matchesAppTarget(input, target(3), conditions, view.slots);
+  assert.equal(matches(), true);
+  input.panes.push({ ...input.panes[2], target: target(4) });
+  assert.equal(matches(), false, 'a new last agent supersedes it');
+});

@@ -50,6 +50,7 @@ test('selection feedback retains App provenance without inventing process identi
       {
         target: target(),
         folderName: 'DeckShep',
+        spaceName: 'Sample',
         reportedApp: 'codex',
         reportedStatus: 'idle',
         name: null,

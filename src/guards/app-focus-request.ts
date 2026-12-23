@@ -17,7 +17,7 @@ function validContext(
   ];
   return (
     !!context.conditions &&
-    ['tile', 'next', 'attention', 'calibration'].includes(
+    ['tile', 'next', 'previous', 'attention', 'calibration'].includes(
       context.conditions.action,
     ) &&
     typeof context.conditions.name === 'string' &&
@@ -84,16 +84,19 @@ export class AppFocusAuthority {
   issue(context: AppFocusContext): AppFocusPermit {
     const current = this.assertCurrent(context);
     // Revisions bind the displayed action. Only the controller supplies the
-    // stable order used to re-resolve that action on the sender's fresh view.
-    const slotOrder = current.slotOrder;
+    // stable order and the viewed agents used to re-resolve that action on the
+    // sender's fresh view.
+    const { slotOrder, viewed } = current;
     if (
-      (context.conditions.action === 'next' ||
-        context.conditions.action === 'attention') &&
+      ['next', 'previous', 'attention'].includes(context.conditions.action) &&
       !slotOrder?.length
     )
       throw Error('Request stale');
     const permit = Object.freeze({}) as AppFocusPermit;
-    this.#permits.set(permit, structuredClone({ ...context, slotOrder }));
+    this.#permits.set(
+      permit,
+      structuredClone({ ...context, slotOrder, viewed }),
+    );
     return permit;
   }
   begin(permit: AppFocusPermit): AppFocusLease {
@@ -114,6 +117,7 @@ export class AppFocusAuthority {
         slotOrder:
           context.slotOrder &&
           Object.freeze(context.slotOrder.map((ref) => Object.freeze(ref))),
+        viewed: context.viewed && Object.freeze(context.viewed),
         target: Object.freeze({ ...context.target }),
       }),
       check,

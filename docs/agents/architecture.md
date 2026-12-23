@@ -3,7 +3,6 @@
 Read this reference before changing module boundaries, event handling, rendering,
 key layout or backend/provider composition. Paths below are repository-relative.
 
-
 Two independent axes, composed only in `src/app` (ADR 0001):
 
 - **Terminal backends** (`src/terminals/{rex,herdr-tui,herdr-app}`, contract in
@@ -42,7 +41,8 @@ rows are conventions:
   `QUEUE_STALE_MS` (2000) is refused with "Press again".
 - `src/app/press-gesture.ts` turns key-down/key-up into `tap` or `hold`
   (`HOLD_MS` 450). A key with no hold action taps on key-down. A hold replaces
-  only the action and passes the same guards. No holds in the `herdr-app` scope.
+  only the action and passes the same guards. In the `herdr-app` scope the hold
+  also carries its own target, captured in the key's presentation.
 - Input reaches a terminal only through the guarded `deliver()` in
   `src/app/delivery.ts`, with a single-use permit and no retries (ADR 0002).
 - The Rex controller schedules focused settings reads. `src/app/rex-settings-observations.ts`
@@ -124,6 +124,17 @@ roster (`src/domain/omarchy.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
 (Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
 `attention` may focus a window, which the guard pipeline enforces.
+
+Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
+`AppRoster` owns the grouped flag and open space, so one frozen view still
+supplies faces and press capture; `src/domain/space-groups.ts` summarizes a
+space. `appAction` derives `space:N`, never a saved override, and reuses the
+`sessions` and `groupSessions` ControlIds for Back and the toggle. View and
+Collapse/Page keys include the open space in their stamp, so a view change
+rearms them and refuses queued presses. The preference stays out of
+`config.herdrApp`, whose digest identifies the App connection. The controller
+gives `AppRoster` the finished agents already seen (`CompletionDisplay`, keyed by
+pane); `matchesAppTarget` needs the same `viewed` set as the displayed ranking.
 
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and

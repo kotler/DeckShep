@@ -212,7 +212,7 @@ async function walkthrough(page, run, root, diagnostics = {}) {
     await waitForDot(claude);
     await test.step('Next and Attention select locally with focus consent off', async () => {
       await clickArmed(key(1, 0));
-      await waitLabel(key(1, 4), /Attention.*waiting.*Deck only/);
+      await waitLabel(key(1, 4), /^Waiting.*1 agent.*Deck only/);
       expect(await selected()).toBe(claude.target.pane);
       await clickArmed(key(1, 4));
       await waitLabel(key(1, 4), /^Empty key$/);
@@ -236,7 +236,7 @@ async function walkthrough(page, run, root, diagnostics = {}) {
             key(1, column),
             name === 'Next'
               ? /^Next agent(?!.*Deck only)/
-              : /^Attention(?!.*Deck only)/,
+              : /^Waiting(?!.*Deck only)/,
           );
           await clickArmed(key(1, column));
           if (name === 'Next')

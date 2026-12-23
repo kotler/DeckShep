@@ -12,6 +12,13 @@ preview artifacts use `-beta.N` release tags.
   backward. When upgrading, close OpenDeck and run the `profile` command: it now
   replaces an existing Omarchy profile and saves a backup. The key that returned to the previous window is removed. So is the Fixed and
   Dynamic toggle: agents keep their keys until Collapse, as in Rex.
+- Herdr App keys look like their Rex counterparts. Attention shows the kind and
+  how many agents need you instead of the next agent's name, Page counts agents
+  on other pages, Collapse counts gaps, live control keys are blue, and working,
+  waiting and newly finished agents pulse. The animation setting covers both
+  profiles.
+- In the Herdr App profile, a finished agent shows Ready once it has been
+  selected in Herdr for two seconds, and Attention stops counting it, as in Rex.
 
 ### Added
 
@@ -19,6 +26,14 @@ preview artifacts use `-beta.N` release tags.
   agent count and most urgent state.
 - Omarchy preview: agent status and Attention work in a Ghostty process with one
   terminal session.
+- Group the Herdr App agent row by space with the **Group by space** key on row
+  2, column 4 (off by default). Row 1 lists your spaces with their agent count
+  and most urgent state. Press one to see only its agents, **Back** to return,
+  and **Show all agents** to ungroup. Attention and Next agent still cover every
+  space and open the right one.
+- In the Herdr App profile, hold **Next agent** for the previous agent and
+  **Page** for the previous page, as in Rex. Both keys now act when you release
+  them.
 
 ### Fixed
 
