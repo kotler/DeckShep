@@ -16,8 +16,8 @@ Two independent axes, composed only in `src/app` (ADR 0001):
 
 Layers. `npm run deps` (`.dependency-cruiser.cjs`) enforces that domain imports
 nothing, guards import only domain, agents and terminals never import each
-other, app or plugin, and only plugin imports the Stream Deck SDK; the other
-rows are conventions:
+other, app or plugin, only plugin imports the Stream Deck SDK, and nothing outside
+`src/omarchy` and plugin imports Omarchy code; the other rows are conventions:
 
 | Layer | Holds | May import |
 | --- | --- | --- |
@@ -123,7 +123,11 @@ The Omarchy preview uses a shared controller (`src/app/window-controller.ts`) an
 roster (`src/domain/window-roster.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
 (Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
-`attention` may focus a window, which the guard pipeline enforces.
+`attention` may focus a window, which the guard pipeline enforces. The
+controller reaches the desktop only through its `WindowPort`, implemented by
+`src/omarchy/discovery.ts`. Another platform supplies its own port and scope, and
+`windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys
+can focus anything.
 
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and

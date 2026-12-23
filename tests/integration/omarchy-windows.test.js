@@ -49,6 +49,7 @@ function fixture() {
   };
   let clock = 0;
   const source = {
+    scope: 'omarchy',
     revision: 0,
     generation: 1,
     instance: 'test1',

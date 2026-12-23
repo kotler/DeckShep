@@ -112,6 +112,7 @@ export class WindowSource {
     apps: Awaited<ReturnType<DesktopApps['observe']>>;
   };
 
+  readonly scope = 'omarchy';
   readonly addresses = new Map<string, string>();
   constructor(
     readonly desktop: Hyprland,

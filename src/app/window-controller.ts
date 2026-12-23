@@ -1,7 +1,11 @@
 import type { TypedHostPort } from './host-frame';
 import { deliver } from './delivery';
 import { createPressGestures, type GestureKind } from './press-gesture';
-import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import {
+  GuardPipeline,
+  type GuardContext,
+  type WindowScope,
+} from '../guards/pipeline';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   WindowRoster,
@@ -27,12 +31,15 @@ const LOADING_DELAY_MS = 200;
 const CONTROL = '#233a50';
 const DIMMED = '#38414b';
 
+/** One platform's desktop: what is open, and how to focus it. */
 export interface WindowPort {
+  readonly scope: WindowScope;
   snapshot(): Promise<WindowObservation>;
   toggleGroups(expected: boolean, check: () => void): void;
   focus(target: WindowRef, beforeWrite: () => void): Promise<void>;
   readonly generation: number;
   readonly revision: number;
+  /** Window IDs by the address in a focus event. Empty without such events. */
   readonly addresses: ReadonlyMap<string, string>;
 }
 interface Intent {
@@ -550,11 +557,11 @@ export class WindowController {
     // A second press waits until the first one has finished.
     if (key.loadingAt !== undefined) return;
     const press = ({ action, target }: Intent): GuardContext => ({
-      scope: 'omarchy',
+      scope: this.source.scope,
       appearance: key.appearance,
       visibility: 0,
       generation: this.#generation,
-      backendKey: 'omarchy',
+      backendKey: this.source.scope,
       page: this.roster.page,
       stamp: String(face.revision),
       action,
@@ -601,11 +608,11 @@ export class WindowController {
     const guards = new GuardPipeline(
       () => ({
         visible: this.#online && this.#keys.get(key.id) === key,
-        scope: 'omarchy',
+        scope: this.source.scope,
         appearance: key.appearance,
         visibility: 0,
         generation: this.source.generation,
-        backendKey: 'omarchy',
+        backendKey: this.source.scope,
         page: this.roster.page,
         stamp: String(key.display?.revision),
       }),

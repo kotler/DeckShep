@@ -13,8 +13,11 @@ export interface CurrentPress {
   stamp: string;
 }
 export type GuardTarget = TargetRef | WindowRef;
+/** The profiles whose keys may focus a desktop window or chat. */
+const windowScopes = ['omarchy'] as const;
+export type WindowScope = (typeof windowScopes)[number];
 export type GuardContext = Omit<PressContext, 'scope' | 'target'> & {
-  scope: PressContext['scope'] | 'omarchy';
+  scope: PressContext['scope'] | WindowScope;
   target: PressContext['target'] | WindowRef;
 };
 const targetKey = (target: GuardTarget) =>
@@ -102,7 +105,7 @@ export class GuardPipeline {
       throw Error('Controller changed; no input sent');
     if (
       'stableId' in target &&
-      (context.scope !== 'omarchy' ||
+      (!windowScopes.some((scope) => scope === context.scope) ||
         !context.target ||
         targetKey(context.target) !== targetKey(target) ||
         !['tile', 'attention', 'next', 'previous'].includes(context.action))
