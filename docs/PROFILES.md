@@ -121,6 +121,8 @@ How it behaves:
   cannot read that for ChatGPT, the dot marks the Codex chat you last opened from
   the deck or sent a message in, and **Done** clears after you press its key or
   send another message.
+- Press **Attention** again to go to the next chat that needs you: first the
+  chats that ask a question or approval, then errors, then finished replies.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 

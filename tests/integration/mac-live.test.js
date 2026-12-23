@@ -122,7 +122,7 @@ function mac({ hooks = true } = {}) {
       else
         for (const label of Object.keys(ids.claude))
           f.session(label, {
-            lastFocusedAt: ids.claude[label] === id ? 5000 + ++saves : 1000,
+            lastFocusedAt: ids.claude[label] === id ? Date.now() : 1000,
           });
     },
     onOpen(provider, id) {

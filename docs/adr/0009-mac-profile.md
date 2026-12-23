@@ -16,12 +16,15 @@ stay unchanged.
   is the fallback.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
   chat records and does not ask for Accessibility permission.
-- **The dot follows the last known chat.** Claude records which session was
-  focused last. ChatGPT saves the view it reopens after a restart, which names
-  the thread on screen. This was found during the deck trial. DeckShep reads that
-  one value. If it cannot, the dot marks the chat last opened from the deck or
-  sent a message, whichever is newer. That guess never counts as proof that a
-  reply was seen.
+- **The dot follows the last known chat.** Claude records which session came
+  into view last, and nothing when a press opens one that is on screen already.
+  After such a press DeckShep takes Claude to show the chat it opened, once Claude
+  is in front and has recorded no other chat for a second. Chats side by side can
+  be recorded together, so either may be the one that was opened.
+  ChatGPT saves the view it reopens after a restart, which names the thread on
+  screen. This was found during the deck trial. DeckShep reads that one value. If
+  it cannot, the dot marks the chat last opened from the deck or sent a message,
+  whichever is newer. That guess never counts as proof that a reply was seen.
   The first version said **Chat requested** and set no dot. The owner changed
   this in the deck trial on 2026-12-23, so that both apps behave the same.
 - **Navigation only.** The profile grants no provider input capability. Jumps use

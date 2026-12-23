@@ -44,16 +44,18 @@ export class ClaudeChats implements ChatReader {
       .map(({ session }) => session)
       .filter((session) => !session.isArchived);
     return {
-      chats: sessions.map(({ sessionId, title, cwd, lastActivityAt }) => ({
-        id: sessionId,
-        label: chatLabel(title, cwd),
-        activeAt: lastActivityAt,
+      chats: sessions.map((session) => ({
+        id: session.sessionId,
+        label: chatLabel(session.title, session.cwd),
+        activeAt: session.lastActivityAt,
+        shownAt: session.lastFocusedAt,
       })),
       // A record we cannot read may name a newer focus than the ones we can.
       shown:
         focusedAt && !latest.session.isArchived && unreadableAt < focusedAt
           ? latest.session.sessionId
           : null,
+      shownAt: Math.max(focusedAt, unreadableAt),
     };
   }
   /** Files are replaced whole, so an unchanged file keeps its parsed fields. */

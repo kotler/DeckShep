@@ -75,7 +75,7 @@ These come from read-only checks on one Mac on 2026-12-22, with ChatGPT 26.1218.
 | The ChatGPT app's bundle ID is `com.openai.codex` (team `2DC432GLL2`). Claude's is `com.anthropic.claudefordesktop` (team `Q6L2SF6YDW`). | |
 | Claude's app code accepts `claude://code/continue?session=<id>` for a specific session. | Split views and several windows. The right chat opened in all four scenes. |
 | ChatGPT's app code builds `codex://threads/<id>` links. | Several windows. The right thread opened in all four scenes. |
-| Claude keeps a local record per Code session, and its code saves a new `lastFocusedAt` when a session becomes visible. In the trial it changed only for the opened chat, within 1.7 seconds. | Split views |
+| Claude keeps a local record per Code session, and its code saves a new `lastFocusedAt` when a session becomes visible. In the trial it changed only for the opened chat, within 1.7 seconds. Opening a chat that is already on screen saves nothing, as found on the deck on 2026-12-23. | Whether another view covers the chat |
 | The protocol schema bundled with ChatGPT gives `thread/list` a name, folder, times, status and originator per thread, with a filter for archived ones. It names no selected thread, but the app saves the view on screen, as found in the [deck trial](../validation/2026-12-23-mac-profile-deck.md). | Which server DeckShep should ask, since each one may know different threads |
 | Agent workers run under each app: Claude's through its `disclaimer` helper, Codex's under the app or one of its helper processes. | Failed turns, interrupts and subagents. Prompts, questions, approvals and finished replies all reached the right chat. |
 | macOS reports the frontmost app without a permission prompt. | |

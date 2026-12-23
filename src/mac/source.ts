@@ -18,6 +18,12 @@ import type { MacSystem, RunningApp } from './system';
 /** A chat without recent activity has no key. */
 const RECENT_MS = 24 * 60 * 60 * 1000;
 const INSTANCE = 'mac';
+/** How long an app has to record the chat that a press brought into view. */
+const SETTLE_MS = 1000;
+/** Chats recorded this close together came into view together. */
+const TOGETHER_MS = 500;
+/** An app that comes forward later than this did not do so for the press. */
+const PRESS_MS = 4000;
 const links: Record<WindowProvider, string> = {
   claude: 'claude://code/continue?session=',
   codex: 'codex://threads/',
@@ -60,7 +66,10 @@ export class MacSource implements WindowPort {
   /** The chat keys each running app had when its list last worked. */
   #listed = new Map<string, string[]>();
   /** The chat last opened from the deck in each app. */
-  readonly #opened = new Map<WindowProvider, { id: string; at: number }>();
+  readonly #opened = new Map<
+    WindowProvider,
+    { id: string; at: number; settled?: boolean; before?: string | null }
+  >();
   constructor(
     private readonly settings: MacSettingsPort,
     private readonly system: MacSystem,
@@ -126,7 +135,8 @@ export class MacSource implements WindowPort {
       });
       const chatKey = (conversation: string) =>
         selectionId({ instance: INSTANCE, stableId: provider, conversation });
-      const shown = list?.shown ? chatKey(list.shown) : undefined;
+      const conversation = this.shown(app, list);
+      const shown = conversation ? chatKey(conversation) : undefined;
       if (shown) displayed.set(provider, shown);
       if (app.front) active = shown ?? provider;
       const before = this.#listed.get(launch);
@@ -181,6 +191,23 @@ export class MacSource implements WindowPort {
       unmatched: 0,
     };
   }
+  /** Claude records a chat when it comes into view, not when it is selected.
+   * Chats side by side can be recorded at once, in any order. A chat that is on
+   * screen already is not recorded when a press opens it: if Claude came forward
+   * and recorded no other chat since, it shows the one that was opened. */
+  private shown({ provider, front }: RunningApp, list?: ChatList) {
+    const opened = this.#opened.get(provider);
+    if (!opened || list?.shownAt === undefined) return list?.shown;
+    const own = list.chats.find(({ id }) => id === opened.id)?.shownAt ?? 0;
+    if (list.shownAt >= opened.at)
+      return own >= opened.at && list.shownAt - own < TOGETHER_MS
+        ? opened.id
+        : list.shown;
+    const age = this.now() - opened.at;
+    if (front && age >= SETTLE_MS && age <= PRESS_MS) opened.settled = true;
+    const known = opened.settled ? opened.id : opened.before;
+    return list.chats.some(({ id }) => id === known) ? known : list.shown;
+  }
   /** The chat last opened from the deck or sent a message, whichever is newer. */
   private lastUsed(
     provider: WindowProvider,
@@ -210,6 +237,7 @@ export class MacSource implements WindowPort {
       throw Error('App changed');
     const { provider } = view.app;
     let link: string | undefined;
+    let before: string | null | undefined;
     if (target.conversation) {
       const id = desktopConversation[provider].parse(target.conversation);
       // A stale link takes the user away from what they were reading.
@@ -223,6 +251,7 @@ export class MacSource implements WindowPort {
         list.shown !== view.list.shown
       )
         throw Error('Chat changed');
+      before = this.shown(view.app, list);
       link = links[provider] + id;
     }
     // The reason for the press, such as an approval, may be over. The key may
@@ -247,8 +276,13 @@ export class MacSource implements WindowPort {
     )
       throw Error('Desktop changed');
     beforeWrite();
+    const at = this.now();
     await this.system.open(app, link);
     if (target.conversation)
-      this.#opened.set(provider, { id: target.conversation, at: this.now() });
+      this.#opened.set(provider, {
+        id: target.conversation,
+        at,
+        before,
+      });
   };
 }
