@@ -15,8 +15,8 @@ Two independent axes, composed only in `src/app` (ADR 0001):
 
 Layers. `npm run deps` (`.dependency-cruiser.cjs`) enforces that domain imports
 nothing, guards import only domain, agents and terminals never import each
-other, app or plugin, only plugin imports the Stream Deck SDK, and nothing outside
-`src/omarchy` and plugin imports Omarchy code; the other rows are conventions:
+other, app or plugin, only plugin imports the Stream Deck SDK, and only plugin
+imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 
 | Layer | Holds | May import |
 | --- | --- | --- |
@@ -128,6 +128,15 @@ controller reaches the desktop only through its `WindowPort`, implemented by
 `src/omarchy/discovery.ts`. Another platform supplies its own port and scope, and
 `windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys
 can focus anything.
+
+`src/mac` is the Mac profile's port (ADR 0009). No profile or entry point uses it
+yet. `system.ts` finds the running, signed desktop apps and opens links.
+`claude-chats.ts` and `codex-chats.ts` read only the fields named in
+`src/schemas/mac.ts`, and only with that app's **Show chats** consent. Codex's
+`title` column repeats the first prompt, so never read it. `source.ts` turns both
+into keys. Claude's last reported chat may be covered by another view, so a press
+always opens the link (`reopens`). Codex reports no chat, so its jumps count as
+requested once the app is in front (`unconfirmed`).
 
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still

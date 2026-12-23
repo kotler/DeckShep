@@ -1,0 +1,568 @@
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+const { ClaudeChats } = require('../../src/mac/claude-chats');
+const { CodexChats } = require('../../src/mac/codex-chats');
+const { LaunchServices } = require('../../src/mac/system');
+const { MacSource } = require('../../src/mac/source');
+const { WindowController } = require('../../src/app/window-controller');
+
+const HOUR = 3600e3,
+  NOW = 1.8e12;
+const thread = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+let root;
+beforeEach(() => {
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-source-'));
+});
+afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+function record(name, fields = {}, account = 'account/org') {
+  const file = path.join(root, account, `local_${name}.json`);
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(
+    file,
+    typeof fields === 'string'
+      ? fields
+      : JSON.stringify({
+          sessionId: 'local_' + name,
+          title: 'Chat ' + name,
+          cwd: '/work/' + name,
+          isArchived: false,
+          lastActivityAt: NOW,
+          lastFocusedAt: 1000,
+          ...fields,
+        }),
+    { mode: 0o600 },
+  );
+  return file;
+}
+const labels = ({ chats }) => chats.map(({ label }) => label).sort();
+
+test('Claude chats come from local records, without the fields DeckShep does not use', async () => {
+  record('a', { lastFocusedAt: 3000, postTurnSummary: { text: 'private' } });
+  record('b', { title: '  ', lastFocusedAt: undefined });
+  record('c', { isArchived: true });
+  record('d', { title: 'Tidy\u202e\u0007 up' });
+  fs.writeFileSync(path.join(root, 'account/org/index.json'), '{}');
+  const list = await new ClaudeChats(root).list();
+  assert.deepEqual(labels(list), ['Chat a', 'Tidy up', 'b']);
+  assert.equal(list.shown, 'local_a');
+  assert.doesNotMatch(JSON.stringify(list), /private|work/);
+});
+
+test('only the Claude account in use is listed, since other chats cannot open', async () => {
+  record('mine', { lastFocusedAt: 5000 });
+  record('other', { lastFocusedAt: 4000 }, 'account-2/org');
+  assert.deepEqual(labels(await new ClaudeChats(root).list()), ['Chat mine']);
+});
+
+test('no Claude chat is shown when the evidence is archived, missing or unreadable', async () => {
+  const chats = new ClaudeChats(root);
+  record('a', { lastFocusedAt: 3000 });
+  const archived = record('b', { isArchived: true, lastFocusedAt: 4000 });
+  assert.equal((await chats.list()).shown, null);
+  fs.rmSync(archived);
+  assert.equal((await chats.list()).shown, 'local_a');
+  // A record we never read may be the one on screen, unless it is older.
+  const broken = record('c', '{');
+  assert.equal((await chats.list()).shown, null);
+  fs.utimesSync(broken, 2, 2);
+  assert.equal((await chats.list()).shown, 'local_a');
+});
+
+test('a Claude record that is being replaced keeps its last contents', async () => {
+  const chats = new ClaudeChats(root);
+  record('a', { lastFocusedAt: 3000 });
+  await chats.list();
+  record('a', '{"sessionId":');
+  assert.deepEqual(await chats.list(), {
+    chats: [{ id: 'local_a', label: 'Chat a', activeAt: NOW }],
+    shown: 'local_a',
+  });
+  record('a', { title: 'Renamed' });
+  assert.deepEqual(labels(await chats.list()), ['Renamed']);
+});
+
+test('Claude records in a new format, or that are not plain files, are refused', async () => {
+  await assert.rejects(new ClaudeChats(path.join(root, 'none')).list());
+  record('a', { isArchived: undefined });
+  await assert.rejects(new ClaudeChats(root).list(), /unavailable/);
+  const real = path.join(root, 'elsewhere.json');
+  fs.renameSync(record('b'), real);
+  fs.symlinkSync(real, path.join(root, 'account/org/local_b.json'));
+  await assert.rejects(new ClaudeChats(root).list(), /unavailable/);
+  record('wrong-name', { sessionId: 'local_other' });
+  await assert.rejects(new ClaudeChats(root).list(), /unavailable/);
+});
+
+const sqlite = '/usr/bin/sqlite3';
+function database(version, rows) {
+  const columns =
+    'id, name, title, cwd, archived, source, originator, thread_source, attached_thread_parent_id, recency_at_ms';
+  const value = (v) =>
+    v === null ? 'null' : typeof v === 'number' ? v : `'${v}'`;
+  execFileSync(sqlite, [
+    '-batch',
+    '-init',
+    '/dev/null',
+    path.join(root, `state_${version}.sqlite`),
+    `create table threads (${columns});` +
+      rows
+        .map((row, n) => {
+          const r = {
+            id: thread(n),
+            name: null,
+            title: 'private first prompt',
+            cwd: '/work/folder' + n,
+            archived: 0,
+            source: 'vscode',
+            originator: 'Codex Desktop',
+            thread_source: 'user',
+            attached_thread_parent_id: null,
+            recency_at_ms: NOW - n,
+            ...row,
+          };
+          return `insert into threads values (${columns
+            .split(', ')
+            .map((c) => value(r[c]))
+            .join(',')});`;
+        })
+        .join(''),
+  ]);
+}
+
+test(
+  'Codex lists the desktop app’s own threads and never the first prompt',
+  { skip: !fs.existsSync(sqlite) && 'needs sqlite3' },
+  async () => {
+    database(4, [{ name: 'Out of date' }]);
+    database(5, [
+      { name: 'Named' },
+      {},
+      { name: 'Archived', archived: 1 },
+      { name: 'Helper', source: '{"subagent":{}}' },
+      { name: 'Review', thread_source: 'guardian_review' },
+      { name: 'Terminal', originator: 'codex-tui' },
+      { name: 'Child', attached_thread_parent_id: thread(0) },
+      { name: 'Handoff', originator: 'codex_work_desktop' },
+      { name: 'Old app', thread_source: null },
+    ]);
+    const list = await new CodexChats(root).list();
+    assert.deepEqual(
+      list.chats.map(({ label }) => label),
+      ['Named', 'folder1', 'Handoff', 'Old app'],
+    );
+    assert.equal(list.chats[0].activeAt, NOW);
+    assert.equal(list.shown, null);
+    assert.doesNotMatch(JSON.stringify(list), /private/);
+  },
+);
+
+test('Codex records that are missing or in a new format are refused', async () => {
+  const answer = (output) => new CodexChats(root, async () => output).list();
+  await assert.rejects(answer('[]'), /ENOENT/);
+  fs.writeFileSync(path.join(root, 'state_5.sqlite'), '');
+  assert.deepEqual((await answer('')).chats, []);
+  await assert.rejects(answer('[{"id":"x"}]'), /Invalid/);
+  await assert.rejects(answer('no such column'), /Invalid/);
+});
+
+const claudeEntry = (serial, app = 'Claude') =>
+  `"Claude" ASN:0x0-0x${serial}: \n    bundleID="com.anthropic.claudefordesktop"\n    bundle path="/Applications/${app}.app"\n    executable path=[ NULL ] \n    pid = 10 !cgsConnection type=[ NULL ] \n\n`;
+const codexEntry =
+  '[ NULL ]  ASN:0x0-0x2: \n    bundleID="com.openai.codex"\n    bundle path="/Applications/ChatGPT.app"\n    pid = 20 !signalled\n\n';
+function services({ entries, front = 'ASN:0x0-0x9:', unsigned }) {
+  const calls = [];
+  const run = async (file, args) => {
+    calls.push([path.basename(file), ...args]);
+    if (file.endsWith('codesign') && args.at(-1) === unsigned)
+      throw Error('App unverified');
+    if (args[0] === 'front')
+      return [
+        front,
+        ...entries.map((entry) => /ASN:[^:]+/.exec(entry)[0] + '-"App":'),
+        '',
+      ].join('\n');
+    return args[0] === 'info' ? entries.join('') : '';
+  };
+  return { calls, system: new LaunchServices(run) };
+}
+
+test('running apps come from LaunchServices and must carry their publisher’s signature', async () => {
+  const f = services({
+    entries: [claudeEntry(1), codexEntry],
+    front: 'ASN:0x0-0x1:',
+  });
+  const apps = await f.system.apps();
+  assert.deepEqual(apps, [
+    {
+      provider: 'claude',
+      launch: '0x0-0x1/10',
+      path: '/Applications/Claude.app',
+      front: true,
+    },
+    {
+      provider: 'codex',
+      launch: '0x0-0x2/20',
+      path: '/Applications/ChatGPT.app',
+      front: false,
+    },
+  ]);
+  const checks = () => f.calls.filter(([name]) => name === 'codesign');
+  assert.equal(checks().length, 2);
+  assert.match(checks()[0].join(' '), /anchor apple generic.*Q6L2SF6YDW/);
+  assert.match(checks()[1].join(' '), /anchor apple generic.*2DC432GLL2/);
+  await f.system.apps();
+  assert.equal(checks().length, 2);
+  await f.system.open(apps[0], 'claude://code');
+  await f.system.open(apps[1]);
+  assert.deepEqual(f.calls.slice(-2), [
+    ['open', '-a', '/Applications/Claude.app', 'claude://code'],
+    ['open', '-a', '/Applications/ChatGPT.app'],
+  ]);
+});
+
+test('an app counts as in front only when macOS names it', async () => {
+  for (const front of ['ASN:0x0-0x9:', '[ NULL ] ', '']) {
+    const { system } = services({
+      entries: [claudeEntry(1).replace(': \n', ': (in front) \n'), codexEntry],
+      front,
+    });
+    const apps = await system.apps();
+    assert.deepEqual(
+      apps.map((app) => app.front),
+      [false, false],
+    );
+  }
+});
+
+test('closed, unsigned and duplicate apps are left out', async () => {
+  const providers = async (options) =>
+    (await services(options).system.apps()).map(({ provider }) => provider);
+  assert.deepEqual(await providers({ entries: [] }), []);
+  assert.deepEqual(
+    await providers({
+      entries: [claudeEntry(1), codexEntry],
+      unsigned: '/Applications/Claude.app',
+    }),
+    ['codex'],
+  );
+  assert.deepEqual(
+    await providers({
+      entries: [claudeEntry(1), claudeEntry(3, 'Copy'), codexEntry],
+    }),
+    ['codex'],
+  );
+});
+
+/** Two running apps behind the real source, controller and guards. */
+function deck({ showChats = { claude: true, codex: true } } = {}) {
+  let clock = 0;
+  const frames = new Map(),
+    opened = [],
+    reads = [];
+  const chat = (id, label, age) => ({
+    id,
+    label,
+    activeAt: NOW - age * HOUR,
+  });
+  const f = {
+    frames,
+    opened,
+    reads,
+    settings: { groupByApp: false, showChats },
+    apps: ['claude', 'codex'].map((provider) => ({
+      provider,
+      launch: provider + '-1',
+      path: `/Applications/${provider}.app`,
+      front: false,
+    })),
+    lists: {
+      claude: {
+        chats: [
+          chat('local_a', 'Alpha', 1),
+          chat('local_b', 'Beta', 3),
+          chat('local_old', 'Old', 25),
+        ],
+        shown: 'local_a',
+      },
+      codex: {
+        chats: [chat(thread(1), 'Gamma', 2), chat(thread(2), 'Delta', 4)],
+        shown: null,
+      },
+    },
+    /** What the app does with a link. The test decides how it reports it. */
+    onOpen(app, link) {
+      f.front(app.provider);
+      if (app.provider === 'claude' && link)
+        f.lists.claude = {
+          ...f.lists.claude,
+          shown: link.split('session=')[1],
+        };
+    },
+    front(provider) {
+      f.apps = f.apps.map((app) => ({
+        ...app,
+        front: app.provider === provider,
+      }));
+    },
+    beforeApps() {},
+  };
+  const reader = (provider) => ({
+    list: async () => {
+      reads.push(provider);
+      if (!f.lists[provider]) throw Error('unreadable');
+      return f.lists[provider];
+    },
+  });
+  f.source = new MacSource(
+    {
+      read: () => structuredClone(f.settings),
+      setGroupByApp: (value) => {
+        f.settings.groupByApp = value;
+      },
+    },
+    {
+      apps: async () => {
+        f.beforeApps();
+        return f.apps;
+      },
+      open: async (app, link) => {
+        opened.push(link ?? app.path);
+        f.onOpen(app, link);
+      },
+    },
+    { claude: reader('claude'), codex: reader('codex') },
+    () => NOW,
+  );
+  f.source.confirmWithin = 400;
+  f.app = new WindowController(
+    f.source,
+    {
+      deliver(frame) {
+        if (frame.event === 'setImage')
+          frames.set(
+            Number(frame.context),
+            Buffer.from(frame.payload.image.split(',')[1], 'base64').toString(),
+          );
+      },
+    },
+    () => clock,
+  );
+  for (let k = 0; k < 10; k++) f.app.appear(String(k), k);
+  f.wait = (ms) => (clock += ms);
+  f.tap = async (k) => {
+    clock += 351;
+    f.app.keyDown(String(k));
+    await f.app.keyUp(String(k));
+  };
+  f.text = (k) =>
+    [...frames.get(k).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+  f.titles = () => [0, 1, 2, 3, 4].map((k) => f.text(k)[0]);
+  f.selected = () => f.app.roster.at(f.app.roster.snapshot.active)?.project;
+  return f;
+}
+const claudeLink = (id) => 'claude://code/continue?session=' + id;
+const codexLink = (n) => 'codex://threads/' + thread(n);
+
+test('each recent chat gets a key, the last used first, and keeps its place', async () => {
+  const f = deck();
+  await f.app.refresh();
+  assert.deepEqual(f.titles().slice(0, 4), ['Alpha', 'Gamma', 'Beta', 'Delta']);
+  assert.equal(f.selected(), undefined);
+  f.lists.claude.chats[1].activeAt = NOW;
+  f.front('claude');
+  await f.app.refresh();
+  assert.deepEqual(f.titles().slice(0, 4), ['Alpha', 'Gamma', 'Beta', 'Delta']);
+  assert.equal(f.selected(), 'Alpha');
+  // A chat that stops qualifying leaves a gap for Collapse.
+  f.lists.claude.chats[0].activeAt = NOW - 25 * HOUR;
+  await f.app.refresh();
+  assert.match(f.titles()[0], /Closed/);
+  await f.tap(7);
+  assert.deepEqual(f.titles().slice(0, 3), ['Gamma', 'Beta', 'Delta']);
+  assert.deepEqual(f.opened, []);
+});
+
+test('without consent an app has one key and its records are not read', async () => {
+  const f = deck({ showChats: { claude: false, codex: false } });
+  await f.app.refresh();
+  assert.deepEqual(f.titles().slice(0, 2), ['Claude app', 'Codex app']);
+  await f.tap(1);
+  assert.deepEqual(f.opened, ['/Applications/codex.app']);
+  assert.equal(f.selected(), 'Desktop');
+  assert.deepEqual(f.text(1).slice(0, 1), ['Codex app']);
+  assert.deepEqual(f.reads, []);
+});
+
+test('an app whose list never worked, or is empty, has one key', async () => {
+  const f = deck();
+  f.lists.claude = undefined;
+  f.lists.codex.chats = [];
+  await f.app.refresh();
+  assert.deepEqual(f.titles().slice(0, 2), ['Claude app', 'Codex app']);
+});
+
+test('chat keys stay, unavailable, when a working list stops responding', async () => {
+  const f = deck();
+  await f.app.refresh();
+  const { claude } = f.lists;
+  f.lists.claude = undefined;
+  await f.app.refresh();
+  await f.app.refresh();
+  assert.match(f.titles()[0], /Unmatched/);
+  assert.equal(f.titles()[1], 'Gamma');
+  await f.tap(0);
+  assert.deepEqual(f.opened, []);
+  assert.equal(f.app.roster.gaps, 0);
+  f.lists.claude = claude;
+  await f.app.refresh();
+  assert.deepEqual(f.titles().slice(0, 4), ['Alpha', 'Gamma', 'Beta', 'Delta']);
+  // Closing the app closes its keys.
+  f.apps = f.apps.filter(({ provider }) => provider === 'codex');
+  await f.app.refresh();
+  assert.equal(f.app.roster.gaps, 2);
+});
+
+test('a Claude jump is confirmed once Claude reports the chat', async () => {
+  const f = deck();
+  await f.app.refresh();
+  const report = f.onOpen;
+  // Claude comes forward on its old chat, then reports the new one.
+  f.onOpen = (app, link) => {
+    f.front('claude');
+    setTimeout(() => report(app, link), 100);
+  };
+  await f.tap(2);
+  assert.deepEqual(f.opened, [claudeLink('local_b')]);
+  assert.equal(f.selected(), 'Beta');
+  assert.equal(f.text(2)[0], 'Beta');
+});
+
+test('a Claude jump without a report, or to another chat, is not confirmed', async () => {
+  for (const shown of ['local_a', 'local_old']) {
+    const f = deck();
+    await f.app.refresh();
+    f.onOpen = () => {
+      f.front('claude');
+      f.lists.claude = { ...f.lists.claude, shown };
+    };
+    await f.tap(2);
+    assert.equal(f.opened.length, 1);
+    assert.deepEqual(f.text(2).slice(0, 2), ['Focus', 'unknown'], shown);
+  }
+});
+
+test('the chat Claude last reported is opened again, as another view may cover it', async () => {
+  const f = deck();
+  f.front('claude');
+  await f.app.refresh();
+  assert.equal(f.selected(), 'Alpha');
+  await f.tap(0);
+  assert.deepEqual(f.opened, [claudeLink('local_a')]);
+  assert.equal(f.text(0)[0], 'Alpha');
+});
+
+test('a Codex jump says it was requested, sets no dot, and Next continues from it', async () => {
+  const f = deck();
+  await f.app.refresh();
+  await f.tap(1);
+  assert.deepEqual(f.opened, [codexLink(1)]);
+  assert.deepEqual(f.text(1).slice(0, 2), ['Chat', 'requested']);
+  assert.equal(f.selected(), undefined);
+  f.wait(1300);
+  // Already in front, so only the request itself can be reported.
+  await f.tap(3);
+  assert.deepEqual(f.text(3).slice(0, 2), ['Chat', 'requested']);
+  await f.tap(1);
+  await f.tap(5);
+  assert.deepEqual(f.opened.slice(-2), [codexLink(1), claudeLink('local_b')]);
+  assert.equal(f.selected(), 'Beta');
+  await f.tap(5);
+  assert.equal(f.opened.at(-1), codexLink(2));
+});
+
+test('a Codex jump that never brings the app forward is not reported as requested', async () => {
+  const f = deck();
+  await f.app.refresh();
+  f.onOpen = () => {};
+  await f.tap(1);
+  assert.deepEqual(f.text(1).slice(0, 2), ['Focus', 'unknown']);
+});
+
+test('nothing opens when the chat or desktop changes during a press', async () => {
+  const claude = (f, fields) =>
+    (f.lists.claude = { ...f.lists.claude, ...fields });
+  const changes = {
+    archived: (f) => claude(f, { chats: f.lists.claude.chats.slice(0, 1) }),
+    'another chat shown': (f) => claude(f, { shown: 'local_old' }),
+    unreadable: (f) => (f.lists.claude = undefined),
+    quit: (f) => (f.apps = f.apps.slice(1)),
+    restarted: (f) =>
+      (f.apps = [{ ...f.apps[0], launch: 'claude-2' }, f.apps[1]]),
+    'other app in front': (f) => f.front('codex'),
+    'consent withdrawn': (f) => (f.settings.showChats.claude = false),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    const f = deck();
+    await f.app.refresh();
+    const { snapshot } = f.source;
+    // The press takes its own reading first; the change lands after that.
+    f.source.snapshot = async function () {
+      const result = await snapshot.call(this);
+      change(f);
+      return result;
+    };
+    await f.tap(2);
+    assert.deepEqual(f.opened, [], name);
+    assert.deepEqual(f.text(2).slice(0, 2), ['Press', 'again'], name);
+  }
+});
+
+test('a Mac press keeps the arming, stale-press and single-use protections', async () => {
+  const f = deck();
+  await f.app.refresh();
+  f.app.keyDown('2');
+  await f.app.keyUp('2');
+  assert.deepEqual(f.opened, [], 'pressed before the key was armed');
+  const { focus } = f.source;
+  f.source.focus = (target, check) =>
+    focus(target, () => {
+      f.wait(2001);
+      check();
+    });
+  await f.tap(2);
+  assert.deepEqual(f.opened, [], 'the press waited too long');
+  let refused;
+  f.source.focus = (target, check) =>
+    focus(target, () => {
+      check();
+      assert.throws(check, /expired/);
+      refused = true;
+    });
+  await f.tap(2);
+  assert.ok(refused);
+  assert.equal(f.opened.length, 1);
+});
+
+test('a restarted app needs a new press', async () => {
+  const f = deck();
+  await f.app.refresh();
+  f.wait(351);
+  f.app.keyDown('2');
+  f.apps = [{ ...f.apps[0], launch: 'claude-2' }, f.apps[1]];
+  await f.app.keyUp('2');
+  assert.deepEqual(f.opened, []);
+});
+
+test('grouping by app is saved through the settings', async () => {
+  const f = deck();
+  await f.app.refresh();
+  await f.tap(8);
+  assert.equal(f.settings.groupByApp, true);
+  assert.deepEqual(f.titles().slice(0, 2), ['Claude', 'Codex']);
+  assert.throws(() => f.source.toggleGroups(false, () => {}), /changed/);
+});

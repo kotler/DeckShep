@@ -14,7 +14,7 @@ export interface CurrentPress {
 }
 export type GuardTarget = TargetRef | WindowRef;
 /** The profiles whose keys may focus a desktop window or chat. */
-const windowScopes = ['omarchy'] as const;
+const windowScopes = ['omarchy', 'mac'] as const;
 export type WindowScope = (typeof windowScopes)[number];
 export type GuardContext = Omit<PressContext, 'scope' | 'target'> & {
   scope: PressContext['scope'] | WindowScope;

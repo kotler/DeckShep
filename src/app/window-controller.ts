@@ -41,6 +41,11 @@ export interface WindowPort {
   readonly revision: number;
   /** Window IDs by the address in a focus event. Empty without such events. */
   readonly addresses: ReadonlyMap<string, string>;
+  /** How long an app may take to report a jump, when longer than usual. */
+  readonly confirmWithin?: number;
+  /** The active chat is the app's last report, which another of its views may
+   * cover, so a press opens that chat again. */
+  readonly reopens?: boolean;
 }
 interface Intent {
   action: string;
@@ -66,6 +71,8 @@ interface Jump {
   to: string;
   window: string;
   via?: string;
+  /** Reaching the window is all that can be observed. */
+  anyChat: boolean;
   observed: boolean;
   interrupted: boolean;
   passed?: string;
@@ -177,8 +184,7 @@ export class WindowController {
     if (
       jump?.sent &&
       !jump.interrupted &&
-      (id === jump.to ||
-        (jump.to === jump.window && id?.split('/')[0] === jump.window))
+      (id === jump.to || (jump.anyChat && id?.split('/')[0] === jump.window))
     )
       jump.observed = true;
     else if (jump?.sent && !jump.observed && id === jump.via) {
@@ -661,15 +667,22 @@ export class WindowController {
         return this.drawAll();
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
+    const to = selectionId(target),
+      front = this.#active?.split('/')[0] === target.stableId;
+    // The app cannot say which chat it opened, so only its window is checked.
+    const requested =
+      !!target.conversation && !!r.snapshot.unconfirmed?.has(target.stableId);
+    const anyChat = requested || !target.conversation;
     const jump: Jump = {
-      to: selectionId(target),
+      to,
       window: target.stableId,
       via:
-        target.conversation && this.#active?.split('/')[0] !== target.stableId
+        target.conversation && !front
           ? (r.snapshot.displayed?.get(target.stableId) ?? target.stableId)
           : undefined,
+      anyChat,
       sent: false,
-      observed: false,
+      observed: anyChat ? front : this.#active === to,
       interrupted: false,
     };
     this.#jump = jump;
@@ -678,7 +691,7 @@ export class WindowController {
       ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
       : undefined;
     try {
-      if (jump.to !== this.#active) {
+      if (jump.to !== this.#active || this.source.reopens) {
         await deliver(guards, press, target, this.source.generation, (permit) =>
           this.source.focus(target, () => {
             check();
@@ -694,9 +707,10 @@ export class WindowController {
         if (!jump.sent) throw Error('Focus unknown');
       }
       let fresh = await this.refresh(true);
-      const deadline = performance.now() + 1000;
+      const { confirmWithin } = this.source;
+      const deadline = performance.now() + (confirmWithin ?? 1000);
       while (
-        target.conversation &&
+        (target.conversation || confirmWithin) &&
         fresh &&
         jump.sent &&
         !jump.interrupted &&
@@ -710,9 +724,9 @@ export class WindowController {
       }
       if (
         !fresh ||
-        (target.conversation
-          ? this.#active !== jump.to
-          : this.#active?.split('/')[0] !== jump.window) ||
+        (jump.anyChat
+          ? this.#active?.split('/')[0] !== jump.window
+          : this.#active !== jump.to) ||
         (jump.sent && !jump.observed) ||
         (target.conversation &&
           (!binding ||
@@ -733,6 +747,10 @@ export class WindowController {
               slot.id.split('/')[0] === jump.window),
         );
         if (shown) r.reveal(shown.id, true);
+      }
+      if (requested) {
+        r.lastAgent = jump.to;
+        this.notice(key, 'Chat requested');
       }
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
