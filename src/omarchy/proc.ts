@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { WindowProvider } from '../domain/omarchy';
 import type { readConfig } from './files';
+import { parse } from '../schemas';
 
 export const footTag = /^deckshep-[0-9a-f]{32}$/;
 export function firstBytes(file: string, max: number): Buffer {
@@ -170,12 +171,23 @@ export class Procfs {
     }
     return argv.slice(1);
   }
-  private tag(pid: number): string {
+  /** One named variable. The rest of the environment is private. */
+  private variable(pid: number, name: string): string {
     const entry = firstBytes(this.file(pid, 'environ'), 256 * 1024)
       .toString()
       .split('\0')
-      .find((v) => v.startsWith('DECKSHEP_FOOT_TAG='));
-    const tag = entry?.slice('DECKSHEP_FOOT_TAG='.length) ?? '';
+      .find((v) => v.startsWith(name + '='));
+    return entry?.slice(name.length + 1) ?? '';
+  }
+  /** The Claude app hands its worker the command line in the environment. */
+  packedArgs(pid: number): string[] {
+    return parse(
+      'omarchyPackedArgs',
+      Buffer.from(this.variable(pid, 'CLAUDE_CODE_ARGS_FROM_ENV')),
+    );
+  }
+  private tag(pid: number): string {
+    const tag = this.variable(pid, 'DECKSHEP_FOOT_TAG');
     return footTag.test(tag) ? tag : '';
   }
   fds(pid: number): string[] {
@@ -331,6 +343,8 @@ export function matchWindow(agent: ProcessAgent, windows: ClientWindow[]) {
   if (!terminal.tag && !(terminal.single || terminal.masters === 1)) return;
   return {
     window,
-    reachable: terminal.type === 'foot' || terminal.type === 'alacritty',
+    // Ghostty matches only while its process holds one PTY, so no other tab or
+    // split can hide this agent. kitty has not been verified.
+    reachable: terminal.type !== 'kitty',
   };
 }

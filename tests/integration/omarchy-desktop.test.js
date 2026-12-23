@@ -92,6 +92,7 @@ function fixture(t) {
     file: (pid) => facts.get(pid).image,
     stat: (pid) => facts.get(pid),
     args: (pid) => facts.get(pid).args,
+    packedArgs: (pid) => facts.get(pid).packed,
     agents: () => [],
   };
   const views = {
@@ -390,6 +391,71 @@ for (const [provider, key] of [
     assert.ok(!f.reads.includes(provider));
   });
 }
+
+test('the Claude app worker reports through its packaged helper with its arguments in the environment', async (t) => {
+  const f = fixture(t);
+  const { send, fact } = worker(f, 'claude');
+  const helper = path.join(f.dir, 'resources', 'disclaimer');
+  fs.mkdirSync(path.dirname(helper), { recursive: true });
+  fs.writeFileSync(helper, '');
+  const wrap = { image: helper, start: '25', parent: 22, args: ['--pgroup'] };
+  f.facts.set(44, wrap);
+  fact.packed = fact.args;
+  fact.args = ['--args-from-env'];
+  fact.parent = 44;
+  const status = async (event, label) => {
+    send(event);
+    await f.app.refresh();
+    assert.match(f.frames.get('k1'), new RegExp('>' + label + '</text>'));
+  };
+  await status('UserPromptSubmit', 'Working');
+  await status('PermissionRequest', 'Approve');
+  await status('Stop', 'Done');
+  assert.match(f.frames.get('k9'), />1 agent</);
+  const { packed } = fact;
+  for (const [change, undo] of [
+    [() => (fact.packed = ['--print']), () => (fact.packed = packed)],
+    [
+      () => (fact.packed = [...packed, '--sdk-url=wss://fixture']),
+      () => (fact.packed = packed),
+    ],
+    [() => (fact.packed = undefined), () => (fact.packed = packed)],
+    [() => (wrap.image = f.images.codex), () => (wrap.image = helper)],
+    [
+      () => {
+        f.facts.set(45, { ...wrap, parent: 22 });
+        wrap.parent = 45;
+      },
+      () => (wrap.parent = 22),
+    ],
+  ]) {
+    change();
+    await f.app.refresh();
+    assert.match(f.frames.get('k1'), />Window</);
+    assert.match(f.frames.get('k9'), quiet);
+    undo();
+    await f.app.refresh();
+    assert.match(f.frames.get('k1'), />Done</);
+  }
+});
+
+test('packed worker arguments come from one variable and must be a list of strings', (t) => {
+  const f = fixture(t),
+    proc = new Procfs(f.dir);
+  const file = proc.file(55, 'environ');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const write = (value) =>
+    fs.writeFileSync(
+      file,
+      ['PRIVATE=secret', 'CLAUDE_CODE_ARGS_FROM_ENV=' + value, ''].join('\0'),
+    );
+  write('["--output-format","stream-json"]');
+  assert.deepEqual(proc.packedArgs(55), ['--output-format', 'stream-json']);
+  for (const bad of ['', '{}', '[1]', '["--output']) {
+    write(bad);
+    assert.throws(() => proc.packedArgs(55));
+  }
+});
 
 test('a finished Codex desktop reply lights the Stream Deck Attention key', async (t) => {
   const f = fixture(t),

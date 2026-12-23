@@ -92,6 +92,7 @@ export const omarchySchemas = {
       )
       .length(15),
   }),
+  omarchyPackedArgs: z.array(z.string()).max(1024),
   omarchySettings: z.record(z.string(), z.unknown()),
   omarchyHook: z.object({
     session_id: uuid,

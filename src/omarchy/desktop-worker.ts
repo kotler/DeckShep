@@ -60,7 +60,9 @@ export function desktopWorkerOwner(
     if (worker.start !== reporter.start || worker.parent < 2) return;
     const app = packages[provider];
     const image = executableId(app);
-    const args = proc.args(pid);
+    let args = proc.args(pid);
+    if (provider === 'claude' && args.join() === '--args-from-env')
+      args = proc.packedArgs(pid);
     if (provider === 'codex') {
       let i = 0;
       while (args[i] === '-c' || args[i] === '--config') i += 2;
@@ -85,6 +87,16 @@ export function desktopWorkerOwner(
       return;
     let owner = worker.parent;
     const chain = [{ pid, start: worker.start, parent: owner }];
+    // Claude 2.1.354 starts its worker through one packaged helper.
+    if (
+      provider === 'claude' &&
+      executableId(proc.file(owner, 'exe')) ===
+        providerImage(path.join(path.dirname(app), 'resources', 'disclaimer'))
+    ) {
+      const helper = proc.stat(owner);
+      chain.push({ pid: owner, start: helper.start, parent: helper.parent });
+      owner = helper.parent;
+    }
     // Chromium can put its Node utility process under the zygote on Linux.
     for (let depth = 0; depth < 5 && owner > 1; depth++) {
       if (executableId(proc.file(owner, 'exe')) !== image) return;

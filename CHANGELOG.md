@@ -17,6 +17,13 @@ preview artifacts use `-beta.N` release tags.
 
 - Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
   agent count and most urgent state.
+- Omarchy preview: agent status and Attention work in a Ghostty process with one
+  terminal session.
+
+### Fixed
+
+- Omarchy preview: the Claude desktop app shows its activity again. Claude Code
+  2.1.354 starts its worker through a helper that DeckShep did not recognize.
 
 ## [1.5.0-beta.2] — 2026-12-22
 

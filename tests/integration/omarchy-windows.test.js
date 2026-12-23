@@ -378,7 +378,7 @@ test('a verified outer window with unproven tab visibility stays out of Attentio
     a = f.add(90, 'a');
   a.terminal = {
     ...a.terminal,
-    type: 'ghostty',
+    type: 'kitty',
     masters: 1,
     tag: '',
     single: false,
@@ -389,6 +389,31 @@ test('a verified outer window with unproven tab visibility stays out of Attentio
   await f.tap(9);
   assert.deepEqual(f.calls, []);
   await f.tap(0);
+  assert.deepEqual(f.calls, ['a']);
+});
+
+test('a Ghostty window with one session shows status and Attention, and a second session removes both', async () => {
+  const f = fixture(),
+    a = f.add(90, 'a');
+  a.terminal = { ...a.terminal, type: 'ghostty', masters: 1, tag: '' };
+  f.states.set(a.key, 'approval');
+  f.signals.set(a.key, 'request');
+  await f.app.refresh();
+  assert.match(f.frames.get('k0'), />Approve</);
+  assert.match(f.frames.get('k9'), />1 agent</);
+  f.advance();
+  f.app.keyDown('k9');
+  // A new tab or split could now be covering the agent.
+  a.terminal = { ...a.terminal, masters: 2 };
+  await f.app.keyUp('k9');
+  assert.deepEqual(f.calls, []);
+  f.advance(1300);
+  await f.app.refresh();
+  assert.match(f.frames.get('k0'), />Unmatched</);
+  assert.match(f.frames.get('k9'), quiet);
+  a.terminal = { ...a.terminal, masters: 1 };
+  await f.app.refresh();
+  await f.tap(9);
   assert.deepEqual(f.calls, ['a']);
 });
 
