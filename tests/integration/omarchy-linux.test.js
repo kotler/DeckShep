@@ -564,6 +564,108 @@ test('Codex accepts only its selected managed copy with the opted-in CLI bytes',
   assert.equal(managedCodexImage(managed, setup), true);
 });
 
+test('a Codex terminal without the shared daemon reports status from its own hooks', async (t) => {
+  const {
+    codexActivity,
+    activityStillCurrent,
+  } = require('../../src/omarchy/providers');
+  const dir = await temp(t),
+    exe = process.execPath,
+    epoch = randomUUID();
+  const cfg = {
+    codex: {
+      epoch,
+      executable: exe,
+      hooks: path.join(dir, 'codex', 'hooks.json'),
+      command: 'fixture',
+    },
+    names: {},
+  };
+  writeOwned(configFile(), cfg);
+  const procRoot = path.join(dir, 'proc'),
+    proc = new Procfs(procRoot);
+  for (const pid of [21, 22]) {
+    fs.mkdirSync(path.join(procRoot, String(pid)), { recursive: true });
+    fs.symlinkSync(exe, path.join(procRoot, String(pid), 'exe'));
+  }
+  const starts = { 21: '42', 22: '43' };
+  proc.stat = (pid) => ({ start: starts[pid], parent: 1 });
+  proc.args = () => ['-c', 'check_for_update_on_startup=false'];
+  const session = randomUUID();
+  const hook = (name, extra = {}, pid = 21, id = session) =>
+    recordHook(
+      'codex',
+      Buffer.from(
+        JSON.stringify({ session_id: id, hook_event_name: name, ...extra }),
+      ),
+      pid,
+      proc,
+    );
+  const agent = (pid) => ({
+    provider: 'codex',
+    pid,
+    start: starts[pid],
+    cwd: '/example',
+  });
+  const activity = (pid = 21, title = '') =>
+    codexActivity(agent(pid), { title }, cfg, proc, async () => '');
+  const state = async (pid, title) => (await activity(pid, title)).state;
+  const bash = (id) => ({ tool_name: 'Bash', tool_use_id: id });
+
+  hook('SessionStart');
+  assert.equal(await state(), 'ready');
+  hook('UserPromptSubmit');
+  assert.equal(await state(), 'working');
+  hook('PreToolUse', bash('one'));
+  hook('PermissionRequest', bash('one'));
+  const waiting = await activity();
+  assert.equal(waiting.state, 'approval');
+  assert.equal(activityStillCurrent(agent(21), cfg, waiting, proc), true);
+  // Another tool finishing in parallel does not answer this request.
+  hook('PostToolUse', bash('two'));
+  assert.equal(await state(), 'approval');
+  hook('PostToolUse', bash('one'));
+  assert.equal(await state(), 'working');
+  assert.equal(activityStillCurrent(agent(21), cfg, waiting, proc), false);
+  hook('PreToolUse', { tool_name: 'request_user_input', tool_use_id: 'ask' });
+  assert.equal(await state(), 'question');
+  hook('PostToolUse', { tool_name: 'request_user_input', tool_use_id: 'ask' });
+  hook('Stop');
+  const done = await activity();
+  assert.equal(done.state, 'done');
+  assert.equal(activityStillCurrent(agent(21), cfg, done, proc), true);
+  hook('PostToolUse', bash('late'));
+  assert.equal(await state(), 'done');
+  hook('UserPromptSubmit');
+  hook('Interrupt');
+  assert.equal(await state(), 'ready');
+
+  // A second terminal is independent, and a thread title must agree.
+  const other = randomUUID();
+  assert.equal(await state(22), 'unknown');
+  hook('UserPromptSubmit', {}, 22, other);
+  assert.equal(await state(22), 'working');
+  assert.equal(await state(21), 'ready');
+  assert.equal(await state(22, other.slice(0, 29) + '...'), 'working');
+  assert.equal(await state(22, session.slice(0, 29) + '...'), 'unknown');
+
+  // A new conversation in the same terminal replaces the old one.
+  const next = randomUUID();
+  hook('SessionStart', {}, 21, next);
+  hook('Stop', {}, 21, next);
+  assert.equal(await state(21), 'done');
+  assert.equal(await state(22), 'working');
+  hook('SessionEnd', {}, 21, next);
+  assert.equal(await state(21), 'unknown');
+
+  // A reused process ID or a new hook installation inherits nothing.
+  starts[22] = '99';
+  assert.equal(await state(22), 'unknown');
+  starts[22] = '43';
+  cfg.codex.epoch = randomUUID();
+  assert.equal(await state(22), 'unknown');
+});
+
 test('Codex waiting binds a window thread reference to the connected daemon, current request and live blocking flag', async (t) => {
   const { WebSocketServer } = require('ws'),
     http = require('node:http');

@@ -15,9 +15,10 @@ import {
 } from './proc';
 import {
   ownedDirectory,
-  type readConfig,
+  readConfig,
   readOwned,
   runtimeDir,
+  withOwnedLock,
   writeOwned,
 } from './files';
 import {
@@ -32,6 +33,7 @@ import {
   desktopPackages,
   writeDesktopReport,
   desktopWorkerOwner,
+  nextActivity,
 } from './desktop-worker';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
 type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
@@ -67,6 +69,74 @@ function record(provider: WindowProvider, session: string): RecordData {
     'omarchyRequest',
     readOwned(recordFile(provider, session), true, 4096),
   );
+}
+const toolDigest = (input: { tool_use_id?: string }) =>
+  input.tool_use_id
+    ? createHash('sha256').update(input.tool_use_id).digest('hex')
+    : undefined;
+/** One Codex process shows one conversation, the last one it started. */
+function writeStandaloneReport(
+  event: RecordData,
+  input: ReturnType<typeof parse<'omarchyHook'>>,
+  proc: Procfs,
+): void {
+  const { hook_event_name: name } = input,
+    tool = toolDigest(input);
+  withOwnedLock(path.join(runtimeDir(), 'events.lock'), () => {
+    if (
+      readConfig().codex?.epoch !== event.epoch ||
+      proc.stat(event.pid).start !== event.start
+    )
+      return;
+    const file = recordFile('codex', event.session);
+    if (name === 'SessionEnd') return fs.rmSync(file, { force: true });
+    const own = codexRecords().filter(
+      (r) => r.standalone && r.pid === event.pid && r.start === event.start,
+    );
+    if (name === 'SessionStart' || name === 'UserPromptSubmit')
+      for (const old of own)
+        if (old.session !== event.session)
+          fs.rmSync(recordFile('codex', old.session), { force: true });
+    if (event.kind || event.completion)
+      return writeOwned(file, { ...event, standalone: { tool } });
+    const prior = own.find((r) => r.session === event.session);
+    const activity = nextActivity(
+      prior && { ...prior.standalone, ...prior },
+      name,
+      tool,
+    );
+    if (activity && prior?.standalone?.activity !== activity)
+      writeOwned(file, { ...event, standalone: { activity } });
+  });
+}
+function codexRecords(prefix = ''): RecordData[] {
+  const files = fs.readdirSync(runtimeDir());
+  if (files.length > 4096) return [];
+  return files.flatMap((file) => {
+    if (
+      !file.startsWith('codex-' + prefix) ||
+      !/^codex-[0-9a-f-]{36}\.json$/.test(file)
+    )
+      return [];
+    try {
+      const event = record('codex', file.slice(6, -5));
+      return event.provider === 'codex' && event.session === file.slice(6, -5)
+        ? [event]
+        : [];
+    } catch {
+      return [];
+    }
+  });
+}
+function standaloneActivity(event: RecordData): WindowActivity {
+  if (event.kind && event.request)
+    return {
+      state: event.kind === 'permission' ? 'approval' : 'question',
+      attentionId: event.session + '/' + event.request,
+    };
+  if (event.completion) return settledActivity(event);
+  const state = event.standalone?.activity;
+  return state ? { state, attentionId: null } : focusOnly;
 }
 export function recordHook(
   provider: WindowProvider,
@@ -143,9 +213,7 @@ export function recordHook(
         ...desktop,
         chat: hostChat,
         asyncQuestion: asyncQuestion || undefined,
-        tool: input.tool_use_id
-          ? createHash('sha256').update(input.tool_use_id).digest('hex')
-          : undefined,
+        tool: toolDigest(input),
       },
       kind,
       request: kind ? revision : null,
@@ -158,6 +226,8 @@ export function recordHook(
             : undefined,
     };
     if (desktop) return writeDesktopReport(value, input.hook_event_name, proc);
+    if (provider === 'codex' && !proc.args(parent).includes('app-server'))
+      return writeStandaloneReport(value, input, proc);
     const file = recordFile(provider, input.session_id);
     if (proc.stat(parent).start !== fact.start) return;
     if (input.hook_event_name === 'SessionEnd') {
@@ -357,6 +427,17 @@ export async function codexActivity(
   const setup = config.codex;
   if (!setup) return focusOnly;
   const prefix: string = window.title ? titlePrefix(window.title) : '';
+  const own = codexRecords(prefix).filter(
+    (event) =>
+      event.standalone &&
+      event.epoch === setup.epoch &&
+      event.pid === agent.pid &&
+      event.start === agent.start,
+  );
+  if (own.length)
+    return own.length === 1 && proc.stat(agent.pid).start === agent.start
+      ? standaloneActivity(own[0])
+      : focusOnly;
   const files = fs.readdirSync(runtimeDir());
   if (files.length > 4096) return focusOnly;
   const candidates = files.filter(
@@ -374,6 +455,8 @@ export async function codexActivity(
         event.provider !== 'codex' ||
         event.session !== session ||
         event.epoch !== setup.epoch ||
+        // Another terminal's own Codex says nothing about the daemon.
+        event.standalone ||
         !liveReporter(proc, event)
       )
         continue;

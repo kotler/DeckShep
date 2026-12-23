@@ -24,6 +24,8 @@ preview artifacts use `-beta.N` release tags.
 
 - Omarchy preview: the Claude desktop app shows its activity again. Claude Code
   2.1.354 starts its worker through a helper that DeckShep did not recognize.
+- Omarchy preview: Codex terminals that run without the shared daemon show their
+  status instead of Unknown.
 
 ## [1.5.0-beta.2] — 2026-12-22
 

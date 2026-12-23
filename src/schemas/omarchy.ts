@@ -126,6 +126,16 @@ export const omarchySchemas = {
     kind: z.enum(['permission', 'question']).nullable(),
     revision: uuid.optional(),
     completion: z.enum(['done', 'error']).optional(),
+    // A Codex CLI without the shared daemon reports only through its hooks.
+    standalone: z
+      .object({
+        activity: z.enum(['ready', 'working']).optional(),
+        tool: z
+          .string()
+          .regex(/^[a-f0-9]{64}$/)
+          .optional(),
+      })
+      .optional(),
   }),
   omarchyClaude: z.object({
     pid: z.number().int().positive(),

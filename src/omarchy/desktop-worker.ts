@@ -151,6 +151,41 @@ interface DesktopReport {
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };
 }
+/** What an event without a request or completion changes, if anything. */
+export function nextActivity(
+  prior:
+    | {
+        kind: string | null;
+        completion?: string;
+        activity?: string;
+        asyncQuestion?: boolean;
+        tool?: string;
+      }
+    | undefined,
+  name: string,
+  tool: string | undefined,
+): 'ready' | 'working' | undefined {
+  // SessionStart can also mean resume or compaction during an existing turn.
+  if (name === 'SessionStart' && prior) return;
+  const toolStart = name === 'PreToolUse';
+  const toolResult = [
+    'PostToolUse',
+    'PostToolUseFailure',
+    'PermissionDenied',
+  ].includes(name);
+  // A parallel tool cannot resolve another tool's request. Returning an
+  // async question tool only posts the question, even for a matching ID.
+  if (
+    (toolStart || toolResult) &&
+    prior?.kind &&
+    (toolStart || prior.asyncQuestion || prior.tool !== tool)
+  )
+    return;
+  // A late tool result cannot reopen a finished or interrupted turn.
+  if (toolResult && (!prior || prior.completion || prior.activity === 'ready'))
+    return;
+  return name === 'SessionStart' || name === 'Interrupt' ? 'ready' : 'working';
+}
 export function writeDesktopReport(
   event: ReturnType<typeof parse<'omarchyRequest'>>,
   name: string,
@@ -187,33 +222,12 @@ export function writeDesktopReport(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    // SessionStart can also mean resume or compaction during an existing turn.
-    if (name === 'SessionStart' && prior) return;
-    const toolStart = name === 'PreToolUse';
-    const toolResult = [
-      'PostToolUse',
-      'PostToolUseFailure',
-      'PermissionDenied',
-    ].includes(name);
-    if (toolStart || toolResult) {
-      // A parallel tool cannot resolve another tool's request. Returning an
-      // async question tool only posts the question, even for a matching ID.
-      if (
-        prior?.kind &&
-        (toolStart ||
-          prior.desktop?.asyncQuestion ||
-          prior.desktop?.tool !== owner.tool)
-      )
-        return;
-      // A late tool result cannot reopen a finished or interrupted turn.
-      if (
-        toolResult &&
-        (!prior || prior.completion || prior.desktop?.activity === 'ready')
-      )
-        return;
-    }
-    const activity =
-      name === 'SessionStart' || name === 'Interrupt' ? 'ready' : 'working';
+    const activity = nextActivity(
+      prior && { ...prior.desktop, ...prior },
+      name,
+      owner.tool,
+    );
+    if (!activity) return;
     if (
       prior?.desktop?.activity === activity &&
       prior.desktop.chat === owner.chat
