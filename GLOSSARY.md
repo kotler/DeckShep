@@ -16,3 +16,16 @@ selection dot follows the pane Herdr App reports.
 **Rex settings observation** is the settings information DeckShep can show for
 the agent in the focused Rex pane. A caption can remain visible through a brief
 redraw. A settings press requires fresh evidence from the pane.
+
+**Mac profile** is the profile for every agent on the Mac. It starts with
+desktop chats.
+
+**Desktop chat** is a local coding conversation in the ChatGPT/Codex or Claude
+desktop app. Ordinary chats, Cowork, cloud and remote sessions are not desktop
+chats.
+
+**App key** is the single key that stands for a desktop app when its chats cannot
+be listed.
+
+**Confirmed jump** is a press after which the app itself reports the chosen chat
+as focused. A press without that report is a **requested jump**.
