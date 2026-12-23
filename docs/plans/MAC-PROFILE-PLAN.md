@@ -1,6 +1,6 @@
 # Mac profile plan
 
-Status: design agreed with the owner on 2026-12-22. All six steps are done. The [deck trial](../validation/2026-12-23-mac-profile-deck.md) for step 6 passed, except for Codex questions, which it did not cover. The profile is in the packaged builds but not yet in a release. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
+Status: design agreed with the owner on 2026-12-22. All six steps are done. The [deck trial](../validation/2026-12-23-mac-profile-deck.md) for step 6 passed, except for Codex questions, which it did not cover. The profile ships from 1.5.0-beta.4. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
 
 The **Mac** profile gives local coding chats in the ChatGPT/Codex and Claude desktop apps their own Stream Deck keys. It does for macOS what the [Omarchy preview](../OMARCHY.md) does for Linux. It is meant to become the one profile that shows every agent on the Mac. Rex and Herdr App agents join in a later release, and their own profiles stay as they are. [ADR 0009](../adr/0009-mac-profile.md) records the decisions that are hard to reverse.
 

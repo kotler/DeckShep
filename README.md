@@ -1,6 +1,6 @@
 # DeckShep
 
-DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream Deck MK.2. In Rex, tap an agent to focus its pane. The bottom row follows the selected agent, so you can change models while idle, steer a reply while it’s working, or answer a question when it needs you.
+DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream Deck MK.2. It also gives keys to local coding chats in the Claude and ChatGPT desktop apps. In Rex, tap an agent to focus its pane. The bottom row follows the selected agent, so you can change models while idle, steer a reply while it’s working, or answer a question when it needs you.
 
 ![DeckShep’s virtual Rex profile with two Codex sessions, a white dot on the selected agent, and ready-state controls along the bottom row](tests/e2e/__screenshots__/idle-darwin.png)
 
@@ -9,11 +9,9 @@ DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream
 | Platform | What you can do |
 | --- | --- |
 | **macOS · Rex** | Focus panes, [group agents by Rex session](docs/PROFILES.md#group-agents-by-rex-session), and control the selected agent. Both Rex 1.0 and Rex Beta work. Connect only one at a time. |
-| **macOS · [Herdr App](docs/HERDR-APP.md)** | Browse agents and use Next, Page, Collapse and Attention. Selection stays on the deck until you enable **Allow plain focus requests**. The bottom row stays blank. |
-| **macOS · [Claude and ChatGPT apps](docs/PROFILES.md#mac-profile)** | Open local coding chats and see which ones need you. Source builds from `main` only, until the next release. The bottom row stays blank. |
+| **macOS · [Claude and ChatGPT apps](#open-desktop-chats-on-your-mac)** | New in beta 4. Open local coding chats and see which ones need you. The bottom row stays blank. |
+| **macOS · [Herdr App](docs/HERDR-APP.md)** | Browse agents, [group them by space](docs/PROFILES.md#group-agents-by-herdr-space), and use Next, Page, Collapse and Attention. Selection stays on the deck until you enable **Allow plain focus requests**. The bottom row stays blank. |
 | **Linux · [Omarchy preview](#omarchy-preview-on-linux)** | Use OpenDeck on Hyprland to focus terminal agents, desktop windows and individual local chats. Build the separate Linux plugin from source. |
-
-Source builds from `main` also let you [group Herdr App agents by space](docs/PROFILES.md#group-agents-by-herdr-space) and hold **Next agent** or **Page** to go backward. These Herdr App features arrived after beta 3.
 
 [Herdr TUI](docs/HERDR.md) remains experimental and requires a source build. [Product roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
@@ -25,9 +23,9 @@ You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream D
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.5.0 beta 3 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.3/deckshep-1.5.0-beta.3-macos.zip).
+1. [Download DeckShep 1.5.0 beta 4 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.4/deckshep-1.5.0-beta.4-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
-3. Accept the bundled **Rex** and **Herdr App** profiles in the Stream Deck app. Choose Rex for agent controls, or Herdr App for navigation and follow its [setup guide](docs/HERDR-APP.md).
+3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose Rex for agent controls. For navigation only, choose **Mac** for [desktop chats](#open-desktop-chats-on-your-mac), or Herdr App and follow its [setup guide](docs/HERDR-APP.md).
 
 <details>
 <summary>Install from a source checkout</summary>
@@ -58,6 +56,19 @@ If you have multiple MK.2 devices, pass `--device-uuid <uuid>` to the installer.
 4. Tap the agent in the top row. Rex focuses its pane, and a white dot marks the selection on the deck. With the agent idle and its prompt empty, try **Effort** to cycle the session’s reasoning level.
 
 You can select agents and change ready-state settings without hooks. Claude can also interrupt a verified running turn with an empty prompt. For Codex **Interrupt**, DeckShep needs to verify the thread through [Codex hooks](#optional-hooks) or the session ID in your footer. If you see **No footer ID**, follow the [Codex setup steps](docs/INSTALL.md).
+
+### Open desktop chats on your Mac
+
+The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It never sends input to an agent, so you answer and approve in the app.
+
+1. Choose the **Mac** profile and open Claude, ChatGPT or both. Each running app gets one key.
+2. Select a key in the Stream Deck editor and turn on **Show chats** for an app. Each chat active in the last 24 hours gets its own key.
+3. To see which chats are working, asking, waiting for approval or done, preview the hook changes under **Show status**, then click **Turn status on**.
+4. For Codex status, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
+
+Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+
+After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. If you downgrade, they start from defaults with every permission off.
 
 ## Using the deck in Rex
 
@@ -117,17 +128,17 @@ node "$plugin_dir/configure-codex.js" --apply
 
 ## Omarchy preview on Linux
 
-Download the [beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
+Download the [beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Beta 4 is a macOS release. Its source also has fixes for the preview, but it hasn’t been tried on an Omarchy machine. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
 
 The second row has **Next agent**, **Page**, **Collapse**, **Group by app** and **Attention**. Agents keep their keys until you press **Collapse**. **Attention** visits questions and approvals first, then errors, then unseen replies.
 
-**Upgrading the preview?** Close OpenDeck and run `node bin/deckshep.cjs profile` from the installed plugin directory to replace the old layout. If you previously enabled Claude and are upgrading to `main`, rerun `node bin/deckshep.cjs enable claude` there so denied or blocked requests clear correctly.
+**Upgrading the preview?** Close OpenDeck and run `node bin/deckshep.cjs profile` from the installed plugin directory to replace the old layout. If you previously enabled Claude and are upgrading to beta 4 source or `main`, rerun `node bin/deckshep.cjs enable claude` there so denied or blocked requests clear correctly.
 
 ## Troubleshooting and privacy
 
 In Rex, if a key is blank or shows **Unavailable**, select it in the Stream Deck editor and click **Refresh status**. Check that Rex is reachable, the white dot is on the intended agent, and the CLI is in the state the action expects. If you switched tabs or closed a session, select the intended agent again. [Setup and diagnostics](docs/INSTALL.md#diagnose) · [Uninstall and cleanup](docs/UNINSTALL.md)
 
-DeckShep runs locally. Some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
+DeckShep runs locally. The Mac profile reads the apps’ local chat records only after you turn on **Show chats**. Before uninstalling, turn off **Show status** for each app. In Rex, some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
 
 The macOS beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 

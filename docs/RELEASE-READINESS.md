@@ -68,3 +68,12 @@ On December 22, 2026 the owner merged session grouping and asked to “cut a
 release”. The exact-version 1.5.0 record in `release/readiness.json` is unchanged
 from beta 1. The workflow builds a draft; the owner reviews it before it is
 published. See [the release record](validation/2026-12-22-1.5.0-beta.2-release.md).
+
+## 1.5.0 beta 4 publication decision
+
+On December 23, 2026, after checking the Mac profile on their own deck, the owner
+asked to merge it, prepare a beta “for mac os support” with a README update and
+release notes, and “release tag and publish”. The exact-version 1.5.0 record in
+`release/readiness.json` is unchanged from beta 1. The Mac profile's evidence is
+its [deck record](validation/2026-12-23-mac-profile-deck.md). See
+[the release record](validation/2026-12-23-1.5.0-beta.4-release.md).
