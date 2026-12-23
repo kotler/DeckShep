@@ -12,6 +12,7 @@ import {
   readConfig,
 } from './files';
 import { parse } from '../schemas';
+import { maxToolCalls } from '../schemas/omarchy';
 
 export const desktopPackages = {
   codex: '/usr/lib/chatgpt/ChatGPT',
@@ -151,6 +152,7 @@ interface DesktopReport {
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };
 }
+const toolResults = ['PostToolUse', 'PostToolUseFailure', 'PermissionDenied'];
 /** What an event without a request or completion changes, if anything. */
 export function nextActivity(
   prior:
@@ -168,11 +170,7 @@ export function nextActivity(
   // SessionStart can also mean resume or compaction during an existing turn.
   if (name === 'SessionStart' && prior) return;
   const toolStart = name === 'PreToolUse';
-  const toolResult = [
-    'PostToolUse',
-    'PostToolUseFailure',
-    'PermissionDenied',
-  ].includes(name);
+  const toolResult = toolResults.includes(name);
   // A parallel tool cannot resolve another tool's request. Returning an
   // async question tool only posts the question, even for a matching ID.
   if (
@@ -186,10 +184,80 @@ export function nextActivity(
     return;
   return name === 'SessionStart' || name === 'Interrupt' ? 'ready' : 'working';
 }
+type DesktopRecord = ReturnType<typeof parse<'omarchyRequest'>>;
+type ToolCall = NonNullable<
+  NonNullable<DesktopRecord['desktop']>['calls']
+>[number];
+/** Claude's permission request names its tool but not the call. Every
+ * unfinished call of that tool may own it, so all of them have to finish
+ * before the request clears. One with no such call lasts until the turn ends. */
+function claudeReport(
+  prior: DesktopRecord | undefined,
+  event: DesktopRecord,
+  name: string,
+  toolName: string | undefined,
+): DesktopRecord | undefined {
+  if (event.completion) return event;
+  const calls = prior?.desktop?.calls ?? [];
+  const id = event.desktop?.tool;
+  const withCalls = (record: DesktopRecord, next: ToolCall[]) => ({
+    ...record,
+    desktop: record.desktop && { ...record.desktop, calls: next },
+  });
+  const add = (call: ToolCall) => [...calls.slice(0, maxToolCalls - 1), call];
+  if (event.kind && toolName) {
+    if (name === 'PreToolUse')
+      return withCalls(event, add({ id, name: toolName, asked: true }));
+    // The question tool already raised this question.
+    if (event.kind === 'question' && prior?.kind === 'question') return;
+    const owns = (call: ToolCall) =>
+      id ? call.id === id : call.name === toolName;
+    return withCalls(
+      event,
+      calls.some(owns)
+        ? calls.map((call) => (owns(call) ? { ...call, asked: true } : call))
+        : add({ id, name: toolName, asked: true }),
+    );
+  }
+  if (event.kind) return event;
+  const started = name === 'PreToolUse';
+  const finished = toolResults.includes(name);
+  let left: ToolCall[] = [];
+  if (started && toolName)
+    // A call beyond the limit loses its ID, so its request cannot clear early.
+    left = add({
+      id: calls.length < maxToolCalls ? id : undefined,
+      name: toolName,
+    });
+  else if (started || finished)
+    left = calls.filter((call) => !id || call.id !== id);
+  let kind = prior?.kind ?? null;
+  if (kind && (started || finished)) {
+    const answered =
+      finished &&
+      calls.some((call) => call.asked && call.id && call.id === id) &&
+      !left.some((call) => call.asked);
+    if (!answered) return prior && withCalls(prior, left);
+    kind = null;
+  }
+  const activity = nextActivity(
+    prior && { ...prior.desktop, ...prior, kind },
+    name,
+    undefined,
+  );
+  return (
+    activity &&
+    event.desktop && {
+      ...event,
+      desktop: { ...event.desktop, activity, calls: left },
+    }
+  );
+}
 export function writeDesktopReport(
-  event: ReturnType<typeof parse<'omarchyRequest'>>,
+  event: DesktopRecord,
   name: string,
   proc: Procfs,
+  toolName?: string,
 ) {
   const owner = event.desktop;
   if (!owner) return;
@@ -211,7 +279,8 @@ export function writeDesktopReport(
       fs.rmSync(file, { force: true });
       return;
     }
-    if (event.kind || event.completion) {
+    const codex = event.provider === 'codex';
+    if (codex && (event.kind || event.completion)) {
       writeOwned(file, event);
       return;
     }
@@ -221,6 +290,11 @@ export function writeDesktopReport(
       if (stored.epoch === event.epoch) prior = stored;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    if (!codex) {
+      const next = claudeReport(prior, event, name, toolName);
+      if (next) writeOwned(file, next);
+      return;
     }
     const activity = nextActivity(
       prior && { ...prior.desktop, ...prior },

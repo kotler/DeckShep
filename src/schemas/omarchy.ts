@@ -38,6 +38,9 @@ const file = z
   .string()
   .max(4096)
   .regex(/^\/[^\x00-\x1f\x7f]*$/);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+/** The most tool calls one record holds. Records stay under 4096 bytes. */
+export const maxToolCalls = 12;
 const settings = z.object({
   executable: file,
   hooks: file,
@@ -116,9 +119,17 @@ export const omarchySchemas = {
         chat: desktopConversation.claude.optional(),
         activity: z.enum(['ready', 'working']).optional(),
         asyncQuestion: z.literal(true).optional(),
-        tool: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
+        tool: digest.optional(),
+        // Claude's unfinished tool calls. A call without an ID never finishes.
+        calls: z
+          .array(
+            z.object({
+              id: digest.optional(),
+              name: digest,
+              asked: z.literal(true).optional(),
+            }),
+          )
+          .max(maxToolCalls)
           .optional(),
       })
       .optional(),
@@ -130,10 +141,7 @@ export const omarchySchemas = {
     standalone: z
       .object({
         activity: z.enum(['ready', 'working']).optional(),
-        tool: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .optional(),
+        tool: digest.optional(),
       })
       .optional(),
   }),

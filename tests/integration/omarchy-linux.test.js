@@ -475,6 +475,9 @@ test(
     writeOwned(registration, { ...state, status: 'waiting' });
     assert.equal(activity().state, 'approval');
     assert.notEqual(activity().attentionId, first);
+    hook('PermissionRequest', 'AskUserQuestion');
+    assert.equal(activity().state, 'question');
+    assert.ok(activity().attentionId);
     hook('PostToolUse', 'Bash');
     assert.deepEqual(activity(), { state: 'unknown', attentionId: null });
     for (const e of ['SessionStart', 'UserPromptSubmit', 'Stop']) {
@@ -498,6 +501,17 @@ test(
       readOwned(privateFile, true).toString(),
       /private fixture|tool_input|example/,
     );
+    hook('PermissionRequest', 'Bash');
+    hook('Interrupt');
+    assert.equal(JSON.parse(readOwned(privateFile, true)).request, null);
+    assert.deepEqual(activity(), { state: 'ready', attentionId: null });
+    // An earlier setup gains the event when Claude is enabled again.
+    const earlier = JSON.parse(readOwned(file));
+    assert.equal(earlier.hooks.Interrupt.length, 1);
+    delete earlier.hooks.Interrupt;
+    writeOwned(file, earlier, false);
+    configure('claude', true, '/bin/fixture.cjs', executable);
+    assert.equal(JSON.parse(readOwned(file)).hooks.Interrupt.length, 1);
     hook('SessionEnd');
     assert.equal(fs.existsSync(privateFile), false);
     configure('claude', true, '/bin/fixture.cjs', executable);

@@ -449,6 +449,148 @@ test('the Claude app worker reports through its packaged helper with its argumen
   }
 });
 
+/** Claude's own event shape: its permission request names the tool, not the call. */
+function claudeTurn(t) {
+  const f = fixture(t);
+  const { send } = worker(f, 'claude');
+  const hook = (event, tool, id) => send(event, first, tool, local, id);
+  const face = async (label, notification) => {
+    await f.app.refresh();
+    assert.match(f.frames.get('k1'), new RegExp('>' + label + '</text>'));
+    assert.match(
+      f.frames.get('k9'),
+      notification ? new RegExp('>' + notification + '</text>') : quiet,
+    );
+  };
+  hook('UserPromptSubmit');
+  return { ...f, hook, face };
+}
+
+test('a Claude app question stays a question through its permission request until it is answered', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  hook('PreToolUse', 'AskUserQuestion', 'ask');
+  await face('Asking', 'Waiting');
+  hook('PermissionRequest', 'AskUserQuestion');
+  await face('Asking', 'Waiting');
+  hook('PostToolUse', 'AskUserQuestion', 'ask');
+  await face('Working', null);
+  // A plan is approved, not answered.
+  hook('PreToolUse', 'ExitPlanMode', 'plan');
+  hook('PermissionRequest', 'ExitPlanMode');
+  await face('Approve', 'Waiting');
+});
+
+test('an approved Claude app request returns to Working when its own tool finishes', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  for (const [id, result] of [
+    ['one', 'PostToolUse'],
+    ['two', 'PostToolUseFailure'],
+  ]) {
+    hook('PreToolUse', 'Bash', id);
+    hook('PermissionRequest', 'Bash');
+    await face('Approve', 'Waiting');
+    hook(result, 'Bash', id);
+    await face('Working', null);
+  }
+});
+
+test('a parallel Claude app tool cannot clear a request that belongs to another call', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  hook('PreToolUse', 'Read', 'read');
+  hook('PreToolUse', 'Bash', 'bash');
+  hook('PermissionRequest', 'Bash');
+  hook('PostToolUse', 'Read', 'read');
+  await face('Approve', 'Waiting');
+  hook('PreToolUse', 'Grep', 'grep');
+  hook('PostToolUse', 'Grep', 'grep');
+  hook('PostToolUse', 'Bash', 'unknown');
+  hook('PostToolUse', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'bash');
+  await face('Working', null);
+
+  // Either call could own the request, so both have to finish.
+  hook('PreToolUse', 'Bash', 'left');
+  hook('PreToolUse', 'Bash', 'right');
+  hook('PermissionRequest', 'Bash');
+  hook('PostToolUse', 'Bash', 'right');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'left');
+  await face('Working', null);
+
+  // Two tools waiting for approval at once.
+  hook('PreToolUse', 'Edit', 'edit');
+  hook('PreToolUse', 'Bash', 'bash');
+  hook('PermissionRequest', 'Edit');
+  hook('PermissionRequest', 'Bash');
+  hook('PostToolUse', 'Bash', 'bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Edit', 'edit');
+  await face('Working', null);
+});
+
+test('a Claude app request without a known call keeps showing until the turn ends', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  hook('PreToolUse', 'Read', 'read');
+  hook('PermissionRequest', 'Bash');
+  hook('PostToolUse', 'Read', 'read');
+  hook('PostToolUse', 'Bash', 'bash');
+  await face('Approve', 'Waiting');
+  hook('Stop');
+  await face('Done', 'Done');
+
+  // More calls than a record can hold must not lose the request or the file.
+  hook('UserPromptSubmit');
+  for (let i = 0; i < 40; i++) hook('PreToolUse', 'Read', 'read' + i);
+  hook('PreToolUse', 'Bash', 'late');
+  hook('PermissionRequest', 'Bash');
+  for (let i = 0; i < 40; i++) hook('PostToolUse', 'Read', 'read' + i);
+  await face('Approve', 'Waiting');
+  hook('Stop');
+  await face('Done', 'Done');
+});
+
+test('a denied Claude app request stops showing when the interrupt ends its turn', async (t) => {
+  const { hook, face } = claudeTurn(t);
+  hook('PreToolUse', 'Bash', 'denied');
+  hook('PermissionRequest', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('Interrupt');
+  await face('Ready', null);
+  hook('PostToolUse', 'Bash', 'denied');
+  await face('Ready', null);
+  // The denied call never finishes and must not hold the next turn's request.
+  hook('UserPromptSubmit');
+  hook('PreToolUse', 'Bash', 'next');
+  hook('PermissionRequest', 'Bash');
+  await face('Approve', 'Waiting');
+  hook('PostToolUse', 'Bash', 'next');
+  await face('Working', null);
+});
+
+test('a waiting Claude app request keeps one identity and stores no tool names', async (t) => {
+  const f = claudeTurn(t);
+  const stored = () => {
+    const root = path.join(f.dir, 'deckshep-omarchy');
+    const folder = fs
+      .readdirSync(root)
+      .find((name) => name.startsWith('desktop-claude-'));
+    const file = fs
+      .readdirSync(path.join(root, folder))
+      .find((name) => name.endsWith('.json'));
+    return fs.readFileSync(path.join(root, folder, file), 'utf8');
+  };
+  f.hook('PreToolUse', 'mcp__private__lookup', 'call-one');
+  f.hook('PermissionRequest', 'mcp__private__lookup');
+  const { request } = JSON.parse(stored());
+  assert.ok(request);
+  f.hook('PreToolUse', 'Read', 'call-two');
+  f.hook('PostToolUse', 'Read', 'call-two');
+  assert.equal(JSON.parse(stored()).request, request);
+  assert.equal(JSON.parse(stored()).revision, request);
+  assert.doesNotMatch(stored(), /private|lookup|Read|call-/);
+});
+
 test('packed worker arguments come from one variable and must be a list of strings', (t) => {
   const f = fixture(t),
     proc = new Procfs(f.dir);
