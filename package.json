@@ -69,7 +69,7 @@
     "rollup": "4.68.7",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.72.2",
+    "typescript-eslint": "8.73.0",
     "ws": "8.23.0",
     "zod": "4.6.7"
   },
