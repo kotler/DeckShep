@@ -172,12 +172,28 @@ export function clearDesktopStatus(
 export interface StatusReader {
   /** The newest status of each chat. Empty while Show status is off. */
   reports(app: RunningApp): Promise<DesktopReport[]>;
+  /** Whether this app's hooks have reported since Show status was turned on.
+   * Until then its hooks may not be trusted, so silence says nothing. */
+  heard(provider: WindowProvider): boolean;
 }
 export class HookStatus implements StatusReader {
   constructor(
     private readonly state = stateDirectory(),
     private readonly list = processes,
   ) {}
+  heard(provider: WindowProvider): boolean {
+    const epoch = consent(provider, this.state);
+    const directory = recordsIn(this.state);
+    if (!epoch || !fs.existsSync(directory)) return false;
+    return fs
+      .readdirSync(directory)
+      .some(
+        (name) =>
+          name.startsWith(provider + '-') &&
+          name.endsWith('.json') &&
+          !!stored(path.join(directory, name), epoch)?.desktop,
+      );
+  }
   async reports({ provider, pid }: RunningApp): Promise<DesktopReport[]> {
     const epoch = consent(provider, this.state);
     const directory = recordsIn(this.state);

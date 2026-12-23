@@ -17,9 +17,12 @@ stay unchanged.
   is the fallback.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
   chat records and does not ask for Accessibility permission.
-- **Unconfirmed jumps say so.** Claude records which session was focused last.
-  Nothing equivalent was found for Codex, so a Codex press shows **Chat
-  requested** and sets no selection dot.
+- **The dot follows the last known chat.** Claude records which session was
+  focused last. Nothing equivalent was found for Codex, so its dot marks the chat
+  last opened from the deck, once ChatGPT is in front. It can be wrong after a
+  chat is changed inside ChatGPT. It never counts as proof that a reply was seen.
+  The first version said **Chat requested** and set no dot. The owner changed
+  this in the deck trial on 2026-12-23, so that both apps behave the same.
 - **Navigation only.** The profile grants no provider input capability. Jumps use
   the existing guarded delivery from ADR 0002.
 - **One navigation controller.** Mac and Omarchy share it, each with its own

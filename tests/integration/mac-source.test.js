@@ -313,6 +313,7 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
     },
     beforeApps() {},
     reports: {},
+    heard: [],
     /** What one chat's hooks last said. */
     report(provider, chat, state, attentionId) {
       f.reports[provider] = [
@@ -354,7 +355,10 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
     },
     { claude: reader('claude'), codex: reader('codex') },
-    { reports: async ({ provider }) => f.reports[provider] ?? [] },
+    {
+      reports: async ({ provider }) => f.reports[provider] ?? [],
+      heard: (provider) => f.heard.includes(provider),
+    },
     () => NOW,
   );
   f.source.confirmWithin = 400;
@@ -381,6 +385,14 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
   f.text = (k) =>
     [...frames.get(k).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
   f.titles = () => [0, 1, 2, 3, 4].map((k) => f.text(k)[0]);
+  /** The title of the one key with the selection dot. */
+  f.dot = () => {
+    const keys = [0, 1, 2, 3, 4].filter((k) =>
+      frames.get(k).includes('selected-agent'),
+    );
+    assert.ok(keys.length <= 1, 'more than one dot');
+    return keys.length ? f.text(keys[0])[0] : undefined;
+  };
   f.selected = () => f.app.roster.at(f.app.roster.snapshot.active)?.project;
   return f;
 }
@@ -485,31 +497,87 @@ test('the chat Claude last reported is opened again, as another view may cover i
   assert.equal(f.text(0)[0], 'Alpha');
 });
 
-test('a Codex jump says it was requested, sets no dot, and Next continues from it', async () => {
+test('a Codex jump looks like a Claude one, and the one dot moves to its chat', async () => {
   const f = deck();
+  f.front('claude');
   await f.app.refresh();
+  assert.equal(f.dot(), 'Alpha');
   await f.tap(1);
   assert.deepEqual(f.opened, [codexLink(1)]);
-  assert.deepEqual(f.text(1).slice(0, 2), ['Chat', 'requested']);
-  assert.equal(f.selected(), undefined);
-  f.wait(1300);
-  // Already in front, so only the request itself can be reported.
+  assert.deepEqual(f.text(1).slice(0, 2), ['Gamma', 'Codex app']);
+  assert.equal(f.dot(), 'Gamma');
+  // ChatGPT is already in front now.
   await f.tap(3);
-  assert.deepEqual(f.text(3).slice(0, 2), ['Chat', 'requested']);
+  assert.equal(f.dot(), 'Delta');
+  // It stays there behind any other app, and Next continues from it.
+  f.front(null);
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Delta');
   await f.tap(1);
   await f.tap(5);
   assert.deepEqual(f.opened.slice(-2), [codexLink(1), claudeLink('local_b')]);
-  assert.equal(f.selected(), 'Beta');
+  assert.equal(f.dot(), 'Beta');
   await f.tap(5);
   assert.equal(f.opened.at(-1), codexLink(2));
 });
 
-test('a Codex jump that never brings the app forward is not reported as requested', async () => {
+test('both apps show the busy ring while a chat takes time to open', async () => {
+  for (const key of [1, 2]) {
+    const f = deck();
+    await f.app.refresh();
+    const arrive = f.onOpen;
+    let opened;
+    f.onOpen = (...link) => (opened = link);
+    const before = f.frames.get(key);
+    const press = f.tap(key);
+    while (!opened) await new Promise((resolve) => setImmediate(resolve));
+    f.wait(250);
+    f.app.animate();
+    assert.match(f.frames.get(key), /busy-ring/);
+    assert.equal(f.dot(), 'Alpha', 'the dot moved too early');
+    arrive(...opened);
+    await press;
+    assert.doesNotMatch(f.frames.get(key), /busy-ring/);
+    assert.notEqual(f.frames.get(key), before);
+  }
+});
+
+test('an app key has the dot when its app is in front, or its chat had it last', async () => {
+  const f = deck();
+  f.settings.groupByApp = true;
+  f.front('claude');
+  await f.app.refresh();
+  const dotted = () =>
+    [0, 1].map((k) => f.frames.get(k).includes('selected-agent'));
+  assert.deepEqual(dotted(), [true, false]);
+  f.front(null);
+  await f.app.refresh();
+  assert.deepEqual(dotted(), [true, false]);
+  f.front('codex');
+  await f.app.refresh();
+  assert.deepEqual(dotted(), [false, true]);
+});
+
+test('a Codex jump that never brings the app forward is reported, and keeps the dot', async () => {
   const f = deck();
   await f.app.refresh();
   f.onOpen = () => {};
   await f.tap(1);
   assert.deepEqual(f.text(1).slice(0, 2), ['Focus', 'unknown']);
+  assert.equal(f.dot(), 'Alpha');
+});
+
+test('a chat that has said nothing is Ready, once its app has reported', async () => {
+  const f = deck();
+  await f.app.refresh();
+  assert.deepEqual(f.text(0), ['Alpha', 'Claude app', 'No status']);
+  f.heard = ['claude'];
+  f.report('claude', 'local_b', 'working');
+  await f.app.refresh();
+  assert.equal(f.text(0)[2], 'Ready');
+  assert.equal(f.text(2)[2], 'Working');
+  // Codex's hooks may still be waiting to be trusted.
+  assert.equal(f.text(1)[2], 'No status');
 });
 
 test('nothing opens when the chat or desktop changes during a press', async () => {

@@ -5,6 +5,7 @@ import {
 } from '../agents/shared/desktop-status';
 import {
   selectionId,
+  type WindowActivity,
   type WindowAgent,
   type WindowObservation,
   type WindowProvider,
@@ -36,6 +37,8 @@ interface AppView {
   list?: ChatList;
   /** Empty without consent. */
   reports: DesktopReport[];
+  /** Its hooks work, so a chat that has said nothing is not doing anything. */
+  heard: boolean;
 }
 /** A chat that is busy or waiting keeps its key, however old it is. */
 const current = new Set(['working', 'question', 'approval']);
@@ -73,7 +76,7 @@ export class MacSource implements WindowPort {
             : undefined,
           this.status.reports(app).catch(() => []),
         ]);
-        return { app, list, reports };
+        return { app, list, reports, heard: this.heard(app) };
       }),
     );
     if (JSON.stringify(this.settings.read()) !== JSON.stringify(settings))
@@ -81,19 +84,32 @@ export class MacSource implements WindowPort {
     this.#seen = { settings: JSON.stringify(settings), views };
     return this.observe(settings, views);
   }
+  private heard({ provider }: RunningApp): boolean {
+    try {
+      return this.status.heard(provider);
+    } catch {
+      return false;
+    }
+  }
   private observe(settings: MacSettings, views: AppView[]): WindowObservation {
     const listed = new Map<string, string[]>();
     const uncertain = new Set<string>();
     const displayed = new Map<string, string>();
     const keys: { agent: WindowAgent; activeAt: number }[] = [];
     let active: string | null = null;
-    for (const { app, list, reports } of views) {
+    for (const { app, list, reports, heard } of views) {
       const { provider, launch } = app;
+      const activity = (conversation?: string): WindowActivity => {
+        const { status } = activityFor(reports, conversation);
+        return conversation && heard && status.state === 'unknown'
+          ? { state: 'ready', attentionId: null }
+          : status;
+      };
       const key = (id: string, project: string, conversation?: string) => ({
         id,
         provider,
         project,
-        ...activityFor(reports, conversation).status,
+        ...activity(conversation),
         binding: launch,
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),

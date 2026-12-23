@@ -102,12 +102,15 @@ in `config.json`, until it passes a check on a physical MK.2.
 - **Show chats** in the key settings gives each chat active in the last 24 hours
   its own key. **Show status** adds Working, Asking, Approve and Done, after a
   preview of the hook changes. Both are separate for each app and off by default.
+  A chat that is not doing anything says Ready. Until an app's hooks have
+  reported once, its chats say **No status**.
 - A long chat title takes two lines, and the logo shows the app. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
-- A Claude jump is confirmed on the deck, and the dot marks the chat Claude
-  showed last. ChatGPT does not report which chat it shows, so its keys say
-  **Chat requested** and have no dot.
+- One dot marks the chat you looked at last. Claude reports which chat it shows.
+  ChatGPT does not, so the dot moves to a Codex chat when you open it from the
+  deck and ChatGPT comes to the front. If you then switch chats inside ChatGPT,
+  the dot cannot follow.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 

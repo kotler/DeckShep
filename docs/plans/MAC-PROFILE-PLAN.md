@@ -32,14 +32,15 @@ A press opens the exact chat through the app's own link. Just before opening the
 
 | | Claude | Codex |
 | --- | --- | --- |
-| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | **Chat requested**, because nothing yet shows which thread is on screen |
-| Selection dot | On the most recently focused chat | None |
+| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | The jump is confirmed when ChatGPT is in front. Nothing yet shows which thread is on screen |
+| Selection dot | On the most recently focused chat | On the chat last opened from the deck, until you focus a Claude chat |
 | **Done** clears | After two seconds on screen with Claude in front | After the next prompt, or two seconds after a deck jump if the app is still in front |
 
 A Codex chat opened with the mouse can therefore stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.
 
 ### Status rules from the trial
 
+- A chat that has not reported shows **Ready** once any chat in its app has reported since **Show status** was turned on. Before that it shows **No status**, because Codex hooks do nothing until they are trusted.
 - A Claude question also arrives as an approval request. The tool name decides, so the key shows **Asking**.
 - **Approve** clears after a denied Claude request through the `Interrupt` hook, which reports `permission_denied`. On Omarchy, a real denial in Claude Desktop moved the key from **Approve** to **Ready** with this hook registered. Confirm it on macOS in the release check. It needs Claude Code 2.1.335 or later. If Claude carries on with the same turn after a denial or a blocked command, the `PostToolBatch` hook clears **Approve** when that group of tool calls ends. That hook has not been seen in a run yet.
 - A Claude approval request carries no tool ID. Take the ID from the `PreToolUse` event just before it, so that the matching result clears **Approve**. The Omarchy preview has a tested version of these rules to reuse, merged in [PR 39](https://github.com/kotler/DeckShep/pull/39).

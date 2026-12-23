@@ -52,6 +52,7 @@ async function deck({ appear = true } = {}) {
             })),
           open: async (app, link) => {
             f.opened.push(link ?? app.path);
+            if (f.stuck) return;
             f.front = app.provider;
             if (app.provider === 'claude' && link)
               f.shown = link.split('session=')[1];
@@ -71,7 +72,10 @@ async function deck({ appear = true } = {}) {
             },
           ]),
         ),
-        { reports: async ({ provider }) => f.reports[provider] ?? [] },
+        {
+          reports: async ({ provider }) => f.reports[provider] ?? [],
+          heard: () => false,
+        },
         () => now,
       )),
     setup: { claude: setup('claude'), codex: setup('codex') },
@@ -324,9 +328,14 @@ test('a long chat title takes two lines, and chats without a status say so', asy
   f.chats.codex[0].label = 'Fix login redirect loop';
   await f.save({ macShowCodexChats: true });
   const codex = [0, 1, 2].find((k) => f.text(k)[0] === 'Fix login');
+  f.stuck = true;
+  f.source.confirmWithin = 1;
   await f.tap(codex);
-  assert.deepEqual(f.text(codex).slice(0, 2), ['Chat', 'requested']);
-  assert.match(f.svg(codex), /font-weight="normal"[^>]*>requested/);
+  // The press waits for ChatGPT to come forward before it gives up.
+  for (let n = 0; n < 50 && f.text(codex)[0] !== 'Focus'; n++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(f.text(codex).slice(0, 2), ['Focus', 'unknown']);
+  assert.match(f.svg(codex), /font-weight="normal"[^>]*>unknown/);
   // A title that fits keeps the app's name in the lighter style.
   f.chats.claude[0].label = 'Alpha';
   await f.settle();

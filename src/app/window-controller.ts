@@ -49,7 +49,7 @@ export interface WindowPort {
   /** The active chat is the app's last report, which another of its views may
    * cover, so a press opens that chat again. */
   readonly reopens?: boolean;
-  /** The dot stays on the app's last shown chat while another app is in front. */
+  /** One dot, on the chat shown or opened last, whatever is in front now. */
   readonly keepsDot?: boolean;
   /** A long chat title takes the app's line too: the logo names the app. */
   readonly longTitles?: boolean;
@@ -353,6 +353,15 @@ export class WindowController {
       enabled: this.animated(),
     });
   }
+  /** The chat that has the selection dot. */
+  private get dot() {
+    const r = this.roster;
+    const active = r.at(this.#active);
+    if (active || !this.source.keepsDot) return active;
+    const slot = (id: string | null) => r.slots.find((s) => s.id === id);
+    const [reported = null] = r.snapshot?.displayed?.values() ?? [];
+    return slot(r.lastAgent) ?? slot(reported);
+  }
   /** One key of row 1: an agent, or an app while the row lists apps. */
   private tile(position: number) {
     const r = this.roster,
@@ -401,10 +410,10 @@ export class WindowController {
       pulse: this.pulse(group ? group.provider : agent.id, agent),
       badge: (
         group
-          ? group.selected
-          : r.at(this.#active)?.id === agent.id ||
-            (this.source.keepsDot &&
-              r.snapshot?.displayed?.get(agent.provider) === agent.id)
+          ? group.selected ||
+            (this.#active?.split('/')[0] ?? this.dot?.provider) ===
+              group.provider
+          : this.dot?.id === agent.id
       )
         ? 'selected'
         : '',
@@ -724,6 +733,7 @@ export class WindowController {
     const to = selectionId(target),
       front = this.#active?.split('/')[0] === target.stableId;
     // The app cannot say which chat it opened, so only its window is checked.
+    // The dot then moves to that chat, but never marks a later reply as seen.
     const requested =
       !!target.conversation && !!r.snapshot.unconfirmed?.has(target.stableId);
     const anyChat = requested || !target.conversation;
@@ -805,7 +815,6 @@ export class WindowController {
       if (requested) {
         r.lastAgent = jump.to;
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };
-        this.notice(key, 'Chat requested');
       }
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
