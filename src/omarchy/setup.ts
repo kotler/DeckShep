@@ -4,7 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { parse, validate } from '../schemas';
 import { configFile, readConfig, readOwned, writeOwned } from './files';
-import { hookEvents, providerHome } from './providers';
+import { hookEvents } from '../agents/shared/desktop-status';
+import { providerHome } from './providers';
 import { currentExecutable, nativeImage } from './executables';
 import { windowControls, type WindowProvider } from '../domain/window-roster';
 

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { parse } from '../schemas';
 import { desktopConversation } from '../schemas/omarchy';
 import { exec } from '../platform/exec';
@@ -33,36 +33,15 @@ import {
   desktopPackages,
   writeDesktopReport,
   desktopWorkerOwner,
-  nextActivity,
 } from './desktop-worker';
+import {
+  digest,
+  hookEvents,
+  hookMeaning,
+  nextActivity,
+} from '../agents/shared/desktop-status';
 const { loadedIds, titlePrefix } = require('../agents/codex/title-identity');
 type RecordData = ReturnType<typeof parse<'omarchyRequest'>>;
-export const hookEvents = {
-  codex: [
-    'SessionStart',
-    'UserPromptSubmit',
-    'PreToolUse',
-    'PermissionRequest',
-    'PostToolUse',
-    'Stop',
-    'Interrupt',
-    'SessionEnd',
-  ],
-  claude: [
-    'SessionStart',
-    'UserPromptSubmit',
-    'PreToolUse',
-    'PermissionRequest',
-    'PostToolUse',
-    'PostToolUseFailure',
-    'PostToolBatch',
-    'PermissionDenied',
-    'Stop',
-    'StopFailure',
-    'Interrupt',
-    'SessionEnd',
-  ],
-};
 function recordFile(provider: WindowProvider, session: string): string {
   return path.join(runtimeDir(), provider + '-' + session + '.json');
 }
@@ -72,13 +51,6 @@ function record(provider: WindowProvider, session: string): RecordData {
     readOwned(recordFile(provider, session), true, 4096),
   );
 }
-const digest = (value: string | undefined) =>
-  value ? createHash('sha256').update(value).digest('hex') : undefined;
-const questionTools = [
-  'AskUserQuestion',
-  'request_user_input',
-  'RequestUserInput',
-];
 /** One Codex process shows one conversation, the last one it started. */
 function writeStandaloneReport(
   event: RecordData,
@@ -187,22 +159,11 @@ export function recordHook(
       parent = fact.parent;
       continue;
     }
-    const asyncQuestion =
-      !!desktop &&
-      provider === 'codex' &&
-      input.hook_event_name === 'PreToolUse' &&
-      [
-        'request_user_input_async',
-        'functions.request_user_input_async',
-      ].includes(input.tool_name ?? '');
-    const permission = input.hook_event_name === 'PermissionRequest';
-    // Claude also requests permission to run its question tool.
-    const question =
-      asyncQuestion ||
-      ((input.hook_event_name === 'PreToolUse' ||
-        (permission && provider === 'claude')) &&
-        questionTools.includes(input.tool_name ?? ''));
-    const kind = question ? 'question' : permission ? 'permission' : null;
+    const { kind, asyncQuestion, completion } = hookMeaning(
+      provider,
+      input,
+      !!desktop,
+    );
     const revision = randomUUID();
     const value: RecordData = {
       provider,
@@ -219,12 +180,7 @@ export function recordHook(
       kind,
       request: kind ? revision : null,
       revision,
-      completion:
-        input.hook_event_name === 'Stop'
-          ? 'done'
-          : input.hook_event_name === 'StopFailure'
-            ? 'error'
-            : undefined,
+      completion,
     };
     if (desktop)
       return writeDesktopReport(
