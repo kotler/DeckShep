@@ -97,7 +97,19 @@ export class VirtualDeck {
       await this.settle();
     } else if (method === 'setPreferences') {
       const preferences = args[0] as PreferencePatch;
-      this.host.send('sendToPlugin', 0, { kind: 'preferences', preferences });
+      const host = this.host;
+      const start = host.frames.length;
+      host.send('sendToPlugin', 0, { kind: 'preferences', preferences });
+      // Saving sends its own inspector reply. Consume it here, or the next
+      // command's settle() can mistake a late reply for its own and return a
+      // snapshot taken before that command has drawn. A paused press holds the
+      // plugin's queue, so its reply cannot arrive yet.
+      if (!this.paused)
+        await host.until(() =>
+          host.frames
+            .slice(start)
+            .some((frame) => frame.event === 'sendToPropertyInspector'),
+        );
       await this.settle();
     } else if (method === 'hide') {
       const i = index();
