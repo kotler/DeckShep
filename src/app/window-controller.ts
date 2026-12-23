@@ -201,8 +201,19 @@ export class WindowController {
       jump.observed = true;
     else if (jump?.sent && !jump.observed && id === jump.via) {
       // A deep link may raise the window before its router changes chats.
+    } else if (jump?.sent && this.settling(jump, id)) {
+      // Not a choice of the user's. The jump keeps waiting for its chat.
     } else if (jump) jump.interrupted = true;
     this.#active = id;
+  }
+  /** Apps that are read in turn may briefly name no app or chat on the way. */
+  private settling(jump: Jump, id: string | null): boolean {
+    return !!this.source.confirmWithin && (id === null || id === jump.window);
+  }
+  private arrived(jump: Jump): boolean {
+    return jump.anyChat
+      ? this.#active?.split('/')[0] === jump.window
+      : this.#active === jump.to;
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
@@ -774,10 +785,10 @@ export class WindowController {
       const deadline = performance.now() + (confirmWithin ?? 1000);
       while (
         (target.conversation || confirmWithin) &&
-        fresh &&
+        (fresh || confirmWithin) &&
         jump.sent &&
         !jump.interrupted &&
-        !jump.observed &&
+        !(fresh && jump.observed && this.arrived(jump)) &&
         this.#keys.get(key.id) === key &&
         this.source.generation === press.generation &&
         performance.now() < deadline
@@ -787,9 +798,7 @@ export class WindowController {
       }
       if (
         !fresh ||
-        (jump.anyChat
-          ? this.#active?.split('/')[0] !== jump.window
-          : this.#active !== jump.to) ||
+        !this.arrived(jump) ||
         (jump.sent && !jump.observed) ||
         (target.conversation &&
           (!binding ||

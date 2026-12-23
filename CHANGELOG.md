@@ -5,6 +5,11 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac profile: a key no longer says **Focus unknown** when its chat did open but
+  the app briefly reported no chat, or macOS no app in front, on the way.
+
 ## [1.5.0-beta.4] — 2026-12-23
 
 ### Added
