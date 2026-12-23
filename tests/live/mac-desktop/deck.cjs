@@ -4,7 +4,7 @@ const { WindowController } = require('../../../src/app/window-controller');
 const { HookStatus } = require('../../../src/mac/status');
 const { LaunchServices } = require('../../../src/mac/system');
 const { MacSource } = require('../../../src/mac/source');
-const { APPS, Refusal } = require('./machine.cjs');
+const { APPS, ChatGone, Refusal } = require('./machine.cjs');
 const { chatReader } = require('./records.cjs');
 
 const TITLES = { A: 'DeckShep trial A', B: 'DeckShep trial B' };
@@ -141,6 +141,11 @@ async function openDeck(
             const list = await readers[provider].list();
             seen.listed[provider] = true;
             seen.shown[provider] = list.shown;
+            for (const chat of chats)
+              if (chat.provider === provider)
+                chat.gone = !list.chats.some(
+                  ({ id, label }) => id === chat.id && label === chat.title,
+                );
             if (
               press?.openedAt !== undefined &&
               press.chat.provider === provider &&
@@ -242,6 +247,11 @@ async function openDeck(
       if (!seen.listed[provider])
         unread(`${name}: the chats could not be read.`);
     }
+    const gone = chats.find((chat) => chat.gone);
+    if (gone)
+      throw new ChatGone(
+        `${gone.name} was archived, renamed or deleted during the run. Start again with the chats you want to use.`,
+      );
   }
   /** The states a key may show, from what the hooks reported. */
   function allowed(chat) {
@@ -323,6 +333,7 @@ async function openDeck(
     /** The state a key shows, or undefined if it shows none correctly. */
     state: (chat) => {
       const face = frames.get(chat.key);
+      if (!shows(face, chat)) return undefined;
       return Object.keys(FACES).find(
         (name) => name === face.symbol && FACES[name].word === face.lines[2],
       );

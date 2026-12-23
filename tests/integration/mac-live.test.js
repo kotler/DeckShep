@@ -662,6 +662,39 @@ test('watch reports a wrong key, a failed reading, and what it did not see', asy
   }
 });
 
+test('a run ends when a trial chat is replaced, and credits it with nothing more', async () => {
+  // As on the owner's Mac: the key then stands for the app, whose status may
+  // come from any chat.
+  const f = await reported();
+  f.ports.limit = 60_000;
+  const steps = [
+    () => f.hook('codex', 'B', 'UserPromptSubmit'),
+    () => {
+      f.threads = f.threads.map((chat) =>
+        chat.id === ids.codex.other
+          ? { ...chat, name: 'DeckShep trial B' }
+          : { ...chat, name: 'Archived ' + chat.name },
+      );
+      return f.hook('codex', 'other', 'PermissionRequest', {
+        tool_name: 'shell',
+      });
+    },
+  ];
+  f.onWait = async () => steps.shift()?.();
+  const text = await f.run('watch', 'codex');
+  assert.equal(f.code, 1);
+  assert.match(text, /pass {2}Working: seen/);
+  assert.match(text, /\? {5}Approve: not seen/);
+  assert.match(text, /\? {5}Stopped early: ChatGPT A was archived/);
+  assert.doesNotMatch(text, /FAIL|wrong /);
+  const g = await reported();
+  g.onWait = () => g.session('A', { isArchived: true });
+  assert.match(
+    await g.run('jump', 'claude'),
+    /stopped here\. Claude A was archived/,
+  );
+});
+
 test('an unexpected error prints none of its details', async () => {
   const said = [];
   const code = await main(['check'], {

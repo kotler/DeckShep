@@ -69,6 +69,8 @@ in each app:
 3. In chat B, send `Ask me one multiple-choice question with your question tool.`
    and answer it.
 
+Do not archive, rename or replace a trial chat during a run. That ends it.
+
 `watch` ends once it has seen everything, after 20 minutes, or with Ctrl-C. On
 2026-12-23 Codex closed its question before it could be answered, so **Asking**
 may last under two seconds there.

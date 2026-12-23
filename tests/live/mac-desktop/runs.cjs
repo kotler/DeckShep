@@ -1,5 +1,5 @@
 // The two runs that use the deck: jump presses keys, watch only looks.
-const { APPS, Refusal } = require('./machine.cjs');
+const { APPS, ChatGone, Refusal } = require('./machine.cjs');
 const { openDeck } = require('./deck.cjs');
 
 const live = {
@@ -99,6 +99,7 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
   let attention = false,
     readings = 0,
     missed = 0,
+    gone,
     trouble;
   const complete = () =>
     attention && seen.size === providers.length * STEPS.length;
@@ -109,6 +110,10 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
       trouble = undefined;
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
+      if (error instanceof ChatGone) {
+        say((gone = error.message));
+        break;
+      }
       // One slow reading should not end a long watch.
       missed++;
       if (trouble !== error.message) say((trouble = error.message));
@@ -163,6 +168,16 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
       ),
     ),
     row('Deck', 'Attention', attention),
+    ...(gone
+      ? [
+          {
+            group: 'Deck',
+            item: 'Stopped early',
+            outcome: 'unsure',
+            note: gone,
+          },
+        ]
+      : []),
     ...(missed
       ? [
           {

@@ -21,6 +21,8 @@ const APPS = {
 };
 /** A reason to stop that names nothing private, so it can be printed. */
 class Refusal extends Error {}
+/** A trial chat went away, so its key now stands for something else. */
+class ChatGone extends Refusal {}
 
 function authorization(env = process.env) {
   if (env.CI) return 'Live checks never run in CI';
@@ -54,4 +56,11 @@ function machine({ home = os.homedir(), run = exec } = {}) {
     },
   };
 }
-module.exports = { APPS, AUTHORIZATION, Refusal, authorization, machine };
+module.exports = {
+  APPS,
+  AUTHORIZATION,
+  ChatGone,
+  Refusal,
+  authorization,
+  machine,
+};
