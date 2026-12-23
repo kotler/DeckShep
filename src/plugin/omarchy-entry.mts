@@ -7,6 +7,7 @@ import streamDeck, {
   type KeyAction,
 } from '@elgato/streamdeck';
 import { Hyprland } from '../omarchy/hyprland.ts';
+import { ActivityWatch } from '../omarchy/activity-watch.ts';
 import { WindowSource } from '../omarchy/discovery.ts';
 import { FRAME_MS, WindowController } from '../omarchy/controller.ts';
 import type { HostFrame } from '../app/host-frame.ts';
@@ -20,7 +21,8 @@ function schedule() {
   if (timer || !app.visible) return;
   timer = setTimeout(() => {
     timer = undefined;
-    void app.refresh();
+    // A read already under way may have missed what this one is for.
+    void app.refresh(true);
   }, 60);
 }
 const desktop = new Hyprland((address) => {
@@ -60,13 +62,19 @@ class WindowKey extends SingletonAction {
     void app.keyUp(ev.action.id);
   }
 }
-const poll = setInterval(schedule, 1500);
+const activity = new ActivityWatch(schedule);
+activity.check();
+const poll = setInterval(() => {
+  activity.check();
+  schedule();
+}, 1500);
 const frames = setInterval(() => app.animate(), FRAME_MS);
 function close(code: number) {
   clearTimeout(timer);
   clearInterval(poll);
   clearInterval(frames);
   for (const id of keys.keys()) app.disappear(id);
+  activity.close();
   desktop.close();
   process.exit(code);
 }

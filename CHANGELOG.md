@@ -26,6 +26,8 @@ preview artifacts use `-beta.N` release tags.
   2.1.354 starts its worker through a helper that DeckShep did not recognize.
 - Omarchy preview: Codex terminals that run without the shared daemon show their
   status instead of Unknown.
+- Omarchy preview: agent status and Attention update as soon as an agent reports,
+  instead of on the next 1.5 second check.
 
 ## [1.5.0-beta.2] — 2026-12-22
 
