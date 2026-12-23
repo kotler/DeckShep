@@ -126,6 +126,57 @@ test('only an agent that the app itself started counts as a desktop chat', () =>
   );
 });
 
+test('one failed process reading loses no status, and proves nothing new', async () => {
+  allow('claude');
+  let now = 1e12,
+    table = claudeTree(),
+    broken = false;
+  const app = { provider: 'claude', pid: 10, launch: 'first' };
+  const status = new HookStatus(
+    state,
+    async () => {
+      if (broken) throw Error('Processes unavailable');
+      return table;
+    },
+    () => now,
+  );
+  const shown = async (...args) =>
+    (await status.reports(...args)).map(({ activity }) => activity.state);
+  const ask = (name) => send('claude', name, { tool_name: 'Bash' });
+  await ask('PermissionRequest');
+  broken = true;
+  await assert.rejects(status.reports(app), /unavailable/, 'nothing known yet');
+  broken = false;
+  assert.deepEqual(await shown(app), ['approval']);
+  broken = true;
+  assert.deepEqual(await shown(app), ['approval']);
+  // A press asks for proof from this moment.
+  await assert.rejects(status.reports(app, true), /unavailable/);
+  // What the hooks say is still read each time.
+  await send('claude', 'Stop');
+  assert.deepEqual(await shown(app), ['done']);
+  // A process that no reading has covered might be running or not.
+  table = claudeTree();
+  table.set(50, { ...table.get(30), pid: 50 });
+  table.set(60, { ...table.get(40), pid: 60, parent: 50 });
+  await send('claude', 'UserPromptSubmit', { session_id: uuid(2) }, { table });
+  await assert.rejects(status.reports(app), /unavailable/);
+  broken = false;
+  assert.equal((await shown(app)).length, 1, 'one chat, its newest status');
+  broken = true;
+  // Another launch of the app has no status from before, even with its old pid.
+  await assert.rejects(status.reports({ ...app, launch: 'second' }));
+  assert.deepEqual(await shown(app), ['working']);
+  now += 10_001;
+  await assert.rejects(status.reports(app), /unavailable/, 'too long ago');
+  now -= 10_001;
+  // Turning Show status off, or off and on again, forgets everything at once.
+  allow('claude', uuid(8));
+  assert.deepEqual(await shown(app), []);
+  fs.rmSync(path.join(state, 'claude-setup.json'));
+  assert.deepEqual(await shown(app), []);
+});
+
 test('the process list is read without arguments, and start times are exact', async () => {
   let call;
   const facts = await processes([1, 42], async (file, args, options) => {

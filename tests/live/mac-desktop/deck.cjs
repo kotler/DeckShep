@@ -168,8 +168,10 @@ async function openDeck(
       ]),
     ),
     {
-      reports: async (app) =>
-        (seen.reports[app.provider] = await status.reports(app)),
+      reports: async (app, fresh) => {
+        seen.reports[app.provider] = undefined;
+        return (seen.reports[app.provider] = await status.reports(app, fresh));
+      },
       heard: (provider) => (seen.heard[provider] = status.heard(provider)),
     },
   );
@@ -256,7 +258,10 @@ async function openDeck(
   /** The states a key may show, from what the hooks reported. */
   function allowed(chat) {
     const { activity, provider } = chat;
-    if (!activity) return [seen.heard[provider] ? 'ready' : 'unknown'];
+    if (!activity)
+      return [
+        seen.reports[provider] && seen.heard[provider] ? 'ready' : 'unknown',
+      ];
     if (activity.state !== 'done') return [activity.state];
     if (seen.shown[provider] === undefined) return ['done', 'ready'];
     // Done turns to Ready once its chat was on screen for two seconds without

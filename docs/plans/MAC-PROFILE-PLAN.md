@@ -41,6 +41,7 @@ When ChatGPT's view cannot be read, a Codex chat opened with the mouse can stay 
 ### Status rules from the trial
 
 - A chat that has not reported shows **Ready** once any chat in its app has reported since **Show status** was turned on. Before that it shows **No status**, because Codex hooks do nothing until they are trusted.
+- When macOS cannot list an app's processes, its chats keep their status for up to 10 seconds, as long as the hook records still say the same. After that they show **No status**, never **Ready**. A press on a chat that needs you always checks again and opens nothing if that fails.
 - A Claude question also arrives as an approval request. The tool name decides, so the key shows **Asking**.
 - **Approve** clears after a denied Claude request through the `Interrupt` hook, which reports `permission_denied`. On Omarchy, a real denial in Claude Desktop moved the key from **Approve** to **Ready** with this hook registered. A denial also cleared on macOS in the deck trial. It needs Claude Code 2.1.335 or later. If Claude carries on with the same turn after a denial or a blocked command, the `PostToolBatch` hook clears **Approve** when that group of tool calls ends. That hook has not been seen in a run yet.
 - A Claude approval request carries no tool ID. Take the ID from the `PreToolUse` event just before it, so that the matching result clears **Approve**. The Omarchy preview has a tested version of these rules to reuse, merged in [PR 39](https://github.com/kotler/DeckShep/pull/39).

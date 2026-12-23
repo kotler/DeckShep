@@ -664,6 +664,24 @@ test('watch reports a wrong key, a failed reading, and what it did not see', asy
   }
 });
 
+test('a waiting chat keeps its status when one process reading fails', async () => {
+  const f = await reported();
+  await f.hook('codex', 'A', 'PermissionRequest', { tool_name: 'shell' });
+  const stop = new AbortController();
+  f.signal = stop.signal;
+  const steps = [
+    () => (f.onProcesses = () => assert.fail('one slow ps')),
+    () => {},
+    () => (f.onProcesses = undefined),
+    () => {},
+    () => stop.abort(),
+  ];
+  f.onWait = () => steps.shift()();
+  const text = await f.run('watch', 'codex');
+  assert.match(text, /start {2}ChatGPT A: Approve/);
+  assert.doesNotMatch(text, /FAIL|wrong |→/);
+});
+
 test('Ctrl-C does not turn the reading it interrupts into a failure', async () => {
   const f = await reported();
   await f.hook('codex', 'A', 'PermissionRequest', { tool_name: 'shell' });
