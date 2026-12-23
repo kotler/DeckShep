@@ -5,19 +5,34 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.5.0-beta.2] — 2026-12-22
+
 ### Added
 
 - Group the Rex agent row by session with the **Group by session** key on row 2,
   column 4 (off by default). Row 1 lists your sessions with their agent count
   and most urgent state. Press one to see only its agents, **Back** to return,
-  and **Show all agents** to ungroup. Attention and Next agent still cover every session and open the right
-  one. (#27)
+  and **Show all agents** to ungroup. Attention and Next agent still cover every
+  session and open the right one. (#27)
 
 ### Fixed
 
 - Recognize the stable Rex app, which reports its client name as `Rex`. Agent
   keys no longer show "Rex offline" with Rex 1.0. Rex Beta still works, and
   having both apps connected is still refused as ambiguous.
+- Rex setting keys show a confirmed change right away. They no longer wait for
+  Codex metadata, which also held back the next press.
+- Read Codex settings again once when the first read of a fresh session is
+  incomplete, so Model, Effort, Permissions and Mode are not left blank.
+- Recognize Codex's Plan mode footer beside shortcuts and while a slash command
+  is typed, and Claude's max-effort badge. Both could refuse a valid press.
+- Herdr App agent keys no longer show the **On deck** caption. The dot still
+  follows the pane Herdr App reports.
+
+### Dependencies
+
+- Update ws to 8.23.0, Rollup to 4.68.7, Playwright to 1.65.1 and
+  dependency-cruiser to 18.8.0, and lock patched minimatch and cross-spawn.
 
 ## [1.5.0-beta.1] — 2026-11-15
 

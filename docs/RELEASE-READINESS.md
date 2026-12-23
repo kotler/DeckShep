@@ -61,3 +61,10 @@ checks into passes. Private vulnerability reporting was enabled and verified
 through GitHub’s API before publication. The prepared artifact and source audits
 passed. See [the release evidence](validation/2026-11-15-herdr-navigation-release-prep.md).
 Marketplace submission and provider trademark permission remain separate.
+
+## 1.5.0 beta 2 publication decision
+
+On December 22, 2026 the owner merged session grouping and asked to “cut a
+release”. The exact-version 1.5.0 record in `release/readiness.json` is unchanged
+from beta 1. The workflow builds a draft; the owner reviews it before it is
+published. See [the release record](validation/2026-12-22-1.5.0-beta.2-release.md).
