@@ -9,6 +9,9 @@ preview artifacts use `-beta.N` release tags.
 
 - Mac profile: a key no longer says **Focus unknown** when its chat did open but
   the app briefly reported no chat, or macOS no app in front, on the way.
+- Mac profile: a Claude chat that is already on screen opens without **Focus
+  unknown**, and pressing **Attention** again goes on to the next chat that needs
+  you instead of the same one.
 
 ## [1.5.0-beta.4] — 2026-12-23
 

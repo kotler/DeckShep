@@ -80,8 +80,9 @@ test('a Claude record that is being replaced keeps its last contents', async () 
   await chats.list();
   record('a', '{"sessionId":');
   assert.deepEqual(await chats.list(), {
-    chats: [{ id: 'local_a', label: 'Chat a', activeAt: NOW }],
+    chats: [{ id: 'local_a', label: 'Chat a', activeAt: NOW, shownAt: 3000 }],
     shown: 'local_a',
+    shownAt: 3000,
   });
   record('a', { title: 'Renamed' });
   assert.deepEqual(labels(await chats.list()), ['Renamed']);
@@ -384,6 +385,8 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
     beforeApps() {},
     reports: {},
     heard: [],
+    /** How long the test has run for the source, in ms. */
+    later: 0,
     /** What one chat's hooks last said. */
     report(provider, chat, state, attentionId) {
       f.reports[provider] = [
@@ -432,7 +435,7 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
       heard: (provider) => f.heard.includes(provider),
     },
-    () => NOW,
+    () => NOW + f.later,
   );
   f.source.confirmWithin = 400;
   f.app = new WindowController(
@@ -557,6 +560,113 @@ test('a Claude jump without a report, or to another chat, is not confirmed', asy
     await f.tap(2);
     assert.equal(f.opened.length, 1);
     assert.deepEqual(f.text(2).slice(0, 2), ['Focus', 'unknown'], shown);
+  }
+});
+
+/** Claude saves a time when a chat comes into view. It saves nothing when it
+ * opens a chat that is on screen already, beside or behind the one it named. */
+function alreadyVisible({ front = 'claude', shown = 'local_a' } = {}) {
+  const f = deck();
+  const chat = (id, label, age) => ({ id, label, activeAt: NOW - age * HOUR });
+  f.lists.claude = {
+    chats: [
+      chat('local_a', 'Alpha', 1),
+      chat('local_b', 'Beta', 3),
+      chat('local_c', 'Eta', 5),
+    ],
+    shown,
+    shownAt: NOW - HOUR,
+  };
+  f.front(front);
+  f.onOpen = () => {
+    f.front('claude');
+    setTimeout(() => (f.later += 1500), 100);
+  };
+  return f;
+}
+for (const [name, options] of [
+  ['beside the one it named', {}],
+  ['and Claude was behind another app', { front: null }],
+  ['and the one it named was archived', { shown: null }],
+])
+  test(`a Claude chat already on screen is confirmed, ${name}`, async () => {
+    const f = alreadyVisible(options);
+    await f.app.refresh();
+    await f.tap(f.titles().indexOf('Beta'));
+    assert.deepEqual(f.opened, [claudeLink('local_b')]);
+    assert.doesNotMatch(f.titles().join(' '), /Focus/);
+    assert.equal(f.selected(), 'Beta');
+    // What Claude reports later counts again.
+    f.lists.claude = {
+      ...f.lists.claude,
+      shown: 'local_a',
+      shownAt: NOW + f.later,
+    };
+    await f.app.refresh();
+    assert.equal(f.selected(), 'Alpha');
+  });
+test('a Claude chat that came into view together with another is confirmed', async () => {
+  for (const [ago, first] of [
+    [44, 'Beta'],
+    // Another chat replaced it since.
+    [5000, 'Focus'],
+  ]) {
+    const f = alreadyVisible({ front: null });
+    await f.app.refresh();
+    f.onOpen = () => {
+      f.front('claude');
+      f.later += 6000;
+      const { chats } = f.lists.claude;
+      const shownAt = NOW + f.later;
+      f.lists.claude = {
+        chats: chats.map((chat) =>
+          chat.id === 'local_b' ? { ...chat, shownAt: shownAt - ago } : chat,
+        ),
+        shown: 'local_a',
+        shownAt,
+      };
+    };
+    const key = f.titles().indexOf('Beta');
+    await f.tap(key);
+    assert.equal(f.text(key)[0], first, String(ago));
+  }
+});
+test('Attention cycles through the chats that need you, also those on screen', async () => {
+  const f = alreadyVisible();
+  for (const id of ['local_b', 'local_c'])
+    f.report('claude', id, 'question', 'ask-' + id);
+  await f.app.refresh();
+  for (let n = 0; n < 4; n++) await f.tap(9);
+  assert.deepEqual(
+    f.opened,
+    ['local_b', 'local_c', 'local_b', 'local_c'].map(claudeLink),
+  );
+  assert.doesNotMatch(f.text(9).join(' '), /Focus unknown/);
+});
+test('a Claude jump is not confirmed before it settles, or when it goes elsewhere', async () => {
+  for (const onOpen of [
+    // Too soon to tell.
+    (f) => f.front('claude'),
+    // Another chat came into view.
+    (f) => {
+      f.front('claude');
+      f.later += 1500;
+      f.lists.claude = {
+        ...f.lists.claude,
+        shown: 'local_c',
+        shownAt: NOW + 200,
+      };
+    },
+    // Claude never came forward.
+    (f) => (f.later += 1500),
+  ]) {
+    const f = alreadyVisible({ front: null });
+    await f.app.refresh();
+    f.onOpen = () => onOpen(f);
+    const key = f.titles().indexOf('Beta');
+    await f.tap(key);
+    assert.equal(f.opened.length, 1);
+    assert.deepEqual(f.text(key).slice(0, 2), ['Focus', 'unknown']);
   }
 });
 

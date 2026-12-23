@@ -6,12 +6,16 @@ export interface DesktopChat {
   /** The chat's title, or its folder's name. */
   label: string;
   activeAt: number;
+  /** When the app last recorded this chat coming into view. */
+  shownAt?: number;
 }
 export interface ChatList {
   chats: DesktopChat[];
   /** The chat the app last reported on screen, null for another of its views,
    * or undefined when the app does not say. */
   shown?: string | null;
+  /** The same for any chat, if the app records that. It records nothing for a chat that is on screen already. */
+  shownAt?: number;
 }
 /** One app's unarchived local chats. Rejects when its records cannot be read. */
 export interface ChatReader {
