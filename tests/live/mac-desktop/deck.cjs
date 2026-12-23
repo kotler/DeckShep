@@ -53,6 +53,8 @@ function readFace(svg) {
     busy: svg.includes('id="busy-ring"'),
   };
 }
+/** How long the page may take to say that it came in front. */
+const PAGE_MS = 1500;
 const shows = (face, { provider, title }) =>
   face.app === provider &&
   (face.lines.slice(0, 2).join(' ') === title ||
@@ -103,6 +105,22 @@ async function openDeck(
   /** Group by app, kept only while this deck is open. */
   let grouped = false;
   let press;
+  /** A real deck never comes in front of an app, but this deck's page does. */
+  let pageInFront = false;
+  let last;
+  function behindThePage(apps) {
+    const front = apps.find((app) => app.front);
+    if (front) last = { provider: front.provider, at: now() };
+    else if (!pageInFront && now() - (last?.at ?? 0) > PAGE_MS)
+      last = undefined;
+    // While a press waits for its chat, only the app itself counts.
+    if (front || !answers || !pageInFront || press?.openedAt !== undefined)
+      return apps;
+    return apps.map((app) => ({
+      ...app,
+      front: app.provider === last?.provider,
+    }));
+  }
   // A trial chat keeps its key however long ago it was used.
   const oldest = Date.now() - 23 * HOUR;
   // Other chats' requests go to the app at once, and never reach row three.
@@ -141,7 +159,7 @@ async function openDeck(
         const name = front ? APPS[front.provider].name : 'another app';
         if (press && press.fronts.at(-1)?.name !== name)
           press.fronts.push({ name, at: now() });
-        return (seen.apps = apps.filter(({ provider }) =>
+        return (seen.apps = behindThePage(apps).filter(({ provider }) =>
           providers.includes(provider),
         ));
       },
@@ -371,6 +389,10 @@ async function openDeck(
     shown: (provider) => seen.shown[provider],
     /** Lets every waiting request go, so the apps ask as usual. */
     close: async () => replies?.close(),
+    /** Whether this deck's own page has the keyboard. */
+    page(inFront) {
+      pageInFront = inFront;
+    },
     animate: () => app.animate(),
     face: (key) => frames.get(key),
     image: (key) => images.get(key),

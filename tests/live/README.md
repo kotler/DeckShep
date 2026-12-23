@@ -112,6 +112,9 @@ node --import tsx tests/live/mac-desktop.cjs controls-on
   app. Claude uses them from the next message in a chat.
 - The keys are the plugin's own row three. **Queue** always sends
   `Reply with exactly these words: queued message received`.
+- **Approve**, **Deny** and the options need the app in front, but a click on this page
+  puts the browser there. While the page has the keyboard, the app that was in front
+  just before still counts. Keep the app's window visible beside it.
 - Requests from any chat but the trial chats go straight to the app.
 - The hook is a test build. The shipped one accepts answers only from a plugin that
   Stream Deck started. This one accepts the live deck, started by macOS's own bash,

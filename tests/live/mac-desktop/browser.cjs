@@ -69,6 +69,7 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
   const deck = await openDeck(machine, providers, { now, ...rest });
   const start = now();
   const presses = [];
+  const focused = new Set();
   let held, trouble, sent;
   const state = () => ({
     trouble,
@@ -108,6 +109,11 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
   }
   async function command(client, { method, key }) {
     if (method === 'state') return;
+    if (method === 'focus' || method === 'blur') {
+      if (method === 'focus') focused.add(client);
+      else focused.delete(client);
+      return deck.page(focused.size > 0);
+    }
     if (!Number.isInteger(key) || key < 0 || key > 14)
       throw new Refusal('There is no such key.');
     if (method === 'down' || method === 'press') {
@@ -143,6 +149,8 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     });
     // A page that closes with a key down must not press it.
     client.on('close', () => {
+      focused.delete(client);
+      deck.page(focused.size > 0);
       if (held?.client !== client || held.ending) return;
       deck.cancel(held.key);
       held = undefined;

@@ -75,6 +75,10 @@ socket.addEventListener('message', (event) => {
   if (message.error) request?.reject(Error(message.error));
   else request?.resolve(message.state);
 });
+// A click here takes the front from the app, which a real deck never does.
+for (const name of ['focus', 'blur'])
+  window.addEventListener(name, () => attempt(name));
+if (document.hasFocus()) attempt('focus');
 socket.addEventListener('close', () => {
   statusElement.textContent = 'The live deck has ended';
   for (const button of buttons) button.disabled = true;

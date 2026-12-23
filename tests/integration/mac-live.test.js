@@ -1034,6 +1034,17 @@ test('row three of the browser deck answers only a trial chat', async (t) => {
   assert.equal(ask('other'), false);
   assert.equal(ask('A'), true);
   await page.until((s) => row(s)[0] === 'Approve');
+  // Another app in front hides the keys, but a click on this page does not.
+  f.front = null;
+  await page.until((s) => row(s)[0] === '');
+  const gone = f.ports.now();
+  while (f.ports.now() - gone < 3000) await delay(5);
+  await page.send('focus');
+  await delay(30);
+  assert.equal(row((await page.send('state')).state)[0], '');
+  f.front = 'claude';
+  await page.until((s) => row(s)[0] === 'Approve');
+  f.front = null;
   // Every key is armed 350 ms after it was drawn.
   await delay(30);
   await page.send('press', 11);
