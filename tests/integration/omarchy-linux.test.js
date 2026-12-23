@@ -373,20 +373,25 @@ finally:
     }
     assert.deepEqual(wm.writes, ['a', 'b']);
     const original = readConfig();
-    assert.equal(original.positionMode, 'fixed');
-    source.togglePositions('fixed', () => {});
-    assert.deepEqual(readConfig(), { ...original, positionMode: 'dynamic' });
     const restarted = new WindowSource(desk, new Procfs(procRoot, bin));
-    assert.equal((await restarted.snapshot()).positionMode, 'dynamic');
-    assert.throws(() => source.togglePositions('fixed', () => {}), /changed/);
+    assert.equal(original.groupByApp, false);
+    // Earlier previews saved a position mode. It is ignored, not an error.
+    writeOwned(configFile(), { ...original, positionMode: 'dynamic' });
+    assert.deepEqual(readConfig(), original);
+    source.toggleGroups(false, () => {});
+    assert.equal((await restarted.snapshot()).groupByApp, true);
+    assert.throws(() => source.toggleGroups(false, () => {}), /changed/);
     assert.throws(
       () =>
-        source.togglePositions('dynamic', () => {
+        source.toggleGroups(true, () => {
           throw Error('stale press');
         }),
       /stale press/,
     );
-    assert.equal(readConfig().positionMode, 'dynamic');
+    assert.deepEqual(readConfig(), {
+      ...original,
+      groupByApp: true,
+    });
     const snapshot = await desk.read();
     assert.ok(snapshot.windows.every((w) => !w.title));
     await assert.rejects(
@@ -530,7 +535,8 @@ test('metadata and profile boundaries reject ambiguous, private or malformed dat
   const profile = openDeckProfile('elgato_1');
   assert.equal(profile.keys.length, 15);
   assert.equal(profile.keys[8].context, 'elgato_1.Omarchy.Keypad.8.0');
-  assert.deepEqual(profile.keys.slice(9), Array(6).fill(null));
+  assert.equal(profile.keys[9].context, 'elgato_1.Omarchy.Keypad.9.0');
+  assert.deepEqual(profile.keys.slice(10), Array(5).fill(null));
   assert.throws(() => openDeckProfile('../bad'));
   assert.throws(() =>
     updateHooks({ hooks: { Stop: 'bad' } }, 'codex', [], null),
@@ -1016,15 +1022,15 @@ test(
       () =>
         new Set(
           frames.filter((f) => f.event === 'setImage').map((f) => f.context),
-        ).size === 9,
+        ).size === 10,
     );
     await until(() =>
       frames.some(
         (f) =>
           f.event === 'setImage' &&
-          f.context === profile.keys[6].context &&
+          f.context === profile.keys[0].context &&
           Buffer.from(f.payload.image.split(',')[1], 'base64').includes(
-            Buffer.from('0 agents'),
+            Buffer.from('No agent'),
           ),
       ),
     );

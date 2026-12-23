@@ -8,7 +8,7 @@ import streamDeck, {
 } from '@elgato/streamdeck';
 import { Hyprland } from '../omarchy/hyprland.ts';
 import { WindowSource } from '../omarchy/discovery.ts';
-import { WindowController } from '../omarchy/controller.ts';
+import { FRAME_MS, WindowController } from '../omarchy/controller.ts';
 import type { HostFrame } from '../app/host-frame.ts';
 
 const keys = new Map<
@@ -61,9 +61,11 @@ class WindowKey extends SingletonAction {
   }
 }
 const poll = setInterval(schedule, 1500);
+const frames = setInterval(() => app.animate(), FRAME_MS);
 function close(code: number) {
   clearTimeout(timer);
   clearInterval(poll);
+  clearInterval(frames);
   for (const id of keys.keys()) app.disappear(id);
   desktop.close();
   process.exit(code);

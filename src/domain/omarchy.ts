@@ -1,13 +1,14 @@
 import { attentionCandidates } from './navigation';
 
+/** Row 2, in the Rex profile's order. */
 export const windowControls = [
-  'attention',
+  'next',
   'page',
   'collapse',
-  'back',
+  'group',
+  'attention',
 ] as const;
 export type WindowProvider = 'codex' | 'claude';
-export type PositionMode = 'fixed' | 'dynamic';
 export interface WindowRef {
   instance: string;
   stableId: string;
@@ -41,7 +42,7 @@ export type WindowAgent = WindowActivity & {
   surface?: 'app' | 'chat';
 };
 export interface WindowObservation {
-  positionMode: PositionMode;
+  groupByApp: boolean;
   instance: string;
   windows: Set<string>;
   focusable: Set<string>;
@@ -55,9 +56,35 @@ export interface WindowObservation {
 }
 interface Slot {
   id: string;
+  provider: WindowProvider;
   members: string[];
   agent?: WindowAgent;
   gap: boolean;
+}
+/** One app key: its most urgent agent, how many are live, and the focus dot. */
+export interface AppGroup {
+  provider: WindowProvider;
+  shown?: WindowAgent;
+  count: number;
+  selected: boolean;
+  gap: boolean;
+}
+/** Most urgent first, as Rex session keys rank them. Ties keep slot order. */
+const URGENCY: Record<WindowActivity['state'], number> = {
+  question: 0,
+  approval: 0,
+  error: 1,
+  done: 2,
+  working: 3,
+  ready: 4,
+  unknown: 5,
+};
+/** An app window's key stands for the window, whichever chat it displays. */
+function shows(agent: WindowAgent | undefined, active: string | null) {
+  return (
+    !!agent &&
+    agent.id === (agent.surface === 'app' ? active?.split('/')[0] : active)
+  );
 }
 interface Caption {
   base: string;
@@ -68,7 +95,10 @@ export class WindowRoster {
   slots: Slot[] = [];
   page = 0;
   lastAttention: string | null = null;
-  origin: string | null = null;
+  /** Grouped row only: the app whose agents show, or null for the app list. */
+  open: WindowProvider | null = null;
+  /** The agent window focused most recently; Next continues from it. */
+  lastAgent: string | null = null;
   snapshot?: WindowObservation;
   readonly captions = new Map<string, Caption>();
   readonly #numbers = new Map<string, number>();
@@ -78,13 +108,16 @@ export class WindowRoster {
     if (this.snapshot && this.snapshot.instance !== next.instance) {
       this.slots = [];
       this.page = 0;
-      this.lastAttention = this.origin = null;
+      this.lastAttention = this.lastAgent = this.open = null;
       this.captions.clear();
       this.#numbers.clear();
       this.#duplicates.clear();
     }
+    if (this.snapshot && this.snapshot.groupByApp !== next.groupByApp) {
+      this.page = 0;
+      this.open = null;
+    }
     this.snapshot = next;
-    if (this.origin && !next.focusable.has(this.origin)) this.origin = null;
     const byId = new Map(next.agents.map((agent) => [agent.id, agent]));
     const occupied = new Set(this.slots.map((s) => s.id));
     for (const slot of this.slots) {
@@ -119,13 +152,14 @@ export class WindowRoster {
     for (const agent of byId.values()) {
       this.slots.push({
         id: agent.id,
+        provider: agent.provider,
         members: agent.members,
         agent,
         gap: false,
       });
       this.label(agent);
     }
-    if (next.positionMode === 'dynamic' && this.hasGaps) this.collapse();
+    this.lastAgent = this.at(next.active)?.id ?? this.lastAgent;
   }
   private label(agent: WindowAgent): void {
     const base =
@@ -146,11 +180,81 @@ export class WindowRoster {
           (this.#duplicates.has(label.group) ? ' ' + label.number : '')
       : '';
   }
+  get grouped(): boolean {
+    return this.snapshot?.groupByApp === true;
+  }
+  /** Row 1 lists apps instead of agents. */
+  get listing(): boolean {
+    return this.grouped && this.open === null;
+  }
+  get providers(): WindowProvider[] {
+    return [...new Set(this.slots.map((slot) => slot.provider))];
+  }
+  /** The agent slots row 1 pages through: all of them, or the open app's. */
+  get row(): Slot[] {
+    return this.grouped && this.open
+      ? this.slots.filter((slot) => slot.provider === this.open)
+      : this.slots;
+  }
   get pages(): number {
-    return Math.max(1, Math.ceil(this.slots.length / 5));
+    const { length } = this.listing ? this.providers : this.row;
+    return Math.max(1, Math.ceil(length / 5));
+  }
+  /** Keys with a live agent that the current page leaves out. */
+  get offPage(): number {
+    const live = this.listing
+      ? this.providers.map((provider) => this.group(provider).count > 0)
+      : this.row.map((slot) => !!slot.agent);
+    return live.filter(
+      (present, index) => present && Math.floor(index / 5) !== this.page,
+    ).length;
+  }
+  group(provider: WindowProvider): AppGroup {
+    const slots = this.slots.filter((slot) => slot.provider === provider);
+    const agents = slots.flatMap((slot) => slot.agent ?? []);
+    return {
+      provider,
+      shown: agents.toSorted((a, b) => URGENCY[a.state] - URGENCY[b.state])[0],
+      count: agents.length,
+      selected: agents.some((agent) =>
+        shows(agent, this.snapshot?.active ?? null),
+      ),
+      gap: slots.every((slot) => slot.gap),
+    };
+  }
+  /** The agent whose window or chat has focus. */
+  at(active: string | null): WindowAgent | undefined {
+    return this.slots.find((slot) => shows(slot.agent, active))?.agent;
+  }
+  /**
+   * Turn to the page holding an agent. The app list stays open unless `open`
+   * asks for the agent itself; an open app follows the agent into the other.
+   */
+  reveal(id: string, open: boolean): void {
+    const slot = this.slots.find((slot) => slot.id === id);
+    if (!slot) return;
+    if (this.grouped && (open || this.open)) this.open = slot.provider;
+    const index = this.listing
+      ? this.providers.indexOf(slot.provider)
+      : this.row.indexOf(slot);
+    this.page = Math.floor(index / 5);
+  }
+  /** The agent before or after the focused one, across every page and app. */
+  step(delta: 1 | -1, active: string | null): WindowAgent | undefined {
+    const agents = this.slots.flatMap((slot) =>
+      slot.agent && this.snapshot?.focusable.has(slot.id) ? slot.agent : [],
+    );
+    if (agents.length < 2) return;
+    const from = this.at(active)?.id ?? this.lastAgent;
+    const index = agents.findIndex((agent) => agent.id === from);
+    if (index < 0) return agents.at(delta > 0 ? 0 : -1);
+    return agents[(index + delta + agents.length) % agents.length];
+  }
+  get gaps(): number {
+    return this.slots.filter((slot) => slot.gap).length;
   }
   get hasGaps(): boolean {
-    return this.slots.some((slot) => slot.gap);
+    return this.gaps > 0;
   }
   collapse(): boolean {
     if (this.slots.some((slot) => !slot.agent && !slot.gap)) return false;
@@ -161,6 +265,7 @@ export class WindowRoster {
       this.lastAttention =
         this.slots.slice(0, cursor).findLast((slot) => !slot.gap)?.id ?? null;
     this.slots = this.slots.filter((slot) => !slot.gap);
+    if (this.open && !this.row.length) this.open = null;
     this.page = Math.min(this.page, this.pages - 1);
     return true;
   }
@@ -175,9 +280,7 @@ export class WindowRoster {
       return {
         agent,
         state: waiting ? 'blocked' : agent.state,
-        selected:
-          agent.id ===
-          (agent.surface === 'app' ? active?.split('/')[0] : active),
+        selected: shows(agent, active),
       };
     });
     const ranked = attentionCandidates(entries);
@@ -190,12 +293,12 @@ export class WindowRoster {
             : undefined,
         ),
       )[0];
-      return current && { ...current, here: true };
+      return current && { ...current, here: true, count: 1 };
     }
     const last = agents.findIndex((agent) => agent?.id === this.lastAttention);
     const destination =
       ranked.find((item) => item.kind === first.kind && item.slot > last) ??
       first;
-    return { ...destination, here: false };
+    return { ...destination, here: false, count: ranked.length };
   }
 }

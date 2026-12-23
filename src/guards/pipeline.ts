@@ -105,7 +105,7 @@ export class GuardPipeline {
       (context.scope !== 'omarchy' ||
         !context.target ||
         targetKey(context.target) !== targetKey(target) ||
-        !['tile', 'attention', 'back'].includes(context.action))
+        !['tile', 'attention', 'next', 'previous'].includes(context.action))
     )
       throw Error('Window focus target changed');
     const token = Object.freeze({}) as DeliveryPermit;

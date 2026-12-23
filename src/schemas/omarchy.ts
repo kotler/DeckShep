@@ -72,7 +72,7 @@ export const omarchySchemas = {
     .array(z.object({ instance: instanceId, wl_socket: z.string().max(255) }))
     .max(64),
   omarchyConfig: z.object({
-    positionMode: z.enum(['fixed', 'dynamic']).default('fixed'),
+    groupByApp: z.boolean().default(false),
     desktopChats: z
       .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
       .optional(),

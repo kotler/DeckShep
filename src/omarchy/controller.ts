@@ -8,9 +8,9 @@ import {
   windowControls,
   windowRef,
   selectionId,
-  type PositionMode,
   type WindowActivity,
   type WindowAgent,
+  type WindowProvider,
   type WindowRef,
   type WindowObservation,
 } from '../domain/omarchy';
@@ -18,20 +18,30 @@ import { textWidth } from '../render/metrics';
 import { createFrameCache } from '../render/frame';
 import { CompletionDisplay } from '../render/completion';
 import { attentionFaces, statusColors, type KeySpec } from '../render/spec';
-const { svg } = require('../render/visuals');
+const { svg, pulse } = require('../render/visuals');
+const { controlAccent } = require('../render/signal');
+
+/** Matches the Rex profile's animation frame. */
+export const FRAME_MS = 250;
+const LOADING_DELAY_MS = 200;
+const CONTROL = '#233a50';
+const DIMMED = '#38414b';
 
 export interface WindowPort {
   snapshot(): Promise<WindowObservation>;
-  togglePositions(expected: PositionMode, check: () => void): void;
+  toggleGroups(expected: boolean, check: () => void): void;
   focus(target: WindowRef, beforeWrite: () => void): Promise<void>;
   readonly generation: number;
   readonly revision: number;
   readonly addresses: ReadonlyMap<string, string>;
 }
-type Face = {
+interface Intent {
   action: string;
-  stamp: string;
   target: WindowRef | null;
+}
+type Face = Intent & {
+  hold?: Intent;
+  stamp: string;
   spec: KeySpec;
 };
 type Display = Face & { armedAt: number; revision: number };
@@ -40,12 +50,12 @@ interface Key {
   position: number;
   appearance: number;
   display?: Display;
-  down?: GuardContext;
+  down?: boolean;
+  loadingAt?: number;
   image?: string;
   feedback?: { text: string; until: number };
 }
 interface Jump {
-  from: string | null;
   to: string;
   window: string;
   via?: string;
@@ -59,25 +69,50 @@ const statusLabels: Record<WindowActivity['state'], string> = {
   working: 'Working',
   done: 'Done',
   error: 'Error',
-  question: 'Waiting',
-  approval: 'Waiting',
+  question: 'Asking',
+  approval: 'Approve',
   unknown: 'Unknown',
 };
-const icons = {
-  attention: 'attention',
-  page: 'banknext',
-  collapse: 'collapse',
-  back: 'previous',
+const providerNames: Record<WindowProvider, string> = {
+  codex: 'Codex',
+  claude: 'Claude',
 };
+const providerIcons: Record<WindowProvider, string> = {
+  codex: 'codex',
+  claude: 'claude-code',
+};
+/** The Rex pulse and palette treat a question and an approval alike. */
+const paletteState = (state: WindowActivity['state']) =>
+  state === 'question' || state === 'approval' ? 'blocked' : state;
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 // Keep duplicate numbers legible when a long project name is ellipsized.
-function keyCaption(value: string): string {
+function keyCaption(value: string, size = 22, bold = false): string {
   const match = /^(.*)( [0-9]+)$/.exec(value);
-  if (!match || textWidth([...value], 20, false) <= 120) return value;
+  if (!match || textWidth([...value], size, bold) <= 120) return value;
   const base = [...match[1]],
     suffix = '…' + match[2];
-  while (base.length && textWidth([...base, ...suffix], 20, false) > 120)
+  while (base.length && textWidth([...base, ...suffix], size, bold) > 120)
     base.pop();
   return base.join('') + suffix;
+}
+/** Title, folder and status, as on a Rex agent key. */
+function agentLines(agent: WindowAgent, caption: string): string[] {
+  const name = providerNames[agent.provider],
+    app = name + ' app';
+  const unknown = agent.surface === 'app' ? 'Window' : 'Focus only';
+  const [title, detail] =
+    agent.surface === 'app'
+      ? [agent.nickname || app, agent.nickname ? app : caption]
+      : agent.surface
+        ? [caption, app]
+        : [caption, (agent.nickname && agent.project) || name];
+  return [
+    keyCaption(title, 26, true),
+    keyCaption(detail),
+    agent.surface && agent.state === 'unknown'
+      ? unknown
+      : statusLabels[agent.state],
+  ];
 }
 export class WindowController {
   readonly roster = new WindowRoster();
@@ -93,6 +128,10 @@ export class WindowController {
   #online = false;
   #active: string | null = null;
   #jump?: Jump;
+  /** The agent the row last turned to, so later Page presses are kept. */
+  #followed: string | null = null;
+  /** When each agent or app key began to show its current state. */
+  readonly #phases = new Map<string, { stamp: string; at: number }>();
   #reading?: Promise<boolean>;
   #queue: Promise<void> = Promise.resolve();
   constructor(
@@ -121,7 +160,6 @@ export class WindowController {
     if (!this.visible) {
       this.#online = false;
       this.#completion.interruptDwell();
-      this.roster.origin = null;
       if (this.#jump) this.#jump.interrupted = true;
     }
   }
@@ -138,10 +176,7 @@ export class WindowController {
       jump.observed = true;
     else if (jump?.sent && !jump.observed && id === jump.via) {
       // A deep link may raise the window before its router changes chats.
-    } else {
-      if (jump) jump.interrupted = true;
-      this.roster.origin = null;
-    }
+    } else if (jump) jump.interrupted = true;
     this.#active = id;
   }
   private observeWindows(next: WindowObservation): void {
@@ -183,11 +218,24 @@ export class WindowController {
         return { ...agent, attentionId: null };
       return agent;
     };
-    this.roster.observe({
+    const r = this.roster;
+    const regrouped = r.snapshot?.groupByApp !== next.groupByApp;
+    r.observe({
       ...next,
       agents: next.agents.map(displayed),
       appAlerts: next.appAlerts?.map(displayed),
     });
+    // Like Rex: focusing an agent turns the row to it once.
+    const focused = r.at(next.active)?.id ?? null;
+    if (focused && (regrouped || focused !== this.#followed))
+      r.reveal(focused, false);
+    this.#followed = focused;
+    const live = new Set<string>([
+      ...r.slots.map((slot) => slot.id),
+      ...r.providers,
+    ]);
+    for (const id of this.#phases.keys())
+      if (!live.has(id)) this.#phases.delete(id);
   }
   /** Hyprland switches workspaces by focusing the window last used there, then
    * the requested one. Allow one such stop on the way to the target. The read
@@ -210,7 +258,6 @@ export class WindowController {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
       this.#completion.interruptDwell();
-      this.roster.origin = null;
       if (this.#jump) this.#jump.interrupted = true;
     }
     if (address !== undefined) {
@@ -240,10 +287,7 @@ export class WindowController {
       .snapshot()
       .then((next) => {
         if (!this.visible) return false;
-        if (this.#generation !== this.source.generation) {
-          this.roster.origin = null;
-          this.#generation = this.source.generation;
-        }
+        this.#generation = this.source.generation;
         this.observeWindows(next);
         this.#online = true;
         return true;
@@ -259,154 +303,218 @@ export class WindowController {
       });
     return this.#reading;
   }
-  private face(key: Key): Face {
+  /** Redraws pulsing states and the busy ring between desktop reads. */
+  animate(): void {
+    if (this.visible) this.drawAll();
+  }
+  private pulse(id: string, agent: WindowAgent): number {
+    const stamp = JSON.stringify([agent.id, agent.state, agent.attentionId]);
+    let phase = this.#phases.get(id);
+    if (phase?.stamp !== stamp) {
+      phase = { stamp, at: this.now() };
+      this.#phases.set(id, phase);
+    }
+    return pulse(paletteState(agent.state), this.now() - phase.at, {
+      enabled: true,
+    });
+  }
+  /** One key of row 1: an agent, or an app while the row lists apps. */
+  private tile(position: number) {
+    const r = this.roster,
+      index = r.page * 5 + position;
+    const provider = r.listing ? r.providers[index] : undefined;
+    const slot = r.listing ? undefined : r.row[index];
+    const group = provider && r.group(provider);
+    const agent = group ? group.shown : slot?.agent;
+    if (!this.#online || !agent) {
+      const present = group ?? slot;
+      const state = !this.#online
+        ? 'offline'
+        : !present
+          ? 'empty'
+          : present.gap
+            ? 'closed'
+            : 'offline';
+      const caption = !this.#online
+        ? 'Offline'
+        : !present
+          ? 'No agent'
+          : present.gap
+            ? 'Closed'
+            : 'Unmatched';
+      return {
+        action: 'blank',
+        face: { icon: 'empty', lines: [caption], state } as Partial<KeySpec>,
+      };
+    }
+    const face: Partial<KeySpec> = {
+      icon: providerIcons[agent.provider],
+      lines: group
+        ? [
+            providerNames[group.provider],
+            count(group.count, 'agent'),
+            statusLabels[agent.state],
+          ]
+        : agentLines(agent, r.caption(agent.id)),
+      color: statusColors[paletteState(agent.state)],
+      state: agent.state,
+      pulse: this.pulse(group ? group.provider : agent.id, agent),
+      badge: (group ? group.selected : r.at(this.#active)?.id === agent.id)
+        ? 'selected'
+        : '',
+    };
+    return group
+      ? { action: 'app:' + group.provider, face }
+      : { action: 'tile', agent, face };
+  }
+  /** One key of row 2. Like Rex, a key with nothing to do stays blank. */
+  private control(position: number): {
+    action: string;
+    agent?: WindowAgent;
+    hold?: { action: string; agent?: WindowAgent };
+    face?: Partial<KeySpec>;
+    context?: unknown;
+  } {
     const r = this.roster,
       s = r.snapshot,
-      slot = r.slots[r.page * 5 + key.position];
-    const position = key.position,
-      control = windowControls[position - 5];
-    let action = 'blank',
-      id: string | undefined,
-      binding = '',
-      lines: string[] = [],
-      icon = 'blank',
-      color = '#283b4a',
-      accent = '#81b2c9';
-    let state: KeySpec['state'],
-      badge: KeySpec['badge'] = '',
-      context: unknown = null,
-      dim = false;
-    if (position < 5) {
-      const a = slot?.agent;
-      if (a && this.#online) {
-        action = 'tile';
-        id = a.id;
-        binding = a.binding;
-        icon = a.provider === 'codex' ? 'codex' : 'claude-code';
-        lines = [
-          (a.provider === 'codex' ? 'Codex' : 'Claude') +
-            (a.surface ? ' app' : ''),
-          keyCaption(r.caption(a.id)),
-          a.surface && a.state === 'unknown'
-            ? a.surface === 'app'
-              ? 'Window'
-              : 'Focus only'
-            : a.surface && (a.state === 'approval' || a.state === 'question')
-              ? 'Request'
-              : statusLabels[a.state],
-        ];
-        state = a.state;
-        color =
-          statusColors[
-            a.state === 'question' || a.state === 'approval'
-              ? 'blocked'
-              : a.state
-          ];
-        if (this.#active === id) badge = 'selected';
-        context = a.attentionId;
-      } else if (slot) {
-        lines = [
-          this.#online ? (slot.gap ? 'Closed' : 'Unmatched') : 'Offline',
-        ];
-        state = slot.gap ? 'closed' : 'offline';
-        dim = true;
-      }
-    } else if (control === 'page' && !this.#online) {
-      icon = icons.page;
-      lines = ['Page', 'Offline'];
-      dim = true;
-    } else if (this.#online && s && control) {
-      action = control;
-      icon = icons[control];
-      if (control === 'attention') {
-        const candidate = r.attention(this.#active);
-        if (candidate) {
-          const { agent, kind } = candidate;
-          const face = attentionFaces[kind];
-          if (candidate.here) action = 'blank';
-          else id = agent.id;
-          binding = agent.binding;
-          context = [kind, agent.attentionId];
-          const reason =
-            agent.surface && kind === 'waiting' ? 'Request' : face.heading;
-          const name =
-            agent.surface === 'app'
-              ? keyCaption(
-                  agent.nickname ||
-                    (agent.provider === 'codex' ? 'Codex app' : 'Claude app'),
-                )
-              : keyCaption(r.caption(agent.id));
-          lines = ['Attention', reason, candidate.here ? 'In focus' : name];
-          accent = face.accent;
-        } else {
-          lines = ['Attention', 'No target'];
-          dim = true;
-        }
-      } else if (control === 'back') {
-        id = r.origin ?? undefined;
-        binding = r.slots.find((slot) => slot.id === id)?.agent?.binding ?? '';
-        lines = ['Back'];
-        dim = !id;
-      } else if (control === 'page') {
-        const count = s.live.size;
-        const windows = s.agents.filter(
-          (agent) => agent.surface === 'app',
-        ).length;
-        lines = [
-          `Page ${r.page + 1}/${r.pages}`,
-          windows
-            ? `${count} ${count === 1 ? 'target' : 'targets'}`
-            : `${count} ${count === 1 ? 'agent' : 'agents'}`,
-        ];
-        if (s.unmatched) lines.push(s.unmatched + ' unmatched');
-        else if (windows)
-          lines.push(windows === 1 ? '1 app window' : windows + ' app windows');
-        dim = r.pages === 1;
-      } else if (control === 'collapse') {
-        const fixed = s.positionMode === 'fixed';
-        lines = [
-          fixed ? 'Fixed' : 'Dynamic',
-          fixed ? 'Hold to unpin' : 'Hold to pin',
-        ];
-        if (r.hasGaps) lines.unshift('Collapse');
-      }
-      if (control === 'page' || control === 'collapse')
-        context = [s.positionMode, r.slots.map((slot) => [slot.id, slot.gap])];
-      if (dim) action = 'blank';
+      name = windowControls[position - 5],
+      blank = { action: 'blank' };
+    if (!s) return blank;
+    if (name === 'page') {
+      const many = r.pages > 1;
+      if (!many && (!this.#online || !s.unmatched)) return blank;
+      const outside = r.offPage;
+      const lines = [
+        'Page',
+        ...(many ? [`${r.page + 1}/${r.pages}`] : []),
+        ...(!this.#online
+          ? ['Offline']
+          : s.unmatched
+            ? [s.unmatched + ' unmatched']
+            : outside
+              ? [outside + ' off-page']
+              : []),
+      ];
+      const face = { icon: 'banknext', lines };
+      if (!many || !this.#online)
+        return { ...blank, face: { ...face, dim: true } };
+      return {
+        action: 'page',
+        hold: { action: 'pageBack' },
+        face,
+        context: r.slots.map((slot) => [slot.id, slot.gap]),
+      };
     }
-    const target = id && s ? windowRef(s.instance, id) : null;
+    if (!this.#online) return blank;
+    switch (name) {
+      case 'next': {
+        const agent = r.step(1, this.#active);
+        return agent
+          ? {
+              action: 'next',
+              agent,
+              hold: { action: 'previous', agent: r.step(-1, this.#active) },
+              face: { icon: 'next', lines: ['Next agent'] },
+            }
+          : blank;
+      }
+      case 'collapse':
+        return r.hasGaps
+          ? {
+              action: 'collapse',
+              face: {
+                icon: 'collapse',
+                lines: ['Collapse', count(r.gaps, 'gap')],
+              },
+              context: r.slots.map((slot) => [slot.id, slot.gap]),
+            }
+          : blank;
+      case 'group':
+        if (r.grouped && r.open)
+          return {
+            action: 'apps',
+            face: { icon: 'left', lines: ['Back', providerNames[r.open]] },
+          };
+        if (!r.grouped && r.providers.length < 2) return blank;
+        return {
+          action: 'groupApps',
+          face: r.grouped
+            ? { icon: 'flatAgents', lines: ['Show all', 'agents'] }
+            : { icon: 'groupSessions', lines: ['Group', 'by app'] },
+        };
+      case 'attention': {
+        const candidate = r.attention(this.#active);
+        if (!candidate) return blank;
+        const { agent, kind, here } = candidate;
+        const { heading, accent } = attentionFaces[kind];
+        return {
+          action: here ? 'blank' : 'attention',
+          agent: here ? undefined : agent,
+          face: {
+            icon: 'attention',
+            lines: [
+              heading,
+              here ? 'In focus' : count(candidate.count, 'agent'),
+            ],
+            accent,
+          },
+          context: [kind, agent.attentionId],
+        };
+      }
+      default:
+        return blank;
+    }
+  }
+  private face(key: Key): Face {
+    const r = this.roster,
+      { position } = key;
+    const isAgent = position < 5;
+    const shown: ReturnType<WindowController['control']> = isAgent
+      ? this.tile(position)
+      : this.control(position);
+    const { action, agent, hold, face = {} } = shown;
+    const target = (agent?: WindowAgent) =>
+      agent && r.snapshot ? windowRef(r.snapshot.instance, agent.id) : null;
     const stamp = JSON.stringify([
       this.#online,
       this.#generation,
       r.page,
+      r.grouped,
+      r.open,
       position,
       action,
-      target,
-      binding,
-      context,
-      target ? this.#active : null,
-      target ? lines : null,
+      [agent, hold?.agent].map((a) => a && [a.id, a.binding]),
+      shown.context,
+      agent ? [this.#active, agent.attentionId] : null,
+      action === 'tile' ? face.lines : null,
     ]);
-    if (key.feedback && key.feedback.until > this.now())
-      lines = key.feedback.text.split(' ');
+    const now = this.now();
+    const dim = face.dim ?? false;
+    const color = face.color ?? (dim ? DIMMED : CONTROL);
+    const busy = key.loadingAt !== undefined && now >= key.loadingAt;
+    const spec: KeySpec = {
+      icon: 'blank',
+      lines: [],
+      pulse: 0,
+      badge: '',
+      agent: isAgent,
+      style: 'signal',
+      textOnly: false,
+      accent: controlAccent(face.lines ? action : 'none', color),
+      ...face,
+      color,
+      dim,
+      hold: !!hold && !busy,
+      ...(busy ? { busyFrame: Math.floor(now / FRAME_MS) % 4 } : {}),
+    };
+    if (key.feedback && key.feedback.until > now)
+      spec.lines = key.feedback.text.split(' ');
     return {
       action,
-      target,
+      target: target(agent),
+      hold: hold && { action: hold.action, target: target(hold.agent) },
       stamp,
-      spec: {
-        icon,
-        lines,
-        color,
-        accent,
-        state,
-        pulse: 0,
-        badge,
-        agent: position < 5,
-        style: 'signal',
-        textOnly: false,
-        dim,
-        hold: action === 'collapse',
-      },
+      spec,
     };
   }
   private draw(key: Key): void {
@@ -438,7 +546,10 @@ export class WindowController {
     const key = this.#keys.get(id),
       face = key?.display;
     if (!key || !face || key.down || face.action === 'blank') return;
-    const press: GuardContext = {
+    key.down = true;
+    // A second press waits until the first one has finished.
+    if (key.loadingAt !== undefined) return;
+    const press = ({ action, target }: Intent): GuardContext => ({
       scope: 'omarchy',
       appearance: key.appearance,
       visibility: 0,
@@ -446,31 +557,39 @@ export class WindowController {
       backendKey: 'omarchy',
       page: this.roster.page,
       stamp: String(face.revision),
-      action: face.action,
-      target: face.target,
+      action,
+      target,
       armedAt: face.armedAt,
-      pressedAt: this.now(),
+      pressedAt,
       setupBusy: false,
       verifyChat: false,
-    };
-    key.down = press;
-    if (press.action === 'collapse')
-      this.#gestures.down(id, true, (kind) => this.enqueue(key, press, kind));
+    });
+    const pressedAt = this.now();
+    // Both gestures act on what the key showed when it went down.
+    const tap = press(face),
+      hold = face.hold && press(face.hold);
+    this.#gestures.down(id, !!hold, (kind: GestureKind) =>
+      this.enqueue(key, kind === 'hold' && hold ? hold : tap),
+    );
   }
   keyUp(id: string): Promise<void> {
-    const key = this.#keys.get(id),
-      press = key?.down;
-    if (!key || !press) return Promise.resolve();
-    if (press.action === 'collapse') this.#gestures.up(id);
-    else this.enqueue(key, press, 'tap');
-    key.down = undefined;
+    const key = this.#keys.get(id);
+    if (key?.down) {
+      key.down = false;
+      this.#gestures.up(id);
+    }
     return this.#queue;
   }
-  private enqueue(key: Key, press: GuardContext, kind: GestureKind): void {
+  private enqueue(key: Key, press: GuardContext): void {
+    key.loadingAt = this.now() + LOADING_DELAY_MS;
     this.#queue = this.#queue
-      .then(() => this.act(key, press, kind))
+      .then(() => this.act(key, press))
       .catch(() => {
         this.notice(key, 'Press again');
+      })
+      .finally(() => {
+        key.loadingAt = undefined;
+        if (this.#keys.get(key.id) === key) this.draw(key);
       });
   }
   private notice(key: Key, message: string): void {
@@ -478,11 +597,7 @@ export class WindowController {
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
-  private async act(
-    key: Key,
-    press: GuardContext,
-    kind: GestureKind,
-  ): Promise<void> {
+  private async act(key: Key, press: GuardContext): Promise<void> {
     const guards = new GuardPipeline(
       () => ({
         visible: this.#online && this.#keys.get(key.id) === key,
@@ -513,24 +628,33 @@ export class WindowController {
     if (!(await this.refresh(true))) throw Error('Desktop unavailable');
     check();
     const r = this.roster;
-    if (press.action === 'page') {
-      r.page = (r.page + 1) % r.pages;
-      this.drawAll();
-      return;
-    }
-    if (press.action === 'collapse') {
-      if (kind === 'hold' && r.snapshot) {
-        this.source.togglePositions(r.snapshot.positionMode, check);
-        await this.refresh(true);
-      } else if (r.hasGaps) {
+    switch (press.action) {
+      case 'page':
+      case 'pageBack':
+        r.page =
+          (r.page + (press.action === 'page' ? 1 : r.pages - 1)) % r.pages;
+        return this.drawAll();
+      case 'collapse':
         if (!r.collapse()) this.notice(key, 'Check windows');
-        this.drawAll();
+        return this.drawAll();
+      case 'groupApps':
+        this.source.toggleGroups(r.grouped, check);
+        await this.refresh(true);
+        return;
+      case 'apps': {
+        const left = r.providers.findIndex((provider) => provider === r.open);
+        r.open = null;
+        r.page = Math.floor(Math.max(0, left) / 5);
+        return this.drawAll();
       }
-      return;
+      case 'app:codex':
+      case 'app:claude':
+        r.open = press.action === 'app:codex' ? 'codex' : 'claude';
+        r.page = 0;
+        return this.drawAll();
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const jump: Jump = {
-      from: this.#active,
       to: selectionId(target),
       window: target.stableId,
       via:
@@ -547,7 +671,7 @@ export class WindowController {
       ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
       : undefined;
     try {
-      if (jump.to !== jump.from) {
+      if (jump.to !== this.#active) {
         await deliver(guards, press, target, this.source.generation, (permit) =>
           this.source.focus(target, () => {
             check();
@@ -592,26 +716,16 @@ export class WindowController {
         this.source.generation !== press.generation
       )
         throw Error('Focus unknown');
-      if (press.action === 'back') r.origin = null;
-      else {
-        if (
-          jump.from !== jump.to &&
-          !r.origin &&
-          jump.from &&
-          r.snapshot?.focusable.has(jump.from)
-        )
-          r.origin = jump.from;
-        if (press.action === 'attention') {
-          r.lastAttention = jump.to;
-          const at = r.slots.findIndex(
-            (slot) =>
-              slot.id === jump.to ||
-              (!target.conversation &&
-                slot.agent?.surface &&
-                slot.id.split('/')[0] === jump.window),
-          );
-          if (at >= 0) r.page = Math.floor(at / 5);
-        }
+      if (press.action === 'attention') r.lastAttention = jump.to;
+      if (press.action !== 'tile') {
+        const shown = r.slots.find(
+          (slot) =>
+            slot.id === jump.to ||
+            (!target.conversation &&
+              slot.agent?.surface &&
+              slot.id.split('/')[0] === jump.window),
+        );
+        if (shown) r.reveal(shown.id, true);
       }
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');

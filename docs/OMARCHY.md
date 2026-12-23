@@ -25,7 +25,7 @@ For a custom installation, pass the absolute path of its native executable as th
 
 ### Desktop apps
 
-Open the native Codex or Claude app and select the **Omarchy** profile. A first-row key labeled **Codex app** or **Claude app** brings that window forward. Press **Back** to return to the window where you started. This works with the Omarchy packages `openai-codex-desktop` and `claude-desktop`. Desktop window discovery checks the compositor window, its owning process and the installed package executable. It works independently of terminal setup.
+Open the native Codex or Claude app and select the **Omarchy** profile. A first-row key labeled **Codex app** or **Claude app** brings that window forward. This works with the Omarchy packages `openai-codex-desktop` and `claude-desktop`. Desktop window discovery checks the compositor window, its owning process and the installed package executable. It works independently of terminal setup.
 
 To try individual chat keys, run either command below from the installed plugin directory. Each command enables read-only accessibility discovery for that app. It requires Python 3, PyGObject and AT-SPI on the Linux desktop.
 
@@ -34,37 +34,49 @@ node bin/deckshep.cjs desktop enable codex
 node bin/deckshep.cjs desktop enable claude
 ```
 
-Use one window of that app in its default profile and open the chat sidebar. When the app exposes a local conversation route or a navigation link with a chat ID, DeckShep gives it a **Chat** key labeled with the last five characters of its ID. The key raises the window or opens the app’s link to that conversation. DeckShep checks the foreground window and reads the selected chat ID again before recording the jump. **Focus unknown** means the app did not confirm that destination. **Back** returns to the original chat when its ID is available.
+Use one window of that app in its default profile and open the chat sidebar. When the app exposes a local conversation route or a navigation link with a chat ID, DeckShep gives it a **Chat** key labeled with the last five characters of its ID. The key raises the window or opens the app’s link to that conversation. DeckShep checks the foreground window and reads the selected chat ID again before recording the jump. **Focus unknown** means the app did not confirm that destination.
 
 Several windows of the same app, a custom app profile, or a view without identifiable chats get window keys. If a previously readable app stops responding, its chat keys become **Unmatched** until discovery recovers. Chat discovery reads route and selection metadata and keeps those observations in memory. Use `desktop disable codex` or `desktop disable claude` to return that app to window keys. [Desktop conversation discovery](plans/DESKTOP-AGENT-DISCOVERY.md)
 
-**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Request** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. These labels work on both window and individual chat keys. **Window** or **Focus only** means DeckShep has yet to match current activity to that key.
+**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. These labels work on both window and individual chat keys. **Window** or **Focus only** means DeckShep has yet to match current activity to that key.
 
-**Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Request** until the provider clears it and returns to **Ready** after an acknowledged completion.
+**Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approve** until the provider clears it and returns to **Ready** after an acknowledged completion.
 
-To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Attention / Done / Codex app** or **Claude app**. Press **Attention** to raise the app and **Back** to return to the editor. With chat discovery enabled, a verified chat ID can take you straight to a different chat even when the app is already in front. If the app owns the event but its chat is missing from the sidebar, Attention can still raise that app from another window.
+To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With chat discovery enabled, a verified chat ID can take you straight to a different chat even when the app is already in front. If the app owns the event but its chat is missing from the sidebar, Attention can still raise that app from another window.
 
 If the app is already in front and there is no other target, **In focus** appears under the reason on the Attention key. Pressing it keeps focus where it is. Desktop alerts require the app to emit its provider hook. Remote sessions, shared servers without a provable desktop owner, and multiple windows sharing the same worker do not supply a unique destination.
 
 ### Terminals
 
-DeckShep checks the native executable, process start time, foreground process group, terminal device, process ancestry and the emulator's owned PTY master. It joins these to a mapped compositor window and focuses only by instance and stable ID. **Page** counts detected agents and shows how many still need a window match. A project name supplies a caption. Run `node /path/to/bin/deckshep.cjs name "API review"` in the window to give it a nickname, or omit the name to clear it.
+DeckShep checks the native executable, process start time, foreground process group, terminal device, process ancestry and the emulator's owned PTY master. It joins these to a mapped compositor window and focuses only by instance and stable ID. **Page** shows how many agents still need a window match. A project name supplies a caption. Run `node /path/to/bin/deckshep.cjs name "API review"` in the window to give it a nickname, or omit the name to clear it.
 
 Standalone Foot works with the ordinary terminal launcher. For shared-server Foot, configure your terminal shortcut once to run `node /path/to/bin/deckshep.cjs footclient` in place of `footclient`. It passes a fresh Wayland toplevel tag to Foot and to that window's shell. Both sides must agree. Existing untagged shared-server windows with multiple PTYs remain unmatched. Ghostty, Alacritty and kitty can also match a single window with one verified PTY. Waiting is enabled for Foot and Alacritty. Matching Ghostty and kitty windows have focus keys while tab visibility remains unverified. A multiplexer, an inaccessible process or a shared emulator with ambiguous windows can prevent matching. [Foot client options](https://man.archlinux.org/man/footclient.1.en) · [Hyprland window IDs and tags](https://github.com/hyprwm/Hyprland/blob/v0.56.2/src/debug/HyprCtl.cpp)
 
 ## Waiting and navigation
 
-The five top keys show the provider, project and agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Waiting** is amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs a verified connection to the daemon hosting its conversation. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns.
+The five top keys show the nickname or project, the provider and the agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Asking** and **Approve** are amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs a verified connection to the daemon hosting its conversation. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns.
 
-| Row two | What it does |
-| --- | --- |
-| 1 · **Attention** | Shows the reason and destination. It visits another window with a waiting question or permission first, then an error, then a finished reply. Repeated presses cycle within the highest available priority across pages. **No target** means there is nothing verified to visit in another window. |
-| 2 · **Page** | Shows the current page and agent count. When a whole desktop window has a key, the total reads **targets** and includes those windows. An extra line shows unmatched agents when needed. Press to see the next five keys. If discovery is unavailable, the key shows **Offline**. |
-| 3 · **Pin / Collapse** | Hold for about half a second to switch between **Fixed** and **Dynamic** positions. Fixed is the default. A short press on **Collapse** closes confirmed gaps. Dynamic closes them automatically. The key shows the current mode and remembers it across restarts. |
-| 4 · **Back** | Returns to the window you were in before the first deck jump. Editor → Codex → Claude → Back returns to the editor. Switching focus yourself ends that trip. |
-| 5 | Unassigned. Available for your own OpenDeck action. |
+Row two follows the [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53). As in Rex, a key with nothing to do stays blank.
 
-On an older Omarchy profile, the former **Status** action goes blank after the plugin update. Right-click that key in OpenDeck and choose **Delete** to free the slot. Row three is also available. The Rex profile puts **Next agent** at the left of row two and **Attention** at the right. [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53)
+| Row two | Tap | Hold (about half a second) |
+| --- | --- | --- |
+| 1 · **Next agent** | Focus the next agent, across pages and apps. From any other window, it continues after the agent you used last. | Focus the previous agent |
+| 2 · **Page** | Show the next five keys. It appears when there is more than one page, and counts the live keys on other pages. It also reports agents without a window match. | Show the previous five |
+| 3 · **Collapse** | Close gaps left by ended agents. It appears when there is a gap. | |
+| 4 · **Group by app** | Group row one by Codex and Claude. See below. | |
+| 5 · **Attention** | Focus an agent in another window that needs you: a question or approval first, then an error, then a finished reply. It shows the reason and how many agents need you. Repeated presses cycle within the highest priority. | |
+
+Agents keep their keys until you press Collapse. The row turns to an agent’s page when you focus its window. If discovery is unavailable, the first-row keys show **Offline**.
+
+### Group agents by app
+
+Press **Group by app** to list your apps on row one. It appears when both Codex and Claude have agents. The **Codex** and **Claude** keys each show how many agents are live and the most urgent state among them. Terminal sessions and that provider’s desktop windows and chats share a key.
+
+Press an app to see only its agents. Key four becomes **Back**, which returns to the app list. From the list, **Show all agents** ungroups the row. **Next agent** and **Attention** cover both apps and open the one they visit. These keys change only the deck. Grouping is off by default and is remembered across restarts.
+
+### Update an earlier Omarchy profile
+
+Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone, and Attention is now on key five. Holding Collapse no longer switches position modes: keys always stay in place until you press it. An existing profile has no DeckShep key there. In OpenDeck, drag **DeckShep Key** onto row two, key five. If a former **Status** action is there, it now shows Attention. Row three stays unassigned.
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
@@ -73,6 +85,10 @@ Waiting requires an explicit request hook and fresh provider evidence for the fo
 The ID is used to verify which loaded root thread the foreground CLI displays. The daemon must own the request and its socket, connect to that CLI, and report the matching blocking flag. If the daemon identifies a generic app-server thread as coming from another client, the window keeps its focus key and stays out of Attention. DeckShep stores only request identity and process metadata in its private runtime directory. Diagnostics omit window titles, prompt text and project paths. [Codex hook events](https://developers.openai.com/codex/hooks) · [Claude hook events](https://code.claude.com/docs/en/hooks)
 
 ## Verification
+
+The current row two and app grouping passed a scripted run on Hyprland 0.57.2 with OpenDeck 2.14.3 and a connected MK.2. It used six synthetic Claude agents and one synthetic Codex agent in Foot windows, and checked every key image and the focused window after each step. Presses were injected at the plugin, so physical presses, the LCD itself and signed-in providers were outside that run.
+
+The runs below used the earlier second row, with Attention on key one and a Back key that returned to the previous window.
 
 A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Exact chat selection passed a native Chromium fixture. Signed-in conversation switching in Codex and Claude remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
 

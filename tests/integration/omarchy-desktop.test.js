@@ -24,6 +24,9 @@ const second = 'a0000000-0000-4000-8000-0000000a0002';
 const local = 'local_a0000000-0000-4000-8000-0000000a0001';
 const other = 'local_a0000000-0000-4000-8000-0000000a0002';
 
+/** A key with nothing to show, like a Rex key without a job. */
+const quiet = /^(?!.*(?:<text\b|control-rail))/s;
+
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-desktop-'));
   const old = process.env.XDG_CONFIG_HOME;
@@ -137,8 +140,8 @@ function fixture(t) {
     () => time,
   );
   for (let i = 0; i < 10; i++) app.appear('k' + i, i);
-  const enable = (codex = true, claude = true, positionMode = 'fixed') =>
-    writeOwned(configFile(), { desktopChats: { codex, claude }, positionMode });
+  const enable = (codex = true, claude = true) =>
+    writeOwned(configFile(), { desktopChats: { codex, claude } });
   const arm = (i) => {
     time += 400;
     app.keyDown('k' + i);
@@ -256,38 +259,38 @@ for (const [provider, key] of [
       await f.app.refresh();
       assert.match(f.frames.get(key), new RegExp('>' + label + '</text>'));
       assert.match(
-        f.frames.get('k5'),
-        new RegExp('>' + notification + '</text>'),
+        f.frames.get('k9'),
+        notification ? new RegExp('>' + notification + '</text>') : quiet,
       );
     };
-    await expectFace('Window', 'No target');
+    await expectFace('Window', null);
     send('SessionStart');
-    await expectFace('Ready', 'No target');
+    await expectFace('Ready', null);
     send('UserPromptSubmit');
-    await expectFace('Working', 'No target');
+    await expectFace('Working', null);
     assert.match(f.frames.get(key), /#145ba0/);
     send('PreToolUse', first, 'Bash');
     send('SessionStart');
-    await expectFace('Working', 'No target');
+    await expectFace('Working', null);
     send('PermissionRequest', first, 'Bash', local, 'call');
-    await expectFace('Request', 'Request');
+    await expectFace('Approve', 'Waiting');
     f.desktop.active = provider === 'codex' ? 'a' : 'b';
     await f.app.refresh();
     f.advance(2100);
-    await expectFace('Request', 'No target');
+    await expectFace('Approve', null);
     send('PostToolUse', first, 'Bash', local, 'call');
-    await expectFace('Working', 'No target');
+    await expectFace('Working', null);
     send('Stop');
     send('PostToolUse', first, 'Bash');
     await expectFace('Done', 'Done');
     f.advance(2100);
-    await expectFace('Ready', 'No target');
+    await expectFace('Ready', null);
     send('PreToolUse', first, 'Bash');
-    await expectFace('Working', 'No target');
+    await expectFace('Working', null);
     if (provider === 'codex') {
       send('Interrupt');
       send('PostToolUse', first, 'Bash');
-      await expectFace('Ready', 'No target');
+      await expectFace('Ready', null);
     } else {
       send('StopFailure');
       send('PostToolUseFailure', first, 'Bash');
@@ -295,10 +298,10 @@ for (const [provider, key] of [
     }
     send('SessionEnd');
     send('PostToolUse', first, 'Bash');
-    await expectFace('Window', 'No target');
+    await expectFace('Window', null);
     send('UserPromptSubmit');
     fact.start = '31';
-    await expectFace('Window', 'No target');
+    await expectFace('Window', null);
     assert.deepEqual(f.reads, []);
   });
 
@@ -311,7 +314,7 @@ for (const [provider, key] of [
     assert.match(f.frames.get(key), />Working<\/text>/);
     send('Stop');
     await f.app.refresh();
-    assert.match(f.frames.get('k5'), />Done<\/text>/);
+    assert.match(f.frames.get('k9'), />Done<\/text>/);
   });
 
   test(`another ${provider} chat can be working while Attention holds a finished reply`, async (t) => {
@@ -321,13 +324,13 @@ for (const [provider, key] of [
     send('UserPromptSubmit', second, undefined, other);
     await f.app.refresh();
     assert.match(f.frames.get(key), />Working<\/text>/);
-    assert.match(f.frames.get('k5'), />Done<\/text>/);
-    await f.tap(5);
+    assert.match(f.frames.get('k9'), />Done<\/text>/);
+    await f.tap(9);
     assert.deepEqual(f.writes, [provider === 'codex' ? 'a' : 'b']);
     f.advance(2100);
     await f.app.refresh();
     assert.match(f.frames.get(key), />Working<\/text>/);
-    assert.match(f.frames.get('k5'), /No target/);
+    assert.match(f.frames.get('k9'), quiet);
   });
 
   test(`individual ${provider} chat keys show their own lifecycle independently`, async (t) => {
@@ -340,12 +343,12 @@ for (const [provider, key] of [
     const offset = provider === 'codex' ? 0 : 2;
     assert.match(f.frames.get('k' + offset), />Ready<\/text>/);
     assert.match(f.frames.get('k' + (offset + 1)), />Working<\/text>/);
-    assert.match(f.frames.get('k5'), /No target/);
+    assert.match(f.frames.get('k9'), quiet);
     send('Stop', second, undefined, other);
     await f.app.refresh();
     assert.match(f.frames.get('k' + offset), />Ready<\/text>/);
     assert.match(f.frames.get('k' + (offset + 1)), />Done<\/text>/);
-    assert.match(f.frames.get('k5'), />Done<\/text>/);
+    assert.match(f.frames.get('k9'), />Done<\/text>/);
   });
 
   test(`a ${provider} worker under a Linux Electron utility belongs to the visible main window`, async (t) => {
@@ -373,11 +376,11 @@ for (const [provider, key] of [
     assert.match(f.frames.get(key), />Working<\/text>/);
     send('Stop');
     await f.app.refresh();
-    assert.match(f.frames.get('k5'), />Done<\/text>/);
+    assert.match(f.frames.get('k9'), />Done<\/text>/);
     writeTitle(33, image + ' --type=renderer');
     await f.app.refresh();
     assert.match(f.frames.get(key), />Window<\/text>/);
-    assert.match(f.frames.get('k5'), /No target/);
+    assert.match(f.frames.get('k9'), quiet);
     writeTitle(33, image + ' --name=contains --type=utility');
     await f.app.refresh();
     assert.match(f.frames.get(key), />Window<\/text>/);
@@ -393,18 +396,20 @@ test('a finished Codex desktop reply lights the Stream Deck Attention key', asyn
     codex = worker(f, 'codex');
   codex.send('Stop');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Done<\/text>/);
-  assert.match(f.frames.get('k5'), /Codex app/);
+  assert.match(f.frames.get('k9'), />Done<\/text>/);
+  assert.match(f.frames.get('k9'), />1 agent</);
+  assert.match(f.frames.get('k0'), /Codex app/);
   assert.match(f.frames.get('k0'), />Done<\/text>/);
-  await f.tap(5);
+  await f.tap(9);
   assert.deepEqual(f.writes, ['a']);
   f.advance(2001);
   await f.app.refresh();
-  await f.tap(8);
-  assert.match(f.frames.get('k5'), /No target/);
+  f.desktop.active = 'ed';
+  await f.app.refresh();
+  assert.match(f.frames.get('k9'), quiet);
   codex.send('Stop', second);
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Done<\/text>/);
+  assert.match(f.frames.get('k9'), />Done<\/text>/);
   assert.deepEqual(f.reads, []);
 });
 
@@ -485,21 +490,21 @@ test('desktop requests outrank failures and background completions, and a resolv
   codex.send('Stop');
   claude.send('StopFailure');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Error<\/text>/);
+  assert.match(f.frames.get('k9'), />Error<\/text>/);
   codex.send('PermissionRequest');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Request<\/text>/);
-  f.arm(5);
+  assert.match(f.frames.get('k9'), />Waiting<\/text>/);
+  f.arm(9);
   codex.send('PostToolUse');
-  await f.release(5);
+  await f.release(9);
   assert.deepEqual(f.writes, []);
   await f.app.refresh();
-  await f.tap(5);
+  await f.tap(9);
   assert.deepEqual(f.writes, ['b']);
   claude.send('SessionEnd');
   codex.send('PreToolUse', second, 'request_user_input');
   await f.app.refresh();
-  await f.tap(5);
+  await f.tap(9);
   assert.deepEqual(f.writes, ['b', 'a']);
 });
 
@@ -523,17 +528,17 @@ test('posting an asynchronous desktop question and continuing other work keeps i
   send('PreToolUse', first, 'Bash');
   send('PostToolUse', first, 'Bash');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  assert.match(f.frames.get('k9'), />Waiting<\/text>/);
   send('UserPromptSubmit');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
   send('PermissionRequest', first, 'Bash', undefined, 'permission-one');
   send('PostToolUse', first, 'Bash', undefined, 'permission-two');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  assert.match(f.frames.get('k9'), />Waiting<\/text>/);
   send('PostToolUse', first, 'Bash', undefined, 'permission-one');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
 });
 
 for (const provider of ['codex', 'claude']) {
@@ -547,20 +552,20 @@ for (const provider of ['codex', 'claude']) {
       f.desktop.active = provider === 'codex' ? 'a' : 'b';
       send('PermissionRequest', second, undefined, other);
       await f.app.refresh();
-      assert.match(f.frames.get('k5'), />Request<\/text>/);
-      await f.tap(5);
+      assert.match(f.frames.get('k9'), />Waiting<\/text>/);
+      await f.tap(9);
       assert.deepEqual(f.writes, [
         provider === 'codex'
           ? 'codex://threads/' + second
           : 'claude://code/continue?session=' + other,
       ]);
-      assert.match(f.frames.get('k5'), />Request<\/text>/);
-      assert.match(f.frames.get('k5'), />In focus<\/text>/);
-      await f.tap(5);
+      assert.match(f.frames.get('k9'), />Waiting<\/text>/);
+      assert.match(f.frames.get('k9'), />In focus<\/text>/);
+      await f.tap(9);
       assert.equal(f.writes.length, 1);
       f.advance(2100);
       await f.app.refresh();
-      assert.match(f.frames.get('k5'), /No target/);
+      assert.match(f.frames.get('k9'), quiet);
     },
   );
 }
@@ -575,7 +580,7 @@ test('a pending app press rechecks the exact hook at the compositor write, and a
     send('Interrupt');
     return focus(target, check);
   };
-  await f.tap(5);
+  await f.tap(9);
   assert.deepEqual(f.writes, []);
   f.advance(1300);
   send('Stop');
@@ -586,19 +591,19 @@ test('a pending app press rechecks the exact hook at the compositor write, and a
     hidden: true,
   });
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
   f.windows.pop();
   fact.start = '31';
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
   send('Stop');
   fact.args.push('--listen=unix:///fixture');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
   fact.args.pop();
   f.facts.get(11).start = '99';
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
 });
 
 test('unrelated terminal events cannot create or erase a desktop alert for the same UUID', async (t) => {
@@ -609,7 +614,7 @@ test('unrelated terminal events cannot create or erase a desktop alert for the s
   fact.parent = 1;
   send('Stop');
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
   fact.image = image;
   fact.parent = 11;
   send('PermissionRequest');
@@ -624,13 +629,13 @@ test('unrelated terminal events cannot create or erase a desktop alert for the s
     f.images,
   );
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), />Request<\/text>/);
+  assert.match(f.frames.get('k9'), />Waiting<\/text>/);
   writeOwned(configFile(), {
     ...readConfig(),
     codex: { ...readConfig().codex, epoch: randomUUID() },
   });
   await f.app.refresh();
-  assert.match(f.frames.get('k5'), /No target/);
+  assert.match(f.frames.get('k9'), quiet);
 });
 
 test('a desktop request outside the visible chat list raises the application without assigning the request to a different chat', async (t) => {
@@ -640,17 +645,16 @@ test('a desktop request outside the visible chat list raises the application wit
   send('PermissionRequest', second, undefined, 'local_outside');
   await f.app.refresh();
   assert.equal(f.app.roster.slots.length, 4);
-  assert.match(f.frames.get('k5'), /Claude app/);
-  assert.match(f.frames.get('k5'), />Request<\/text>/);
-  assert.match(f.frames.get('k6'), /4 agents/);
+  assert.match(f.frames.get('k9'), />Waiting<\/text>/);
+  assert.match(f.frames.get('k6'), quiet);
   assert.ok(f.app.roster.slots.every((s) => !s.agent.attentionId));
-  await f.tap(5);
+  await f.tap(9);
   assert.deepEqual(f.writes, ['b']);
   f.advance(2100);
   await f.app.refresh();
-  await f.tap(8);
-  assert.deepEqual(f.writes, ['b', 'ed']);
-  assert.match(f.frames.get('k5'), /No target/);
+  f.desktop.active = 'ed';
+  await f.app.refresh();
+  assert.match(f.frames.get('k9'), quiet);
 });
 
 test('desktop windows work with no provider setup, and chat consent is independent for each app', async (t) => {
@@ -665,8 +669,7 @@ test('desktop windows work with no provider setup, and chat consent is independe
   assert.match(f.frames.get('k1'), /Claude app/);
   await f.tap(0);
   await f.tap(1);
-  await f.tap(8);
-  assert.deepEqual(f.writes, ['a', 'b', 'ed']);
+  assert.deepEqual(f.writes, ['a', 'b']);
   f.enable(true, false);
   await f.app.refresh();
   assert.deepEqual(f.reads, ['codex']);
@@ -675,8 +678,7 @@ test('desktop windows work with no provider setup, and chat consent is independe
     ['a/' + first, 'b', 'a/' + second],
   );
   assert.equal(f.app.roster.hasGaps, false);
-  assert.match(f.frames.get('k5'), /No target/);
-  assert.doesNotMatch(f.frames.get('k9'), /Status|Attention|Desktop/);
+  assert.match(f.frames.get('k9'), quiet);
   f.facts.get(22).args = ['--type=renderer'];
   await f.app.refresh();
   assert.ok(f.app.roster.slots[1].gap);
@@ -685,11 +687,10 @@ test('desktop windows work with no provider setup, and chat consent is independe
 for (const provider of ['codex', 'claude']) {
   test(
     provider +
-      ' conversations share one window, verify exact selection and return Back to the originating chat',
+      ' conversations share one window, verify exact selection, and Next moves between them',
     async (t) => {
       const f = fixture(t);
       const codex = provider === 'codex';
-      const index = codex ? 1 : 3;
       const w = codex ? 'a' : 'b';
       const x = codex ? first : local,
         y = codex ? second : other;
@@ -699,22 +700,17 @@ for (const provider of ['codex', 'claude']) {
           : 'claude://code/continue?session=' + id;
       f.enable();
       await f.app.refresh();
-      assert.match(f.frames.get('k6'), /4 agents/);
-      await f.tap(index);
+      const at = codex ? 0 : 2;
+      await f.tap(at + 1);
       assert.deepEqual(f.writes, [route(y)]);
-      assert.equal(f.app.roster.origin, 'ed');
       assert.equal(f.app.roster.snapshot.active, w + '/' + y);
-      await f.tap(8);
-      assert.equal(f.desktop.active, 'ed');
-      f.desktop.active = w;
+      assert.match(f.frames.get('k' + (at + 1)), /id="selected-agent"/);
       f.views[provider].selected = x;
       await f.app.refresh();
-      await f.tap(index);
-      assert.equal(f.app.roster.origin, w + '/' + x);
-      await f.tap(8);
-      assert.deepEqual(f.writes, [route(y), 'ed', route(y), route(x)]);
-      assert.equal(f.app.roster.snapshot.active, w + '/' + x);
-      assert.equal(f.app.roster.origin, null);
+      assert.match(f.frames.get('k' + at), /id="selected-agent"/);
+      await f.tap(5);
+      assert.deepEqual(f.writes, [route(y), route(y)]);
+      assert.equal(f.app.roster.snapshot.active, w + '/' + y);
     },
   );
 }
@@ -726,22 +722,18 @@ test('a compositor focus event alone cannot confirm a chat and an uncertain rout
   f.IO.ignore = true;
   await f.tap(1);
   assert.deepEqual(f.writes, ['codex://threads/' + second]);
-  assert.equal(f.app.roster.origin, null);
-  assert.match(f.frames.get('k1'), /unknown/i);
+  assert.match(f.frames.get('k1'), />unknown</);
 });
 
 test('missing, ambiguous, disabled and stale chat bindings cannot dispatch links', async (t) => {
   const f = fixture(t);
-  f.enable(true, true, 'dynamic');
+  f.enable(true, true);
   await f.app.refresh();
   f.arm(1);
   f.views.codex.chats.pop();
   await f.release(1);
   assert.deepEqual(f.writes, []);
-  assert.equal(
-    f.app.roster.slots.some((s) => s.id === 'a/' + second),
-    false,
-  );
+  assert.ok(f.app.roster.slots.find((s) => s.id === 'a/' + second).gap);
   f.views.codex = null;
   await f.app.refresh();
   const slot = f.app.roster.slots.find((s) => s.id === 'a/' + first);
@@ -753,7 +745,7 @@ test('missing, ambiguous, disabled and stale chat bindings cannot dispatch links
   f.desktop.active = 'a';
   await f.app.refresh();
   f.arm(1);
-  f.enable(false, true, 'dynamic');
+  f.enable(false, true);
   await f.release(1);
   assert.deepEqual(f.writes, []);
   f.enable();

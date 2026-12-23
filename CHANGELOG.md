@@ -5,6 +5,19 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Changed
+
+- Omarchy preview: row 2 and the key design now match the Rex profile: Next
+  agent, Page, Collapse, Group by app and Attention. Hold Next or Page to go
+  backward. Add a DeckShep key at row 2, column 5 of an existing profile. The
+  key that returned to the previous window is removed. So is the Fixed and
+  Dynamic toggle: agents keep their keys until Collapse, as in Rex.
+
+### Added
+
+- Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
+  agent count and most urgent state.
+
 ## [1.5.0-beta.2] — 2026-12-22
 
 ### Added

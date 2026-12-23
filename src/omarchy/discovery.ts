@@ -2,7 +2,6 @@ import path from 'node:path';
 import { clean } from '../domain/labels';
 import {
   focusOnly,
-  type PositionMode,
   type WindowActivity,
   type WindowObservation,
 } from '../domain/omarchy';
@@ -95,7 +94,7 @@ export async function discover(
     }),
   );
   return {
-    positionMode: config.positionMode,
+    groupByApp: config.groupByApp,
     instance: desktop.instance,
     active: desktop.active,
     windows,
@@ -151,12 +150,12 @@ export class WindowSource {
   get revision() {
     return this.desktop.revision;
   }
-  togglePositions(expected: PositionMode, check: () => void): void {
+  toggleGroups(expected: boolean, check: () => void): void {
     withSettingsLock(() => {
       const config = readConfig();
-      if (config.positionMode !== expected) throw Error('Positions changed');
+      if (config.groupByApp !== expected) throw Error('Grouping changed');
       check();
-      config.positionMode = expected === 'fixed' ? 'dynamic' : 'fixed';
+      config.groupByApp = !expected;
       writeOwned(configFile(), config);
     });
   }
