@@ -14,6 +14,7 @@ const FILES = {
 };
 const FRAME_MS = 250;
 const READ_MS = 1500;
+const REFUSED = /^(Press again|Focus unknown)/;
 const live = {
   now: () => performance.now(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -66,6 +67,7 @@ async function serve(connected) {
 async function browser(machine, providers, { say, signal, ports = {} }) {
   const { now, wait, limit, ...rest } = { ...live, ...ports };
   const deck = await openDeck(machine, providers, { now, ...rest });
+  const start = now();
   const presses = [];
   let held, trouble, sent;
   const state = () => ({
@@ -84,6 +86,7 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
       at === undefined ? null : Math.round(at - press.downAt);
     presses.push({
       key,
+      atMs: Math.round(press.downAt - start),
       label,
       opened: press.chat?.name ?? null,
       linkMs: after(press.openedAt),
@@ -136,7 +139,6 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
   }
 
   const page = await serve(connected);
-  const start = now();
   let read = start,
     ended = 'Stopped.';
   try {
@@ -174,13 +176,18 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     await page.close();
   }
   say(ended);
-  return presses.map(({ label, opened, linkMs, shownMs, said }) => ({
+  return presses.map(({ atMs, label, opened, linkMs, shownMs, said }) => ({
     group: 'Presses',
     item: label || 'Blank key',
-    outcome: opened && shownMs === null ? 'unsure' : 'pass',
-    note: opened
-      ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
-      : `opened nothing, then showed ${said || 'nothing'}`,
+    // The deck ignored the press, as it does with a second click, or the chat
+    // was not seen on screen.
+    outcome:
+      REFUSED.test(said) || (opened && shownMs === null) ? 'unsure' : 'pass',
+    note:
+      `+${(atMs / 1000).toFixed(1)} s, ` +
+      (opened
+        ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
+        : `opened nothing, then showed ${said || 'nothing'}`),
   }));
 }
 module.exports = { browser };
