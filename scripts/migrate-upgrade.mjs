@@ -8,11 +8,12 @@ import { requireStopped, mergedConfig } from './install.mjs';
 
 const plugin = 'com.kotl3r.deckshep.sdPlugin';
 const lifecycle = (name) =>
-  /^state\/(?:claude\/\d+\.(?:json|invalid)|codex\/\d+-[a-f0-9-]{36}(?:\.panel(?:-status)?)?\.json)$/.test(
+  /^state\/(?:claude\/\d+\.(?:json|invalid)|codex\/\d+-[a-f0-9-]{36}(?:\.panel(?:-status)?)?\.json|desktop\/(?:claude|codex)-[a-f0-9-]{36}\.json)$/.test(
     name,
   );
 const ephemeralLock = (name) =>
-  /^state\/(?:claude|codex)\//.test(name) && /(?:\.lock|\.tmp)$/.test(name);
+  /^state\/(?:claude|codex|desktop)\//.test(name) &&
+  /(?:\.lock|\.tmp)$/.test(name);
 const digest = (bytes) =>
   crypto.createHash('sha256').update(bytes).digest('hex');
 function directory(dir, create = false) {
