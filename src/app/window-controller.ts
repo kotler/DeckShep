@@ -28,6 +28,8 @@ const { controlAccent } = require('../render/signal');
 /** Matches the Rex profile's animation frame. */
 export const FRAME_MS = 250;
 const LOADING_DELAY_MS = 200;
+/** Covers the two seconds a finished reply stays, at one reading per 1.5 s. */
+const REQUESTED_MS = 6000;
 const CONTROL = '#233a50';
 const DIMMED = '#38414b';
 
@@ -142,6 +144,8 @@ export class WindowController {
   #online = false;
   #active: string | null = null;
   #jump?: Jump;
+  /** The chat last asked of an app that never reports what it shows. */
+  #requested?: { id: string; until: number };
   /** The agent the row last turned to, so later Page presses are kept. */
   #followed: string | null = null;
   /** When each agent or app key began to show its current state. */
@@ -194,6 +198,12 @@ export class WindowController {
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
+    if (
+      this.#requested &&
+      (this.now() > this.#requested.until ||
+        next.active !== this.#requested.id.split('/')[0])
+    )
+      this.#requested = undefined;
     this.#completion.updateFinished(
       [...next.agents, ...(next.appAlerts ?? [])].flatMap((agent) =>
         (agent.state === 'done' ||
@@ -209,6 +219,7 @@ export class WindowController {
                   agent.attentionId,
                 ]),
                 selected:
+                  agent.id === this.#requested?.id ||
                   (agent.surface === 'app'
                     ? next.active?.split('/')[0]
                     : next.active) === agent.id,
@@ -219,6 +230,9 @@ export class WindowController {
       this.now(),
       next.windows,
     );
+    // A later reply in the same chat has not been seen.
+    if (this.#requested && this.#completion.acknowledged(this.#requested.id))
+      this.#requested = undefined;
     const displayed = (agent: WindowAgent): WindowAgent => {
       if (!this.#completion.acknowledged(agent.id) || !agent.attentionId)
         return agent;
@@ -750,6 +764,7 @@ export class WindowController {
       }
       if (requested) {
         r.lastAgent = jump.to;
+        this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };
         this.notice(key, 'Chat requested');
       }
     } catch {

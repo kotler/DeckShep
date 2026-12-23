@@ -2,11 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
-import { randomUUID } from 'node:crypto';
-import { ownedDirectory, readOwned } from '../platform/owned-files';
+import { ownedDirectory, readOwned, writeOwned } from '../platform/owned-files';
 import { parse, validate } from '../schemas';
 
-export { ownedDirectory, readOwned };
+export { ownedDirectory, readOwned, writeOwned };
 
 export const configDir = () =>
   path.join(
@@ -18,25 +17,6 @@ export function runtimeDir(): string {
   if (!root || !path.isAbsolute(root)) throw Error('Runtime unavailable');
   ownedDirectory(root, true);
   return path.join(root, 'deckshep-omarchy');
-}
-export function writeOwned(
-  file: string,
-  value: unknown,
-  privateMode = true,
-): void {
-  const dir = path.dirname(file);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  ownedDirectory(dir, privateMode);
-  const tmp = path.join(dir, '.' + randomUUID());
-  try {
-    fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', {
-      flag: 'wx',
-      mode: 0o600,
-    });
-    fs.renameSync(tmp, file);
-  } finally {
-    fs.rmSync(tmp, { force: true });
-  }
 }
 export const configFile = () => path.join(configDir(), 'settings.json');
 export function readConfig() {

@@ -68,6 +68,14 @@ export const settingsV2 = z
       .strict(),
   })
   .passthrough();
+/** Saved only once a Mac setting changes: older versions reject the profile. */
+const macPreferences = z
+  .object({
+    macShowClaudeChats: bool,
+    macShowCodexChats: bool,
+    macGroupByApp: bool,
+  })
+  .strict();
 export const settingsV3 = settingsV2.extend({
   version: z.literal(3),
   profiles: settingsV2.shape.profiles.extend({
@@ -90,6 +98,7 @@ export const settingsV3 = settingsV2.extend({
         claudeEnabled: bool,
       })
       .strict(),
+    mac: macPreferences.optional(),
   }),
   experimental: z.object({ herdrApp: z.boolean() }).strict(),
 });
@@ -263,6 +272,8 @@ export const setupRecord = z
     schema: z.literal(1),
     commands: z.object({ hook: identifier, status: identifier }),
     active: bool,
+    /** Consent for desktop chat status, apart from the Rex controls. */
+    desktop: z.object({ epoch: z.string().uuid() }).optional(),
   })
   .passthrough();
 export const modelCatalog = z
@@ -281,6 +292,8 @@ export const schemas = {
   ...herdrAppSchemas,
   herdrAppProfile,
   herdrAppPreferencePatch,
+  macPreferences,
+  macPreferencePatch: macPreferences.extend({ animationEnabled: bool }),
   config,
   globalSettings,
   rexResponse,

@@ -5,14 +5,18 @@ import {
   type WindowActivity,
   type WindowProvider,
 } from '../../domain/window-roster';
-import type { parse } from '../../schemas';
-import { maxToolCalls } from '../../schemas/omarchy';
+import type { z } from 'zod';
+import {
+  maxToolCalls,
+  type hookPayload,
+  type statusRecord,
+} from '../../schemas/omarchy';
 
 // How the hooks of a desktop app's agent become a chat's status. The rules are
 // the same on every platform. Finding the agent and storing records are not.
 
-export type StatusRecord = ReturnType<typeof parse<'omarchyRequest'>>;
-type HookInput = ReturnType<typeof parse<'omarchyHook'>>;
+export type StatusRecord = z.infer<typeof statusRecord>;
+type HookInput = z.infer<typeof hookPayload>;
 /** The events that report a desktop chat's status. */
 export const hookEvents = {
   codex: [
