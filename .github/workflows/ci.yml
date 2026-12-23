@@ -9,8 +9,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  verify:
-    runs-on: macos-15
+  # Must pass before merging.
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -19,6 +21,8 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      - name: Install the accessibility bindings used by the desktop tests
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0
       - run: npm ci
       - run: npm run privacy:source
       - run: npm run lint
@@ -39,6 +43,25 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/tool.mjs @commitlint/cli --from "$BASE_SHA" --to "$HEAD_SHA"
+      - run: npm run build:omarchy
+
+  # The macOS jobs report problems without blocking a merge. The release
+  # workflow runs the same tests on macOS and stops on any failure.
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run test:bundled
       - run: npm run build -- --universal
       - run: node scripts/tool.mjs @elgato/cli validate dist/com.kotl3r.deckshep.sdPlugin --no-update-check
       - run: npm run package -- --skip-build
@@ -49,10 +72,14 @@ jobs:
             dist/deckshep-*-macos.zip
             dist/*.sha256
             dist/SHA256SUMS
+      - name: Report a macOS failure
+        if: failure()
+        run: echo "::warning title=macOS tests failed::This does not block merging, but it will block a release."
 
   e2e:
     runs-on: macos-15
     timeout-minutes: 15
+    continue-on-error: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -78,3 +105,6 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 7
+      - name: Report a browser test failure
+        if: failure()
+        run: echo "::warning title=macOS browser tests failed::This does not block merging, but it will block a release."

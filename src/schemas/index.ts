@@ -1,3 +1,4 @@
+import { omarchySchemas } from './omarchy';
 import { z } from 'zod';
 import { herdrAppSchemas } from './herdr-app';
 
@@ -273,6 +274,7 @@ export const hostEvent = z
   })
   .passthrough();
 export const schemas = {
+  ...omarchySchemas,
   ...herdrAppSchemas,
   herdrAppProfile,
   herdrAppPreferencePatch,

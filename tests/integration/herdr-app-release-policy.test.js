@@ -9,7 +9,7 @@ const {
   runReleaseCalibration,
 } = require('../live/app-calibration/release-runner.cjs');
 test('release policy constrains writes, executables, sockets, network and relaunch services', (t) => {
-  const root = fs.mkdtempSync('/private/tmp/dsh-policy-');
+  const root = fs.mkdtempSync(fs.realpathSync('/tmp') + '/dsh-policy-');
   fs.chmodSync(root, 0o700);
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const policy = releasePolicy(

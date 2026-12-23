@@ -5,6 +5,30 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Changed
+
+- Omarchy preview: row 2 and the key design now match the Rex profile: Next
+  agent, Page, Collapse, Group by app and Attention. Hold Next or Page to go
+  backward. When upgrading, close OpenDeck and run the `profile` command: it now
+  replaces an existing Omarchy profile and saves a backup. The key that returned to the previous window is removed. So is the Fixed and
+  Dynamic toggle: agents keep their keys until Collapse, as in Rex.
+
+### Added
+
+- Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
+  agent count and most urgent state.
+- Omarchy preview: agent status and Attention work in a Ghostty process with one
+  terminal session.
+
+### Fixed
+
+- Omarchy preview: the Claude desktop app shows its activity again. Claude Code
+  2.1.354 starts its worker through a helper that DeckShep did not recognize.
+- Omarchy preview: Codex terminals that run without the shared daemon show their
+  status instead of Unknown.
+- Omarchy preview: agent status and Attention update as soon as an agent reports,
+  instead of on the next 1.5 second check.
+
 ## [1.5.0-beta.2] — 2026-12-22
 
 ### Added

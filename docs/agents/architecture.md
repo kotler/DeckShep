@@ -119,6 +119,12 @@ moves an open session but never closes the list; Attention and Next open the
 agent's session. With the preference off, only the `groupSessions` key differs
 from the flat layout.
 
+The Omarchy preview has its own controller (`src/omarchy/controller.ts`) and
+roster (`src/domain/omarchy.ts`). Keep its row 2 and faces matched to Rex. Its
+`groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
+(Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
+`attention` may focus a window, which the guard pipeline enforces.
+
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and
 `docs/plans/herdr-app-agent-controls/herdr-mod-model-delivery-prototype.md`.

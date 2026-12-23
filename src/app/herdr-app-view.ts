@@ -7,7 +7,11 @@ import {
 } from '../domain/app-navigation';
 import { agentTileLines, ellipsize } from '../domain/labels';
 import { navigationRow } from '../domain/layout';
-import type { KeySpec, AgentFaceState } from '../render/spec';
+import {
+  statusColors,
+  type KeySpec,
+  type AgentFaceState,
+} from '../render/spec';
 export interface AppKey {
   settings: Record<string, unknown>;
   coordinates: { row: number; column: number };
@@ -60,14 +64,6 @@ const APP_STATES: Record<
   blocked: { palette: 'blocked', label: 'Waiting', shape: 'question' },
   error: { palette: 'error', label: 'Error', shape: 'error' },
 };
-const FALLBACK_COLORS: Record<string, string> = {
-  ready: '#167348',
-  working: '#145ba0',
-  done: '#1c8b5c',
-  blocked: '#a7660c',
-  error: '#a32f46',
-  unknown: '#42475a',
-};
 export function appState(
   reported: string | null | undefined,
   palette: Record<string, string> = {},
@@ -77,7 +73,7 @@ export function appState(
   return {
     label: state?.label || 'Unknown',
     shape: state?.shape ?? 'unknown',
-    color: palette[key] || FALLBACK_COLORS[key],
+    color: palette[key] || statusColors[key],
   };
 }
 export function appTile(input: {

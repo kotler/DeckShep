@@ -17,6 +17,8 @@ const {
 } = require('../helpers/herdr-app-focus');
 const { fakeServer } = require('../helpers/herdr-app-server');
 
+const darwinTest = process.platform === 'darwin' ? test : test.skip;
+
 async function fixture(t, behavior = '', paused = false) {
   const build = fixtureBuild(t),
     helper = path.join(build.root, 'peer-helper');
@@ -72,25 +74,28 @@ async function fixture(t, behavior = '', paused = false) {
   };
 }
 
-test('persistent production bridge resumes at readiness and finalizes after EOF while preserving paused callers', async (t) => {
-  for (const paused of [false, true]) {
-    const value = await fixture(t, '', paused),
-      session = await value.open();
-    assert.equal(value.socket.readableFlowing, !paused);
-    assert.deepEqual(session.captured, value.build.evidence);
-    assert.deepEqual(await session.check(), session.captured);
-    value.socket.resume();
-    const ended = once(value.socket, 'end');
-    value.socket.write('{"status":true}\n');
-    await ended;
-    assert.equal(value.reply(), '{"ok":true}\n');
-    assert.deepEqual(await session.finish(), session.captured);
-    await assert.rejects(session.finish(), /Peer unverified/);
-    await session.dispose();
-  }
-});
+darwinTest(
+  'persistent production bridge resumes at readiness and finalizes after EOF while preserving paused callers',
+  async (t) => {
+    for (const paused of [false, true]) {
+      const value = await fixture(t, '', paused),
+        session = await value.open();
+      assert.equal(value.socket.readableFlowing, !paused);
+      assert.deepEqual(session.captured, value.build.evidence);
+      assert.deepEqual(await session.check(), session.captured);
+      value.socket.resume();
+      const ended = once(value.socket, 'end');
+      value.socket.write('{"status":true}\n');
+      await ended;
+      assert.equal(value.reply(), '{"ok":true}\n');
+      assert.deepEqual(await session.finish(), session.captured);
+      await assert.rejects(session.finish(), /Peer unverified/);
+      await session.dispose();
+    }
+  },
+);
 
-test(
+darwinTest(
   'bridge bounds output, malformed/extra frames, silent helpers, early exits and cancellation',
   { timeout: 10000 },
   async (t) => {
@@ -128,26 +133,40 @@ test(
   },
 );
 
-test('bridge burns overlapping or reordered checks and refuses late helper/file changes', async (t) => {
-  const value = await fixture(
-    t,
-    `frame(0,'captured'); lines.on('line',()=>{});`,
-  );
-  const session = await value.open(),
-    checking = session.check();
-  await assert.rejects(session.check(), /Peer unverified/);
-  await assert.rejects(checking, /Peer unverified/);
-  await session.dispose();
-  const reordered = await fixture(t),
-    second = await reordered.open();
-  await assert.rejects(second.finish(), /Peer unverified/);
-  await second.dispose();
-  const changed = await fixture(t),
-    third = await changed.open();
-  fs.appendFileSync(changed.helper, '\n// changed');
-  await assert.rejects(third.check(), /Peer unverified/);
-  await third.dispose();
-});
+darwinTest(
+  'bridge burns overlapping or reordered checks and refuses late helper/file changes',
+  async (t) => {
+    const value = await fixture(
+      t,
+      `frame(0,'captured'); lines.on('line',()=>{});`,
+    );
+    const session = await value.open(),
+      checking = session.check();
+    await assert.rejects(session.check(), /Peer unverified/);
+    await assert.rejects(checking, /Peer unverified/);
+    await session.dispose();
+    const reordered = await fixture(t),
+      second = await reordered.open();
+    await assert.rejects(second.finish(), /Peer unverified/);
+    await second.dispose();
+    const changed = await fixture(t),
+      third = await changed.open();
+    fs.appendFileSync(changed.helper, '\n// changed');
+    await assert.rejects(third.check(), /Peer unverified/);
+    await third.dispose();
+  },
+);
+
+test(
+  'the Darwin peer helper is unavailable on other platforms',
+  { skip: process.platform === 'darwin' },
+  async () => {
+    await assert.rejects(
+      nativeAppPeerSession('/unavailable')({ destroyed: false }),
+      /Peer unverified/,
+    );
+  },
+);
 
 test('helper approval pins reviewed bytes and trusted ancestors, and refuses links or mutable images', async (t) => {
   const value = await fixture(t),

@@ -3,6 +3,7 @@
     ".": {
       "entry": [
         "src/plugin/entry.mts",
+        "src/plugin/omarchy-entry.mts",
         "src/plugin/*entry.ts",
         "src/inspector/index.ts",
         "src/app/preferences.ts",
