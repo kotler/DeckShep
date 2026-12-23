@@ -1,7 +1,7 @@
 # Rex, Herdr App and Mac profiles
 
 DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
-MK.2. Mac is new after 1.5.0-beta.3.
+MK.2. Mac is new in 1.5.0-beta.4.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -90,7 +90,7 @@ remembered across restarts.
   space returns to the one you are using.
 
 Grouping sends nothing to Herdr and needs no focus consent. Once you have used
-the grouping key, DeckShep 1.5.0-beta.2 or earlier cannot read the saved
+the grouping key, DeckShep 1.5.0-beta.3 or earlier cannot read the saved
 settings: after a downgrade it uses its defaults with consent off.
 
 ## Mac profile
@@ -174,11 +174,11 @@ Error, ring Unknown.
 
 ## Install or upgrade
 
-The 1.5.0 bundle includes **Rex** and **Herdr App** `.streamDeckProfile` files. Import each profile you want to use. On upgrade, keep your existing Rex profile and import **Herdr App** once. The source installer adds only missing profile UUIDs and preserves existing layouts, including customized Rex keys. It backs up profiles and the previous plugin first.
+The bundle includes **Rex**, **Herdr App** and **Mac** `.streamDeckProfile` files. Import each profile you want to use. On upgrade, keep your existing profiles and import only the new ones, once each. The source installer adds only missing profile UUIDs and preserves existing layouts, including customized Rex keys. It backs up profiles and the previous plugin first.
 
 Older unmarked keys safely default to Rex, even if the former global controller preference was Herdr. The first load migrates explicit consent, custom prompts and Herdr connection preferences to versioned settings. A legacy preference projection is retained for older-plugin rollback; restore your backup when you need an exact rollback of all settings.
 
-Select Herdr and enter your intended local session socket in a key’s settings. The plugin does not guess a socket or automatically create/attach a session. See [Herdr setup](HERDR.md#setup). Rex retains its separate consent and setup; see [Rex setup](INSTALL.md#rex-setup).
+Select Herdr and enter your intended local session socket in a key’s settings. The plugin does not guess a socket or automatically create/attach a session. See [Herdr setup](HERDR.md#setup). Rex retains its separate consent and setup; see [Rex setup](INSTALL.md).
 
 Copied scoped keys retain their controller binding. Newly dragged or legacy unmarked keys default to Rex. Use the supplied profiles to keep controller bindings consistent. Copies of the same backend profile share that backend’s controller state; this release does not provide separate state per device or multiple simultaneous Herdr sessions.
 

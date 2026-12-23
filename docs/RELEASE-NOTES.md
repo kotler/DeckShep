@@ -1,4 +1,4 @@
-## Next beta — Mac profile (draft, not released)
+## 1.5.0 beta 4 — Mac profile for desktop chats
 
 - Adds the **Mac** profile alongside Rex and Herdr App. It gives local coding
   chats in the Claude and ChatGPT desktop apps their own keys, with Next, Page,
@@ -6,15 +6,27 @@
 - A new profile shows one key per running app. **Show chats** and **Show status**
   are separate for each app and off until you turn them on. DeckShep never asks
   for Accessibility permission. See [Mac setup](PROFILES.md#mac-profile).
-- **Before you downgrade:** once a Mac setting has been changed, beta 3 and
-  earlier cannot read DeckShep's saved settings. They start from defaults with
-  consent off, for Rex and Herdr App too.
+- Herdr App agents can be [grouped by space](PROFILES.md#group-agents-by-herdr-space).
+  Hold **Next agent** or **Page** to go backward. Its keys now look and count like
+  their Rex counterparts. These changes passed automated tests only.
+- **Before you downgrade:** once a Mac setting has been changed or Herdr App
+  grouping used, beta 3 and earlier cannot read DeckShep's saved settings. They
+  start from defaults with consent off, for Rex and Herdr App too.
 - **Before you uninstall:** turn off **Show status** for each app. See
   [Uninstall](UNINSTALL.md).
 - Codex status needs the Codex CLI once, to trust the hooks. Codex questions have
   not been confirmed on the deck, and a Codex chat whose folder was deleted can
-  say **Ready** while it works. The
-  [deck record](validation/2026-12-23-mac-profile-deck.md) lists what was tested.
+  say **Ready** while it works.
+- Beta 4 is a macOS release. Its source also contains Omarchy fixes, but they have
+  not been tried together on an Omarchy machine.
+- The [release record](validation/2026-12-23-1.5.0-beta.4-release.md) lists what
+  was tested. Clean-Mac and Intel limits from beta 1 are unchanged.
+
+## 1.5.0 beta 3 — Omarchy preview for Linux
+
+- Codex and Claude terminals and desktop windows on Hyprland, through a separate
+  OpenDeck plugin built from source. See the [Omarchy guide](OMARCHY.md).
+- Rex and Herdr App behavior on macOS is unchanged from beta 2.
 
 ## 1.5.0 beta 2 — group agents by Rex session
 

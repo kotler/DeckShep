@@ -5,31 +5,14 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
-### Changed
-
-- Omarchy preview: row 2 and the key design now match the Rex profile: Next
-  agent, Page, Collapse, Group by app and Attention. Hold Next or Page to go
-  backward. When upgrading, close OpenDeck and run the `profile` command: it now
-  replaces an existing Omarchy profile and saves a backup. The key that returned to the previous window is removed. So is the Fixed and
-  Dynamic toggle: agents keep their keys until Collapse, as in Rex.
-- Herdr App keys look like their Rex counterparts. Attention shows the kind and
-  how many agents need you instead of the next agent's name, Page counts agents
-  on other pages, Collapse counts gaps, live control keys are blue, and working,
-  waiting and newly finished agents pulse. The animation setting covers both
-  profiles.
-- In the Herdr App profile, a finished agent shows Ready once it has been
-  selected in Herdr for two seconds, and Attention stops counting it, as in Rex.
+## [1.5.0-beta.4] — 2026-12-23
 
 ### Added
 
-- **Mac** profile for local coding chats in the Claude and ChatGPT desktop apps.
-  Reading chats and showing their status are off until you turn them on. Once a
-  Mac setting is changed, older versions cannot read the saved settings and use
-  their defaults with consent off. See [Profiles](docs/PROFILES.md#mac-profile).
-- Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
-  agent count and most urgent state.
-- Omarchy preview: agent status and Attention work in a Ghostty process with one
-  terminal session.
+- **Mac** profile for local coding chats in the Claude and ChatGPT desktop apps,
+  with Next, Page, Collapse, Group by app and Attention. It only navigates.
+  Reading chats and showing their status are off until you turn them on. See
+  [Profiles](docs/PROFILES.md#mac-profile).
 - Group the Herdr App agent row by space with the **Group by space** key on row
   2, column 4 (off by default). Row 1 lists your spaces with their agent count
   and most urgent state. Press one to see only its agents, **Back** to return,
@@ -39,14 +22,46 @@ preview artifacts use `-beta.N` release tags.
   **Page** for the previous page, as in Rex. Both keys now act when you release
   them.
 
+### Changed
+
+- Once a Mac setting is changed or Herdr App grouping is used, beta 3 and earlier
+  cannot read the saved settings. After a downgrade they use their defaults with
+  consent off.
+- Herdr App keys look like their Rex counterparts. Attention shows the kind and
+  how many agents need you instead of the next agent's name, Page counts agents
+  on other pages, Collapse counts gaps, live control keys are blue, and working,
+  waiting and newly finished agents pulse. The animation setting covers both
+  profiles.
+- In the Herdr App profile, a finished agent shows Ready once it has been
+  selected in Herdr for two seconds, and Attention stops counting it, as in Rex.
+
 ### Fixed
 
-- Restoring an upgrade backup no longer refuses because a desktop chat reported
-  its status in the meantime.
 - Omarchy preview: a Claude question shows Asking instead of Approve, an approved
   request in the Claude desktop app returns to Working when its tool finishes,
   and a denied request clears when the turn ends or continues. Run `enable claude`
   again to register the new Interrupt and PostToolBatch hooks.
+
+## [1.5.0-beta.3] — 2026-12-22
+
+### Changed
+
+- Omarchy preview: row 2 and the key design now match the Rex profile: Next
+  agent, Page, Collapse, Group by app and Attention. Hold Next or Page to go
+  backward. When upgrading, close OpenDeck and run the `profile` command: it now
+  replaces an existing Omarchy profile and saves a backup. The key that returned
+  to the previous window is removed. So is the Fixed and Dynamic toggle: agents
+  keep their keys until Collapse, as in Rex.
+
+### Added
+
+- Omarchy preview: **Group by app** lists Codex and Claude on row 1 with their
+  agent count and most urgent state.
+- Omarchy preview: agent status and Attention work in a Ghostty process with one
+  terminal session.
+
+### Fixed
+
 - Omarchy preview: the Claude desktop app shows its activity again. Claude Code
   2.1.354 starts its worker through a helper that DeckShep did not recognize.
 - Omarchy preview: Codex terminals that run without the shared daemon show their
