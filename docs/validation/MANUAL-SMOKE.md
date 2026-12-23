@@ -50,3 +50,17 @@ checks, not a passing record.
 8. Check all five default bottom-row keys are blank for ready, working and
    waiting Codex/Claude panes. Saved Model/Permissions/Interrupt overrides remain
    inactive. Rex controls retain their existing behavior.
+
+## Mac profile candidate
+
+These are pending checks for the packaged build, using two throwaway chats in
+each signed-in app.
+
+1. Install/upgrade and select the bundled **Mac** profile. Verify the Rex and
+   Herdr App keys and settings are preserved, and each app shows a single key.
+2. Turn on **Show chats** for both apps. Press a Claude and a Codex chat key and
+   confirm that the exact chat opens and the dot moves to it.
+3. Turn on **Show status**. Ask Claude for a multiple-choice question, then open
+   another chat: **Asking** and **Attention** show, **Attention** opens the chat,
+   and answering clears **Asking**.
+4. Confirm that row three is blank.

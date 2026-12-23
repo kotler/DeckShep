@@ -37,6 +37,8 @@ export const DOCS = [
   'docs/adr/0004-herdr-app-backend.md',
   'docs/adr/0007-herdr-app-0.1.14-source-review.md',
   'docs/adr/0008-herdr-app-navigation-release.md',
+  'docs/adr/0009-mac-profile.md',
+  'docs/validation/2026-12-23-mac-profile-deck.md',
   'docs/validation/2026-11-15-herdr-navigation-release-prep.md',
   'docs/validation/2026-11-15-herdr-app-0.1.16-core-0.1.21.md',
   'docs/validation/2026-11-15-herdr-app-0.1.16-core-0.1.21-artifacts.json',

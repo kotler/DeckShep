@@ -47,6 +47,15 @@ is not authorization to reuse a running agent.
 - [ ] Fresh-account install/upgrade with the bundled Herdr App profile, separate
   consent and unchanged Rex customization.
 
+## Mac profile release
+
+- [x] Owner check on a physical MK.2 with source builds. See the
+  [record](validation/2026-12-23-mac-profile-deck.md) for results and gaps.
+- [ ] Install the packaged build and confirm the Mac profile appears, Rex and
+  Herdr App keep their keys, and **Show chats** and **Show status** start off.
+- [ ] macOS CI jobs pass for the release commit.
+- [ ] Codex questions, failed turns, interrupts, several windows or accounts.
+
 ## Deferred Herdr controls
 
 Herdr TUI distribution and Herdr App agent input stay deferred. The input-gate
@@ -60,7 +69,7 @@ only test-owned PIDs. Do not operate existing agents or the user's shared daemon
 ## Owner release decisions
 
 The owner selected DeckShep, profiles Rex / Herdr App for the 1.5.0 navigation scope
-(owner direction, 2026-11-15), Apache-2.0 with NOTICE,
+(owner direction, 2026-11-15), the Mac profile (2026-12-23), Apache-2.0 with NOTICE,
 reserved DeckShep branding, GitHub Releases and a free Marketplace listing.
 Public support channels, exact-version launch validation, snapshot review,
 private vulnerability reporting, signing/notarization and publication timing

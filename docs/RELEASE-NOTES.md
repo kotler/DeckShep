@@ -1,3 +1,21 @@
+## Next beta — Mac profile (draft, not released)
+
+- Adds the **Mac** profile alongside Rex and Herdr App. It gives local coding
+  chats in the Claude and ChatGPT desktop apps their own keys, with Next, Page,
+  Collapse, Group by app and Attention. It only navigates: row three is blank.
+- A new profile shows one key per running app. **Show chats** and **Show status**
+  are separate for each app and off until you turn them on. DeckShep never asks
+  for Accessibility permission. See [Mac setup](PROFILES.md#mac-profile).
+- **Before you downgrade:** once a Mac setting has been changed, beta 3 and
+  earlier cannot read DeckShep's saved settings. They start from defaults with
+  consent off, for Rex and Herdr App too.
+- **Before you uninstall:** turn off **Show status** for each app. See
+  [Uninstall](UNINSTALL.md).
+- Codex status needs the Codex CLI once, to trust the hooks. Codex questions have
+  not been confirmed on the deck, and a Codex chat whose folder was deleted can
+  say **Ready** while it works. The
+  [deck record](validation/2026-12-23-mac-profile-deck.md) lists what was tested.
+
 ## 1.5.0 beta 2 — group agents by Rex session
 
 - Adds a **Group by session** key on row 2, column 4 of the Rex profile. Row 1

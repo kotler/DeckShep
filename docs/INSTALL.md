@@ -5,8 +5,8 @@ Stream Deck MK.2. Independent fresh-account installation and Intel execution
 still need release validation.
 
 1. Extract the ZIP and open `com.kotl3r.deckshep.streamDeckPlugin`.
-2. Accept the bundled **Rex** and **Herdr App** profiles, which use the DeckShep
-   identity. Choose Rex for the setup below, or follow [Herdr App setup](HERDR-APP.md) for navigation only. Older preview profiles are not converted;
+2. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles, which use the DeckShep
+   identity. Choose Rex for the setup below. For navigation only, follow [Herdr App setup](HERDR-APP.md) or, for chats in the Claude and ChatGPT desktop apps, [Mac setup](PROFILES.md#mac-profile). Older preview profiles are not converted;
    follow [the identity-reset instructions](IDENTITY.md) first.
 3. Select a key in Stream Deck to open its setup panel. Open Rex and enable
    Remote Control there if it is not already enabled.
@@ -74,7 +74,7 @@ Fresh installs still use one plugin file.
 
 Native installer preservation of plugin-folder state is not assumed. Changed
 durable integration setup records cause a refusal for manual reconciliation.
-Fresh lifecycle reports from running Claude hooks are retained, and stale
+Fresh reports from running Claude and Codex hooks are retained, and stale
 runtime locks are never restored. Global SDK/agent settings are never rewritten by the
 migration. Do not share backup directories: they contain private customizations.
 

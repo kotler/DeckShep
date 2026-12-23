@@ -10,6 +10,7 @@ DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream
 | --- | --- |
 | **macOS · Rex** | Focus panes, [group agents by Rex session](docs/PROFILES.md#group-agents-by-rex-session), and control the selected agent. Both Rex 1.0 and Rex Beta work. Connect only one at a time. |
 | **macOS · [Herdr App](docs/HERDR-APP.md)** | Browse agents and use Next, Page, Collapse and Attention. Selection stays on the deck until you enable **Allow plain focus requests**. The bottom row stays blank. |
+| **macOS · [Claude and ChatGPT apps](docs/PROFILES.md#mac-profile)** | Open local coding chats and see which ones need you. Source builds from `main` only, until the next release. The bottom row stays blank. |
 | **Linux · [Omarchy preview](#omarchy-preview-on-linux)** | Use OpenDeck on Hyprland to focus terminal agents, desktop windows and individual local chats. Build the separate Linux plugin from source. |
 
 Source builds from `main` also let you [group Herdr App agents by space](docs/PROFILES.md#group-agents-by-herdr-space) and hold **Next agent** or **Page** to go backward. These Herdr App features arrived after beta 3.

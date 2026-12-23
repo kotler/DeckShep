@@ -118,7 +118,7 @@ function createApplication(dependencies: Record<string, any>) {
   const preferences = preferenceCodec(
     dependencies.experimentalHerdrApp === true,
   );
-  /** Present only in a build with `experimental.mac`. */
+  /** Supplied by the plugin entry. Tests may leave it out. */
   const mac: MacDesktop | undefined = dependencies.mac;
   const scopeOf = (settings: any) =>
     mac && settings?.profileScope === 'mac'

@@ -1,6 +1,7 @@
-# Rex and Herdr profiles
+# Rex, Herdr App and Mac profiles
 
-Version 1.5.0 packages **Rex** and **Herdr App** for the 15-key Stream Deck MK.2.
+DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
+MK.2. Mac is new after 1.5.0-beta.3.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -92,11 +93,18 @@ Grouping sends nothing to Herdr and needs no focus consent. Once you have used
 the grouping key, DeckShep 1.5.0-beta.2 or earlier cannot read the saved
 settings: after a downgrade it uses its defaults with consent off.
 
-## Mac profile (experimental)
+## Mac profile
 
 The **Mac** profile gives local coding chats in the Claude and ChatGPT desktop
-apps their own keys. It is only in a source build with `experimental.mac: true`
-in `config.json`, until it passes a check on a physical MK.2.
+apps their own keys. To set it up:
+
+1. Choose the **Mac** profile in Stream Deck and select one of its keys.
+2. Turn on **Show chats** for each app you want.
+3. For **Show status**, preview the hook changes, then click **Turn status on**.
+   For Codex, also trust the new hooks with `/hooks` in the Codex CLI and restart
+   ChatGPT. `/hooks` does not work in the app.
+
+How it behaves:
 
 - A new profile shows one key per running app. A press brings that app forward.
 - **Show chats** in the key settings gives each chat active in the last 24 hours
@@ -116,8 +124,8 @@ in `config.json`, until it passes a check on a physical MK.2.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 
-Once you change a Mac setting, a DeckShep version without this profile cannot
-read the saved settings: after a downgrade it uses its defaults with consent off.
+Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the
+saved settings: after a downgrade it uses its defaults with consent off.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
 
 ## Key map (Stream Deck MK.2, 5×3)

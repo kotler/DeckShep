@@ -2,7 +2,8 @@
 
 The owner approved a prelaunch identity reset on November 8, 2026. DeckShep uses
 `com.kotl3r.deckshep`, under the owner's domain namespace. The product name is
-DeckShep; the controller profile labels remain Rex and Herdr.
+DeckShep; the controller profile labels remain Rex and Herdr. The Mac profile was
+added later, on December 23, 2026.
 
 | Item | Current identity |
 | --- | --- |
@@ -19,7 +20,8 @@ Profile and page UUIDs are UUID5 values calculated with the URL namespace and
 `com.kotl3r.deckshep/<backend>/key/<index>`, including Rex. The values are fixed
 in `scripts/profiles.mjs` and independently checked by identity tests. The
 Herdr App profile uses its already-reserved identity in the 1.5.0 navigation
-release. Herdr TUI’s reserved identity remains unchanged.
+release. The Mac profile uses the identity fixed for scope `mac`, which is
+permanent once released. Herdr TUI’s reserved identity remains unchanged.
 
 ## Moving from an older private preview
 
