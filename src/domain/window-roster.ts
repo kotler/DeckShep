@@ -49,6 +49,8 @@ export interface WindowObservation {
   active: string | null;
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
+  /** Apps that never report which of their chats is on screen. */
+  unconfirmed?: Set<string>;
   agents: WindowAgent[];
   appAlerts?: WindowAgent[];
   live: Set<string>;

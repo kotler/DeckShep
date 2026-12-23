@@ -31,6 +31,12 @@ module.exports = {
       to: { path: '^src/omarchy/' },
     },
     {
+      name: 'mac-stays-in-its-folder',
+      severity: 'error',
+      from: { path: '^src/(?!(mac|plugin)/)' },
+      to: { path: '^src/mac/' },
+    },
+    {
       name: 'sdk-only-in-plugin',
       severity: 'error',
       from: { path: '^src/(?!plugin/)' },

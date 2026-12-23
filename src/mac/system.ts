@@ -1,0 +1,113 @@
+import type { WindowProvider } from '../domain/window-roster';
+import { exec } from '../platform/exec';
+
+const APPS: Record<WindowProvider, { bundle: string; team: string }> = {
+  claude: { bundle: 'com.anthropic.claudefordesktop', team: 'Q6L2SF6YDW' },
+  codex: { bundle: 'com.openai.codex', team: '2DC432GLL2' },
+};
+const providers: WindowProvider[] = ['claude', 'codex'];
+
+export interface RunningApp {
+  provider: WindowProvider;
+  /** One launch of the app: a restart changes it. */
+  launch: string;
+  path: string;
+  front: boolean;
+}
+export interface MacSystem {
+  apps(): Promise<RunningApp[]>;
+  /** Brings a running app forward, at a link when one is given. */
+  open(app: RunningApp, link?: string): Promise<void>;
+}
+/** Asks LaunchServices, which needs no privacy permission. */
+export class LaunchServices implements MacSystem {
+  #signed = new Set<string>();
+  constructor(private readonly run = exec) {}
+
+  async apps(): Promise<RunningApp[]> {
+    const found = await this.run('/usr/bin/lsappinfo', [
+      'front',
+      ...providers.flatMap((p) => ['find', 'bundleid=' + APPS[p].bundle]),
+    ]);
+    // The first line answers `front`. The "(in front)" note that `info` can
+    // print is missing for some queries, so it proves nothing.
+    const [first, ...matches] = found.split('\n');
+    const front = /ASN:(0x[0-9a-f]+-0x[0-9a-f]+)/.exec(first)?.[1];
+    const serials = [
+      ...new Set(
+        [...matches.join('\n').matchAll(/ASN:(0x[0-9a-f]+-0x[0-9a-f]+)/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ];
+    if (!serials.length) return [];
+    const output = await this.run(
+      '/usr/bin/lsappinfo',
+      serials.flatMap((serial) => [
+        'info',
+        '-only',
+        'bundleid,bundlepath,pid',
+        'ASN:' + serial,
+      ]),
+    );
+    const running = output
+      .split(/^(?=\S.* ASN:0x)/m)
+      .flatMap((entry) => parseApp(entry, front) ?? []);
+    const checked = await Promise.all(
+      running.map(async (app) => ((await this.signed(app)) ? app : [])),
+    );
+    // A link cannot choose between two copies of one app.
+    return checked
+      .flat()
+      .filter(
+        (app) =>
+          running.filter(({ provider }) => provider === app.provider).length ===
+          1,
+      );
+  }
+  /** The publisher's own app, checked once per launch. Resource files are not
+   * hashed: that takes seconds, and the app only ever receives a chat ID. */
+  private async signed(app: RunningApp): Promise<boolean> {
+    if (this.#signed.has(app.launch)) return true;
+    const { bundle, team } = APPS[app.provider];
+    try {
+      await this.run(
+        '/usr/bin/codesign',
+        [
+          '--verify',
+          '--strict',
+          '--ignore-resources',
+          '-R',
+          `=anchor apple generic and identifier "${bundle}" and certificate leaf[subject.OU] = "${team}"`,
+          app.path,
+        ],
+        { message: 'App unverified' },
+      );
+    } catch {
+      return false;
+    }
+    this.#signed.add(app.launch);
+    return true;
+  }
+  async open(app: RunningApp, link?: string): Promise<void> {
+    await this.run('/usr/bin/open', ['-a', app.path, ...(link ? [link] : [])], {
+      timeout: 5000,
+      message: 'App did not open',
+    });
+  }
+}
+function parseApp(entry: string, front?: string): RunningApp | undefined {
+  const [heading] = entry.split('\n', 1);
+  const serial = / ASN:(0x[0-9a-f]+-0x[0-9a-f]+):/.exec(heading)?.[1];
+  const bundle = /^\s+bundleID="([^"]+)"/m.exec(entry)?.[1];
+  const path = /^\s+bundle path="(\/[^"\n]+\.app)"/m.exec(entry)?.[1];
+  const pid = /^\s+pid = (\d+)\b/m.exec(entry)?.[1];
+  const provider = providers.find((p) => APPS[p].bundle === bundle);
+  if (!serial || !path || !pid || !provider) return;
+  return {
+    provider,
+    launch: `${serial}/${pid}`,
+    path,
+    front: serial === front,
+  };
+}

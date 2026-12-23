@@ -24,7 +24,7 @@ A chat gets a key when its app is running and one of these is true:
 
 Archived chats never appear. A Codex thread started in the CLI appears only while the desktop app is running it, so the same agent will not show twice once Rex joins. A chat that no longer qualifies leaves a gap until **Collapse**, as in Rex.
 
-Each key shows the chat title, or the folder name when there is no title.
+Each key shows the chat title, or the folder name when there is no title. An untitled Codex thread shows its folder, because Codex fills the title with the first prompt until it is named.
 
 ### Pressing a key
 
@@ -84,7 +84,7 @@ The record formats are undocumented and can change with an app update. Read them
 
 1. **Trial.** Throwaway code against two test chats in each signed-in app. See below.
 2. **Share the navigation controller.** Move the Omarchy roster and controller behind a source interface that both platforms use. Omarchy behavior stays the same and its existing tests pass.
-3. **Add the Mac source.** Discovery, app checks, chat links and focus evidence for Codex and Claude, treated as two sources in one row. Jumps go through the existing guarded `deliver()`, with the stale-press, arming, single-use and no-retry protections. The guard pipeline allows window focus only in the `omarchy` scope today, so it needs an explicit `mac` rule.
+3. **Add the Mac source.** Built in `src/mac`, tested only with made-up records. Discovery, app checks, chat links and focus evidence for Codex and Claude, treated as two sources in one row. Jumps go through the existing guarded `deliver()`, with the stale-press, arming, single-use and no-retry protections. The guard pipeline allowed window focus only in the `omarchy` scope, so it needed an explicit `mac` rule.
 4. **Extend hooks and the settings panel.**
 5. **Add the profile** behind an experimental flag in source builds.
 6. **Run the release check** on a physical MK.2, then add it to the packaged profiles.
