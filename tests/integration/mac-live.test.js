@@ -623,6 +623,9 @@ test('watch times each status, checks its key, and never opens a chat', async ()
   assert.equal(f.code, 0, text);
   assert.match(text, /11 passed, 0 failed, 0 not confirmed/);
   for (const line of [
+    /^Watching for up to 1 minutes.*send the prompts/,
+    /Claude still to see: Done; Done, then Ready; Approve; Asking/,
+    /ChatGPT still to see: nothing/,
     /Claude B: Ready → Working, after \d/,
     /Claude B: Working → Done, after 0\.5 s/,
     /Claude B: Done → Ready, after 2\.5 s/,

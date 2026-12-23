@@ -89,6 +89,9 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
   const all = { ...live, every: 500, limit: 20 * 60 * 1000, ...ports };
   const { now, wait, every, limit } = all;
   const deck = await openDeck(machine, providers, all);
+  say(
+    `Watching for up to ${Math.round(limit / 60000)} minutes. Nothing more prints until a status changes, so now send the prompts from tests/live/README.md in chat B of each app. Ctrl-C ends it with a summary.`,
+  );
   const start = now();
   const seen = new Set(),
     wrong = new Set();
@@ -138,6 +141,12 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
           : []),
       ])
         if (STEPS.includes(step)) seen.add(`${chat.provider}/${step}`);
+      const left = STEPS.filter(
+        (step) => !seen.has(`${chat.provider}/${step}`),
+      );
+      say(
+        `       ${APPS[chat.provider].name} still to see: ${left.join('; ') || 'nothing'}`,
+      );
     }
     await wait(every);
   }
