@@ -138,6 +138,15 @@ into keys. Claude's last reported chat may be covered by another view, so a pres
 always opens the link (`reopens`). Codex reports no chat, so its jumps count as
 requested once the app is in front (`unconfirmed`).
 
+Chat status comes from the provider hooks. Each provider has one installed
+command and one setup record with two consents: `active` for Rex and `desktop`
+for the Mac profile's **Show status**. The hook entries call `src/mac/hook.ts`
+first. It records an event only when `workers.ts` proves that the nearest agent
+is the desktop app's own, and otherwise passes Rex's events on unchanged.
+`status.ts` stores and reads the records in `state/desktop`. The rules that turn
+hooks into a status are shared with Omarchy in `src/agents/shared/desktop-status.ts`.
+`src/app/mac-inspector.ts` answers the settings panel.
+
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still
 supplies faces and press capture; `src/domain/space-groups.ts` summarizes a

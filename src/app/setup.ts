@@ -93,27 +93,115 @@ function atomic(file: string, data: string | null): void {
     fs.rmSync(temp, { force: true });
   }
 }
+interface Original {
+  original: string | null;
+  record: string | null;
+}
+/** The last hook change to one provider, kept on disk until it is undone. */
+export class UndoStore {
+  #undo?: Original & { after: string; afterRecord: string };
+  constructor(
+    private readonly files: {
+      settings: string;
+      record: string;
+      backup: string;
+    },
+  ) {}
+  read(): Original {
+    return {
+      original: content(this.files.settings),
+      record: content(this.files.record),
+    };
+  }
+  /** Call after the change, with what the files held before it. */
+  save({ original, record }: Original): void {
+    const after = this.read();
+    const undo = {
+      original,
+      record,
+      after: digest(after.original),
+      afterRecord: digest(after.record),
+    };
+    atomic(this.files.backup, JSON.stringify({ schema: 1, ...undo }));
+    this.#undo = undo;
+  }
+  restore(): void {
+    if (!this.#undo) {
+      const raw = content(this.files.backup);
+      if (!raw) throw Error('No integration change to undo');
+      const saved = parse('registry', raw);
+      if (
+        saved.schema !== 1 ||
+        ![saved.original, saved.record].every(
+          (item) => item === null || typeof item === 'string',
+        ) ||
+        ![saved.after, saved.afterRecord].every(
+          (item) => typeof item === 'string' && /^[a-f0-9]{64}$/.test(item),
+        )
+      )
+        throw Error('Invalid undo record');
+      this.#undo = {
+        original: saved.original as string | null,
+        record: saved.record as string | null,
+        after: saved.after as string,
+        afterRecord: saved.afterRecord as string,
+      };
+    }
+    const source = this.read(),
+      undo = this.#undo;
+    if (
+      digest(source.original) !== undo.after ||
+      digest(source.record) !== undo.afterRecord
+    )
+      throw Error(
+        'Settings changed after setup; preserve and reconcile them manually',
+      );
+    // Share the settings mutex with the standalone and old preview helpers.
+    const lock = this.files.settings + '.switchboard-lock',
+      fd = fs.openSync(lock, 'wx', 0o600);
+    try {
+      const current = this.read();
+      if (
+        current.original !== source.original ||
+        current.record !== source.record
+      )
+        throw Error('Settings changed during undo');
+      // Restore the settings first; a failed record restoration cannot execute
+      // an obsolete hook. The on-disk undo record remains available on failure.
+      atomic(this.files.settings, undo.original);
+      atomic(this.files.record, undo.record);
+      fs.rmSync(this.files.backup, { force: true });
+      this.#undo = undefined;
+    } finally {
+      fs.closeSync(fd);
+      fs.unlinkSync(lock);
+    }
+  }
+}
 export class IntegrationSetup {
   #pending?: {
     original: string | null;
     record: string | null;
     remove: boolean;
     restoreStatusLine: boolean;
+    desktop?: boolean;
   };
-  #undo?: {
-    original: string | null;
-    record: string | null;
-    after: string;
-    afterRecord: string;
-    backup: string;
-  };
-  constructor(private readonly paths = setupPaths()) {}
+  readonly #undo: UndoStore;
+  constructor(private readonly paths = setupPaths()) {
+    this.#undo = new UndoStore({
+      settings: paths.settings,
+      record: path.join(paths.plugin, 'state/claude-setup.json'),
+      backup: path.join(paths.plugin, 'state/claude-undo.json'),
+    });
+  }
   preview(
     remove = false,
     restoreStatusLine = false,
+    /** Turns desktop chat status on or off, apart from the Rex controls. */
+    desktop?: boolean,
   ): { before: string; after: string } {
     const source = readSetup(this.paths);
-    if (remove && !source.saved)
+    if ((remove || desktop === false) && !source.saved)
       throw Error(
         'Setup record unavailable; use the documented manual removal',
       );
@@ -121,12 +209,14 @@ export class IntegrationSetup {
       dir: this.paths.plugin,
       remove,
       restoreStatusLine,
+      desktop,
     });
     this.#pending = {
       original: source.original,
       record: source.record,
       remove,
       restoreStatusLine,
+      desktop,
     };
     // Only the interactive panel receives the exact diff. Never log it, include
     // it in doctor output, or cache it in Stream Deck global settings.
@@ -153,18 +243,11 @@ export class IntegrationSetup {
       '--apply',
       ...(pending.remove ? ['--remove'] : []),
       ...(pending.restoreStatusLine ? ['--restore-statusline'] : []),
+      ...(pending.desktop === undefined
+        ? []
+        : [pending.desktop ? '--desktop' : '--remove-desktop']),
     ]);
-    const after = readSetup(this.paths),
-      backup = path.join(this.paths.plugin, 'state', 'claude-undo.json');
-    const undo = {
-      schema: 1,
-      original: pending.original,
-      record: pending.record,
-      after: digest(after.original),
-      afterRecord: digest(after.record),
-    };
-    atomic(backup, JSON.stringify(undo));
-    this.#undo = { ...undo, backup };
+    this.#undo.save(pending);
     if (pending.remove) this.removeMetadata();
   }
   private removeMetadata(): void {
@@ -198,61 +281,7 @@ export class IntegrationSetup {
     for (const file of files) fs.unlinkSync(file);
   }
   undo(): void {
-    if (!this.#undo) {
-      const backup = path.join(this.paths.plugin, 'state/claude-undo.json'),
-        raw = content(backup);
-      if (!raw) throw Error('No integration change to undo');
-      const saved = parse('registry', raw);
-      if (
-        saved.schema !== 1 ||
-        ![saved.original, saved.record].every(
-          (item) => item === null || typeof item === 'string',
-        ) ||
-        ![saved.after, saved.afterRecord].every(
-          (item) => typeof item === 'string' && /^[a-f0-9]{64}$/.test(item),
-        )
-      )
-        throw Error('Invalid undo record');
-      this.#undo = {
-        original: saved.original as string | null,
-        record: saved.record as string | null,
-        after: saved.after as string,
-        afterRecord: saved.afterRecord as string,
-        backup,
-      };
-    }
-    const source = readSetup(this.paths),
-      undo = this.#undo;
-    if (
-      digest(source.original) !== undo.after ||
-      digest(source.record) !== undo.afterRecord
-    )
-      throw Error(
-        'Settings changed after setup; preserve and reconcile them manually',
-      );
-    // Share the settings mutex with the standalone and old preview helpers.
-    const lock = this.paths.settings + '.switchboard-lock',
-      fd = fs.openSync(lock, 'wx', 0o600);
-    try {
-      const current = readSetup(this.paths);
-      if (
-        current.original !== source.original ||
-        current.record !== source.record
-      )
-        throw Error('Settings changed during undo');
-      // Restore the settings first; a failed record restoration cannot execute
-      // an obsolete hook. The on-disk undo record remains available on failure.
-      atomic(this.paths.settings, undo.original);
-      atomic(
-        path.join(this.paths.plugin, 'state/claude-setup.json'),
-        undo.record,
-      );
-      fs.rmSync(undo.backup, { force: true });
-      this.#undo = undefined;
-    } finally {
-      fs.closeSync(fd);
-      fs.unlinkSync(lock);
-    }
+    this.#undo.restore();
   }
 }
 export function herdrSessions(

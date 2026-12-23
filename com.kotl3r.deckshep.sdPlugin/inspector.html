@@ -99,88 +99,151 @@
 <p id="selection"></p>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="refresh" type="button">Refresh status</button>
-<h2>Setup checklist</h2>
-<pre id="checklist" role="status">Checking local setup…</pre>
-<div id="herdrSessionChoices">
-  <sdpi-item label="Herdr sessions"><select id="sessions"></select></sdpi-item>
-  <sdpi-button id="useSession">Use this session</sdpi-button>
+<div id="checklistSetup">
+  <h2>Setup checklist</h2>
+  <pre id="checklist" role="status">Checking local setup…</pre>
+  <div id="herdrSessionChoices">
+    <sdpi-item label="Herdr sessions"
+      ><select id="sessions"></select
+    ></sdpi-item>
+    <sdpi-button id="useSession">Use this session</sdpi-button>
+  </div>
 </div>
-<h2>Setup and preferences</h2>
-<label
-  >Controller for this profile<select id="backend" disabled>
-    <option value="rex">Rex</option>
-    <option value="herdr">Herdr (experimental)</option>
-    <option value="herdr-app">Herdr App (preview)</option>
-  </select></label
->
-<label id="herdrConnection"
-  >Herdr session socket<input
-    id="herdrSocketPath"
-    type="text"
-    maxlength="1024"
-    placeholder="~/.config/herdr/herdr.sock"
-/></label>
-<div id="herdrHelp">
+<div id="macSetup" hidden>
+  <p class="note">
+    <strong>Show chats</strong> reads each chat’s title, folder, times and
+    archived flag from this Mac, and saves none of them. Without it, the app has
+    one key. <strong>Show status</strong> adds DeckShep to the app’s hooks, so
+    keys can show Working, Asking, Approve and Done. It never stores what you or
+    the agent wrote.
+  </p>
+  <h2>Claude</h2>
   <sdpi-checkbox
-    id="herdrTitleIdentity"
+    id="macShowClaudeChats"
     disabled
-    label="Match Codex thread-ID titles (experimental)"
+    label="Show chats"
   ></sdpi-checkbox>
+  <p id="macClaudeStatusState"></p>
   <p class="note">
-    In each Codex pane, run <code>/title thread-id</code> with an empty
-    composer, then select that agent on the deck. Use only the thread-ID title
-    item. Reapply after a new chat if the title resets. This matches the
-    displayed ID to that pane's Codex daemon; ambiguous or missing IDs disable
-    native controls.
+    Status needs Claude Code 2.1.335 or later to clear a denied request.
   </p>
+  <sdpi-button id="macClaudeStatusPreview"
+    >Preview turning status on</sdpi-button
+  >
+  <sdpi-button id="macClaudeStatusApply" disabled
+    >Apply with backup</sdpi-button
+  >
+  <sdpi-button id="macClaudeStatusUndo">Undo last change</sdpi-button>
+  <pre
+    id="macClaudeStatusDiff"
+    style="white-space: pre-wrap; overflow-wrap: anywhere"
+  ></pre>
+  <h2>ChatGPT and Codex</h2>
+  <sdpi-checkbox
+    id="macShowCodexChats"
+    disabled
+    label="Show chats"
+  ></sdpi-checkbox>
+  <p id="macCodexStatusState"></p>
   <p class="note">
-    Connect to local Herdr 0.9.5. Type messages in Herdr; draft submission needs
-    cursor support. The plugin does not change your titles, global Codex
-    settings or Herdr's saved session references.
+    After you apply this, run <code>/hooks</code> in the Codex CLI and trust the
+    DeckShep entries. That command does not work in the ChatGPT app. Then
+    restart ChatGPT. Without the Codex CLI, status may not be available.
   </p>
+  <sdpi-button id="macCodexStatusPreview"
+    >Preview turning status on</sdpi-button
+  >
+  <sdpi-button id="macCodexStatusApply" disabled>Apply with backup</sdpi-button>
+  <sdpi-button id="macCodexStatusUndo">Undo last change</sdpi-button>
+  <pre
+    id="macCodexStatusDiff"
+    style="white-space: pre-wrap; overflow-wrap: anywhere"
+  ></pre>
+  <h2>Layout</h2>
+  <sdpi-checkbox
+    id="macGroupByApp"
+    disabled
+    label="Group chats by app"
+  ></sdpi-checkbox>
 </div>
-<div id="herdrAppSetup" hidden>
+<div id="terminalSetup">
+  <h2>Setup and preferences</h2>
   <label
-    >Herdr App home<input
-      id="herdrAppHome"
+    >Controller for this profile<select id="backend" disabled>
+      <option value="rex">Rex</option>
+      <option value="herdr">Herdr (experimental)</option>
+      <option value="herdr-app">Herdr App (preview)</option>
+    </select></label
+  >
+  <label id="herdrConnection"
+    >Herdr session socket<input
+      id="herdrSocketPath"
       type="text"
       maxlength="1024"
-      placeholder="Absolute path to this App instance's home"
+      placeholder="~/.config/herdr/herdr.sock"
   /></label>
-  <sdpi-checkbox
-    id="herdrAppFocusRequestEnabled"
-    disabled
-    label="Allow plain focus requests"
-  ></sdpi-checkbox>
-  <label
-    >herdr-core socket<input
-      id="herdrAppCoreSocketPath"
-      type="text"
-      maxlength="1024"
-      placeholder="Absolute path to the core's hc socket"
-  /></label>
-  <sdpi-checkbox
-    id="herdrAppReadbackEnabled"
-    disabled
-    label="Show Core terminal count in setup"
-  ></sdpi-checkbox>
-  <sdpi-checkbox
-    id="herdrAppInputEnabled"
-    disabled
-    label="Provider controls (inactive)"
-  ></sdpi-checkbox>
+  <div id="herdrHelp">
+    <sdpi-checkbox
+      id="herdrTitleIdentity"
+      disabled
+      label="Match Codex thread-ID titles (experimental)"
+    ></sdpi-checkbox>
+    <p class="note">
+      In each Codex pane, run <code>/title thread-id</code> with an empty
+      composer, then select that agent on the deck. Use only the thread-ID title
+      item. Reapply after a new chat if the title resets. This matches the
+      displayed ID to that pane's Codex daemon; ambiguous or missing IDs disable
+      native controls.
+    </p>
+    <p class="note">
+      Connect to local Herdr 0.9.5. Type messages in Herdr; draft submission
+      needs cursor support. The plugin does not change your titles, global Codex
+      settings or Herdr's saved session references.
+    </p>
+  </div>
+  <div id="herdrAppSetup" hidden>
+    <label
+      >Herdr App home<input
+        id="herdrAppHome"
+        type="text"
+        maxlength="1024"
+        placeholder="Absolute path to this App instance's home"
+    /></label>
+    <sdpi-checkbox
+      id="herdrAppFocusRequestEnabled"
+      disabled
+      label="Allow plain focus requests"
+    ></sdpi-checkbox>
+    <label
+      >herdr-core socket<input
+        id="herdrAppCoreSocketPath"
+        type="text"
+        maxlength="1024"
+        placeholder="Absolute path to the core's hc socket"
+    /></label>
+    <sdpi-checkbox
+      id="herdrAppReadbackEnabled"
+      disabled
+      label="Show Core terminal count in setup"
+    ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="herdrAppInputEnabled"
+      disabled
+      label="Provider controls (inactive)"
+    ></sdpi-checkbox>
+    <p class="note">
+      Agent keys, Next and Attention select an agent on the deck. A verified
+      Herdr signature and focus consent also allow one pane focus request. The
+      dot follows the selection Herdr reports. Page and Collapse change the deck
+      layout. Agent input controls will come in a later release.
+    </p>
+  </div>
   <p class="note">
-    Agent keys, Next and Attention select an agent on the deck. A verified Herdr
-    signature and focus consent also allow one pane focus request. The dot
-    follows the selection Herdr reports. Page and Collapse change the deck
-    layout. Agent input controls will come in a later release.
+    Switch between Rex and Herdr using Stream Deck’s profile selector.
+    Connection and consent settings stay with this controller; animation and
+    prompt text are shared. Changes save automatically.
   </p>
 </div>
-<p class="note">
-  Switch between Rex and Herdr using Stream Deck’s profile selector. Connection
-  and consent settings stay with this controller; animation and prompt text are
-  shared. Changes save automatically.
-</p>
 <div id="rexSetup">
   <sdpi-checkbox
     id="allowClipboardFocus"
@@ -269,7 +332,7 @@
     Single-line prompts, up to 4000 characters. Saved when you leave the field.
   </p>
 </details>
-<details>
+<details id="keySetup">
   <summary>This key’s action</summary>
   <p>
     The default follows the key’s position. Override only to customize your
@@ -281,7 +344,7 @@
     </select></label
   >
 </details>
-<p class="note">
+<p class="note" id="layoutNote">
   Next agent, Page, Collapse and Attention appear when available. Row 3 follows
   the selected agent in Rex and Herdr TUI. Use the keyboard for extra question
   navigation and prompt actions. In Rex, Permissions cycles the native
