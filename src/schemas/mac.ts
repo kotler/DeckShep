@@ -36,7 +36,17 @@ export const macSchemas = {
     entry: z.string().max(256).optional(),
     chat: desktopConversation.claude.optional().catch(undefined),
   }),
+  // The request itself, only while its hook waits. Never stored or logged.
+  macPermission: z.object({
+    tool_name: z.string().min(1).max(256),
+    tool_input: z.looseObject({}),
+  }),
   macStatus: statusRecord,
+  // Allow controls, with the exact command that DeckShep added.
+  macControlSetup: z.strictObject({
+    schema: z.literal(1),
+    command: z.string().min(1).max(8192),
+  }),
   // The part of either provider's hook setup that allows desktop status.
   macHookSetup: z.object({
     desktop: z.object({ epoch: z.string().uuid() }).optional(),

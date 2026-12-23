@@ -19,6 +19,7 @@ DeckShep’s public beta targets the 15-key Stream Deck MK.2 with agents running
 - **plans/** contains design proposals, implementation checkpoints and the [current work plan](plans/REX-BETA-PLAN.md). Use the dated [foundation refactor](plans/REFACTOR-PLAN.md) and [implementation record](plans/IMPLEMENTATION-STATUS.md) to trace earlier decisions.
 - The [Omarchy agent window plan](plans/OMARCHY-TERMINAL-WINDOWS.md) covers automatic Codex and Claude discovery, stable keys, Collapse, Attention and Back across workspaces.
 - The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) covers keys for local coding chats in the ChatGPT/Codex and Claude desktop apps on macOS. It passed its [deck trial](validation/2026-12-23-mac-profile-deck.md) and is in the packaged builds.
+- The [Mac controls plan](plans/MAC-CONTROLS-PLAN.md) and [ADR 0010](adr/0010-mac-row-three-controls.md) cover row three for those chats: what each app's hooks can answer, and which keys were left out.
 - **validation/** holds test procedures and dated observations. Use the [key-state test plan](validation/KEY-STATE-TEST-PLAN.md) to run a case and the [Rex walkthrough](validation/2026-11-11-rex-beta-walkthrough.md) to look up its result.
 
 ## Verification

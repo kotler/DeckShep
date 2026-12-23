@@ -157,6 +157,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
+    macQueueMessage: '',
     ...migrateV3(saved).profiles.mac,
   };
 }

@@ -68,6 +68,8 @@ The **Mac** profile works with local Claude Code chats in the Claude app and loc
 
 Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
+**Next beta:** row three can answer the chat with the dot. After you turn on **Allow controls** for an app, Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options, and both apps get **Queue** and **Stop next step**. It isn’t in beta 4. See [how row three works](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+
 After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. If you downgrade, they start from defaults with every permission off.
 
 ## Using the deck in Rex
@@ -138,7 +140,7 @@ The second row has **Next agent**, **Page**, **Collapse**, **Group by app** and 
 
 In Rex, if a key is blank or shows **Unavailable**, select it in the Stream Deck editor and click **Refresh status**. Check that Rex is reachable, the white dot is on the intended agent, and the CLI is in the state the action expects. If you switched tabs or closed a session, select the intended agent again. [Setup and diagnostics](docs/INSTALL.md#diagnose) · [Uninstall and cleanup](docs/UNINSTALL.md)
 
-DeckShep runs locally. The Mac profile reads the apps’ local chat records only after you turn on **Show chats**. Before uninstalling, turn off **Show status** for each app. In Rex, some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
+DeckShep runs locally. The Mac profile reads the apps’ local chat records only after you turn on **Show chats**. Before uninstalling, turn off **Show status** and **Allow controls** for each app. In Rex, some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
 
 The macOS beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
 

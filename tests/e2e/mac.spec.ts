@@ -210,7 +210,116 @@ test('Page, Next and Collapse work across seven chats', async ({ page }) => {
   ]);
 });
 
-test('row 3 is blank and does nothing', async ({ page }) => {
+/** What the apps were told, in order. */
+const told = async (page: Page) =>
+  ((await trace(page)) as string[][])
+    .filter(([kind]) => kind === 'answer')
+    .map(([, answer]) => JSON.parse(answer));
+/** Row three's text. */
+const answers = async (page: Page) =>
+  (await command(page, 'snapshot')).keys
+    .slice(10)
+    .map((shown) => shown.labels.join(' '));
+const blank = ['', '', '', '', ''];
+
+test('row 3 answers a request only for the chat in front', async ({ page }) => {
+  await mac(page);
+  await command(page, 'allowControls', 'claude');
+  await command(page, 'changeApps', {
+    front: 'claude',
+    states: { ['local_' + id(1)]: 'approval' },
+    hook: { chat: 'local_' + id(1), name: 'PermissionRequest' },
+  });
+  const shown = ['Approve', 'Deny', '', '', 'Deny and stop'];
+  expect(await answers(page)).toEqual(shown);
+  // A key that just changed ignores a press.
+  await command(page, 'press', 2, 0);
+  expect(await trace(page)).toEqual([]);
+  await command(page, 'changeApps', { front: null });
+  await command(page, 'advance', 1500);
+  expect(await answers(page)).toEqual(blank);
+  await command(page, 'changeApps', { front: 'claude' });
+  await command(page, 'advance', 1500);
+  expect(await answers(page)).toEqual(shown);
+  await key(page, 2, 0).click();
+  await expect.poll(() => trace(page)).toHaveLength(1);
+  expect((await told(page))[0]).toEqual({
+    hookSpecificOutput: {
+      hookEventName: 'PermissionRequest',
+      decision: { behavior: 'allow' },
+    },
+  });
+  expect(await answers(page)).toEqual(['', '', '', '', 'Stop next step']);
+  expect((await row(page))[0].at(-1)).toBe('Working');
+});
+
+test('row 3 chooses an option', async ({ page }) => {
+  await mac(page);
+  await command(page, 'allowControls', 'claude');
+  const input = {
+    questions: [
+      { question: 'Which?', options: [{ label: 'Red' }, { label: 'Blue' }] },
+    ],
+  };
+  await command(page, 'changeApps', {
+    front: 'claude',
+    shown: { claude: 'local_' + id(2) },
+    hook: {
+      chat: 'local_' + id(2),
+      name: 'PermissionRequest',
+      tool: 'AskUserQuestion',
+      input,
+    },
+  });
+  expect(await answers(page)).toEqual(['Option 1', 'Option 2', '', '', '']);
+  await command(page, 'advance', 1500);
+  await key(page, 2, 1).click();
+  await expect.poll(() => trace(page)).toHaveLength(1);
+  expect(
+    (await told(page))[0].hookSpecificOutput.decision.updatedInput,
+  ).toEqual({ ...input, answers: { 'Which?': 'Blue' } });
+});
+
+test('Queue and Stop next step work in a ChatGPT chat', async ({ page }) => {
+  await mac(page);
+  await command(page, 'allowControls', 'codex');
+  const change = (state: string, name: string) =>
+    command(page, 'changeApps', {
+      front: 'codex',
+      states: { [id(4)]: state },
+      hook: { chat: id(4), name },
+    });
+  await change('working', 'UserPromptSubmit');
+  await command(page, 'advance', 1500);
+  expect(await answers(page)).toEqual([
+    '',
+    'Queue No message',
+    '',
+    '',
+    'Stop next step',
+  ]);
+  await command(page, 'setPreferences', { macQueueMessage: 'Run the tests.' });
+  await command(page, 'advance', 1500);
+  await key(page, 2, 1).click();
+  await expect.poll(() => answers(page)).toContain('Queue On');
+  await change('done', 'Stop');
+  expect(await trace(page)).toEqual([
+    ['answer', '{"decision":"block","reason":"Run the tests."}'],
+  ]);
+  expect((await row(page))[1].at(-1)).toBe('Working');
+  await command(page, 'advance', 1500);
+  await key(page, 2, 4).click();
+  await expect.poll(() => answers(page)).toContain('Stopping');
+  await change('working', 'PreToolUse');
+  await expect.poll(() => trace(page)).toHaveLength(2);
+  expect((await told(page))[1]).toMatchObject({
+    hookSpecificOutput: { permissionDecision: 'deny' },
+  });
+});
+
+test('row 3 is blank and does nothing until controls are allowed', async ({
+  page,
+}) => {
   await mac(page);
   for (let col = 0; col < 5; col++) {
     expect(await labels(page, 2, col)).toEqual([]);

@@ -268,7 +268,14 @@ test('nothing is read without current authorization, or in CI', async () => {
     { ASW_LIVE: '1', ASW_LIVE_AUTHORIZATION: 'test-owned-only' },
     { ...allowed, CI: 'true' },
   ])
-    for (const command of ['check', 'jump', 'watch', 'browser']) {
+    for (const command of [
+      'check',
+      'jump',
+      'watch',
+      'browser',
+      'controls-on',
+      'controls-off',
+    ]) {
       const said = [];
       const code = await main([command], {
         env,
@@ -951,4 +958,87 @@ test('an unexpected error prints none of its details', async () => {
   });
   assert.equal(code, 1);
   assert.deepEqual(said, ['Stopped by an unexpected error.']);
+});
+
+test('live deck controls change only their own hooks, and all of them go again', async () => {
+  const f = mac();
+  const built = [];
+  f.ports.build = async ({ controls }) => {
+    built.push(controls);
+    write(path.join(controls, 'bin/mac-control-hook'), '');
+  };
+  const files = [f.settings, path.join(f.codexHome, 'hooks.json')];
+  const read = () =>
+    files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  const before = read();
+  const text = await f.run('controls-on');
+  assert.equal(f.code, 0, text);
+  assert.match(text, /Claude: live deck controls are on/);
+  assert.match(text, /\/hooks/);
+  assert.equal(built.length, 1);
+  const count = (settings) => Object.values(settings.hooks).flat().length;
+  assert.deepEqual(
+    read().map((settings, n) => count(settings) - count(before[n])),
+    [7, 5],
+  );
+  assert.match(await f.run('controls-off'), /ChatGPT: .* are off/);
+  assert.deepEqual(read(), before);
+  assert.deepEqual(fs.readdirSync(built[0]), ['control-backups']);
+  assert.equal(await f.run('controls-off'), '', 'nothing to do');
+  fs.rmSync(path.join(f.plugin, 'state/claude-setup.json'));
+  assert.match(await f.run('controls-on', 'claude'), /Show status first/);
+  assert.equal(f.code, 1);
+  assert.deepEqual(read(), before);
+});
+
+test('row three of the browser deck answers only a trial chat', async (t) => {
+  const f = await reported();
+  let given;
+  f.ports.answers = {
+    enabled: () => true,
+    message: () => 'Next.',
+    open: async (ports) => {
+      given = ports;
+      return { close: async () => {} };
+    },
+    settle: () => {},
+  };
+  const answers = [];
+  const ask = (label) => {
+    const event = {
+      provider: 'claude',
+      name: 'PermissionRequest',
+      session: uuid(7),
+      chat: ids.claude[label],
+      raw: Buffer.from('{"tool_name":"Bash","tool_input":{}}'),
+    };
+    if (!given.wants(event)) return false;
+    const ended = new AbortController();
+    given.request({
+      ...event,
+      sender: { app: { pid: 10 } },
+      ended: ended.signal,
+      answer: async (output) => {
+        ended.abort();
+        answers.push(output);
+        return 'printed';
+      },
+    });
+    return true;
+  };
+  await f.hook('claude', 'A', 'UserPromptSubmit');
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  const row = (state) =>
+    state.keys.slice(10).map(({ lines }) => lines.join(' ').trim());
+  assert.equal(ask('other'), false);
+  assert.equal(ask('A'), true);
+  await page.until((s) => row(s)[0] === 'Approve');
+  // Every key is armed 350 ms after it was drawn.
+  await delay(30);
+  await page.send('press', 11);
+  await page.until(() => answers.length === 1);
+  assert.equal(answers[0].hookSpecificOutput.decision.behavior, 'deny');
+  assert.deepEqual(f.opened, []);
+  assert.match(await deck.stop(), /Row three can answer the trial chats/);
 });

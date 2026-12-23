@@ -256,6 +256,7 @@ function panel() {
           preferences: () => macPreferences(saved),
           running: ['claude'],
           setup,
+          controls: { claude: controls, codex: controls },
           save: (patch) => (saved = codec.update(saved, 'mac', patch)),
           emit: (event, context, body) => {
             assert.equal(event, 'sendToPropertyInspector');
@@ -271,6 +272,7 @@ function panel() {
     sent,
   };
 }
+const controls = { enabled: () => false };
 const bind = (setup) => ({
   preview: (enable) => setup.preview(enable),
   apply: () => setup.apply(),
@@ -284,7 +286,9 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
+    macQueueMessage: '',
   });
+  assert.deepEqual(start.allowControls, { claude: false, codex: false });
   assert.deepEqual(start.showStatus, { claude: false, codex: false });
   const apply = { kind: 'desktopStatusApply', provider: 'codex' };
   assert.match(f.request(apply).message, /preview again/);

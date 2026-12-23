@@ -1,17 +1,25 @@
+import os from 'node:os';
+import path from 'node:path';
 import { CodexDesktopSetup } from '../app/codex-setup';
 import type { MacDesktop } from '../app/mac-controller';
+import { ControlSetup } from '../app/control-setup';
 import type { DesktopStatusSetup } from '../app/mac-inspector';
-import { IntegrationSetup } from '../app/setup';
+import { IntegrationSetup, setupPaths } from '../app/setup';
 import type { WindowProvider } from '../domain/window-roster';
 import { ClaudeChats } from '../mac/claude-chats';
 import { CodexChats } from '../mac/codex-chats';
+import { nativeSenderCheck } from '../mac/control-sender';
+import { controlSocketFile, openControlSocket } from '../mac/control-socket';
+import { MacControls } from '../mac/controls';
 import { MacSource } from '../mac/source';
 import {
   HookStatus,
   clearDesktopStatus,
   desktopStatusEnabled,
+  settleDesktopTurn,
 } from '../mac/status';
 import { LaunchServices } from '../mac/system';
+import { pluginDirectory } from '../platform/paths';
 
 /** The Claude and ChatGPT apps on this Mac. Nothing is read until a Mac key
  * appears, and no chat or status without its own consent. */
@@ -26,13 +34,44 @@ export function macDesktop(): MacDesktop {
     enabled: () => desktopStatusEnabled(provider),
     clear: () => clearDesktopStatus(provider),
   });
+  const allowed = (provider: WindowProvider, settings: string) =>
+    new ControlSetup(provider, {
+      settings,
+      state: path.join(pluginDirectory, 'state'),
+      hook: path.join(pluginDirectory, 'bin/mac-control-hook'),
+      socket: controlSocketFile(),
+    });
+  const controls = {
+    claude: allowed('claude', setupPaths().settings),
+    codex: allowed(
+      'codex',
+      path.join(
+        process.env.CODEX_HOME || path.join(os.homedir(), '.codex'),
+        'hooks.json',
+      ),
+    ),
+  };
   return {
+    controls,
     source: (settings) =>
       new MacSource(
         settings,
         new LaunchServices(),
         { claude: new ClaudeChats(), codex: new CodexChats() },
         new HookStatus(),
+        Date.now,
+        new MacControls({
+          // Row three relies on the chat's status, so it needs both.
+          enabled: (provider) =>
+            controls[provider].enabled() && desktopStatusEnabled(provider),
+          message: () => settings.read().queueMessage,
+          open: (ports) =>
+            openControlSocket(controlSocketFile(), {
+              ...ports,
+              check: nativeSenderCheck(),
+            }),
+          settle: settleDesktopTurn,
+        }),
       ),
     setup: {
       claude: status('claude', {

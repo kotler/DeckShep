@@ -122,6 +122,15 @@ export class VirtualDeck {
     } else if (method === 'changeApps') {
       await this.host.command('changeApps', args[0]);
       await this.settle();
+    } else if (method === 'allowControls') {
+      this.host.send('sendToPlugin', 0, {
+        kind: 'desktopControlsApply',
+        provider: args[0],
+      });
+      await this.settle();
+      // Read the apps again now, which opens the hooks' socket.
+      await this.host.command('changeApps', {});
+      await this.settle();
     } else if (method === 'showStatus') {
       const [provider, on = true] = args;
       if (

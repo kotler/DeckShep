@@ -157,6 +157,7 @@ window.deck = Object.fromEntries(
     'setPreferences',
     'changeApps',
     'showStatus',
+    'allowControls',
     'reset',
     'hide',
     'pauseFocus',

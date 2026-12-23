@@ -2,6 +2,7 @@ import type { WindowProvider } from '../domain/window-roster';
 import type { HostFrame } from './host-frame';
 import {
   macInspectorRequest,
+  type DesktopControlSetup,
   type DesktopStatusSetup,
   type MacPanelPreferences,
 } from './mac-inspector';
@@ -12,6 +13,7 @@ interface MacSettingsPort {
   read(): {
     groupByApp: boolean;
     showChats: Record<WindowProvider, boolean>;
+    queueMessage: string;
   };
   setGroupByApp(value: boolean): void;
 }
@@ -19,6 +21,7 @@ interface MacSettingsPort {
 export interface MacDesktop {
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
+  controls: Record<WindowProvider, DesktopControlSetup>;
 }
 interface Options {
   desktop: MacDesktop;
@@ -48,6 +51,7 @@ export class MacController {
               claude: saved.macShowClaudeChats,
               codex: saved.macShowCodexChats,
             },
+            queueMessage: saved.macQueueMessage.trim(),
           };
         },
         setGroupByApp: (value) => save({ macGroupByApp: value }),
@@ -100,6 +104,7 @@ export class MacController {
       preferences,
       running: [...new Set(agents.map(({ provider }) => provider))],
       setup: desktop.setup,
+      controls: desktop.controls,
       save,
       emit,
     });

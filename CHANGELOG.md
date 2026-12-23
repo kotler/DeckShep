@@ -5,6 +5,19 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: row 3 can answer the chat with the dot, after you turn on **Allow
+  controls** for its app. Claude gets **Approve**, **Deny**, **Deny and stop** and
+  up to four options for a question. Claude and ChatGPT both get **Queue**, which
+  sends a saved message when the reply ends, and **Stop next step**. It is off by
+  default. See [Profiles](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+
+### Changed
+
+- Once a **Queue message** is saved, beta 4 cannot read the saved settings. After a
+  downgrade it uses its defaults with consent off.
+
 ### Fixed
 
 - Mac profile: a key no longer says **Focus unknown** when its chat did open but

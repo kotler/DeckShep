@@ -163,6 +163,28 @@ function prune(directory: string): void {
       fs.rmSync(file, { force: true });
   }
 }
+/** Stores that a turn DeckShep ended is over, as Claude sends no event. A turn
+ * that finished or failed by itself keeps its own status. */
+export function settleDesktopTurn(
+  provider: WindowProvider,
+  session: string,
+  state = stateDirectory(),
+): void {
+  const directory = recordsIn(state);
+  if (!fs.existsSync(directory)) return;
+  const file = path.join(directory, `${provider}-${session}.json`);
+  withFileLock(path.join(directory, 'events.lock'), () => {
+    const epoch = consent(provider, state);
+    const record = epoch && stored(file, epoch);
+    if (!record || !record.desktop || record.completion) return;
+    writeOwned(file, {
+      ...record,
+      kind: null,
+      request: null,
+      desktop: { ...record.desktop, activity: 'ready', calls: [] },
+    });
+  });
+}
 /** Forgets every status an app's hooks stored. */
 export function clearDesktopStatus(
   provider: WindowProvider,

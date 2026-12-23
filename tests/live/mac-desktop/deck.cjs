@@ -1,6 +1,7 @@
 // The real controller, source and readers behind an in-memory deck that holds
 // only the trial chats, plus a check of what each key draws.
 const { WindowController } = require('../../../src/app/window-controller');
+const { MacControls } = require('../../../src/mac/controls');
 const { HookStatus } = require('../../../src/mac/status');
 const { LaunchServices } = require('../../../src/mac/system');
 const { MacSource } = require('../../../src/mac/source');
@@ -87,7 +88,7 @@ async function trialChats(reader, provider) {
 async function openDeck(
   machine,
   providers,
-  { now = () => performance.now(), confirmWithin } = {},
+  { now = () => performance.now(), confirmWithin, answers } = {},
 ) {
   const readers = {},
     chats = [];
@@ -104,6 +105,23 @@ async function openDeck(
   let press;
   // A trial chat keeps its key however long ago it was used.
   const oldest = Date.now() - 23 * HOUR;
+  // Other chats' requests go to the app at once, and never reach row three.
+  const trial = (event) =>
+    chats.some(
+      ({ provider, id }) =>
+        provider === event.provider &&
+        id === (provider === 'claude' ? event.chat : event.session),
+    );
+  const replies =
+    answers &&
+    new MacControls({
+      ...answers,
+      open: (given) =>
+        answers.open({
+          ...given,
+          wants: (event) => trial(event) && given.wants(event),
+        }),
+    });
   const system = new LaunchServices(machine.run);
   const status = new HookStatus(machine.state, machine.processes);
   const source = new MacSource(
@@ -117,10 +135,16 @@ async function openDeck(
       },
     },
     {
-      apps: async () =>
-        (seen.apps = (await system.apps()).filter(({ provider }) =>
+      apps: async () => {
+        const apps = await system.apps();
+        const front = apps.find((app) => app.front);
+        const name = front ? APPS[front.provider].name : 'another app';
+        if (press && press.fronts.at(-1)?.name !== name)
+          press.fronts.push({ name, at: now() });
+        return (seen.apps = apps.filter(({ provider }) =>
           providers.includes(provider),
-        )),
+        ));
+      },
       // The last gate before a real app: one press, one link, one trial chat.
       open: async (app, link) => {
         const chat = chats.find(
@@ -183,6 +207,8 @@ async function openDeck(
       },
       heard: (provider) => (seen.heard[provider] = status.heard(provider)),
     },
+    Date.now,
+    replies,
   );
   if (confirmWithin !== undefined)
     Object.defineProperty(source, 'confirmWithin', { value: confirmWithin });
@@ -343,6 +369,8 @@ async function openDeck(
     problems,
     onScreen,
     shown: (provider) => seen.shown[provider],
+    /** Lets every waiting request go, so the apps ask as usual. */
+    close: async () => replies?.close(),
     animate: () => app.animate(),
     face: (key) => frames.get(key),
     image: (key) => images.get(key),
@@ -358,7 +386,7 @@ async function openDeck(
     attention: () => frames.get(ATTENTION).lines[0],
     /** One press of a chat's key, without a retry. */
     async press(chat) {
-      press = { chat, rings: new Set(), downAt: now() };
+      press = { chat, rings: new Set(), fronts: [], downAt: now() };
       try {
         app.keyDown(String(chat.key));
         await app.keyUp(String(chat.key));
@@ -370,7 +398,7 @@ async function openDeck(
     /** Any key, held until `up`. It may open one trial chat, or none. */
     down(key) {
       if (press) throw new Refusal('Another key is down.');
-      press = { rings: new Set(), downAt: now() };
+      press = { rings: new Set(), fronts: [], downAt: now() };
       app.keyDown(String(key));
     },
     async up(key) {

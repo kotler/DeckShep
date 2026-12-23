@@ -115,7 +115,9 @@
     flag and whether it is on screen from this Mac, and saves none of them.
     Without it, the app has one key. <strong>Show status</strong> adds DeckShep
     to the app’s hooks, so keys can show Working, Asking, Approve and Done. It
-    never stores what you or the agent wrote.
+    never stores what you or the agent wrote. <strong>Allow controls</strong>
+    adds its own hooks, so row three can answer the chat with the dot. It needs
+    <strong>Show status</strong>.
   </p>
   <h2>Claude</h2>
   <sdpi-checkbox
@@ -134,6 +136,22 @@
   <sdpi-button id="macClaudeStatusUndo">Undo last change</sdpi-button>
   <pre
     id="macClaudeStatusDiff"
+    style="white-space: pre-wrap; overflow-wrap: anywhere"
+  ></pre>
+  <p id="macClaudeControlsState"></p>
+  <p class="note">
+    Claude waits up to 30 seconds for <strong>Approve</strong>,
+    <strong>Deny</strong>, <strong>Deny and stop</strong> or an option. You can
+    always answer in Claude instead.
+  </p>
+  <sdpi-button id="macClaudeControlsPreview"
+    >Preview turning controls on</sdpi-button
+  >
+  <sdpi-button id="macClaudeControlsApply" disabled
+    >Turn controls on</sdpi-button
+  >
+  <pre
+    id="macClaudeControlsDiff"
     style="white-space: pre-wrap; overflow-wrap: anywhere"
   ></pre>
   <h2>ChatGPT and Codex</h2>
@@ -157,6 +175,35 @@
     id="macCodexStatusDiff"
     style="white-space: pre-wrap; overflow-wrap: anywhere"
   ></pre>
+  <p id="macCodexControlsState"></p>
+  <p class="note">
+    ChatGPT gets <strong>Queue</strong> and <strong>Stop next step</strong>.
+    Answer its approvals and questions in the app. Trust these entries with
+    <code>/hooks</code> too.
+  </p>
+  <sdpi-button id="macCodexControlsPreview"
+    >Preview turning controls on</sdpi-button
+  >
+  <sdpi-button id="macCodexControlsApply" disabled
+    >Turn controls on</sdpi-button
+  >
+  <pre
+    id="macCodexControlsDiff"
+    style="white-space: pre-wrap; overflow-wrap: anywhere"
+  ></pre>
+  <h2>Queue message</h2>
+  <label
+    >Sent when the current reply ends<textarea
+      id="macQueueMessage"
+      maxlength="4000"
+      rows="3"
+      disabled
+    ></textarea>
+  </label>
+  <p class="note">
+    One line. <strong>Queue</strong> holds this message for the chat with the
+    dot, and a second press removes it. It is saved in Stream Deck’s settings.
+  </p>
   <h2>Layout</h2>
   <sdpi-checkbox
     id="macGroupByApp"

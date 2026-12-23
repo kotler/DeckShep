@@ -12,6 +12,7 @@ import {
 } from '../domain/window-roster';
 import { desktopConversation } from '../schemas/omarchy';
 import type { ChatList, ChatReader } from './chats';
+import type { MacControls } from './controls';
 import type { StatusReader } from './status';
 import type { MacSystem, RunningApp } from './system';
 
@@ -32,6 +33,8 @@ export interface MacSettings {
   groupByApp: boolean;
   /** Consent to read each app's chat list. */
   showChats: Record<WindowProvider, boolean>;
+  /** What Queue sends. Empty until the user writes it. */
+  queueMessage?: string;
 }
 export interface MacSettingsPort {
   read(): MacSettings;
@@ -76,17 +79,27 @@ export class MacSource implements WindowPort {
     private readonly readers: Record<WindowProvider, ChatReader>,
     private readonly status: StatusReader,
     private readonly now: () => number = Date.now,
+    readonly replies?: MacControls,
   ) {}
 
+  /** What the hooks stored, corrected by the answers sent from the deck. */
+  private async reports(app: RunningApp, fresh?: boolean) {
+    const reports = await this.status.reports(app, fresh);
+    return reports.map(
+      (report) => this.replies?.current(app.provider, report) ?? report,
+    );
+  }
   async snapshot(): Promise<WindowObservation> {
     const settings = this.settings.read();
+    const apps = await this.system.apps();
+    this.replies?.look(apps);
     const views = await Promise.all(
-      (await this.system.apps()).map(async (app): Promise<AppView> => {
+      apps.map(async (app): Promise<AppView> => {
         const [list, reports] = await Promise.all([
           settings.showChats[app.provider]
             ? this.readers[app.provider].list().catch(() => undefined)
             : undefined,
-          this.status.reports(app).catch(() => undefined),
+          this.reports(app).catch(() => undefined),
         ]);
         return {
           app,
@@ -261,8 +274,7 @@ export class MacSource implements WindowPort {
     const waiting = alert(view.reports);
     if (
       waiting &&
-      alert(await this.status.reports(view.app, true).catch(() => [])) !==
-        waiting
+      alert(await this.reports(view.app, true).catch(() => [])) !== waiting
     )
       throw Error('Chat status changed');
     // Last, because opening a link would launch an app that has quit.

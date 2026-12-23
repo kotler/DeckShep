@@ -84,6 +84,17 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     const press = await deck.up(key);
     const after = (at) =>
       at === undefined ? null : Math.round(at - press.downAt);
+    const said = deck.face(key).lines.join(' ');
+    // The apps in front while the press was checked, in the order seen.
+    const front =
+      press.fronts
+        .map(({ name, at }) => `${name} ${after(at)} ms`)
+        .join(', ') || 'not read';
+    const failed = REFUSED.test(said);
+    if (failed)
+      say(
+        `+${((press.downAt - start) / 1000).toFixed(1)} s  ${said} after ${after(press.endedAt)} ms. In front: ${front}`,
+      );
     presses.push({
       key,
       atMs: Math.round(press.downAt - start),
@@ -91,7 +102,8 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
       opened: press.chat?.name ?? null,
       linkMs: after(press.openedAt),
       shownMs: after(press.shownAt),
-      said: deck.face(key).lines.join(' '),
+      said,
+      front: failed ? front : undefined,
     });
   }
   async function command(client, { method, key }) {
@@ -174,20 +186,24 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
   } finally {
     if (held && !held.ending) deck.cancel(held.key);
     await page.close();
+    await deck.close();
   }
   say(ended);
-  return presses.map(({ atMs, label, opened, linkMs, shownMs, said }) => ({
-    group: 'Presses',
-    item: label || 'Blank key',
-    // The deck ignored the press, as it does with a second click, or the chat
-    // was not seen on screen.
-    outcome:
-      REFUSED.test(said) || (opened && shownMs === null) ? 'unsure' : 'pass',
-    note:
-      `+${(atMs / 1000).toFixed(1)} s, ` +
-      (opened
-        ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
-        : `opened nothing, then showed ${said || 'nothing'}`),
-  }));
+  return presses.map(
+    ({ atMs, label, opened, linkMs, shownMs, said, front }) => ({
+      group: 'Presses',
+      item: label || 'Blank key',
+      // The deck ignored the press, as it does with a second click, or the chat
+      // was not seen on screen.
+      outcome:
+        REFUSED.test(said) || (opened && shownMs === null) ? 'unsure' : 'pass',
+      note:
+        `+${(atMs / 1000).toFixed(1)} s, ` +
+        (opened
+          ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
+          : `opened nothing, then showed ${said || 'nothing'}`) +
+        (front ? `, in front: ${front}` : ''),
+    }),
+  );
 }
 module.exports = { browser };

@@ -1,4 +1,5 @@
 import type { WindowRef } from '../domain/window-roster';
+import { isReplyAction } from '../domain/chat-replies';
 import type { DeliveryPermit, InputAction } from '../domain/backend';
 import type { PressContext, TargetRef, ControlId } from '../domain/types';
 
@@ -108,7 +109,13 @@ export class GuardPipeline {
       (!windowScopes.some((scope) => scope === context.scope) ||
         !context.target ||
         targetKey(context.target) !== targetKey(target) ||
-        !['tile', 'attention', 'next', 'previous'].includes(context.action))
+        !(
+          ['tile', 'attention', 'next', 'previous'].includes(context.action) ||
+          (context.scope === 'mac' &&
+            isReplyAction(context.action) &&
+            'conversation' in target &&
+            !!context.verificationKey)
+        ))
     )
       throw Error('Window focus target changed');
     const token = Object.freeze({}) as DeliveryPermit;
@@ -143,11 +150,16 @@ export class GuardPipeline {
       throw Error('Input target changed');
     if (
       'stableId' in target &&
-      (input.kind !== 'focus' ||
-        !grant.context.target ||
+      (!grant.context.target ||
         targetKey(grant.context.target) !== grant.target ||
-        grant.action !== input.verificationKey ||
-        grant.context.action !== grant.action)
+        grant.context.action !== grant.action ||
+        (isReplyAction(grant.action)
+          ? // A reply also names the one request or turn that its key showed.
+            input.kind !== 'providerMutation' ||
+            input.method !== grant.action ||
+            input.verificationKey !== grant.verificationKey ||
+            grant.context.verificationKey !== grant.verificationKey
+          : input.kind !== 'focus' || grant.action !== input.verificationKey))
     )
       throw Error('Window focus permit changed');
     if (!actions.has(input.kind)) throw Error('Unsupported input action');

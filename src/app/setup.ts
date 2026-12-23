@@ -48,7 +48,7 @@ function secure(file: string, optional = false): void {
       throw Error('Unsafe settings or setup record');
   }
 }
-function content(file: string): string | null {
+export function content(file: string): string | null {
   secure(file, true);
   return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
 }
@@ -68,7 +68,7 @@ function readSetup(paths: SetupPaths) {
     saved: record === null ? null : parse('setupRecord', record),
   };
 }
-function atomic(file: string, data: string | null): void {
+export function atomic(file: string, data: string | null): void {
   const parent = path.dirname(file);
   if (fs.existsSync(parent)) {
     const stat = fs.lstatSync(parent);
