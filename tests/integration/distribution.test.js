@@ -340,6 +340,23 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
   );
   assert(fs.existsSync(result.backup));
   assert(!fs.existsSync(path.join(root, 'checkout/backups')));
+  // A build with an experimental profile installs it, and keeps other keys.
+  const mac = path.join(profiles, P.PROFILE_IDS.mac + '.sdProfile');
+  assert(!fs.existsSync(mac));
+  fs.writeFileSync(
+    path.join(source, 'config.json'),
+    JSON.stringify({ experimental: { herdr: false, mac: true } }),
+  );
+  I.installLocal({
+    root: path.join(root, 'checkout'),
+    home,
+    processStatus: 1,
+  });
+  assert.deepEqual(Z.tree(existing), before);
+  assert(fs.existsSync(path.join(mac, 'manifest.json')));
+  assert(
+    !fs.existsSync(path.join(profiles, P.PROFILE_IDS.herdr + '.sdProfile')),
+  );
 });
 test('bundle rejects missing files and modified checksums', async () => {
   const [Z, A] = await api();

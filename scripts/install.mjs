@@ -4,7 +4,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tree } from './archive.mjs';
-import { profile, PROFILE_IDS, RELEASE_BACKENDS } from './profiles.mjs';
+import { buildBackends, profile, PROFILE_IDS } from './profiles.mjs';
 export function requireStopped(status) {
   if (status === 0)
     throw Error(
@@ -120,8 +120,9 @@ export function installLocal({
   ])
     if (!fs.statSync(path.join(source, name)).isFile())
       throw Error('Build plugin first');
+  const built = JSON.parse(fs.readFileSync(path.join(source, 'config.json')));
   const config = mergedConfig(
-    JSON.parse(fs.readFileSync(path.join(source, 'config.json'))),
+    built,
     fs.existsSync(path.join(dest, 'config.json'))
       ? JSON.parse(fs.readFileSync(path.join(dest, 'config.json')))
       : {},
@@ -142,7 +143,8 @@ export function installLocal({
     JSON.stringify(config, null, 2) + '\n',
     { mode: 0o600 },
   );
-  for (const backend of RELEASE_BACKENDS)
+  // A source build also installs the experimental profiles it contains.
+  for (const backend of buildBackends(built.experimental))
     if (
       !fs.existsSync(path.join(profiles, PROFILE_IDS[backend] + '.sdProfile'))
     )
