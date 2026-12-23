@@ -162,6 +162,7 @@ async function openDeck(
               press.shownAt ??= now();
             return {
               shown: list.shown,
+              shownAt: list.shownAt,
               chats: list.chats
                 .filter(({ id, label }) =>
                   chats.some((chat) => chat.id === id && chat.title === label),
