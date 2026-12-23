@@ -6,6 +6,7 @@ const os = require('node:os');
 const { spawn, spawnSync } = require('node:child_process');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
+require('../helpers/omarchy-lock');
 const { DesktopApps } = require('../../src/omarchy/desktop-apps');
 const { WindowSource } = require('../../src/omarchy/discovery');
 const { WindowController } = require('../../src/omarchy/controller');
@@ -28,7 +29,9 @@ const other = 'local_a0000000-0000-4000-8000-0000000a0002';
 const quiet = /^(?!.*(?:<text\b|control-rail))/s;
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ds-desktop-'));
+  const dir = fs.realpathSync(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'ds-desktop-')),
+  );
   const old = process.env.XDG_CONFIG_HOME;
   const oldRuntime = process.env.XDG_RUNTIME_DIR;
   process.env.XDG_CONFIG_HOME = dir;
@@ -40,9 +43,12 @@ function fixture(t) {
     else process.env.XDG_CONFIG_HOME = old;
     fs.rmSync(dir, { recursive: true, force: true });
   });
+  // Apart from the profiles: macOS does not distinguish Codex from codex.
+  const installed = path.join(dir, 'installed');
+  fs.mkdirSync(installed);
   const images = {
-    codex: path.join(dir, 'codex'),
-    claude: path.join(dir, 'claude'),
+    codex: path.join(installed, 'codex'),
+    claude: path.join(installed, 'claude'),
   };
   for (const [folder, pid] of [
     ['Codex', 11],
@@ -182,7 +188,7 @@ function worker(f, provider) {
   const executable = path.join(f.dir, provider + '-cli');
   fs.writeFileSync(executable, '');
   const image = codex
-    ? path.join(f.dir, 'resources', 'codex')
+    ? path.join(path.dirname(f.images.codex), 'resources', 'codex')
     : path.join(
         f.dir,
         'Claude',
@@ -395,7 +401,11 @@ for (const [provider, key] of [
 test('the Claude app worker reports through its packaged helper with its arguments in the environment', async (t) => {
   const f = fixture(t);
   const { send, fact } = worker(f, 'claude');
-  const helper = path.join(f.dir, 'resources', 'disclaimer');
+  const helper = path.join(
+    path.dirname(f.images.claude),
+    'resources',
+    'disclaimer',
+  );
   fs.mkdirSync(path.dirname(helper), { recursive: true });
   fs.writeFileSync(helper, '');
   const wrap = { image: helper, start: '25', parent: 22, args: ['--pgroup'] };
