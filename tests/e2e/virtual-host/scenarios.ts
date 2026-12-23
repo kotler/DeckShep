@@ -3,6 +3,7 @@ import type {
   AppPaneStatus,
   AppPaneRef,
 } from '../../../src/domain/app-selection';
+import type { MacScenario } from './mac-apps';
 
 export const scenarioNames = [
   'idle-two-codex',
@@ -19,6 +20,8 @@ export const scenarioNames = [
   'herdr-tui',
   'offline',
   'herdr-app-panes',
+  'mac-chats',
+  'mac-overflow',
 ] as const;
 export type ScenarioName = (typeof scenarioNames)[number];
 export interface Scenario {
@@ -29,6 +32,7 @@ export interface Scenario {
   nativeEffort?: 'visible' | 'hidden' | 'slider';
   slots?: { session: string; block: string }[];
   app?: { panes: AppPaneStatus[]; selected: AppPaneRef | null; epoch: number };
+  mac?: MacScenario;
 }
 // Identity/state fields follow plugin-harness and the running/background fixtures.
 // These synthetic records never come from a process, account or workspace.
@@ -53,6 +57,73 @@ function agent(block: string, index: number): AgentSnapshot {
     atBottom: true,
   };
 }
+const codexId = (n: number) => `0000000${n}-0000-4000-8000-000000000000`;
+const claudeId = (n: number) => 'local_' + codexId(n);
+/** Claude asks a question while Codex waits for an approval. */
+function macChats(): MacScenario {
+  return {
+    front: null,
+    apps: {
+      claude: {
+        shown: claudeId(1),
+        chats: [
+          {
+            id: claudeId(1),
+            title: 'Release notes',
+            minutesAgo: 1,
+            state: 'working',
+          },
+          {
+            id: claudeId(2),
+            title: 'Fix login tests',
+            minutesAgo: 2,
+            state: 'question',
+          },
+          {
+            id: claudeId(3),
+            title: 'Fix login docs',
+            minutesAgo: 3,
+            state: 'ready',
+          },
+        ],
+      },
+      codex: {
+        shown: codexId(4),
+        chats: [
+          {
+            id: codexId(4),
+            title: 'Update packages',
+            minutesAgo: 4,
+            state: 'approval',
+          },
+          {
+            id: codexId(5),
+            title: 'Review API',
+            minutesAgo: 5,
+            state: 'done',
+          },
+        ],
+      },
+    },
+  };
+}
+/** Seven chats, so two are on the second page. */
+function macOverflow(): MacScenario {
+  return {
+    front: 'claude',
+    apps: {
+      claude: {
+        shown: claudeId(1),
+        chats: Array.from({ length: 7 }, (_, i) => ({
+          id: claudeId(i + 1),
+          title: 'Chat ' + (i + 1),
+          minutesAgo: i + 1,
+          state: i === 6 ? 'question' : 'ready',
+        })),
+      },
+    },
+  };
+}
 export function scenario(input: ScenarioName | Scenario): Scenario {
   if (typeof input !== 'string') {
     if (
@@ -64,6 +135,12 @@ export function scenario(input: ScenarioName | Scenario): Scenario {
     return structuredClone(input);
   }
   if (!scenarioNames.includes(input)) throw Error('Unknown fixture scenario');
+  if (input === 'mac-chats' || input === 'mac-overflow')
+    return {
+      agents: [],
+      focused: '',
+      mac: input === 'mac-chats' ? macChats() : macOverflow(),
+    };
   if (input === 'herdr-app-panes') {
     const panes: AppPaneStatus[] = Array.from({ length: 7 }, (_, index) => ({
       target: {

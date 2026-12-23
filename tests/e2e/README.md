@@ -17,7 +17,8 @@ Use `node scripts/tool.mjs @playwright/test uninstall` to remove Playwright's
 cached browsers. `npx playwright uninstall` also works from the tools workspace.
 
 The page exposes `window.deck.ready`, `press(row,col)`, `down/up`,
-`setScenario(name | object)`, `advance(ms)`, `switchProfile('rex' | 'herdr' | 'herdr-app')`,
+`setScenario(name | object)`, `advance(ms)`,
+`switchProfile('rex' | 'herdr' | 'herdr-app' | 'mac')`,
 `setKeySettings(row,col,settings)`, `setPreferences(patch)`, `keys()`, `trace()`
 and `reset()`. Preferences have the real profile restrictions; they affect only
 the disposable fixture. The trace includes guarded synthetic native inputs,
@@ -61,6 +62,27 @@ trace only `['pane.focus', pane]`, return requested/not verified, and never chan
 the model selection merely because a request was acknowledged. App banks and
 Collapse are local. The pause API also covers request-consent revocation and
 profile changes before the final fixture write. Production records remain empty.
+
+## Mac profile
+
+The Mac profile runs its real source, navigation and guards over made-up Claude
+and ChatGPT apps. It never reads, opens or changes an app, chat record or hook on
+this computer. `mac-chats` has five chats in different states; `mac-overflow` has
+seven in one app, for paging. Choose the scenario and the **Mac** profile, then
+**Enable fixture consent** to turn on **Show chats** and **Show status** for both.
+
+- `showStatus('claude' | 'codex', on)` presses the panel's button for one app.
+  **Show chats** is `setPreferences({ macShowClaudeChats: true })`, or
+  `macShowCodexChats`.
+- `changeApps({ front, shown, states })` does what a person does in the apps:
+  brings one forward, chooses a chat, or changes a chat's status by its ID.
+- The trace shows each app or chat link the deck opened, such as
+  `['open', 'codex://threads/…']`.
+
+An agent can use the page the same way: start `npm run deck:preview`, open the
+printed URL, click keys and read their labels. These checks do not show that the
+real apps open the right chat, that their hooks report, or how a key looks and
+feels on the hardware. Use the [live checks](../live/README.md) for those.
 
 ## Baseline review
 

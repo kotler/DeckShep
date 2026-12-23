@@ -34,7 +34,9 @@ test(
       assert.equal(status.offline, name === 'offline', name);
       assert.equal(
         status.agents,
-        name === 'offline' || name === 'herdr-app-panes'
+        name === 'offline' ||
+          name === 'herdr-app-panes' ||
+          name.startsWith('mac-')
           ? 0
           : name === 'overflow-banks'
             ? 7

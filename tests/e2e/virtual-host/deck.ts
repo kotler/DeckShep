@@ -10,6 +10,8 @@ export class VirtualDeck {
   private paused = false;
   private pauseFrom = 0;
   private readonly hidden = new Set<number>();
+  /** Apps with Show status on. */
+  private readonly status = new Set<string>();
   private readonly settings = new Map<number, Record<string, unknown>>();
   constructor(
     private readonly prepareHost: () => Promise<Host>,
@@ -24,6 +26,7 @@ export class VirtualDeck {
     this.paused = false;
     this.hidden.clear();
     this.settings.clear();
+    this.status.clear();
     await this.host.start();
     await this.host.until(() =>
       this.host!.frames.some((f) => f.event === 'registerPlugin'),
@@ -45,7 +48,15 @@ export class VirtualDeck {
         (i) => !this.hidden.has(i),
       );
       if (visible === undefined) await this.host!.command('barrier');
-      else await this.host!.settled(visible);
+      else {
+        await this.host!.settled(visible);
+        if (this.profile === 'mac') {
+          // Its presses do not hold up a panel reply. Finish them, then wait
+          // for the frames they sent.
+          await this.host!.command('barrier');
+          await this.host!.settled(visible);
+        }
+      }
     }
   }
   async execute(
@@ -76,7 +87,7 @@ export class VirtualDeck {
       this.time = Number(ack.clock);
       await this.settle();
     } else if (method === 'switchProfile') {
-      if (!['rex', 'herdr', 'herdr-app'].includes(String(args[0])))
+      if (!['rex', 'herdr', 'herdr-app', 'mac'].includes(String(args[0])))
         throw Error('Invalid profile');
       for (let i = 0; i < 15; i++) this.send('willDisappear', i);
       this.profile = String(args[0]);
@@ -107,6 +118,30 @@ export class VirtualDeck {
             .slice(start)
             .some((frame) => frame.event === 'sendToPropertyInspector'),
         );
+      await this.settle();
+    } else if (method === 'changeApps') {
+      await this.host.command('changeApps', args[0]);
+      await this.settle();
+    } else if (method === 'showStatus') {
+      const [provider, on = true] = args;
+      if (
+        this.profile !== 'mac' ||
+        (provider !== 'claude' && provider !== 'codex') ||
+        typeof on !== 'boolean'
+      )
+        throw Error('Invalid status setting');
+      // The panel's button switches status, so press it only for a change.
+      if (this.status.has(provider) !== on) {
+        this.host.send('sendToPlugin', 0, {
+          kind: 'desktopStatusApply',
+          provider,
+        });
+        if (on) this.status.add(provider);
+        else this.status.delete(provider);
+      }
+      await this.settle();
+      // Read the apps again now, as the profile's own timer would.
+      await this.host.command('changeApps', {});
       await this.settle();
     } else if (method === 'hide') {
       const i = index();

@@ -98,6 +98,8 @@ const names = [
   'claude-mixed',
   'herdr-tui',
   'herdr-app-panes',
+  'mac-chats',
+  'mac-overflow',
   'offline',
 ];
 for (const name of names) {
@@ -110,10 +112,23 @@ document.getElementById('profile').addEventListener('change', (event) => {
 document.getElementById('scenario').addEventListener('change', (event) => {
   void invoke('setScenario', event.target.value).catch(showError);
 });
+/** Show chats, then Show status, for both apps. */
+async function showChats() {
+  await invoke('setPreferences', {
+    macShowClaudeChats: true,
+    macShowCodexChats: true,
+  });
+  await invoke('showStatus', 'claude');
+  await invoke('showStatus', 'codex');
+}
 document.getElementById('advance').onclick = () => {
   void invoke('advance', 500).catch(showError);
 };
 document.getElementById('consent').onclick = () => {
+  if (state.profile === 'mac') {
+    void showChats().catch(showError);
+    return;
+  }
   void invoke(
     'setPreferences',
     state.profile === 'rex'
@@ -140,6 +155,8 @@ window.deck = Object.fromEntries(
     'switchProfile',
     'setKeySettings',
     'setPreferences',
+    'changeApps',
+    'showStatus',
     'reset',
     'hide',
     'pauseFocus',
