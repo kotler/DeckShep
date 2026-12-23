@@ -651,6 +651,65 @@ test('a Codex jump waits for ChatGPT to show the chat, when it says which', asyn
   }
 });
 
+/** Attention on Delta, a Codex chat with a question. ChatGPT shows Gamma. */
+async function attention(front, steps) {
+  const f = deck();
+  const show = (shown) => (f.lists.codex = { ...f.lists.codex, shown });
+  show(thread(1));
+  f.front(front);
+  f.report('codex', thread(2), 'question', 'ask-1');
+  await f.app.refresh();
+  f.onOpen = () =>
+    steps.forEach((step, n) => setTimeout(() => step(f, show), n * 130));
+  await f.tap(9);
+  assert.deepEqual(f.opened, [codexLink(2)]);
+  return f;
+}
+const arrives = (f, show) => {
+  f.beforeApps = () => {};
+  f.front('codex');
+  show(thread(2));
+};
+for (const [name, front, step] of [
+  ['no app is in front', 'claude', (f) => f.front(null)],
+  ['ChatGPT shows no chat', 'codex', (f, show) => show(null)],
+  ['the open chat cannot be read', 'codex', (f, show) => show(undefined)],
+  [
+    'ChatGPT comes forward without a chat',
+    'claude',
+    (f, show) => {
+      f.front('codex');
+      show(null);
+    },
+  ],
+  [
+    'the apps cannot be read',
+    'claude',
+    (f) => {
+      f.beforeApps = () => {
+        throw Error('unavailable');
+      };
+    },
+  ],
+])
+  test(`Attention still confirms its chat when ${name} for a moment`, async () => {
+    const f = await attention(front, [step, arrives]);
+    assert.doesNotMatch(f.text(9).join(' '), /Focus unknown/);
+    assert.equal(f.selected(), 'Delta');
+  });
+for (const [name, steps] of [
+  ['stays away from both apps', [(f) => f.front(null)]],
+  ['ends on no chat', [(f, show) => (f.front('codex'), show(null))]],
+  [
+    'opens another chat first',
+    [(f) => f.front('codex'), (f) => f.front('claude'), arrives],
+  ],
+])
+  test(`Attention does not confirm a jump that ${name}`, async () => {
+    const f = await attention(null, steps);
+    assert.deepEqual(f.text(9).slice(0, 2), ['Focus', 'unknown']);
+  });
+
 test('bringing ChatGPT forward moves the dot to the Codex chat used last', async () => {
   const f = deck();
   f.front('claude');
