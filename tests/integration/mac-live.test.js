@@ -5,6 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
+const { WebSocket } = require('ws');
 const { IntegrationSetup } = require('../../src/app/setup');
 const { CodexDesktopSetup } = require('../../src/app/codex-setup');
 const { WindowController } = require('../../src/app/window-controller');
@@ -265,7 +267,7 @@ test('nothing is read without current authorization, or in CI', async () => {
     { ASW_LIVE: '1', ASW_LIVE_AUTHORIZATION: 'test-owned-only' },
     { ...allowed, CI: 'true' },
   ])
-    for (const command of ['check', 'jump', 'watch']) {
+    for (const command of ['check', 'jump', 'watch', 'browser']) {
       const said = [];
       const code = await main([command], {
         env,
@@ -730,6 +732,169 @@ test('a run ends when a trial chat is replaced, and credits it with nothing more
     await g.run('jump', 'claude'),
     /stopped here\. Claude A was archived/,
   );
+});
+
+/** Runs the browser deck, with a page connected to it. */
+async function live(t, f, ...args) {
+  const stop = new AbortController();
+  // A deck left open would keep a failed test's process alive.
+  t.after(() => stop.abort());
+  f.signal = stop.signal;
+  const wait = f.ports.wait;
+  // Let the page's messages in between two turns of the made-up clock.
+  f.ports.wait = async (ms) => {
+    await wait(ms);
+    await delay(2);
+  };
+  f.ports.limit = Infinity;
+  const ended = f.run('browser', ...args);
+  let origin;
+  while (!(origin = /http:\S+/.exec(f.said.join('\n'))?.[0])) {
+    assert.equal(f.code, undefined, f.said.join('\n'));
+    await delay(5);
+  }
+  const connect = async (from = origin) => {
+    const socket = new WebSocket(origin.replace('http', 'ws') + '/control', {
+      origin: from,
+    });
+    const page = { socket, state: undefined };
+    page.closed = new Promise((resolve) => socket.once('close', resolve));
+    const replies = new Map();
+    let sequence = 0;
+    socket.on('message', (raw) => {
+      const message = JSON.parse(raw);
+      page.state = message.state;
+      replies.get(message.id)?.(message);
+    });
+    page.send = (method, key) =>
+      new Promise((resolve) => {
+        replies.set(++sequence, resolve);
+        socket.send(JSON.stringify({ id: sequence, method, key }));
+      });
+    page.until = async (check) => {
+      const end = Date.now() + 5000;
+      while (!page.state || !check(page.state)) {
+        assert.ok(Date.now() < end, JSON.stringify(page.state?.trouble));
+        await delay(5);
+      }
+      return page.state;
+    };
+    await new Promise((resolve, reject) => {
+      socket.once('open', resolve);
+      socket.once('error', reject);
+    });
+    // A key accepts a press 350 ms after it was drawn.
+    await delay(30);
+    return page;
+  };
+  return {
+    origin,
+    connect,
+    ended,
+    stop: () => {
+      stop.abort();
+      return ended;
+    },
+  };
+}
+const lines = (state) => state.keys.map((key) => key.lines.join(' '));
+
+test('the browser deck shows only the trial chats and opens the one pressed', async (t) => {
+  const f = await reported();
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  const first = await page.until(() => true);
+  assert.deepEqual(
+    lines(first)
+      .slice(0, 5)
+      .map((text) => text.slice(0, 16))
+      .sort(),
+    [
+      'DeckShep trial A',
+      'DeckShep trial A',
+      'DeckShep trial B',
+      'DeckShep trial B',
+      'No agent',
+    ],
+  );
+  assert.doesNotMatch(
+    JSON.stringify({ ...first, keys: first.keys.map(({ lines }) => lines) }) +
+      first.keys
+        .map(({ image }) => Buffer.from(image.split(',')[1], 'base64'))
+        .join(),
+    PRIVATE,
+  );
+  const key = first.keys.findIndex(
+    ({ lines, dot }) => lines.join(' ').includes('trial') && !dot,
+  );
+  const { error, state } = await page.send('press', key);
+  assert.equal(error, undefined);
+  assert.equal(f.opened.length, 1);
+  assert.match(state.presses[0].opened, /^(Claude|ChatGPT) [AB]$/);
+  assert.equal(typeof state.presses[0].shownMs, 'number');
+  assert.ok(state.keys[key].dot);
+  // Row three does nothing.
+  await page.send('press', 12);
+  assert.equal(f.opened.length, 1);
+  const text = await deck.stop();
+  assert.match(text, /opened (Claude|ChatGPT) [AB], link \d+ ms/);
+  assert.equal(f.code, 0, text);
+});
+
+test('the browser deck groups in memory, and saves nothing', async (t) => {
+  const f = await reported();
+  const before = contents();
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  await page.send('press', 8);
+  const grouped = await page.until((s) => /^Claude 2 agents/.test(lines(s)[0]));
+  assert.match(lines(grouped)[1], /^Codex 2 agents/);
+  assert.deepEqual(f.opened, []);
+  await deck.stop();
+  assert.deepEqual(contents(), before);
+});
+
+test('another website cannot reach the browser deck, and one key is down at a time', async (t) => {
+  const f = await reported();
+  const deck = await live(t, f);
+  await assert.rejects(deck.connect('https://example.com'));
+  const page = await deck.connect();
+  const other = await deck.connect();
+  assert.equal((await fetch(deck.origin + '/../machine.cjs')).status, 404);
+  assert.match((await page.send('press', 15)).error, /no such key/);
+  assert.match((await page.send('open', 1)).error, /no such command/);
+  assert.match((await page.send('up', 1)).error, /not down/);
+  // Next acts on release, so a page that closes must not press it.
+  assert.equal((await page.send('down', 5)).error, undefined);
+  assert.match((await other.send('press', 1)).error, /Another key/);
+  assert.match((await other.send('up', 5)).error, /not down/);
+  page.socket.terminate();
+  await delay(50);
+  assert.deepEqual(f.opened, []);
+  assert.equal((await other.send('press', 12)).error, undefined);
+  await deck.stop();
+});
+
+test('the browser deck says when an app quits, and ends when a trial chat goes', async (t) => {
+  const f = await reported();
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  f.running = ['codex'];
+  const { trouble } = await page.until((s) => s.trouble);
+  assert.match(trouble, /Claude is not running/);
+  await page.send('press', 1);
+  assert.deepEqual(f.opened, []);
+  f.running = ['claude', 'codex'];
+  await page.until((s) => !s.trouble);
+  f.session('B', { isArchived: true });
+  assert.match(await deck.ended, /Claude B was archived/);
+  await page.closed;
+});
+
+test('the browser deck ends by itself', async () => {
+  const f = await reported();
+  f.ports.limit = 3000;
+  assert.match(await f.run('browser'), /The time is up/);
 });
 
 test('an unexpected error prints none of its details', async () => {

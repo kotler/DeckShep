@@ -97,7 +97,10 @@ async function openDeck(
   }
   // What the last reading said, to compare with what the keys then show.
   const seen = { apps: [], listed: {}, shown: {}, reports: {}, heard: {} };
-  const frames = new Map();
+  const frames = new Map(),
+    images = new Map();
+  /** Group by app, kept only while this deck is open. */
+  let grouped = false;
   let press;
   // A trial chat keeps its key however long ago it was used.
   const oldest = Date.now() - 23 * HOUR;
@@ -106,11 +109,11 @@ async function openDeck(
   const source = new MacSource(
     {
       read: () => ({
-        groupByApp: false,
+        groupByApp: grouped,
         showChats: { claude: true, codex: true },
       }),
-      setGroupByApp() {
-        throw new Refusal('The live check saves no settings.');
+      setGroupByApp(value) {
+        grouped = value;
       },
     },
     {
@@ -120,13 +123,18 @@ async function openDeck(
         )),
       // The last gate before a real app: one press, one link, one trial chat.
       open: async (app, link) => {
+        const chat = chats.find(
+          ({ provider, id }) =>
+            provider === app.provider && link === APPS[provider].link(id),
+        );
         if (
           !press ||
           press.openedAt !== undefined ||
-          app.provider !== press.chat.provider ||
-          link !== APPS[app.provider].link(press.chat.id)
+          !chat ||
+          (press.chat && press.chat !== chat)
         )
           throw new Refusal('Refused to open anything but the trial chat.');
+        press.chat = chat;
         press.openedAt = now();
         await system.open(app, link);
       },
@@ -148,7 +156,7 @@ async function openDeck(
                 );
             if (
               press?.openedAt !== undefined &&
-              press.chat.provider === provider &&
+              press.chat?.provider === provider &&
               press.chat.id === list.shown
             )
               press.shownAt ??= now();
@@ -186,16 +194,17 @@ async function openDeck(
         const face = readFace(
           Buffer.from(payload.image.split(',')[1], 'base64').toString(),
         );
+        images.set(key, payload.image);
         frames.set(key, face);
         if (!press) return;
         if (face.busy) press.rings.add(key);
-        if (face.dot && key === press.chat.key && press.openedAt !== undefined)
+        if (face.dot && key === press.chat?.key && press.openedAt !== undefined)
           press.dotAt ??= now();
       },
     },
     now,
   );
-  for (let key = 0; key < 10; key++) app.appear(String(key), key);
+  for (let key = 0; key < 15; key++) app.appear(String(key), key);
 
   const onScreen = ({ provider, id }) =>
     seen.shown[provider] === id &&
@@ -335,6 +344,7 @@ async function openDeck(
     shown: (provider) => seen.shown[provider],
     animate: () => app.animate(),
     face: (key) => frames.get(key),
+    image: (key) => images.get(key),
     /** The state a key shows, or undefined if it shows none correctly. */
     state: (chat) => {
       const face = frames.get(chat.key);
@@ -355,6 +365,26 @@ async function openDeck(
       } finally {
         press = undefined;
       }
+    },
+    /** Any key, held until `up`. It may open one trial chat, or none. */
+    down(key) {
+      if (press) throw new Refusal('Another key is down.');
+      press = { rings: new Set(), downAt: now() };
+      app.keyDown(String(key));
+    },
+    async up(key) {
+      try {
+        await app.keyUp(String(key));
+        return { ...press, endedAt: now() };
+      } finally {
+        press = undefined;
+      }
+    },
+    /** Lets go of a key without its tap, as when it leaves the deck. */
+    cancel(key) {
+      app.disappear(String(key));
+      app.appear(String(key), key);
+      press = undefined;
     },
   };
 }
