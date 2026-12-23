@@ -48,6 +48,8 @@ export interface WindowPort {
   /** The active chat is the app's last report, which another of its views may
    * cover, so a press opens that chat again. */
   readonly reopens?: boolean;
+  /** The dot stays on the app's last shown chat while another app is in front. */
+  readonly keepsDot?: boolean;
 }
 interface Intent {
   action: string;
@@ -156,6 +158,7 @@ export class WindowController {
     readonly source: WindowPort,
     private readonly host: TypedHostPort,
     private readonly now = () => performance.now(),
+    private readonly animated = () => true,
   ) {}
   get visible(): boolean {
     return this.#keys.size > 0;
@@ -342,7 +345,7 @@ export class WindowController {
       this.#phases.set(id, phase);
     }
     return pulse(paletteState(agent.state), this.now() - phase.at, {
-      enabled: true,
+      enabled: this.animated(),
     });
   }
   /** One key of row 1: an agent, or an app while the row lists apps. */
@@ -386,7 +389,13 @@ export class WindowController {
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
       pulse: this.pulse(group ? group.provider : agent.id, agent),
-      badge: (group ? group.selected : r.at(this.#active)?.id === agent.id)
+      badge: (
+        group
+          ? group.selected
+          : r.at(this.#active)?.id === agent.id ||
+            (this.source.keepsDot &&
+              r.snapshot?.displayed?.get(agent.provider) === agent.id)
+      )
         ? 'selected'
         : '',
     };

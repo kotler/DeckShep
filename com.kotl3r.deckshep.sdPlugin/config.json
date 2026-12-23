@@ -80,7 +80,8 @@
   },
   "experimental": {
     "herdr": false,
-    "herdrApp": false
+    "herdrApp": false,
+    "mac": false
   },
   "herdrApp": {
     "home": "",

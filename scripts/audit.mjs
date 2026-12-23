@@ -169,6 +169,7 @@ export function auditInstaller(data) {
     config.claude?.enabled ||
     config.experimental?.herdr ||
     config.experimental?.herdrApp ||
+    config.experimental?.mac ||
     (config.herdrApp !== undefined &&
       JSON.stringify(config.herdrApp) !==
         JSON.stringify({

@@ -1,6 +1,6 @@
 # Mac profile plan
 
-Status: design agreed with the owner on 2026-12-22. Nothing is implemented. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
+Status: design agreed with the owner on 2026-12-22. Steps 1 to 5 are built, and step 6 is open. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
 
 The **Mac** profile gives local coding chats in the ChatGPT/Codex and Claude desktop apps their own Stream Deck keys. It does for macOS what the [Omarchy preview](../OMARCHY.md) does for Linux. It is meant to become the one profile that shows every agent on the Mac. Rex and Herdr App agents join in a later release, and their own profiles stay as they are. [ADR 0009](../adr/0009-mac-profile.md) records the decisions that are hard to reverse.
 
@@ -85,8 +85,8 @@ The record formats are undocumented and can change with an app update. Read them
 1. **Trial.** Throwaway code against two test chats in each signed-in app. See below.
 2. **Share the navigation controller.** Move the Omarchy roster and controller behind a source interface that both platforms use. Omarchy behavior stays the same and its existing tests pass.
 3. **Add the Mac source.** Built in `src/mac`, tested only with made-up records. Discovery, app checks, chat links and focus evidence for Codex and Claude, treated as two sources in one row. Jumps go through the existing guarded `deliver()`, with the stale-press, arming, single-use and no-retry protections. The guard pipeline allowed window focus only in the `omarchy` scope, so it needed an explicit `mac` rule.
-4. **Extend hooks and the settings panel.** Built and tested with temporary files and made-up processes, but not yet with the real apps through this code. Each provider still has one hook command. Its setup record holds two separate consents, one for Rex and one for **Show status**. The panel section exists, but no Mac key opens it until step 5.
-5. **Add the profile** behind an experimental flag in source builds.
+4. **Extend hooks and the settings panel.** Built and tested with temporary files and made-up processes, but not yet with the real apps through this code. Each provider still has one hook command. Its setup record holds two separate consents, one for Rex and one for **Show status**. The panel section opens from a Mac key.
+5. **Add the profile** behind an experimental flag in source builds. Built: `experimental.mac: true` in `config.json` adds the **Mac** profile, and release packaging refuses the flag. [Profiles](../PROFILES.md#mac-profile-experimental) explains how to try it. Tested with made-up apps only.
 6. **Run the release check** on a physical MK.2, then add it to the packaged profiles.
 
 ### The trial

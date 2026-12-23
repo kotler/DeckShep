@@ -99,7 +99,6 @@ interface Original {
 }
 /** The last hook change to one provider, kept on disk until it is undone. */
 export class UndoStore {
-  #undo?: Original & { after: string; afterRecord: string };
   constructor(
     private readonly files: {
       settings: string;
@@ -123,32 +122,29 @@ export class UndoStore {
       afterRecord: digest(after.record),
     };
     atomic(this.files.backup, JSON.stringify({ schema: 1, ...undo }));
-    this.#undo = undo;
   }
   restore(): void {
-    if (!this.#undo) {
-      const raw = content(this.files.backup);
-      if (!raw) throw Error('No integration change to undo');
-      const saved = parse('registry', raw);
-      if (
-        saved.schema !== 1 ||
-        ![saved.original, saved.record].every(
-          (item) => item === null || typeof item === 'string',
-        ) ||
-        ![saved.after, saved.afterRecord].every(
-          (item) => typeof item === 'string' && /^[a-f0-9]{64}$/.test(item),
-        )
+    // Read each time: another panel may have made the last change.
+    const raw = content(this.files.backup);
+    if (!raw) throw Error('No integration change to undo');
+    const saved = parse('registry', raw);
+    if (
+      saved.schema !== 1 ||
+      ![saved.original, saved.record].every(
+        (item) => item === null || typeof item === 'string',
+      ) ||
+      ![saved.after, saved.afterRecord].every(
+        (item) => typeof item === 'string' && /^[a-f0-9]{64}$/.test(item),
       )
-        throw Error('Invalid undo record');
-      this.#undo = {
-        original: saved.original as string | null,
-        record: saved.record as string | null,
-        after: saved.after as string,
-        afterRecord: saved.afterRecord as string,
-      };
-    }
-    const source = this.read(),
-      undo = this.#undo;
+    )
+      throw Error('Invalid undo record');
+    const undo = {
+      original: saved.original as string | null,
+      record: saved.record as string | null,
+      after: saved.after as string,
+      afterRecord: saved.afterRecord as string,
+    };
+    const source = this.read();
     if (
       digest(source.original) !== undo.after ||
       digest(source.record) !== undo.afterRecord
@@ -171,7 +167,6 @@ export class UndoStore {
       atomic(this.files.settings, undo.original);
       atomic(this.files.record, undo.record);
       fs.rmSync(this.files.backup, { force: true });
-      this.#undo = undefined;
     } finally {
       fs.closeSync(fd);
       fs.unlinkSync(lock);

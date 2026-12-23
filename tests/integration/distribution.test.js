@@ -175,6 +175,7 @@ test('installer requires safe defaults, exact entry points, profiles and consist
     { herdr: { socketPath: '/tmp/private.sock', titleIdentity: true } },
     { experimental: { herdr: true } },
     { experimental: { herdrApp: true } },
+    { experimental: { mac: true } },
     { herdrApp: { home: '/sample/app', focusRequestEnabled: true } },
     { herdrApp: { home: '', inputEnabled: true } },
     {
@@ -630,11 +631,11 @@ test('release builds ship Rex and Herdr App navigation, with Herdr TUI only in e
     ...released,
     'herdr',
   ]);
+  assert.deepEqual(P.buildBackends({ mac: true }), [...released, 'mac']);
   assert.equal(P.PROFILE_IDS.herdr, 'AB25F8CF-5D02-51A5-8904-F666E35A500A');
-  assert.equal(
-    require('../../com.kotl3r.deckshep.sdPlugin/config.json').experimental
-      .herdr,
-    false,
+  assert.deepEqual(
+    require('../../com.kotl3r.deckshep.sdPlugin/config.json').experimental,
+    { herdr: false, herdrApp: false, mac: false },
   );
   const { applicationDependencies } = require('../../src/plugin/dependencies');
   assert.deepEqual(applicationDependencies(), { experimentalHerdrApp: true });
