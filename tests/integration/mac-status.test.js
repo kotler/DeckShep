@@ -238,6 +238,125 @@ test('a Codex chat is named by its thread, and a question shows as one', async (
   assert.equal(report.activity.state, 'question');
 });
 
+/** A Codex session record whose newest turn has this reviewer. */
+function session(reviewer, { turn = uuid(6), after = '' } = {}) {
+  const file = path.join(state, 'rollout.jsonl');
+  const line = (turn_id, approvals_reviewer) =>
+    JSON.stringify({
+      type: 'turn_context',
+      payload: { turn_id, approvals_reviewer, cwd: '/PRIVATE/folder' },
+    }) + '\n';
+  fs.writeFileSync(file, line(uuid(7), 'user') + line(turn, reviewer) + after);
+  return file;
+}
+const request = (transcript_path) => ({
+  tool_name: 'Bash',
+  turn_id: uuid(6),
+  transcript_path,
+});
+
+test('a request that Codex reviews itself does not ask the user', async () => {
+  allow('codex');
+  const start = { tool_name: 'Bash', tool_use_id: 'one' };
+  await send('codex', 'UserPromptSubmit');
+  await send('codex', 'PreToolUse', start);
+  // A long tool output can follow the turn's settings.
+  const after = JSON.stringify({ output: 'PRIVATE'.repeat(200_000) }) + '\n';
+  await send(
+    'codex',
+    'PermissionRequest',
+    request(session('auto_review', { after })),
+  );
+  assert.deepEqual(await states('codex'), ['working']);
+  await send('codex', 'PostToolUse', start);
+  assert.deepEqual(await states('codex'), ['working']);
+  await send('codex', 'Stop');
+  assert.deepEqual(await states('codex'), ['done']);
+});
+
+test('an unproven reviewer still shows Approve', async () => {
+  allow('codex');
+  const link = path.join(state, 'link.jsonl');
+  fs.symlinkSync(session('auto_review'), link);
+  const cases = {
+    'the user': () => session('user'),
+    'a reviewer this version does not know': () => session('someone_else'),
+    'an older turn': () => session('auto_review', { turn: uuid(8) }),
+    'a record that is damaged': () => {
+      const file = session('user');
+      fs.writeFileSync(file, '{"turn_context" broken\n');
+      return file;
+    },
+    'a missing record': () => path.join(state, 'missing.jsonl'),
+    'a link': () => {
+      session('auto_review');
+      return link;
+    },
+    'no record at all': () => null,
+  };
+  for (const [name, transcript] of Object.entries(cases)) {
+    await send('codex', 'UserPromptSubmit');
+    await send('codex', 'PermissionRequest', request(transcript()));
+    assert.deepEqual(await states('codex'), ['approval'], name);
+  }
+});
+
+test('Approve clears when the approved Codex command finishes', async () => {
+  allow('codex');
+  const step = async (name, fields) => {
+    await send('codex', name, { turn_id: uuid(6), ...fields });
+    return (await states('codex'))[0];
+  };
+  const one = { tool_name: 'Bash', tool_use_id: 'one' };
+  const two = { tool_name: 'Bash', tool_use_id: 'two' };
+  await step('UserPromptSubmit');
+  await step('PreToolUse', one);
+  // The request names its tool, but not the call.
+  assert.equal(
+    await step('PermissionRequest', { tool_name: 'Bash' }),
+    'approval',
+  );
+  assert.equal(await step('PostToolUse', one), 'working');
+  // Either of two calls may own a request, so both have to finish.
+  await step('PreToolUse', one);
+  await step('PreToolUse', two);
+  await step('PermissionRequest', { tool_name: 'Bash' });
+  assert.equal(await step('PostToolUse', one), 'approval');
+  assert.equal(await step('PostToolUse', two), 'working');
+  // A denied command reports nothing, so its request ends with the turn.
+  await step('PreToolUse', one);
+  await step('PermissionRequest', { tool_name: 'Bash' });
+  assert.equal(await step('Stop'), 'done');
+  // Another tool that finishes says nothing about the request.
+  await step('UserPromptSubmit');
+  await step('PreToolUse', { tool_name: 'Read', tool_use_id: 'three' });
+  await step('PreToolUse', one);
+  await step('PermissionRequest', { tool_name: 'Bash' });
+  assert.equal(
+    await step('PostToolUse', { tool_name: 'Read', tool_use_id: 'three' }),
+    'approval',
+  );
+});
+
+test('a Codex question stays open after its tool returns', async () => {
+  allow('codex');
+  const question = {
+    tool_name: 'request_user_input_async',
+    tool_use_id: 'ask',
+  };
+  const step = async (name, fields) => {
+    await send('codex', name, fields);
+    return (await states('codex'))[0];
+  };
+  await step('UserPromptSubmit');
+  assert.equal(await step('PreToolUse', question), 'question');
+  assert.equal(await step('PostToolUse', question), 'question');
+  const other = { tool_name: 'Bash', tool_use_id: 'one' };
+  assert.equal(await step('PreToolUse', other), 'question');
+  assert.equal(await step('PostToolUse', other), 'question');
+  assert.equal(await step('UserPromptSubmit'), 'working');
+});
+
 test('stored statuses are private and never hold what anyone wrote', async () => {
   allow('claude');
   await send('claude', 'UserPromptSubmit');

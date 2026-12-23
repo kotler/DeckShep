@@ -12,6 +12,10 @@ preview artifacts use `-beta.N` release tags.
 - Mac profile: a Claude chat that is already on screen opens without **Focus
   unknown**, and pressing **Attention** again goes on to the next chat that needs
   you instead of the same one.
+- Codex chats in the ChatGPT app no longer say **Approve**, or light
+  **Attention**, for a request that ChatGPT reviews itself.
+- **Approve** on those chats clears when the approved command finishes, instead
+  of staying until the end of the turn.
 
 ## [1.5.0-beta.4] — 2026-12-23
 

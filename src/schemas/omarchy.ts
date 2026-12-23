@@ -73,9 +73,20 @@ export const hookPayload = z.object({
   hook_event_name: z.string().min(1).max(64),
   tool_name: z.string().max(256).optional(),
   tool_use_id: z.string().min(1).max(1024).optional().catch(undefined),
+  // Codex only: where to look up who reviews the turn's requests. Never stored.
+  turn_id: z.string().min(1).max(256).optional().catch(undefined),
+  transcript_path: file.optional().catch(undefined),
   agent_id: z.never().optional(),
   agent_type: z.never().optional(),
   subagent: z.never().optional(),
+});
+/** The one setting read from a Codex session record. */
+export const codexTurn = z.object({
+  type: z.string(),
+  payload: z.object({
+    turn_id: z.string().optional(),
+    approvals_reviewer: z.string().optional(),
+  }),
 });
 /** The status one agent session last reported. */
 export const statusRecord = z.object({
@@ -149,6 +160,7 @@ export const omarchySchemas = {
   omarchyPackedArgs: z.array(z.string()).max(1024),
   omarchySettings: z.record(z.string(), z.unknown()),
   omarchyHook: hookPayload,
+  codexTurn,
   omarchyRequest: statusRecord,
   omarchyClaude: z.object({
     pid: z.number().int().positive(),

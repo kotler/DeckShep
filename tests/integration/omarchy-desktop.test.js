@@ -223,7 +223,14 @@ function worker(f, provider) {
         ],
   };
   f.facts.set(pid, fact);
-  const send = (event, session = first, tool, hostChat = local, toolId) => {
+  const send = (
+    event,
+    session = first,
+    tool,
+    hostChat = local,
+    toolId,
+    fields = {},
+  ) => {
     const entry = process.env.CLAUDE_CODE_ENTRYPOINT,
       chat = process.env.CLAUDE_CODE_HOST_SESSION_ID;
     try {
@@ -239,6 +246,7 @@ function worker(f, provider) {
             hook_event_name: event,
             tool_name: tool,
             tool_use_id: toolId,
+            ...fields,
           }),
         ),
         pid,
@@ -785,11 +793,12 @@ test('desktop requests outrank failures and background completions, and a resolv
   claude.send('StopFailure');
   await f.app.refresh();
   assert.match(f.frames.get('k9'), />Error<\/text>/);
-  codex.send('PermissionRequest');
+  codex.send('PreToolUse', first, 'Bash', undefined, 'call');
+  codex.send('PermissionRequest', first, 'Bash');
   await f.app.refresh();
   assert.match(f.frames.get('k9'), />Waiting<\/text>/);
   f.arm(9);
-  codex.send('PostToolUse');
+  codex.send('PostToolUse', first, 'Bash', undefined, 'call');
   await f.release(9);
   assert.deepEqual(f.writes, []);
   await f.app.refresh();
@@ -800,6 +809,28 @@ test('desktop requests outrank failures and background completions, and a resolv
   await f.app.refresh();
   await f.tap(9);
   assert.deepEqual(f.writes, ['b', 'a']);
+});
+
+test('a desktop request that Codex reviews itself lights nothing', async (t) => {
+  const f = fixture(t),
+    { send } = worker(f, 'codex');
+  const transcript_path = path.join(f.dir, 'rollout.jsonl');
+  const ask = async (approvals_reviewer) => {
+    const payload = { turn_id: 'turn', approvals_reviewer };
+    fs.writeFileSync(
+      transcript_path,
+      JSON.stringify({ type: 'turn_context', payload }) + '\n',
+    );
+    send('UserPromptSubmit');
+    send('PermissionRequest', first, 'Bash', undefined, undefined, {
+      turn_id: 'turn',
+      transcript_path,
+    });
+    await f.app.refresh();
+    return f.frames.get('k9');
+  };
+  assert.match(await ask('auto_review'), quiet);
+  assert.match(await ask('user'), />Waiting<\/text>/);
 });
 
 test('posting an asynchronous desktop question and continuing other work keeps its notification on the deck', async (t) => {

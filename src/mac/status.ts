@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { reviewedAutomatically } from '../agents/codex/reviewer';
 import {
   digest,
   hookEvents,
@@ -91,6 +92,7 @@ async function store(
   const input = parse('macHook', raw);
   const name = input.hook_event_name;
   if (!hookEvents[provider].includes(name)) return;
+  if (provider === 'codex' && reviewedAutomatically(input)) return;
   const { kind, asyncQuestion, completion } = hookMeaning(
     provider,
     input,
