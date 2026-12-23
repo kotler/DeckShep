@@ -140,20 +140,20 @@ test('grouped Rex row opens a session and Back returns to the session list', asy
   });
   value.agents[3].state = 'error';
   await command(page, 'setScenario', value);
-  await command(page, 'setPreferences', {
-    allowClipboardFocus: true,
-    groupBySession: true,
-  });
+  await command(page, 'setPreferences', { allowClipboardFocus: true });
+  expect(await labels(page, 1, 3)).toEqual(['Group', 'by session']);
+  await command(page, 'press', 1, 3);
   expect(await labels(page, 0, 0)).toEqual(['SLACK', '2 agents', 'Ready']);
   expect(await labels(page, 0, 1)).toEqual(['topics', '5 agents', 'Error']);
-  expect(await labels(page, 1, 3)).toEqual([]);
+  expect(await labels(page, 1, 3)).toEqual(['Show all', 'agents']);
   await command(page, 'press', 0, 1);
   expect(await labels(page, 0, 0)).toEqual(['Chat c', 'Fixture c', 'Ready']);
   expect(await labels(page, 1, 3)).toEqual(['Back', 'topics']);
   expect(await trace(page)).toEqual([]);
   await command(page, 'press', 1, 3);
   expect(await labels(page, 0, 0)).toEqual(['SLACK', '2 agents', 'Ready']);
-  await command(page, 'setPreferences', { groupBySession: false });
+  await command(page, 'advance', 350);
+  await command(page, 'press', 1, 3);
   expect(await labels(page, 0, 0)).toEqual(['Chat a', 'Fixture a', 'Ready']);
   expect(await trace(page)).toEqual([]);
 });

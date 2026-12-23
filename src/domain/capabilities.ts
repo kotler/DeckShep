@@ -48,6 +48,7 @@ export const knownControls: readonly ControlId[] = [
   'prompts',
   'back',
   'sessions',
+  'groupSessions',
 ];
 const localControls = new Set<ControlId>([
   'collapse',
@@ -57,6 +58,7 @@ const localControls = new Set<ControlId>([
   'prompts',
   'back',
   'sessions',
+  'groupSessions',
   'none',
   'status',
   'inputInfo',

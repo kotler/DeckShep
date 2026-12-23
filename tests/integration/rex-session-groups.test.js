@@ -9,7 +9,7 @@ const defaults = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
 /** The real Rex bridge and controller over a synthetic multi-session Rex. */
 async function fixture(
   sessions,
-  { groupBySession = true, consent = true } = {},
+  { groupBySession = true, consent = true, saved = undefined } = {},
 ) {
   const calls = [];
   let visible = Object.values(sessions)[0].panes[0].block,
@@ -127,7 +127,13 @@ async function fixture(
     clock: () => now,
     setInterval: () => {},
     fs: { readFileSync: () => JSON.stringify(config) },
-    backendFactory: () => bridge,
+    // As in production, each profile's controller owns its own bridge.
+    backendFactory: (settings) =>
+      settings.backend === 'rex'
+        ? bridge
+        : new Bridge(settings, async () => {
+            throw Error('Only Rex is expected to be read');
+          }),
     metadataFactory: () => ({
       hydrate() {},
       async refresh(agents) {
@@ -142,6 +148,15 @@ async function fixture(
         settings: {},
         coordinates: { row, column },
       });
+  const receive = (settings) =>
+    socket.emit(
+      'message',
+      JSON.stringify({
+        event: 'didReceiveGlobalSettings',
+        payload: { settings },
+      }),
+    );
+  if (saved) receive(saved);
   await api.initialize();
   const svg = (key) =>
     Buffer.from(api.keys.get(key).lastImage.split(',')[1], 'base64').toString();
@@ -154,6 +169,15 @@ async function fixture(
     sessions,
     calls,
     socket,
+    receive,
+    controller: app.getController,
+    tick: (ms) => {
+      now += ms;
+    },
+    /** What the plugin last asked Stream Deck to store. */
+    stored: () =>
+      socket.frames.findLast((frame) => frame.event === 'setGlobalSettings')
+        ?.payload,
     labels,
     /** First caption of each row 1 key. */
     row: () => [0, 1, 2, 3, 4].map((column) => labels('0,' + column)[0]),
@@ -189,7 +213,7 @@ test('the agent row lists sessions, opens one, pages inside it and goes back', a
   assert.deepEqual(f.labels('0,2'), ['No session']);
   assert.deepEqual(f.dots(), [0], 'the dot marks the session in use');
   assert.deepEqual(f.labels('1,1'), [], 'two sessions need no Page key');
-  assert.deepEqual(f.labels('1,3'), [], 'Back appears only inside a session');
+  assert.deepEqual(f.labels('1,3'), ['Show all', 'agents'], 'no Back here');
 
   const before = f.calls.length;
   await f.api.press('0,1');
@@ -315,13 +339,17 @@ test('Collapse removes an ended session and leaves its empty view', async () => 
   assert.deepEqual(f.labels('1,3'), ['Back', 'Session 2']);
   await f.api.press('1,2');
   assert.deepEqual(f.row().slice(0, 2), ['SLACK', 'No session']);
-  assert.deepEqual(f.labels('1,3'), []);
+  assert.deepEqual(
+    f.labels('1,3'),
+    ['Show all', 'agents'],
+    'one session left can still be ungrouped',
+  );
 });
 
 test('the setting switches views live; off keeps the flat row', async () => {
   const f = await fixture(two(), { groupBySession: false });
   assert.deepEqual(f.row(), ['Tab a0', 'Tab a1', 'Tab b0', 'Tab b1', 'Tab b2']);
-  assert.deepEqual(f.labels('1,3'), []);
+  assert.deepEqual(f.labels('1,3'), ['Group', 'by session']);
   assert(!('openSession' in f.presented('0,0')));
   f.config.groupBySession = true;
   await f.api.refresh();
@@ -359,4 +387,111 @@ test('browsing works without visible-pane consent and reads no pane', async () =
   await f.api.press('1,3');
   assert.equal(f.row()[1], 'topics');
   assert.equal(f.alerts(), 0);
+});
+
+const savedSettings = () => ({
+  version: 2,
+  revision: 7,
+  shared: { animationEnabled: false },
+  profiles: {
+    rex: { allowClipboardFocus: true, bringToFront: false },
+    herdr: { claudeEnabled: true },
+  },
+});
+
+test('the toggle key groups and ungroups, and saves only that choice', async () => {
+  const f = await fixture(two(), {
+    groupBySession: false,
+    saved: savedSettings(),
+  });
+  assert.deepEqual(f.labels('1,3'), ['Group', 'by session']);
+  await f.show('b5');
+  assert.equal(f.row()[0], 'Tab b3');
+  const reads = f.calls.length;
+  await f.api.press('1,3');
+  assert.equal(f.calls.length, reads, 'the toggle asks Rex for nothing');
+  assert.deepEqual(f.row().slice(0, 2), ['SLACK', 'topics']);
+  assert.deepEqual(f.dots(), [1]);
+  assert.deepEqual(f.labels('1,3'), ['Show all', 'agents']);
+  const before = savedSettings();
+  const { preferences: _projection, ...stored } = f.stored();
+  assert.deepEqual(stored, {
+    ...before,
+    revision: 8,
+    profiles: {
+      ...before.profiles,
+      rex: { ...before.profiles.rex, groupBySession: true },
+    },
+  });
+
+  f.tick(400);
+  await f.api.press('1,3');
+  assert.equal(f.row()[0], 'Tab b3', 'back on the page with the dot');
+  assert.deepEqual(f.dots(), [2]);
+  assert.equal(f.stored().profiles.rex.groupBySession, false);
+  assert.deepEqual(f.focuses(), []);
+  assert.equal(f.alerts(), 0);
+});
+
+test('a double-tap on Back or the toggle does not switch grouping', async () => {
+  const f = await fixture(two(), { saved: savedSettings() });
+  await f.api.press('0,1');
+  f.tick(1000);
+  await f.api.press('1,3', f.presented('1,3'));
+  f.tick(349);
+  await f.api.press('1,3', f.presented('1,3'));
+  assert.deepEqual(f.row().slice(0, 2), ['SLACK', 'topics'], 'still grouped');
+  assert.equal(f.stored(), undefined, 'nothing was saved');
+  assert.equal(f.alerts(), 0);
+  f.tick(1);
+  await f.api.press('1,3', f.presented('1,3'));
+  assert.equal(f.row()[0], 'Tab a0');
+  f.tick(100);
+  await f.api.press('1,3', f.presented('1,3'));
+  assert.equal(f.row()[0], 'Tab a0', 'the second tap does not undo the first');
+});
+
+test('the toggle never saves before the stored settings have loaded', async () => {
+  const f = await fixture(two(), { groupBySession: false });
+  await f.api.press('1,3');
+  assert.equal(f.row()[0], 'Tab a0');
+  assert.deepEqual(f.labels('1,3'), ['Unavailable', 'Not ready']);
+  assert.equal(f.stored(), undefined);
+  f.receive(savedSettings());
+  f.tick(400);
+  await f.api.press('1,3');
+  assert.equal(f.row()[0], 'SLACK');
+  assert.equal(f.stored().profiles.rex.allowClipboardFocus, true);
+});
+
+test('the toggle appears only in Rex with more than one session, and can move', async () => {
+  const one = await fixture(
+    { s1: { label: 'SLACK', panes: panes('a', ['idle', 'idle']) } },
+    { groupBySession: false, saved: savedSettings() },
+  );
+  assert.deepEqual(one.labels('1,3'), []);
+  const f = await fixture(two(), {
+    groupBySession: false,
+    saved: savedSettings(),
+  });
+  const herdr = f.controller('herdr');
+  for (const action of [undefined, 'groupSessions'])
+    assert.equal(
+      herdr.mapping({
+        settings: action ? { action } : {},
+        coordinates: { row: 1, column: 3 },
+      }),
+      'none',
+    );
+  // Saving re-applies settings to every live controller, this one included.
+  f.api.keys.get('2,4').settings.action = 'groupSessions';
+  f.api.keys.get('1,3').settings.action = 'none';
+  f.api.render();
+  await f.api.press('2,4');
+  assert.equal(f.row()[0], 'SLACK');
+  await f.api.press('0,1');
+  assert.deepEqual(f.labels('2,4'), ['Show all', 'agents']);
+  f.tick(400);
+  await f.api.press('2,4');
+  assert.equal(f.row()[0], 'Tab a0', 'it also ungroups from inside a session');
 });

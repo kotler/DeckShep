@@ -144,6 +144,7 @@ export const localActions: Set<string> = new Set([
   'prompts',
   'back',
   'sessions',
+  'groupSessions',
   'collapse',
   'banknext',
   'bankprev',

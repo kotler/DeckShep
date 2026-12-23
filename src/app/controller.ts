@@ -96,6 +96,8 @@ const HERDR_APP_UNAVAILABLE: KeySpec = {
 /** A press that waited longer than this behind earlier work is refused. */
 const QUEUE_STALE_MS = 2000;
 const LOADING_DELAY_MS = 200;
+/** The grouping toggle ignores a press this soon after the row changed. */
+const VIEW_SETTLE_MS = 350;
 const informationalActions = new Set([
   'none',
   'status',
@@ -354,6 +356,7 @@ function createApplication(dependencies: Record<string, any>) {
       bank: number = 0,
       /** Grouped Rex row only: the session whose agents show, or the list. */
       openSession: string | null = null,
+      viewChangedAt: number = -Infinity,
       busy: boolean = false,
       refreshDone: Promise<void> = Promise.resolve(),
       offline: boolean = true,
@@ -518,8 +521,10 @@ function createApplication(dependencies: Record<string, any>) {
         return override;
       }
       const { column: c, row: r } = k.coordinates;
-      // The one key row 2 leaves blank leads back to the session list.
-      if (grouped() && r === 1 && c === 3) return 'sessions';
+      // The key row 2 otherwise leaves blank: Back inside a session, and the
+      // grouping toggle everywhere else.
+      if (scope === 'rex' && r === 1 && c === 3)
+        return grouped() && openSession !== null ? 'sessions' : 'groupSessions';
       if (scope === 'rex' && !offline && r === 2 && !selected()) return 'none';
       return r === 0
         ? 'agent:' + c
@@ -588,6 +593,13 @@ function createApplication(dependencies: Record<string, any>) {
       if (action.startsWith('session:')) return 'none';
       if (action === 'sessions')
         return grouped() && openSession !== null ? action : 'none';
+      // Offered only when there is something to group; always there to undo it.
+      if (action === 'groupSessions')
+        return scope === 'rex' &&
+          !offline &&
+          (grouped() || sessionSlots(bridge.slots).length > 1)
+          ? action
+          : 'none';
       if (action.startsWith('agent:') && grouped() && openSession === null)
         return action.replace('agent:', 'session:');
       // Group controls are useful only when topology offers work to do.
@@ -789,6 +801,7 @@ function createApplication(dependencies: Record<string, any>) {
             action === 'sessions' && openSession !== null
               ? sessionLabel(openSession, navigation)
               : undefined,
+          grouped: grouped(),
           paged,
           feedback: k.feedback,
           notice: k.notice,
@@ -1023,7 +1036,9 @@ function createApplication(dependencies: Record<string, any>) {
     }
     /** Moves the row between views; nothing is sent to Rex. */
     function changesView(a: string): boolean {
-      return a === 'sessions' || a.startsWith('session:');
+      return (
+        a === 'sessions' || a === 'groupSessions' || a.startsWith('session:')
+      );
     }
     async function performLegacy(a: any, display: any) {
       // A queued press belongs to the view it was made in: after another key
@@ -1033,6 +1048,16 @@ function createApplication(dependencies: Record<string, any>) {
         display.openSession !== (grouped() ? openSession : undefined)
       )
         throw Error('Agent row changed; press again');
+      if (changesView(a)) {
+        // The toggle takes over the key Back was on. The second tap of a
+        // double-tap must not also change a saved setting.
+        if (
+          a === 'groupSessions' &&
+          (display.pressedAt ?? clock()) < viewChangedAt + VIEW_SETTLE_MS
+        )
+          return;
+        viewChangedAt = clock();
+      }
       if (a === 'collapse') {
         const result: any = await bridge.collapse();
         // Collapse can remove the open session's last slot.
@@ -1043,6 +1068,16 @@ function createApplication(dependencies: Record<string, any>) {
       else if (a === 'bankprev') {
         const banks: number = bankCount();
         bank = (bank + banks - 1) % banks;
+      } else if (a === 'groupSessions') {
+        // Saving before the host's settings arrive would replace the user's
+        // stored preferences, consent included, with defaults.
+        if (!loadedV2) throw Error('Not ready; press again');
+        saved = preferences.update(saved, scope, {
+          groupBySession: !grouped(),
+        });
+        persist();
+        applyAllSettings();
+        reveal(navigationTarget(), false);
       } else if (a === 'sessions') {
         const left = openSession;
         openSession = null;

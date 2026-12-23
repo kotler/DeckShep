@@ -108,12 +108,16 @@ an established source releases its callers before the fallback observation.
 With the opt-in `groupBySession` Rex preference, row 1 pages through
 `rowSlots()` (`src/domain/session-groups.ts`): one `session:N` key per Rex
 session, or the open session's `agent:N` keys. `mapping` derives `session:N`
-from the agent keys, so it is never a saved override. `sessions` (Back) takes
-row 2, column 4 only while a session is open. Both are local and send nothing to
-Rex. Presses capture the open session and the session shown at key-down, and
+from the agent keys, so it is never a saved override. Row 2, column 4 is
+`sessions` (Back) while a session is open and otherwise `groupSessions`, which
+saves the preference. It shows when grouping is on or Rex has agents in more than
+one session. It refuses before the host's settings load, so it cannot overwrite
+them with defaults, and ignores a tap within 350 ms of a view change. All are
+local and send nothing to Rex. Presses capture the open session and the session shown at key-down, and
 view and Page presses refuse after the view changed. A native selection change
 moves an open session but never closes the list; Attention and Next open the
-agent's session. With the preference off, layouts and captures are unchanged.
+agent's session. With the preference off, only the `groupSessions` key differs
+from the flat layout.
 
 Before extending App input, read
 `docs/plans/HERDR-APP-MODEL-PRODUCTION-PLAN.md` and
