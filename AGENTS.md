@@ -76,7 +76,7 @@ or hardware behavior.
   errors, then unseen finished replies. Row two matches the Rex order and look:
   Next, Page, Collapse, Group by app, Attention. Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
-- Mac profile (desktop app chats; `src/mac` has no profile or entry yet): ADR 0009 and
+- Mac profile (desktop app chats; only behind `experimental.mac`): ADR 0009 and
   `docs/plans/MAC-PROFILE-PLAN.md`. Its live trial needs separate authorization.
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.

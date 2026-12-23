@@ -19,6 +19,11 @@ const expected = {
     'F504DF11-D009-53EF-A108-44FDC8AD4C07',
     '3fc5816b-6486-5387-bf92-bafca0840e67',
   ],
+  mac: [
+    '93E2B2EB-35CE-587E-BAFD-707B94241B5C',
+    '469F5542-687F-576B-B57D-C698AAB0F348',
+    'd9fc6dd2-bf78-5f01-b839-1747f59bddca',
+  ],
 };
 test('DeckShep source folder, manifest, workspace and package audit share the new identity', async () => {
   const folder = 'com.kotl3r.deckshep.sdPlugin';
@@ -62,7 +67,7 @@ test('DeckShep profiles and pages have deterministic fresh UUIDs and every key u
       ids.push(action.ActionID);
     }
   }
-  assert.equal(new Set(ids).size, 45);
+  assert.equal(new Set(ids).size, 60);
 });
 test('new Claude setup refuses old preview hooks until their exact original registration is removed', () => {
   const { plan } = require('../../src/agents/claude/configure');

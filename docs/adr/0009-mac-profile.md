@@ -1,7 +1,7 @@
 # 0009 — One Mac-wide profile, starting with desktop chats
 
-Status: accepted design, 2026-12-22. The source of chats, their
-status and the settings panel section are implemented; the profile is not. Shipping it needs the release check in the
+Status: accepted design, 2026-12-22. Implemented behind
+`experimental.mac` in source builds. Shipping it needs the release check in the
 [Mac profile plan](../plans/MAC-PROFILE-PLAN.md).
 
 ## Decision

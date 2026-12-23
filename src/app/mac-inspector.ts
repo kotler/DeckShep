@@ -1,6 +1,10 @@
 import type { WindowProvider } from '../domain/window-roster';
 import type { macPreferences } from './experimental-preferences';
 
+export type MacPanelPreferences = ReturnType<typeof macPreferences> & {
+  animationEnabled?: boolean;
+};
+
 /** Desktop chat status for one provider: its hooks, and what they stored. */
 export interface DesktopStatusSetup {
   enabled(): boolean;
@@ -23,9 +27,7 @@ export function macInspectorRequest(
     payload?: Record<string, unknown> & { kind?: string };
   },
   options: {
-    preferences(): ReturnType<typeof macPreferences> & {
-      animationEnabled?: boolean;
-    };
+    preferences(): MacPanelPreferences;
     /** Apps that are running now. */
     running: WindowProvider[];
     setup: Record<WindowProvider, DesktopStatusSetup>;

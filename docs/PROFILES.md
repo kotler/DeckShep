@@ -92,6 +92,26 @@ Grouping sends nothing to Herdr and needs no focus consent. Once you have used
 the grouping key, DeckShep 1.5.0-beta.2 or earlier cannot read the saved
 settings: after a downgrade it uses its defaults with consent off.
 
+## Mac profile (experimental)
+
+The **Mac** profile gives local coding chats in the Claude and ChatGPT desktop
+apps their own keys. It is only in a source build with `experimental.mac: true`
+in `config.json`, until it passes a check on a physical MK.2.
+
+- A new profile shows one key per running app. A press brings that app forward.
+- **Show chats** in the key settings gives each chat active in the last 24 hours
+  its own key. **Show status** adds Working, Asking, Approve and Done, after a
+  preview of the hook changes. Both are separate for each app and off by default.
+- A Claude jump is confirmed on the deck, and the dot marks the chat Claude
+  showed last. ChatGPT does not report which chat it shows, so its keys say
+  **Chat requested** and have no dot.
+- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
+  profile only navigates.
+
+Once you change a Mac setting, a DeckShep version without this profile cannot
+read the saved settings: after a downgrade it uses its defaults with consent off.
+The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
+
 ## Key map (Stream Deck MK.2, 5×3)
 
 One page, no folders. Row 1 shows agents, row 2 navigates, row 3 controls the

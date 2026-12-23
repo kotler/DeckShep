@@ -202,7 +202,10 @@ export const config = z
       .object({ style: identifier.optional() })
       .passthrough()
       .optional(),
-    experimental: z.object({ herdr: bool, herdrApp: bool }).strict().optional(),
+    experimental: z
+      .object({ herdr: bool, herdrApp: bool, mac: bool })
+      .strict()
+      .optional(),
     prompts: z.record(z.string(), prompt).optional(),
     aliases: z
       .record(

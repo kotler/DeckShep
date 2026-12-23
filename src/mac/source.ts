@@ -50,6 +50,7 @@ export class MacSource implements WindowPort {
   readonly addresses = new Map<string, string>();
   readonly confirmWithin = 3000;
   readonly reopens = true;
+  readonly keepsDot = true;
   #seen?: { settings: string; views: AppView[] };
   /** The chat keys each running app had when its list last worked. */
   #listed = new Map<string, string[]>();

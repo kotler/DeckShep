@@ -6,20 +6,24 @@ export const PROFILE_IDS = {
   rex: '9B48E1EC-B8FD-5A1A-AE1B-9C87F57F3F3F',
   herdr: 'AB25F8CF-5D02-51A5-8904-F666E35A500A',
   'herdr-app': '7297382B-CCCB-5C50-92B2-67B250A22A6B',
+  mac: '93E2B2EB-35CE-587E-BAFD-707B94241B5C',
 };
 export const PAGE_IDS = {
   rex: '285BDB27-37E3-5BAA-907E-7258EF20FE77',
   herdr: 'A48A51FD-49CC-5DB3-96B0-39FD61DC6F1B',
   'herdr-app': 'F504DF11-D009-53EF-A108-44FDC8AD4C07',
+  mac: '469F5542-687F-576B-B57D-C698AAB0F348',
 };
 export const PROFILE_NAMES = {
   rex: 'Rex',
   herdr: 'Herdr',
   'herdr-app': 'Herdr App',
+  mac: 'Mac',
 };
 /**
  * The owner approved Herdr App navigation for the next release on 2026-11-15.
- * Herdr TUI stays in source behind `experimental.herdr`; IDs stay fixed.
+ * Herdr TUI stays in source behind `experimental.herdr`, and Mac behind
+ * `experimental.mac` until its MK.2 check (ADR 0009). IDs stay fixed.
  */
 export const RELEASE_BACKENDS = Object.freeze(['rex', 'herdr-app']);
 /** Profiles for one build: the release set plus explicitly enabled previews. */
@@ -27,6 +31,7 @@ export function buildBackends(experimental = {}) {
   return [
     ...RELEASE_BACKENDS,
     ...(experimental?.herdr === true ? ['herdr'] : []),
+    ...(experimental?.mac === true ? ['mac'] : []),
   ];
 }
 export const deviceTemplate = { Model: '20GBL9901', UUID: '@(0)[]' };

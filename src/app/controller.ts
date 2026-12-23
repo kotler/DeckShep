@@ -33,7 +33,11 @@ const {
 const { assertVerifiedControl } = require('../guards/verified-control');
 const { controlAccent } = require('../render/signal');
 const { CompletionDisplay } = require('../render/completion');
-const { preferenceCodec } = require('./experimental-preferences');
+const {
+  preferenceCodec,
+  macPreferences,
+} = require('./experimental-preferences');
+import { MacController, type MacDesktop } from './mac-controller';
 const { HerdrAppPreview } = require('./herdr-app-preview');
 const { HerdrAppController } = require('./herdr-app-controller');
 const { AppCoreStatusReader } = require('../terminals/herdr-app/core-status');
@@ -114,6 +118,12 @@ function createApplication(dependencies: Record<string, any>) {
   const preferences = preferenceCodec(
     dependencies.experimentalHerdrApp === true,
   );
+  /** Present only in a build with `experimental.mac`. */
+  const mac: MacDesktop | undefined = dependencies.mac;
+  const scopeOf = (settings: any) =>
+    mac && settings?.profileScope === 'mac'
+      ? 'mac'
+      : preferences.scopeOf(settings);
   const ws: any = dependencies.socket;
   const arg: (key: string) => any = (key: string) => dependencies.args?.[key];
   const fs: any = dependencies.fs || defaultFs;
@@ -201,7 +211,8 @@ function createApplication(dependencies: Record<string, any>) {
   function getController(scope: any) {
     if (
       !['rex', 'herdr'].includes(scope) &&
-      !(scope === 'herdr-app' && dependencies.experimentalHerdrApp === true)
+      !(scope === 'herdr-app' && dependencies.experimentalHerdrApp === true) &&
+      !(scope === 'mac' && mac)
     )
       throw Error('Unknown controller profile');
     if (!controllers.has(scope))
@@ -260,10 +271,34 @@ function createApplication(dependencies: Record<string, any>) {
                         )
                       : null),
               })
-            : createRuntime(scope),
+            : scope === 'mac'
+              ? createMac(mac!)
+              : createRuntime(scope),
         ),
       );
     return controllers.get(scope);
+  }
+  function createMac(desktop: MacDesktop) {
+    const { animation } = boundary.parse(
+      'config',
+      fs.readFileSync(path.join(pluginDirectory, 'config.json')),
+    );
+    return new MacController({
+      desktop,
+      preferences: () => ({
+        ...macPreferences(saved),
+        animationEnabled:
+          (saved.shared as { animationEnabled?: boolean }).animationEnabled ??
+          animation?.enabled !== false,
+      }),
+      save: (patch) => {
+        saved = preferences.update(saved, 'mac', patch);
+        persist();
+        applyAllSettings();
+      },
+      emit,
+      clock: focusClock,
+    });
   }
   function applyAllSettings() {
     for (const runtime of controllers.values()) runtime.applySettings();
@@ -1677,7 +1712,7 @@ function createApplication(dependencies: Record<string, any>) {
       }
       if (e.event === 'willAppear' || e.event === 'didReceiveSettings') {
         if (e.event === 'didReceiveSettings' && !owners.has(e.context)) return;
-        const scope: any = preferences.scopeOf(e.payload?.settings),
+        const scope: any = scopeOf(e.payload?.settings),
           prior: any = owners.get(e.context);
         if (prior && prior !== scope) {
           gestures.cancel(e.context);
@@ -1708,6 +1743,14 @@ function createApplication(dependencies: Record<string, any>) {
       if (e.event === 'willDisappear') {
         runtime.detach(e.context);
         owners.delete(e.context);
+        return;
+      }
+      if (scope === 'mac') {
+        // Its presses have their own queue, so a slow Rex press cannot delay
+        // them or a withdrawn consent.
+        if (e.event === 'sendToPlugin') runtime.inspectorRequest(e);
+        if (e.event === 'keyDown') runtime.keyDown(e.context);
+        if (e.event === 'keyUp') runtime.keyUp(e.context);
         return;
       }
       if (e.event === 'sendToPlugin') {
@@ -1788,7 +1831,7 @@ function createApplication(dependencies: Record<string, any>) {
   ws.on('error', () => dependencies.onError?.());
   schedule(() => {
     for (const runtime of controllers.values())
-      if (runtime.scope !== 'herdr-app' && runtime.keys.size)
+      if (!['herdr-app', 'mac'].includes(runtime.scope) && runtime.keys.size)
         void runtime.refresh();
   }, 2000);
   if (dependencies.experimentalHerdrApp === true)
@@ -1796,6 +1839,7 @@ function createApplication(dependencies: Record<string, any>) {
       const app = controllers.get('herdr-app');
       if (app?.keys.size) void app.refresh();
     }, 750);
+  if (mac) schedule(() => void controllers.get('mac')?.refresh(), 1500);
   schedule(() => {
     for (const runtime of controllers.values())
       if (runtime.keys.size) runtime.render();

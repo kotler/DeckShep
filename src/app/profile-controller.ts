@@ -76,6 +76,12 @@ class Controller {
   ready(...args: any[]) {
     return this.runtime.ready(...args);
   }
+  keyDown(...args: any[]) {
+    return this.runtime.keyDown(...args);
+  }
+  keyUp(...args: any[]) {
+    return this.runtime.keyUp(...args);
+  }
   getPage(...args: any[]) {
     return this.runtime.getPage(...args);
   }
