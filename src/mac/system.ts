@@ -11,6 +11,7 @@ export interface RunningApp {
   provider: WindowProvider;
   /** One launch of the app: a restart changes it. */
   launch: string;
+  pid: number;
   path: string;
   front: boolean;
 }
@@ -107,6 +108,7 @@ function parseApp(entry: string, front?: string): RunningApp | undefined {
   return {
     provider,
     launch: `${serial}/${pid}`,
+    pid: Number(pid),
     path,
     front: serial === front,
   };

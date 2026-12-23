@@ -1,0 +1,366 @@
+const { test, beforeEach, afterEach } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { desktopWorker, processes } = require('../../src/mac/workers');
+const {
+  HookStatus,
+  clearDesktopStatus,
+  desktopStatusEnabled,
+  recordDesktopHook,
+} = require('../../src/mac/status');
+const { runDesktopHook } = require('../../src/mac/hook');
+const { withFileLock } = require('../../src/platform/owned-files');
+
+const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
+const EPOCH = uuid(9);
+const START = '1800000000';
+const claudeMain = '/Applications/Claude.app/Contents/MacOS/Claude';
+const claudeHelper = '/Applications/Claude.app/Contents/Helpers/disclaimer';
+const claudeWorker = '/data/Claude/claude.app/Contents/MacOS/claude';
+const codexMain = '/Applications/ChatGPT.app/Contents/MacOS/ChatGPT';
+const codexWorker =
+  '/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex';
+/** Processes from the app down to the hook's own shell, as pids 10, 20, 30… */
+function tree(...commands) {
+  return new Map(
+    commands.map((command, n) => [
+      (n + 1) * 10,
+      { pid: (n + 1) * 10, parent: n * 10, start: START, command },
+    ]),
+  );
+}
+const claudeTree = () =>
+  tree(claudeMain, claudeHelper, claudeWorker, '/bin/sh');
+const codexTree = () => tree(codexMain, codexWorker, '/bin/zsh');
+
+let state;
+beforeEach(() => {
+  state = fs.mkdtempSync(path.join(os.tmpdir(), 'mac-status-'));
+});
+afterEach(() => fs.rmSync(state, { recursive: true, force: true }));
+function allow(provider, epoch = EPOCH) {
+  fs.writeFileSync(
+    path.join(state, provider + '-setup.json'),
+    JSON.stringify({ schema: 1, active: false, desktop: { epoch } }),
+    { mode: 0o600 },
+  );
+}
+const directory = () => path.join(state, 'desktop');
+const files = () =>
+  fs.existsSync(directory())
+    ? fs.readdirSync(directory()).filter((name) => name.endsWith('.json'))
+    : [];
+function send(provider, name, fields = {}, options = {}) {
+  const table =
+    options.table ?? (provider === 'claude' ? claudeTree() : codexTree());
+  return recordDesktopHook(
+    provider,
+    Buffer.from(
+      JSON.stringify({
+        session_id: uuid(1),
+        hook_event_name: name,
+        prompt: 'PRIVATE prompt',
+        cwd: '/PRIVATE/folder',
+        tool_input: { command: 'PRIVATE command' },
+        ...fields,
+      }),
+    ),
+    {
+      state,
+      parent: Math.max(...table.keys()),
+      environment: {
+        CLAUDE_CODE_ENTRYPOINT: 'claude-desktop',
+        CLAUDE_CODE_HOST_SESSION_ID: 'local_' + uuid(5),
+        ...options.environment,
+      },
+      processes: options.processes ?? (async () => table),
+    },
+  );
+}
+const read = (provider, { pid = 10, table } = {}) =>
+  new HookStatus(
+    state,
+    async () => table ?? (provider === 'claude' ? claudeTree() : codexTree()),
+  ).reports({ provider, pid });
+const states = async (...args) =>
+  (await read(...args)).map(({ activity }) => activity.state);
+
+test('only an agent that the app itself started counts as a desktop chat', () => {
+  const find = (provider, table) =>
+    desktopWorker(provider, Math.max(...table.keys()), table);
+  assert.deepEqual(find('claude', claudeTree()), {
+    worker: { pid: 30, start: START },
+    app: { pid: 10, start: START },
+  });
+  assert.deepEqual(find('codex', codexTree()), {
+    worker: { pid: 20, start: START },
+    app: { pid: 10, start: START },
+  });
+  const refused = {
+    'a terminal agent': tree('/Terminal', '/bin/zsh', 'claude', '/bin/sh'),
+    'an agent that a chat’s agent started': tree(
+      claudeMain,
+      claudeHelper,
+      claudeWorker,
+      '/bin/zsh',
+      '/opt/bin/claude',
+      '/bin/sh',
+    ),
+    'a helper outside the app': tree(claudeMain, '/tmp/helper', claudeWorker),
+    'another app of a similar name': tree(
+      '/Applications/NotClaude.app/Contents/MacOS/Claude',
+      claudeWorker,
+    ),
+    'no agent at all': tree(claudeMain, '/bin/sh'),
+    'the other provider': codexTree(),
+  };
+  for (const [name, table] of Object.entries(refused))
+    assert.equal(find('claude', table), undefined, name);
+  // Stream Deck's plugin runs a Codex of its own.
+  assert.equal(
+    find('codex', tree('/StreamDeck/node20', '/plugin/bin/codex', '/bin/sh')),
+    undefined,
+  );
+});
+
+test('the process list is read without arguments, and start times are exact', async () => {
+  let call;
+  const facts = await processes([1, 42], async (file, args, options) => {
+    call = { file, args, env: options.env };
+    return (
+      '    1     0 Thu Dec 17 09:00:00 2026     /sbin/launchd\n' +
+      '   42     1 Tue Dec  1 01:02:03 2026     /Applications/My App.app/x y\n' +
+      'garbage\n'
+    );
+  });
+  assert.deepEqual(call.args, ['-p', '1,42', '-o', 'pid=,ppid=,lstart=,comm=']);
+  assert.equal(call.env.TZ, 'UTC');
+  assert.equal(facts.size, 2);
+  assert.deepEqual(facts.get(42), {
+    pid: 42,
+    parent: 1,
+    start: String(Date.UTC(2026, 11, 1, 1, 2, 3) / 1000),
+    command: '/Applications/My App.app/x y',
+  });
+});
+
+test(
+  'macOS lists this test in the expected format',
+  { skip: process.platform !== 'darwin' && 'needs macOS' },
+  async () => {
+    const self = (await processes([process.pid])).get(process.pid);
+    assert.equal(self.parent, process.ppid);
+    const started = Date.now() / 1000 - process.uptime();
+    assert.ok(Math.abs(Number(self.start) - started) < 5);
+  },
+);
+
+test('hooks move a Claude chat through working, approval and done', async () => {
+  allow('claude');
+  const step = async (name, fields) => {
+    assert.equal(await send('claude', name, fields), true);
+    return states('claude');
+  };
+  const tool = { tool_name: 'Bash', tool_use_id: 'one' };
+  assert.deepEqual(await step('UserPromptSubmit'), ['working']);
+  assert.deepEqual(await step('PreToolUse', tool), ['working']);
+  assert.deepEqual(await step('PermissionRequest', { tool_name: 'Bash' }), [
+    'approval',
+  ]);
+  assert.deepEqual(await step('PostToolUse', tool), ['working']);
+  assert.deepEqual(await step('Stop'), ['done']);
+  const [report] = await read('claude');
+  assert.equal(report.chat, 'local_' + uuid(5));
+  await step('SessionEnd');
+  assert.deepEqual(files(), []);
+});
+
+test('a Codex chat is named by its thread, and a question shows as one', async () => {
+  allow('codex');
+  await send('codex', 'UserPromptSubmit');
+  await send('codex', 'PreToolUse', { tool_name: 'request_user_input' });
+  const [report] = await read('codex');
+  assert.equal(report.chat, uuid(1));
+  assert.equal(report.activity.state, 'question');
+});
+
+test('stored statuses are private and never hold what anyone wrote', async () => {
+  allow('claude');
+  await send('claude', 'UserPromptSubmit');
+  await send('claude', 'PreToolUse', { tool_name: 'Bash', tool_use_id: 'x' });
+  const file = path.join(directory(), files()[0]);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  assert.equal(fs.statSync(directory()).mode & 0o777, 0o700);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /PRIVATE|Bash/);
+});
+
+test('nothing is stored without consent, from other agents, or for subagents', async () => {
+  assert.equal(await send('claude', 'UserPromptSubmit'), false);
+  assert.equal(desktopStatusEnabled('claude', state), false);
+  allow('codex');
+  assert.equal(await send('claude', 'UserPromptSubmit'), false);
+  allow('claude');
+  assert.equal(desktopStatusEnabled('claude', state), true);
+  const environment = { CLAUDE_CODE_ENTRYPOINT: 'cli' };
+  assert.equal(
+    await send('claude', 'UserPromptSubmit', {}, { environment }),
+    false,
+  );
+  const table = tree('/Terminal', '/bin/zsh', 'claude', '/bin/sh');
+  assert.equal(await send('claude', 'UserPromptSubmit', {}, { table }), false);
+  // These are the app's own, so the event stops here, but nothing is stored.
+  assert.equal(
+    await send('claude', 'UserPromptSubmit', { agent_id: 'sub' }),
+    true,
+  );
+  assert.equal(await send('claude', 'SomethingNew'), true);
+  assert.equal(
+    await send('claude', 'UserPromptSubmit', { session_id: '../escape' }),
+    true,
+  );
+  assert.deepEqual(files(), []);
+});
+
+test('consent or an agent that ends while a hook runs stores nothing', async () => {
+  const changes = {
+    'consent off': () => fs.rmSync(path.join(state, 'claude-setup.json')),
+    'consent renewed': () => allow('claude', uuid(8)),
+    'worker gone': (table) => table.delete(30),
+    'app restarted': (table) => (table.get(10).start = '1'),
+  };
+  for (const [name, change] of Object.entries(changes)) {
+    allow('claude');
+    const table = claudeTree();
+    let calls = 0;
+    await send(
+      'claude',
+      'UserPromptSubmit',
+      {},
+      {
+        table,
+        processes: async () => {
+          if (++calls === 1) return new Map(structuredClone([...table]));
+          change(table);
+          return table;
+        },
+      },
+    );
+    assert.equal(calls, 2);
+    assert.deepEqual(files(), [], name);
+  }
+});
+
+test('a status counts only for the same consent, app run and living agent', async () => {
+  allow('claude');
+  await send('claude', 'UserPromptSubmit');
+  assert.deepEqual(await states('claude'), ['working']);
+  assert.deepEqual(await states('claude', { pid: 11 }), []);
+  const without = (pid) => {
+    const table = claudeTree();
+    table.delete(pid);
+    return table;
+  };
+  const reused = claudeTree();
+  reused.get(30).start = '1';
+  assert.deepEqual(await states('claude', { table: without(30) }), []);
+  assert.deepEqual(await states('claude', { table: reused }), []);
+  await send('claude', 'Stop');
+  // An unread reply outlives the agent, but not the app.
+  assert.deepEqual(await states('claude', { table: without(30) }), ['done']);
+  assert.deepEqual(await states('claude', { table: without(10) }), []);
+  allow('claude', uuid(8));
+  assert.deepEqual(await states('claude'), []);
+});
+
+test('a chat that moved to a new session shows the newest status only', async () => {
+  allow('claude');
+  await send('claude', 'Stop');
+  fs.utimesSync(path.join(directory(), files()[0]), 1, 1);
+  await send('claude', 'UserPromptSubmit', { session_id: uuid(2) });
+  assert.equal(files().length, 2);
+  assert.deepEqual(await states('claude'), ['working']);
+});
+
+test('damaged records are ignored, then replaced by the next event', async () => {
+  allow('claude');
+  await send('claude', 'UserPromptSubmit');
+  const file = path.join(directory(), files()[0]);
+  fs.writeFileSync(file, '{"provider":');
+  assert.deepEqual(await states('claude'), []);
+  await send('claude', 'UserPromptSubmit');
+  assert.deepEqual(await states('claude'), ['working']);
+  fs.renameSync(file, path.join(directory(), `claude-${uuid(3)}.json`));
+  assert.deepEqual(await states('claude'), []);
+});
+
+test('old records are pruned, and turning status off forgets one app', async () => {
+  allow('claude');
+  allow('codex');
+  await send('claude', 'Stop');
+  await send('codex', 'Stop');
+  const old = path.join(directory(), `claude-${uuid(1)}.json`);
+  fs.utimesSync(old, 1, 1);
+  await send('claude', 'SessionStart', { session_id: uuid(2) });
+  assert.equal(fs.existsSync(old), false);
+  await send('claude', 'Stop');
+  clearDesktopStatus('claude', state);
+  assert.deepEqual(files(), [`codex-${uuid(1)}.json`]);
+  clearDesktopStatus('codex', path.join(state, 'none'));
+});
+
+test('hook input goes on to Rex unless a desktop app sent it', async () => {
+  async function* input(text) {
+    yield Buffer.from(text.slice(0, 5));
+    yield Buffer.from(text.slice(5));
+  }
+  const run = async (text, record) => {
+    const seen = [];
+    await runDesktopHook(
+      'claude',
+      input(text),
+      ['Stop'],
+      async (chunks) => {
+        for await (const chunk of chunks) seen.push(String(chunk));
+      },
+      record,
+    );
+    return seen;
+  };
+  const stop = '{"hook_event_name":"Stop"}';
+  const no = async () => false;
+  assert.deepEqual(await run(stop, no), [stop]);
+  assert.deepEqual(await run(stop, async () => true), []);
+  // An event only registered for desktop status means nothing to Rex.
+  assert.deepEqual(await run('{"hook_event_name":"Interrupt"}', no), []);
+  assert.deepEqual(await run('not json', no), ['not json']);
+  const failed = async () => {
+    throw Error('Processes unavailable');
+  };
+  assert.deepEqual(await run(stop, failed), [stop]);
+});
+
+test(
+  'two hooks at once take turns, and a crashed one never blocks the next',
+  { skip: process.platform !== 'darwin' && 'needs macOS file locks' },
+  async (t) => {
+    const lock = path.join(state, 'lock');
+    const child = spawn(process.execPath, [
+      '-e',
+      `require('fs').openSync(${JSON.stringify(lock)}, ${
+        fs.constants.O_RDWR | fs.constants.O_CREAT | 0x20
+      }, 0o600); console.log('held'); setInterval(() => {}, 1000)`,
+    ]);
+    t.after(() => child.kill('SIGKILL'));
+    await new Promise((resolve) => child.stdout.once('data', resolve));
+    assert.throws(() => withFileLock(lock, () => 'ran'), { code: 'EAGAIN' });
+    child.kill('SIGKILL');
+    await new Promise((resolve) => child.once('exit', resolve));
+    assert.equal(
+      withFileLock(lock, () => 'ran'),
+      'ran',
+    );
+  },
+);

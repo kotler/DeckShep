@@ -1,12 +1,16 @@
 import { validate } from '../schemas';
 import type { Config, HerdrAppPreferences, Preferences } from '../domain/types';
 const legacy = require('./preferences');
+type MacPreferences = ReturnType<typeof validate<'macPreferences'>>;
 export interface PreferencesV3 extends Omit<
   Preferences,
   'version' | 'profiles'
 > {
   version: 3;
-  profiles: Preferences['profiles'] & { 'herdr-app': HerdrAppPreferences };
+  profiles: Preferences['profiles'] & {
+    'herdr-app': HerdrAppPreferences;
+    mac?: MacPreferences;
+  };
   experimental: { herdrApp: boolean };
 }
 function appProfile(input: unknown): HerdrAppPreferences {
@@ -41,7 +45,7 @@ export function migrateV3(input: unknown): PreferencesV3 {
     experimental = record.experimental as Record<string, unknown>;
   if (
     Object.keys(profiles).some(
-      (key) => !['rex', 'herdr', 'herdr-app'].includes(key),
+      (key) => !['rex', 'herdr', 'herdr-app', 'mac'].includes(key),
     ) ||
     !Object.hasOwn(profiles, 'herdr-app') ||
     typeof experimental.herdrApp !== 'boolean' ||
@@ -59,6 +63,9 @@ export function migrateV3(input: unknown): PreferencesV3 {
     profiles: {
       ...v2.profiles,
       'herdr-app': appProfile(profiles['herdr-app']),
+      ...(profiles.mac === undefined
+        ? {}
+        : { mac: validate('macPreferences', profiles.mac) }),
     },
     experimental: { herdrApp: experimental.herdrApp },
   };
@@ -113,9 +120,18 @@ function profileConfig(base: Config, saved: unknown, scope: string): Config {
 }
 function update(saved: unknown, scope: string, input: unknown): PreferencesV3 {
   const previous = migrateV3(saved);
+  if (scope === 'mac') {
+    const { animationEnabled, ...mac } = validate('macPreferencePatch', input);
+    if (animationEnabled !== undefined)
+      previous.shared.animationEnabled = animationEnabled;
+    previous.profiles.mac = { ...previous.profiles.mac, ...mac };
+    previous.revision++;
+    return migrateV3(previous);
+  }
   if (scope !== 'herdr-app') {
     const result = migrateV3(legacy.update(rollbackV2(previous), scope, input));
     result.profiles['herdr-app'] = previous.profiles['herdr-app'];
+    if (previous.profiles.mac) result.profiles.mac = previous.profiles.mac;
     result.experimental = previous.experimental;
     return result;
   }
@@ -134,6 +150,15 @@ function update(saved: unknown, scope: string, input: unknown): PreferencesV3 {
   });
   previous.revision++;
   return migrateV3(previous);
+}
+/** Consent to list chats stays off until it is saved as on. */
+export function macPreferences(saved: unknown): Required<MacPreferences> {
+  return {
+    macShowClaudeChats: false,
+    macShowCodexChats: false,
+    macGroupByApp: false,
+    ...migrateV3(saved).profiles.mac,
+  };
 }
 export function preferenceCodec(enabled: boolean): typeof legacy {
   if (!enabled) return legacy;

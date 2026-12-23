@@ -3,7 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-async function inspector(page: Page, replies = true, backend = 'herdr-app') {
+type Payload = { kind?: string; action?: string; provider?: string };
+/** `replies` answers the panel's requests. True uses the built-in answers. */
+async function inspector(
+  page: Page,
+  replies: boolean | ((payload: Payload) => object[]) = true,
+  backend = 'herdr-app',
+) {
   const { bundle } = await import('../../scripts/bundle.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-inspector-'));
   fs.chmodSync(root, 0o700);
@@ -42,7 +48,7 @@ async function inspector(page: Page, replies = true, backend = 'herdr-app') {
   const frames: {
     event: string;
     context?: string;
-    payload?: { kind?: string; action?: string };
+    payload?: Payload;
   }[] = [];
   let lastMessage = '';
   await page.routeWebSocket('ws://localhost:19191', (socket) => {
@@ -50,6 +56,13 @@ async function inspector(page: Page, replies = true, backend = 'herdr-app') {
       const frame = JSON.parse(String(message));
       frames.push(frame);
       if (!replies || frame.event !== 'sendToPlugin') return;
+      if (typeof replies === 'function') {
+        for (const payload of replies(frame.payload))
+          socket.send(
+            JSON.stringify({ event: 'sendToPropertyInspector', payload }),
+          );
+        return;
+      }
       if (frame.payload?.kind === 'setupFooter')
         lastMessage = 'This Codex footer shows no session ID.';
       else if (frame.payload?.kind === 'refresh')
@@ -108,6 +121,37 @@ async function inspector(page: Page, replies = true, backend = 'herdr-app') {
     backend,
   );
   return frames;
+}
+
+async function macPanel(page: Page) {
+  const reply = { on: false };
+  const status = () => ({
+    kind: 'status',
+    backend: 'mac',
+    profileScope: 'mac',
+    profileName: 'Mac',
+    preferences: {
+      macShowClaudeChats: false,
+      macShowCodexChats: false,
+      macGroupByApp: false,
+    },
+    running: ['claude'],
+    showStatus: { claude: false, codex: reply.on },
+    setupBusy: false,
+    message: '',
+  });
+  const frames = await inspector(
+    page,
+    ({ kind, provider }) =>
+      kind === 'desktopStatusPreview'
+        ? [
+            { kind, provider, before: '{}', after: '{ "codex-hook": true }' },
+            status(),
+          ]
+        : [status()],
+    'mac',
+  );
+  return { frames, reply };
 }
 
 test('real pinned inspector library connects and Refresh status sends an App read request with visible results', async ({
@@ -186,4 +230,55 @@ test('App key choices preserve scope and other settings when restoring the posit
       { profileScope: 'herdr-app', action: value, other: 'keep' },
     ]),
   );
+});
+
+test('the Mac panel shows its own settings, and applies hooks only after a preview', async ({
+  page,
+}) => {
+  const { frames, reply } = await macPanel(page);
+  await expect(page.locator('#profileName')).toHaveText('Mac');
+  await expect(page.locator('#connection')).toHaveText('Claude running');
+  for (const id of [
+    'terminalSetup',
+    'rexSetup',
+    'providerSetup',
+    'checklistSetup',
+    'keySetup',
+  ])
+    await expect(page.locator('#' + id)).toBeHidden();
+  await expect(page.locator('#macClaudeStatusState')).toHaveText(
+    'Show status: off',
+  );
+  const apply = page.locator('#macCodexStatusApply');
+  await expect(apply).toHaveAttribute('disabled', '');
+  await page.locator('#macCodexStatusPreview').click();
+  await expect(page.locator('#macCodexStatusDiff')).toContainText('codex-hook');
+  await expect(page.locator('#macClaudeStatusDiff')).toBeEmpty();
+  await expect(apply).not.toHaveAttribute('disabled', '');
+  await expect(page.locator('#macClaudeStatusApply')).toHaveAttribute(
+    'disabled',
+    '',
+  );
+  if (process.env.MAC_PANEL_SHOT)
+    await page.screenshot({ path: process.env.MAC_PANEL_SHOT, fullPage: true });
+  reply.on = true;
+  await apply.click();
+  await expect(page.locator('#macCodexStatusState')).toHaveText(
+    'Show status: on',
+  );
+  await page.locator('#macShowClaudeChats').click();
+  await expect
+    .poll(() => frames.map(({ payload }) => payload))
+    .toContainEqual({
+      kind: 'preferences',
+      preferences: { macShowClaudeChats: true },
+    });
+  expect(
+    frames
+      .map(({ payload }) => payload)
+      .filter((payload) => payload?.kind?.startsWith('desktopStatus')),
+  ).toEqual([
+    { kind: 'desktopStatusPreview', provider: 'codex' },
+    { kind: 'desktopStatusApply', provider: 'codex' },
+  ]);
 });

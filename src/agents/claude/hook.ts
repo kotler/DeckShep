@@ -107,9 +107,11 @@ async function chain(command: string, input: Buffer): Promise<void> {
     clearTimeout(timer);
   }
 }
-async function main(): Promise<void> {
+async function main(
+  input: AsyncIterable<Uint8Array> = process.stdin,
+): Promise<void> {
   await runHook({
-    input: process.stdin,
+    input,
     statusline: process.argv.includes('--statusline'),
     readSetup: () =>
       parse(

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { main, runtimePorts } from '../agents/codex/hook';
+import { hookEvents } from '../agents/codex/hook-contract';
+import { runDesktopHook } from '../mac/hook';
 import { readHookPanel } from '../terminals/rex/hook-panel';
 import { pluginDirectory } from '../platform/paths';
 import { parse } from '../schemas';
@@ -17,4 +19,6 @@ async function readConfiguredPanel(
   );
   return readHookPanel(target, config.rexPath, undefined, progress);
 }
-void main({ ...runtimePorts(), readPanel: readConfiguredPanel });
+void runDesktopHook('codex', process.stdin, hookEvents, (input) =>
+  main({ ...runtimePorts(), input, readPanel: readConfiguredPanel }),
+).catch(() => {});

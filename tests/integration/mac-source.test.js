@@ -201,12 +201,14 @@ test('running apps come from LaunchServices and must carry their publisher’s s
     {
       provider: 'claude',
       launch: '0x0-0x1/10',
+      pid: 10,
       path: '/Applications/Claude.app',
       front: true,
     },
     {
       provider: 'codex',
       launch: '0x0-0x2/20',
+      pid: 20,
       path: '/Applications/ChatGPT.app',
       front: false,
     },
@@ -310,6 +312,22 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       }));
     },
     beforeApps() {},
+    reports: {},
+    /** What one chat's hooks last said. */
+    report(provider, chat, state, attentionId) {
+      f.reports[provider] = [
+        ...(f.reports[provider] ?? []).filter((r) => r.chat !== chat),
+        {
+          chat,
+          activity: {
+            state,
+            stateKnown: true,
+            statusLabel: state,
+            ...(attentionId ? { attentionId } : {}),
+          },
+        },
+      ];
+    },
   };
   const reader = (provider) => ({
     list: async () => {
@@ -336,6 +354,7 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
     },
     { claude: reader('claude'), codex: reader('codex') },
+    { reports: async ({ provider }) => f.reports[provider] ?? [] },
     () => NOW,
   );
   f.source.confirmWithin = 400;
@@ -565,4 +584,124 @@ test('grouping by app is saved through the settings', async () => {
   assert.equal(f.settings.groupByApp, true);
   assert.deepEqual(f.titles().slice(0, 2), ['Claude', 'Codex']);
   assert.throws(() => f.source.toggleGroups(false, () => {}), /changed/);
+});
+
+test('a chat key shows its own status, and other chats keep none', async () => {
+  const f = deck();
+  f.report('claude', 'local_b', 'working');
+  f.report('codex', thread(1), 'approval', 'ask-1');
+  await f.app.refresh();
+  const state = (label) =>
+    f.app.roster.snapshot.agents.find(({ project }) => project === label).state;
+  assert.equal(state('Beta'), 'working');
+  assert.equal(state('Gamma'), 'approval');
+  assert.equal(state('Alpha'), 'unknown');
+});
+
+test('an old chat keeps a key while it works or waits, but not once it is done', async () => {
+  for (const [state, listed] of [
+    ['working', true],
+    ['question', true],
+    ['approval', true],
+    ['done', false],
+    ['error', false],
+    ['ready', false],
+  ]) {
+    const f = deck();
+    f.report('claude', 'local_old', state, state + '-1');
+    await f.app.refresh();
+    const projects = f.app.roster.snapshot.agents.map((a) => a.project);
+    assert.equal(projects.includes('Old'), listed, state);
+  }
+});
+
+test('without a chat list, the app key shows the most urgent chat', async () => {
+  const f = deck({ showChats: { claude: false, codex: false } });
+  f.report('claude', 'local_a', 'done', 'reply-1');
+  f.report('claude', 'local_b', 'question', 'ask-1');
+  await f.app.refresh();
+  assert.equal(f.app.roster.snapshot.agents[0].state, 'question');
+});
+
+test('a press on a request that was answered meanwhile opens nothing', async () => {
+  const f = deck();
+  f.report('claude', 'local_b', 'approval', 'ask-1');
+  await f.app.refresh();
+  const { snapshot } = f.source;
+  f.source.snapshot = async function () {
+    const result = await snapshot.call(this);
+    f.report('claude', 'local_b', 'working');
+    return result;
+  };
+  const index = () =>
+    [0, 1, 2, 3, 4].find((k) => f.text(k).join(' ').includes('Beta'));
+  await f.tap(index());
+  assert.deepEqual(f.opened, []);
+});
+
+test('a finished Codex reply clears after its chat is requested, and only then', async () => {
+  const f = deck();
+  f.report('codex', thread(1), 'done', 'reply-1');
+  await f.app.refresh();
+  const shown = () => f.app.roster.snapshot.agents;
+  const done = () => shown().find((a) => a.project === 'Gamma').state;
+  // Codex in front says nothing about which chat is on screen.
+  f.front('codex');
+  for (let n = 0; n < 4; n++) {
+    f.wait(1000);
+    await f.app.refresh();
+  }
+  assert.equal(done(), 'done');
+  await f.tap(1);
+  assert.deepEqual(f.opened, [codexLink(1)]);
+  f.wait(1500);
+  await f.app.refresh();
+  assert.equal(done(), 'done', 'cleared before it could be seen');
+  // The plugin reads the apps every 1.5 seconds.
+  for (let n = 0; n < 2; n++) {
+    f.wait(1500);
+    await f.app.refresh();
+  }
+  assert.notEqual(done(), 'done');
+  // A later reply in the same chat is news again.
+  f.report('codex', thread(1), 'done', 'reply-2');
+  for (let n = 0; n < 4; n++) {
+    await f.app.refresh();
+    f.wait(1000);
+  }
+  assert.equal(done(), 'done');
+});
+
+test('a finished Codex reply stays when another app comes forward', async () => {
+  const f = deck();
+  f.report('codex', thread(1), 'done', 'reply-1');
+  await f.app.refresh();
+  await f.tap(1);
+  f.front('claude');
+  for (let n = 0; n < 4; n++) {
+    await f.app.refresh();
+    f.wait(900);
+  }
+  assert.equal(
+    f.app.roster.snapshot.agents.find((a) => a.project === 'Gamma').state,
+    'done',
+  );
+});
+
+test('a later Codex reply is news, even soon after its chat was requested', async () => {
+  const f = deck();
+  f.report('codex', thread(1), 'done', 'reply-1');
+  await f.app.refresh();
+  await f.tap(1);
+  const state = async (ms) => {
+    f.wait(ms);
+    await f.app.refresh();
+    return f.app.roster.snapshot.agents.find((a) => a.project === 'Gamma')
+      .state;
+  };
+  await state(100);
+  assert.equal(await state(2000), 'ready');
+  f.report('codex', thread(1), 'done', 'reply-2');
+  assert.equal(await state(100), 'done');
+  assert.equal(await state(2000), 'done');
 });

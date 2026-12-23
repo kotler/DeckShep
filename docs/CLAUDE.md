@@ -56,6 +56,13 @@ Claude normally notices settings-file edits through its watcher; check its read-
 
 Select the intended Rex or Herdr profile. In a key’s settings, explicitly enable **Enable Claude native controls**. In Rex, visible-pane consent is still required. In Herdr, choose the intended local session socket; Claude identity does not require `/title thread-id`. Reselect the desired agent after changing opt-in or controller settings.
 
+### Desktop chat status
+
+`configure-claude.js --desktop --apply` registers the events that the Mac
+profile's **Show status** needs, and `--remove-desktop --apply` removes them.
+This consent is separate: it enables no Rex control, and `--remove` leaves it on.
+The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) describes the design.
+
 ## Metadata, identity and input guards
 
 The helper reads hook/status-line JSON in memory. It stores only session/name/model/effort metadata, process start/version, the configuration-directory path, lifecycle epochs, optional vim mode, and request digests under the plugin's private `state/claude/` directory. Prompt bodies, assistant responses, transcript files, tool inputs/outputs, account data and cost/rate-limit fields are not stored or logged. Tool input is hashed for request identity; transcripts are never opened. On older setups, the legacy status-line wrapper passes its input to the user's existing command, whose behavior remains their own.

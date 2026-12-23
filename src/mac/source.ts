@@ -1,6 +1,9 @@
 import type { WindowPort } from '../app/window-controller';
 import {
-  focusOnly,
+  activityFor,
+  type DesktopReport,
+} from '../agents/shared/desktop-status';
+import {
   selectionId,
   type WindowAgent,
   type WindowObservation,
@@ -8,6 +11,7 @@ import {
 } from '../domain/window-roster';
 import { desktopConversation } from '../schemas/omarchy';
 import type { ChatList, ChatReader } from './chats';
+import type { StatusReader } from './status';
 import type { MacSystem, RunningApp } from './system';
 
 /** A chat without recent activity has no key. */
@@ -30,7 +34,11 @@ interface AppView {
   app: RunningApp;
   /** Undefined without consent, or when the app's records cannot be read. */
   list?: ChatList;
+  /** Empty without consent. */
+  reports: DesktopReport[];
 }
+/** A chat that is busy or waiting keeps its key, however old it is. */
+const current = new Set(['working', 'question', 'approval']);
 const stamp = (apps: RunningApp[]) =>
   JSON.stringify(apps.map(({ launch, front }) => [launch, front]));
 
@@ -49,18 +57,22 @@ export class MacSource implements WindowPort {
     private readonly settings: MacSettingsPort,
     private readonly system: MacSystem,
     private readonly readers: Record<WindowProvider, ChatReader>,
+    private readonly status: StatusReader,
     private readonly now: () => number = Date.now,
   ) {}
 
   async snapshot(): Promise<WindowObservation> {
     const settings = this.settings.read();
     const views = await Promise.all(
-      (await this.system.apps()).map(async (app): Promise<AppView> => ({
-        app,
-        list: settings.showChats[app.provider]
-          ? await this.readers[app.provider].list().catch(() => undefined)
-          : undefined,
-      })),
+      (await this.system.apps()).map(async (app): Promise<AppView> => {
+        const [list, reports] = await Promise.all([
+          settings.showChats[app.provider]
+            ? this.readers[app.provider].list().catch(() => undefined)
+            : undefined,
+          this.status.reports(app).catch(() => []),
+        ]);
+        return { app, list, reports };
+      }),
     );
     if (JSON.stringify(this.settings.read()) !== JSON.stringify(settings))
       throw Error('Settings changed');
@@ -73,13 +85,13 @@ export class MacSource implements WindowPort {
     const displayed = new Map<string, string>();
     const keys: { agent: WindowAgent; activeAt: number }[] = [];
     let active: string | null = null;
-    for (const { app, list } of views) {
+    for (const { app, list, reports } of views) {
       const { provider, launch } = app;
       const key = (id: string, project: string, conversation?: string) => ({
         id,
         provider,
         project,
-        ...focusOnly,
+        ...activityFor(reports, conversation).status,
         binding: launch,
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),
@@ -101,7 +113,9 @@ export class MacSource implements WindowPort {
         continue;
       }
       const recent = (list?.chats ?? []).filter(
-        ({ activeAt }) => this.now() - activeAt < RECENT_MS,
+        ({ id, activeAt }) =>
+          this.now() - activeAt < RECENT_MS ||
+          current.has(activityFor(reports, id).status.state),
       );
       const agents = recent.map(({ id, label, activeAt }) => ({
         agent: key(
@@ -175,6 +189,15 @@ export class MacSource implements WindowPort {
         throw Error('Chat changed');
       link = links[provider] + id;
     }
+    // The reason for the press, such as an approval, may be over.
+    const alert = (reports: DesktopReport[]) =>
+      activityFor(reports, target.conversation).alert?.attentionId;
+    const waiting = alert(view.reports);
+    if (
+      waiting &&
+      alert(await this.status.reports(view.app).catch(() => [])) !== waiting
+    )
+      throw Error('Chat status changed');
     // Last, because opening a link would launch an app that has quit.
     const apps = await this.system.apps();
     const app = apps.find(({ launch }) => launch === view.app.launch);

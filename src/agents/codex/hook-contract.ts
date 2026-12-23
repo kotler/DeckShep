@@ -38,6 +38,8 @@ export const setupRecord = z.object({
   epoch: uuid,
   command: clean,
   hooksFile: clean,
+  /** Consent for desktop chat status, apart from the Rex controls. */
+  desktop: z.object({ epoch: uuid }).optional(),
 });
 export const panelObservation = z.object({
   schema: z.literal(1),

@@ -67,6 +67,56 @@ const client = z.object({
   // Discard every title except a provider's structured thread reference.
   title: z.string().transform(threadReference).optional(),
 });
+/** The only fields kept from an agent's hook. Subagent events are refused. */
+export const hookPayload = z.object({
+  session_id: uuid,
+  hook_event_name: z.string().min(1).max(64),
+  tool_name: z.string().max(256).optional(),
+  tool_use_id: z.string().min(1).max(1024).optional().catch(undefined),
+  agent_id: z.never().optional(),
+  agent_type: z.never().optional(),
+  subagent: z.never().optional(),
+});
+/** The status one agent session last reported. */
+export const statusRecord = z.object({
+  provider,
+  epoch: uuid,
+  session: uuid,
+  pid: z.number().int().positive(),
+  start: z.string().max(128),
+  desktop: z
+    .object({
+      pid: z.number().int().positive(),
+      start: z.string().regex(/^\d+$/),
+      chat: desktopConversation.claude.optional(),
+      activity: z.enum(['ready', 'working']).optional(),
+      asyncQuestion: z.literal(true).optional(),
+      tool: digest.optional(),
+      // Claude's unfinished tool calls. A call without an ID never finishes.
+      calls: z
+        .array(
+          z.object({
+            id: digest.optional(),
+            name: digest,
+            asked: requestKind.optional(),
+          }),
+        )
+        .max(maxToolCalls)
+        .optional(),
+    })
+    .optional(),
+  request: uuid.nullable(),
+  kind: requestKind.nullable(),
+  revision: uuid.optional(),
+  completion: z.enum(['done', 'error']).optional(),
+  // A Codex CLI without the shared daemon reports only through its hooks.
+  standalone: z
+    .object({
+      activity: z.enum(['ready', 'working']).optional(),
+      tool: digest.optional(),
+    })
+    .optional(),
+});
 export const omarchySchemas = {
   omarchyCodexView: desktopView(desktopConversation.codex),
   omarchyClaudeView: desktopView(desktopConversation.claude),
@@ -98,54 +148,8 @@ export const omarchySchemas = {
   }),
   omarchyPackedArgs: z.array(z.string()).max(1024),
   omarchySettings: z.record(z.string(), z.unknown()),
-  omarchyHook: z.object({
-    session_id: uuid,
-    hook_event_name: z.string().min(1).max(64),
-    tool_name: z.string().max(256).optional(),
-    tool_use_id: z.string().min(1).max(1024).optional().catch(undefined),
-    agent_id: z.never().optional(),
-    agent_type: z.never().optional(),
-    subagent: z.never().optional(),
-  }),
-  omarchyRequest: z.object({
-    provider,
-    epoch: uuid,
-    session: uuid,
-    pid: z.number().int().positive(),
-    start: z.string().max(128),
-    desktop: z
-      .object({
-        pid: z.number().int().positive(),
-        start: z.string().regex(/^\d+$/),
-        chat: desktopConversation.claude.optional(),
-        activity: z.enum(['ready', 'working']).optional(),
-        asyncQuestion: z.literal(true).optional(),
-        tool: digest.optional(),
-        // Claude's unfinished tool calls. A call without an ID never finishes.
-        calls: z
-          .array(
-            z.object({
-              id: digest.optional(),
-              name: digest,
-              asked: requestKind.optional(),
-            }),
-          )
-          .max(maxToolCalls)
-          .optional(),
-      })
-      .optional(),
-    request: uuid.nullable(),
-    kind: requestKind.nullable(),
-    revision: uuid.optional(),
-    completion: z.enum(['done', 'error']).optional(),
-    // A Codex CLI without the shared daemon reports only through its hooks.
-    standalone: z
-      .object({
-        activity: z.enum(['ready', 'working']).optional(),
-        tool: digest.optional(),
-      })
-      .optional(),
-  }),
+  omarchyHook: hookPayload,
+  omarchyRequest: statusRecord,
   omarchyClaude: z.object({
     pid: z.number().int().positive(),
     kind: z.literal('interactive'),

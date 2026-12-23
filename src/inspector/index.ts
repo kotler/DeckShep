@@ -40,7 +40,11 @@ const booleans: string[] = [
     'herdrAppFocusRequestEnabled',
     'herdrAppReadbackEnabled',
     'herdrAppInputEnabled',
+    'macShowClaudeChats',
+    'macShowCodexChats',
+    'macGroupByApp',
   ],
+  macProviders = { macClaudeStatus: 'claude', macCodexStatus: 'codex' },
   promptNames: string[] = ['review', 'tests', 'continue'];
 for (const action of [
   'collapse',
@@ -114,11 +118,59 @@ function send(event: any, payload: any, context: any = registration) {
 function query() {
   send('sendToPlugin', { kind: 'status' }, actionContext);
 }
+function fillBooleans(busy: boolean) {
+  for (const key of booleans) {
+    byId(key).disabled = busy;
+    if (document.activeElement !== byId(key))
+      if (byId(key).tagName === 'SDPI-CHECKBOX')
+        (byId(key) as any).value = !!shared[key];
+      else byId(key).checked = !!shared[key];
+  }
+}
+/** The Mac profile has its own section, and none of the terminal settings. */
+function fillMac(status: any) {
+  for (const id of [
+    'checklistSetup',
+    'terminalSetup',
+    'herdrAppSetup',
+    'rexSetup',
+    'providerSetup',
+    'promptShortcuts',
+    'keySetup',
+    'layoutNote',
+  ])
+    byId(id).hidden = true;
+  byId('macSetup').hidden = false;
+  byId('profileName').textContent = 'Mac';
+  const running = (status.running as string[]).map((provider) =>
+    provider === 'claude' ? 'Claude' : 'ChatGPT',
+  );
+  byId('connection').textContent = running.length
+    ? running.join(' and ') + ' running'
+    : 'Open Claude or ChatGPT to see its chats';
+  byId('selection').textContent = '';
+  byId('message').textContent = status.message;
+  for (const [id, provider] of Object.entries(macProviders)) {
+    const on = status.showStatus[provider] === true;
+    byId(id + 'State').textContent = on
+      ? 'Show status: on'
+      : 'Show status: off';
+    byId(id + 'Preview').textContent = on
+      ? 'Preview turning status off'
+      : 'Preview turning status on';
+  }
+}
 function fill(status: any) {
   clearTimeout(refreshTimer);
   filling = true;
   lastStatus = status;
   shared = status.preferences;
+  if (status.backend === 'mac') {
+    fillMac(status);
+    fillBooleans(status.setupBusy);
+    filling = false;
+    return;
+  }
   const herdr: boolean = status.backend === 'herdr',
     app = status.backend === 'herdr-app';
   byId('backend').value = status.backend || 'rex';
@@ -155,13 +207,7 @@ function fill(status: any) {
         : 'Select an agent on the deck to enable controls.';
   byId('message').textContent =
     status.message || status.selected?.identityMessage || '';
-  for (const key of booleans) {
-    byId(key).disabled = status.setupBusy;
-    if (document.activeElement !== byId(key))
-      if (byId(key).tagName === 'SDPI-CHECKBOX')
-        (byId(key) as any).value = !!shared[key];
-      else byId(key).checked = !!shared[key];
-  }
+  fillBooleans(status.setupBusy);
   for (const name of promptNames) {
     byId(name).disabled = status.setupBusy;
     if (document.activeElement !== byId(name))
@@ -217,7 +263,9 @@ function save(key: string) {
     const patch: Record<string, unknown> =
       lastStatus?.backend === 'herdr-app'
         ? boundary.validate('herdrAppPreferencePatch', value)
-        : RexPreferences.normalize(value);
+        : lastStatus?.backend === 'mac'
+          ? boundary.validate('macPreferencePatch', value)
+          : RexPreferences.normalize(value);
     send(
       'sendToPlugin',
       { kind: 'preferences', preferences: patch },
@@ -267,6 +315,17 @@ for (const kind of [
       byId('claudeDiff').textContent = '';
     }
   });
+for (const [id, provider] of Object.entries(macProviders))
+  for (const step of ['Preview', 'Apply', 'Undo'])
+    byId(id + step).addEventListener('click', () => {
+      send(
+        'sendToPlugin',
+        { kind: 'desktopStatus' + step, provider },
+        actionContext,
+      );
+      byId(id + 'Apply').disabled = true;
+      byId(id + 'Diff').textContent = '';
+    });
 byId('useSession').addEventListener('click', () => {
   byId('herdrSocketPath').value = byId('sessions').value;
   save('herdrSocketPath');
@@ -332,6 +391,13 @@ byId('action').addEventListener('change', () =>
             option.disabled = session.verified === false;
             list.add(option);
           }
+        }
+        if (payload?.kind === 'desktopStatusPreview') {
+          const id =
+            payload.provider === 'codex' ? 'macCodexStatus' : 'macClaudeStatus';
+          byId(id + 'Diff').textContent =
+            'Before\n' + payload.before + '\nAfter\n' + payload.after;
+          byId(id + 'Apply').disabled = false;
         }
         if (payload?.kind === 'claudePreview') {
           byId('claudeDiff').textContent =

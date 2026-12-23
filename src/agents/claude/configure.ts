@@ -5,6 +5,7 @@ type Config = import('../../domain/types').Config;
 type PressContext = import('../../domain/types').PressContext;
 ('use strict');
 const { pluginDirectory } = require('../../platform/paths.ts');
+const { hookEvents } = require('../shared/desktop-status.ts');
 const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto'),
@@ -64,8 +65,20 @@ function plan(
     remove = false,
     statusline = false,
     restoreStatusLine = false,
+    /** Set to turn desktop status on or off and leave the Rex controls alone. */
+    desktop,
   }: Record<string, any> | undefined = {},
 ) {
+  const before = {
+    rex: !!saved && saved.active !== false,
+    desktop: !!saved?.desktop,
+  };
+  const after =
+    desktop === undefined
+      ? { rex: !remove, desktop: before.desktop }
+      : { rex: before.rex, desktop: desktop === true };
+  const installed: boolean = before.rex || before.desktop,
+    enabling: boolean = desktop ?? !remove;
   // Owner rule (2026-11-08): DeckShep never installs or changes a Claude
   // status line. It may only restore the recorded original (remove/restore).
   if (statusline && !remove) throw Error(STATUSLINE_REFUSED);
@@ -79,7 +92,7 @@ function plan(
       (typeof settings.hooks !== 'object' || Array.isArray(settings.hooks)))
   )
     throw Error('Invalid Claude settings');
-  if (!remove && hasPreviousPluginSetup(settings))
+  if (enabling && hasPreviousPluginSetup(settings))
     throw Error(
       'Remove Claude setup from the previous plugin before setting up DeckShep',
     );
@@ -87,18 +100,35 @@ function plan(
     c: {
       hook: string;
       status: string;
-    } = commands(dir, node),
+    } =
+      // The panel and the command line can run on different copies of Node.
+      // Adding a purpose reuses the command that is already installed.
+      installed &&
+      (desktop !== undefined || before.desktop) &&
+      saved.commands.hook.endsWith(
+        ' ' + quote(path.join(dir, 'claude-hook.js')),
+      )
+        ? saved.commands
+        : commands(dir, node),
     owned: any = saved?.commands || c;
   if (
-    !remove &&
-    saved?.active !== false &&
+    enabling &&
+    installed &&
     (owned.hook !== c.hook || owned.status !== c.status)
   )
     throw Error(
       'Integration location/runtime changed; remove the previous setup using its original path first',
     );
   result.hooks ??= {};
-  for (const event of EVENTS) {
+  const desktopEvents: string[] = hookEvents.claude;
+  const wanted = new Set([
+    ...(after.rex ? EVENTS : []),
+    ...(after.desktop ? desktopEvents : []),
+  ]);
+  for (const event of new Set([
+    ...EVENTS,
+    ...(before.desktop || after.desktop ? desktopEvents : []),
+  ])) {
     const list: any = result.hooks[event] || [];
     if (!Array.isArray(list)) throw Error('Invalid Claude hooks');
     if (
@@ -118,8 +148,16 @@ function plan(
           ? [{ ...entry, hooks }]
           : [];
     });
-    if (!remove)
-      clean.push({ hooks: [{ type: 'command', command: c.hook, timeout: 5 }] });
+    if (wanted.has(event))
+      clean.push({
+        hooks: [
+          {
+            type: 'command',
+            command: installed ? owned.hook : c.hook,
+            timeout: 5,
+          },
+        ],
+      });
     if (clean.length) result.hooks[event] = clean;
     else delete result.hooks[event];
   }
@@ -136,13 +174,13 @@ function plan(
     else delete result.statusLine;
   }
   if (
-    remove &&
+    !wanted.size &&
     !Object.keys(result.hooks).length &&
     saved?.originalHadHooks === false
   )
     delete result.hooks;
   const registry: any =
-    saved && saved.active !== false
+    saved && installed
       ? saved
       : {
           schema: 1,
@@ -156,8 +194,13 @@ function plan(
     settings: result,
     registry: {
       ...registry,
-      active: !remove,
-      statusline: !remove && !restoreStatusLine && registry.statusline === true,
+      active: after.rex,
+      statusline:
+        after.rex && !restoreStatusLine && registry.statusline === true,
+      // A new epoch disowns every status recorded under an earlier consent.
+      desktop: after.desktop
+        ? (registry.desktop ?? { epoch: crypto.randomUUID() })
+        : undefined,
     },
   };
 }
@@ -189,6 +232,8 @@ function main(args: string[] | undefined = process.argv.slice(2)) {
       '--remove',
       '--statusline',
       '--restore-statusline',
+      '--desktop',
+      '--remove-desktop',
     ]),
     values: Set<string> = new Set(['--settings', '--plugin-dir']);
   for (let i: number = 0; i < args.length; i++) {
@@ -229,7 +274,15 @@ function main(args: string[] | undefined = process.argv.slice(2)) {
   } catch {
     throw Error('Invalid Claude settings/setup record JSON');
   }
-  if (args.includes('--remove') && !saved)
+  const desktop = args.includes('--desktop')
+    ? true
+    : args.includes('--remove-desktop')
+      ? false
+      : undefined;
+  const changes = args.filter((arg) => flags.has(arg) && arg !== '--apply');
+  if (desktop !== undefined && changes.length > 1)
+    throw Error('Change desktop status on its own');
+  if ((args.includes('--remove') || desktop === false) && !saved)
     throw Error(
       'Setup record unavailable; remove only the exact DeckShep hook commands manually',
     );
@@ -241,10 +294,13 @@ function main(args: string[] | undefined = process.argv.slice(2)) {
     remove: args.includes('--remove'),
     statusline: args.includes('--statusline'),
     restoreStatusLine: args.includes('--restore-statusline'),
+    desktop,
   });
   console.log(
-    (args.includes('--remove') ? 'Remove' : 'Install') +
-      ' DeckShep Claude hooks' +
+    (args.includes('--remove') || desktop === false ? 'Remove' : 'Install') +
+      (desktop === undefined
+        ? ' DeckShep Claude hooks'
+        : ' DeckShep Claude desktop status hooks') +
       (args.includes('--restore-statusline')
         ? ' and restore your original status line'
         : '') +

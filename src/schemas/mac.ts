@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { desktopConversation } from './omarchy';
+import { desktopConversation, hookPayload, statusRecord } from './omarchy';
 
 const time = z.number().int().nonnegative().safe();
 const folder = z.string().max(4096).regex(/^\//);
@@ -25,4 +25,10 @@ export const macSchemas = {
       }),
     )
     .max(500),
+  macHook: hookPayload,
+  macStatus: statusRecord,
+  // The part of either provider's hook setup that allows desktop status.
+  macHookSetup: z.object({
+    desktop: z.object({ epoch: z.string().uuid() }).optional(),
+  }),
 };

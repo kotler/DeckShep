@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  focusOnly,
   selectionId,
-  type WindowActivity,
   type WindowAgent,
   type WindowObservation,
   type WindowProvider,
@@ -17,7 +15,7 @@ import { clean } from '../domain/labels';
 import { ownedDirectory, type readConfig } from './files';
 import { executableId, Procfs, type ClientWindow } from './proc';
 import { desktopPackages, desktopReports } from './desktop-worker';
-import { attentionCandidates } from '../domain/navigation';
+import { activityFor } from '../agents/shared/desktop-status';
 
 type Config = ReturnType<typeof readConfig>;
 type View = ReturnType<typeof parse<'omarchyCodexView'>>;
@@ -29,43 +27,6 @@ interface AppWindow {
   view?: View;
   inspectChats?: boolean;
   reports?: ReturnType<typeof desktopReports>;
-}
-function activityFor(
-  reports: AppWindow['reports'],
-  chat?: string,
-  visibleChats: string[] = [],
-): { status: WindowActivity; alert?: WindowActivity } {
-  const matches = (reports ?? []).filter((r) =>
-    chat ? r.chat === chat : !r.chat || !visibleChats.includes(r.chat),
-  );
-  if (!matches.length || (chat && matches.length !== 1))
-    return { status: focusOnly };
-  const working = matches.find(({ activity }) => activity.state === 'working');
-  const ranked = attentionCandidates(
-    matches.map(({ activity }) => ({
-      agent: activity,
-      state:
-        activity.state === 'question' || activity.state === 'approval'
-          ? 'blocked'
-          : activity.state,
-      selected: false,
-    })),
-  );
-  const first = ranked[0];
-  if (!first?.agent.attentionId)
-    return { status: (working ?? matches[0]).activity };
-  const peers = ranked.filter((item) => item.kind === first.kind);
-  const alert =
-    peers.length === 1
-      ? first.agent
-      : {
-          ...first.agent,
-          attentionId: JSON.stringify(
-            peers.map(({ agent }) => agent.attentionId),
-          ),
-        };
-  // A window can have a working conversation and another with an unread reply.
-  return { status: working?.activity ?? alert, alert };
 }
 function ownsDefaultProfile(app: AppWindow): boolean {
   const dir = path.join(

@@ -60,7 +60,7 @@ Setup happens in the key settings panel. Each app has two switches, both off by 
 - **Show chats** lets DeckShep read the chat list. It reads only the ID, title, folder, times, origin and archived flag, and saves none of them.
 - **Show status** uses the provider hooks only, with a preview, apply and undo. Codex users also trust the new entries through `/hooks` in the Codex CLI, then restart ChatGPT. `/hooks` did not work in the app, so the panel must say this, and people without the CLI may not be able to use Codex status.
 
-Desktop status extends the existing Claude and Codex hook setup, so there is one set of hooks per provider. Enabling hooks for Rex does not turn on desktop status. Existing users must reapply setup to add the missing events. The Codex setup registers only SessionStart, UserPromptSubmit and SessionEnd today.
+Desktop status extends the existing Claude and Codex hook setup, so there is one set of hooks per provider. Enabling hooks for Rex does not turn on desktop status. Turning on **Show status** adds the missing events to an existing setup and keeps its command. A setup for Rex alone still registers the same events as before.
 
 This release never asks for macOS Accessibility permission.
 
@@ -85,7 +85,7 @@ The record formats are undocumented and can change with an app update. Read them
 1. **Trial.** Throwaway code against two test chats in each signed-in app. See below.
 2. **Share the navigation controller.** Move the Omarchy roster and controller behind a source interface that both platforms use. Omarchy behavior stays the same and its existing tests pass.
 3. **Add the Mac source.** Built in `src/mac`, tested only with made-up records. Discovery, app checks, chat links and focus evidence for Codex and Claude, treated as two sources in one row. Jumps go through the existing guarded `deliver()`, with the stale-press, arming, single-use and no-retry protections. The guard pipeline allowed window focus only in the `omarchy` scope, so it needed an explicit `mac` rule.
-4. **Extend hooks and the settings panel.**
+4. **Extend hooks and the settings panel.** Built and tested with temporary files and made-up processes, but not yet with the real apps through this code. Each provider still has one hook command. Its setup record holds two separate consents, one for Rex and one for **Show status**. The panel section exists, but no Mac key opens it until step 5.
 5. **Add the profile** behind an experimental flag in source builds.
 6. **Run the release check** on a physical MK.2, then add it to the packaged profiles.
 
