@@ -113,7 +113,7 @@ test('App routing uses real request guards with separate consent, selection/Next
   assert.doesNotMatch(frame(h, 'herdr-app:0,1'), /Not verified/);
   assert.equal(app.keys.get('herdr-app:0,1').presented.action, 'agent:1');
   assert.doesNotMatch(frame(h, 'herdr-app:0,1'), /id="selected-agent"/);
-  assert.match(frame(h, 'herdr-app:0,1'), />On deck</);
+  assert.doesNotMatch(frame(h, 'herdr-app:0,1'), />On deck</);
   assert(!Object.hasOwn(app.selected(), 'pid'));
   assert(!Object.hasOwn(app.selected(), 'chatId'));
   h.tick(350);
@@ -426,7 +426,7 @@ for (const focus of [false, true]) {
     ]);
     assert.equal(app.getBank(), 1);
     assert.equal(app.selected().pane, 'p6');
-    assert.match(frame(h, 'herdr-app:0,0'), />On deck</);
+    assert.doesNotMatch(frame(h, 'herdr-app:0,0'), />On deck</);
     assert.doesNotMatch(frame(h, 'herdr-app:0,0'), /id="selected-agent"/);
     await app.refresh();
     assert.equal(app.selected().pane, 'p6');
@@ -644,6 +644,49 @@ test('a late reader cannot replace a new source with the same numeric endpoint g
   assert.equal(key.presented.conditions.name, 'New view');
   assert.equal(app.keys.get('herdr-app:1,1').presented.action, 'none');
 });
+test(
+  'source replacement releases a waiting poll and queued press before the retired reader finishes',
+  { timeout: 5000 },
+  async () => {
+    const view = observerFixture();
+    const h = harness({
+      experimentalHerdrApp: true,
+      appSelectionReader: view.reader,
+    });
+    await h.appear('herdr-app');
+    await preferences(h, { herdrAppHome: '/fixture/one' });
+    h.tick(350);
+    const app = h.controller('herdr-app');
+    const captured = app.keys.get('herdr-app:1,4').presented;
+    const release = view.pause();
+    const retired = app.refresh();
+    const press = h.profilePress('herdr-app', 1, 4);
+    try {
+      await new Promise(setImmediate);
+      view.panes.splice(2);
+      view.panes[1].name = 'Replacement';
+      await preferences(h, { herdrAppHome: '/fixture/two' });
+      await Promise.all([retired, press]);
+      const shown = app.keys.get('herdr-app:0,1').presented;
+      assert.equal(shown.endpointGeneration, captured.endpointGeneration);
+      assert.notEqual(shown.sourceId, captured.sourceId);
+      assert.equal(shown.conditions.name, 'Replacement');
+      assert.equal(app.selected().pane, 'p1');
+      release();
+      await new Promise(setImmediate);
+      assert.equal(
+        app.keys.get('herdr-app:0,1').presented.conditions.name,
+        'Replacement',
+      );
+      assert.equal(app.keys.get('herdr-app:1,4').presented.action, 'none');
+      assert.deepEqual(h.calls, []);
+    } finally {
+      release();
+      await retired;
+      await press;
+    }
+  },
+);
 test('closing an idle third agent redraws only that slot and Collapse, with zero warm-cache draws', async () => {
   const view = observerFixture();
   view.panes.splice(3);
@@ -834,7 +877,7 @@ test('helper loss disarms the old verified roster until an independent local obs
   h.tick(350);
   await h.profilePress('herdr-app', 0, 1);
   assert.equal(app.selected().pane, 'p2');
-  assert.match(frame(h, 'herdr-app:0,1'), /On deck/);
+  assert.doesNotMatch(frame(h, 'herdr-app:0,1'), /On deck/);
   assert.deepEqual(peer.inputs(), []);
 });
 test('verified Attention can finish while an optional Core count remains pending', async (t) => {
@@ -877,6 +920,27 @@ test('the tile acknowledgement reconciles its preflight App selection before rec
   assert.match(frame(h, 'herdr-app:0,2'), /id="selected-agent"/);
   await app.refresh();
   assert.equal(app.selected().pane, 'p2');
+});
+test('an acknowledged tile in another bank keeps the deck choice across identical App polls', async (t) => {
+  const { h, app, peer } = await fixture(t);
+  await preferences(h, { herdrAppFocusRequestEnabled: true });
+  h.tick(350);
+  await h.profilePress('herdr-app', 1, 1);
+  h.tick(350);
+  Object.assign(peer.status, { focused_pane: 'p3', agent: 't3' });
+  await h.profilePress('herdr-app', 0, 1);
+  assert.equal(app.getBank(), 1);
+  assert.equal(app.selected().pane, 'p7');
+  assert.doesNotMatch(frame(h, 'herdr-app:0,1'), />On deck</);
+  assert.equal(app.keys.get('herdr-app:1,0').presented.target.pane, 'p1');
+  await app.refresh();
+  assert.equal(app.getBank(), 1);
+  assert.equal(app.selected().pane, 'p7');
+  h.tick(350);
+  await h.profilePress('herdr-app', 1, 1);
+  assert.equal(app.getBank(), 0);
+  assert.match(frame(h, 'herdr-app:0,2'), /id="selected-agent"/);
+  assert.deepEqual(peer.inputs(), [{ do: 'pane.focus', args: { pane: 'p7' } }]);
 });
 for (const during of ['poll', 'preflight']) {
   test(`a verified press deadline during an outstanding ${during} shows Press again without dispatch`, async (t) => {
