@@ -110,6 +110,7 @@ node --import tsx tests/live/mac-desktop.cjs controls-on
 
 - For ChatGPT, trust the new entries with `/hooks` in the Codex CLI and restart the
   app. Claude uses them from the next message in a chat.
+- The deck then runs for an hour instead of 20 minutes.
 - The keys are the plugin's own row three. **Queue** always sends
   `Reply with exactly these words: queued message received`.
 - **Approve**, **Deny** and the options need the app in front, but a click on this page

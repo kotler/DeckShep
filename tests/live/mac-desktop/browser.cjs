@@ -65,7 +65,12 @@ async function serve(connected) {
 }
 
 async function browser(machine, providers, { say, signal, ports = {} }) {
-  const { now, wait, limit, ...rest } = { ...live, ...ports };
+  const { now, wait, limit, ...rest } = {
+    ...live,
+    // Trying row three takes longer.
+    ...(ports.answers ? { limit: 3 * live.limit } : {}),
+    ...ports,
+  };
   const deck = await openDeck(machine, providers, { now, ...rest });
   const start = now();
   const presses = [];
