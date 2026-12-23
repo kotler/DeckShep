@@ -65,8 +65,17 @@ test(
     await noticed(() => fs.writeFileSync(status, 'busy'));
     await noticed(() => fs.writeFileSync(status, 'idle'));
 
-    // A recreated folder is followed again.
-    fs.rmSync(sessions, { recursive: true });
+    // A recreated folder is followed again. Some filesystems, including ext4,
+    // give the new folder the inode number of the one just removed.
+    const { statSync } = fs,
+      { ino } = statSync(sessions);
+    t.mock.method(fs, 'statSync', (file, ...rest) => {
+      const info = statSync(file, ...rest);
+      if (file === sessions) info.ino = ino;
+      return info;
+    });
+    await noticed(() => fs.rmSync(sessions, { recursive: true }));
+    await quiet();
     fs.mkdirSync(sessions);
     watch.check();
     await noticed(() => fs.writeFileSync(status, 'busy'));

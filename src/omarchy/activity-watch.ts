@@ -41,7 +41,11 @@ export class ActivityWatch {
       if (this.#watchers.get(dir)?.inode === inode) return;
       this.#drop(dir);
       const watcher = fs.watch(dir, { persistent: false }, (_event, name) => {
-        if (name?.startsWith('desktop-')) this.check();
+        // Linux names the folder itself when it is removed or moved. Its inode
+        // number can be reused at once, so it cannot reveal a replacement.
+        const gone = name === path.basename(dir);
+        if (gone) this.#drop(dir);
+        if (gone || name?.startsWith('desktop-')) this.check();
         this.changed();
       });
       watcher.on('error', () => this.#drop(dir));
