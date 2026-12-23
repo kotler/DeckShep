@@ -189,13 +189,15 @@ function mac({ hooks = true } = {}) {
         throw Error('App unverified');
       return '';
     }
-    if (name === 'ps')
+    if (name === 'ps') {
+      f.onProcesses?.();
       return table
         .map(
           ([pid, parent, command]) =>
             `${pid} ${parent} Thu Dec 17 09:00:00 2026 ${command}\n`,
         )
         .join('');
+    }
     if (name === 'sqlite3') {
       if (/state_\d/.test(args.at(-2))) return JSON.stringify(f.threads);
       return JSON.stringify(f.saved === undefined ? [] : [{ route: f.saved }]);
@@ -660,6 +662,23 @@ test('watch reports a wrong key, a failed reading, and what it did not see', asy
   } finally {
     statusColors.working = working;
   }
+});
+
+test('Ctrl-C does not turn the reading it interrupts into a failure', async () => {
+  const f = await reported();
+  await f.hook('codex', 'A', 'PermissionRequest', { tool_name: 'shell' });
+  const stop = new AbortController();
+  f.signal = stop.signal;
+  // The terminal sends Ctrl-C to the command that is reading, too.
+  f.onWait = () => {
+    f.onProcesses = () => {
+      stop.abort();
+      throw Error('interrupted');
+    };
+  };
+  const text = await f.run('watch', 'codex');
+  assert.doesNotMatch(text, /FAIL|wrong |→/);
+  assert.match(text, /not seen/);
 });
 
 test('a run ends when a trial chat is replaced, and credits it with nothing more', async () => {

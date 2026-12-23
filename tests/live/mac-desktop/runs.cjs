@@ -107,8 +107,12 @@ async function watch(machine, providers, { say, signal, ports = {} }) {
     readings++;
     try {
       await deck.refresh();
+      // Ctrl-C also stops the commands that were reading, so that reading may
+      // have lost a status.
+      if (signal?.aborted) break;
       trouble = undefined;
     } catch (error) {
+      if (signal?.aborted) break;
       if (!(error instanceof Refusal)) throw error;
       if (error instanceof ChatGone) {
         say((gone = error.message));
