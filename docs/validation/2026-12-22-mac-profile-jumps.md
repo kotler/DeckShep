@@ -1,6 +1,7 @@
 # Mac profile jump trial, 2026-12-22
 
-The owner ran the [trial script](../../tests/poc/mac-profile/README.md) on macOS
+The owner ran a trial script, since replaced by the
+[live check](../../tests/live/README.md#mac-profile-with-the-real-desktop-apps), on macOS
 27.3 with signed-in Claude 19.56994.1 and ChatGPT 26.1218.42203. Each app had two
 test chats in the same folder. The script opened each link once and watched for
 four seconds. The owner reported which chat was showing.

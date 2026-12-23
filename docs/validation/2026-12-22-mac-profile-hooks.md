@@ -1,6 +1,7 @@
 # Mac profile hook trial, 2026-12-22
 
-The owner ran the [trial script](../../tests/poc/mac-profile/README.md) on macOS
+The owner ran a trial script, since replaced by the
+[live check](../../tests/live/README.md#mac-profile-with-the-real-desktop-apps), on macOS
 27.3 with signed-in Claude 19.56994.1 and ChatGPT 26.1218.42203, using the same
 test chats as the [jump trial](2026-12-22-mac-profile-jumps.md). The trial hooks
 were added to the user-level Claude and Codex hook files and removed afterwards.
