@@ -4,7 +4,7 @@ import {
   focusOnly,
   type WindowActivity,
   type WindowObservation,
-} from '../domain/omarchy';
+} from '../domain/window-roster';
 import { configFile, readConfig, withSettingsLock, writeOwned } from './files';
 import { readRuntimeConfig } from './executables';
 import type { Hyprland } from './hyprland';
@@ -112,6 +112,7 @@ export class WindowSource {
     apps: Awaited<ReturnType<DesktopApps['observe']>>;
   };
 
+  readonly scope = 'omarchy';
   readonly addresses = new Map<string, string>();
   constructor(
     readonly desktop: Hyprland,

@@ -15,8 +15,8 @@ Two independent axes, composed only in `src/app` (ADR 0001):
 
 Layers. `npm run deps` (`.dependency-cruiser.cjs`) enforces that domain imports
 nothing, guards import only domain, agents and terminals never import each
-other, app or plugin, and only plugin imports the Stream Deck SDK; the other
-rows are conventions:
+other, app or plugin, only plugin imports the Stream Deck SDK, and nothing outside
+`src/omarchy` and plugin imports Omarchy code; the other rows are conventions:
 
 | Layer | Holds | May import |
 | --- | --- | --- |
@@ -119,11 +119,15 @@ moves an open session but never closes the list; Attention and Next open the
 agent's session. With the preference off, only the `groupSessions` key differs
 from the flat layout.
 
-The Omarchy preview has its own controller (`src/omarchy/controller.ts`) and
-roster (`src/domain/omarchy.ts`). Keep its row 2 and faces matched to Rex. Its
+The Omarchy preview uses a shared controller (`src/app/window-controller.ts`) and
+roster (`src/domain/window-roster.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
 (Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
-`attention` may focus a window, which the guard pipeline enforces.
+`attention` may focus a window, which the guard pipeline enforces. The
+controller reaches the desktop only through its `WindowPort`, implemented by
+`src/omarchy/discovery.ts`. Another platform supplies its own port and scope, and
+`windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys
+can focus anything.
 
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still

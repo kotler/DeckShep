@@ -6,7 +6,7 @@ import { parse, validate } from '../schemas';
 import { configFile, readConfig, readOwned, writeOwned } from './files';
 import { hookEvents, providerHome } from './providers';
 import { currentExecutable, nativeImage } from './executables';
-import { windowControls, type WindowProvider } from '../domain/omarchy';
+import { windowControls, type WindowProvider } from '../domain/window-roster';
 
 export const pluginId = 'com.kotl3r.deckshep.omarchy';
 export const pluginFolder = pluginId + '.sdPlugin';

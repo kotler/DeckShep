@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { WindowProvider } from '../domain/omarchy';
+import type { WindowProvider } from '../domain/window-roster';
 import type { readConfig } from './files';
 import { parse } from '../schemas';
 

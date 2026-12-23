@@ -10,7 +10,7 @@ const { createInterface } = require('node:readline');
 const { randomUUID } = require('node:crypto');
 require('../helpers/omarchy-lock');
 const { Hyprland } = require('../../src/omarchy/hyprland');
-const { WindowController } = require('../../src/omarchy/controller');
+const { WindowController } = require('../../src/app/window-controller');
 const { WindowSource } = require('../../src/omarchy/discovery');
 const {
   Procfs,

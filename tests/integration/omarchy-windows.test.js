@@ -1,9 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { WindowController } = require('../../src/omarchy/controller');
+const { WindowController } = require('../../src/app/window-controller');
 const { discover } = require('../../src/omarchy/discovery');
 const { GuardPipeline } = require('../../src/guards/pipeline');
-const { WindowRoster } = require('../../src/domain/omarchy');
+const { WindowRoster } = require('../../src/domain/window-roster');
 
 const tag = (i) => 'deckshep-' + String(i).padStart(32, '0');
 function client(id, pid = 30, xdgTag = '') {
@@ -49,6 +49,7 @@ function fixture() {
   };
   let clock = 0;
   const source = {
+    scope: 'omarchy',
     revision: 0,
     generation: 1,
     instance: 'test1',

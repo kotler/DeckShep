@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { WindowProvider } from '../domain/omarchy';
+import type { WindowProvider } from '../domain/window-roster';
 import { executableId, providerImage, type Procfs } from './proc';
 import {
   ownedDirectory,

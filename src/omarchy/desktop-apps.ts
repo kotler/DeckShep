@@ -9,7 +9,7 @@ import {
   type WindowObservation,
   type WindowProvider,
   type WindowRef,
-} from '../domain/omarchy';
+} from '../domain/window-roster';
 import { exec } from '../platform/exec';
 import { parse } from '../schemas';
 import { desktopConversation } from '../schemas/omarchy';

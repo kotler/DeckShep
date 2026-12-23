@@ -9,7 +9,7 @@ const { randomUUID } = require('node:crypto');
 require('../helpers/omarchy-lock');
 const { DesktopApps } = require('../../src/omarchy/desktop-apps');
 const { WindowSource } = require('../../src/omarchy/discovery');
-const { WindowController } = require('../../src/omarchy/controller');
+const { WindowController } = require('../../src/app/window-controller');
 const {
   configFile,
   readConfig,

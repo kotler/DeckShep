@@ -3,7 +3,7 @@ import path from 'node:path';
 import net from 'node:net';
 import { parse } from '../schemas';
 import { instanceId, stableId, threadReference } from '../schemas/omarchy';
-import type { WindowRef } from '../domain/omarchy';
+import type { WindowRef } from '../domain/window-roster';
 import { exec } from '../platform/exec';
 import { ownedDirectory } from './files';
 

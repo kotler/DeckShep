@@ -25,6 +25,12 @@ module.exports = {
       to: { path: '^src/(agents|app|plugin)/' },
     },
     {
+      name: 'omarchy-stays-in-its-folder',
+      severity: 'error',
+      from: { path: '^src/(?!(omarchy|plugin)/)' },
+      to: { path: '^src/omarchy/' },
+    },
+    {
       name: 'sdk-only-in-plugin',
       severity: 'error',
       from: { path: '^src/(?!plugin/)' },

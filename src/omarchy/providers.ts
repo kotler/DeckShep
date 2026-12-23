@@ -25,7 +25,7 @@ import {
   focusOnly,
   type WindowActivity,
   type WindowProvider,
-} from '../domain/omarchy';
+} from '../domain/window-roster';
 import { DaemonRpc } from '../agents/codex/daemon';
 import { managedCodexImage } from './codex-image';
 import { readRuntimeConfig } from './executables';
