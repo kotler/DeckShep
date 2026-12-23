@@ -38,6 +38,10 @@ const file = z
   .string()
   .max(4096)
   .regex(/^\/[^\x00-\x1f\x7f]*$/);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const requestKind = z.enum(['permission', 'question']);
+/** The most tool calls one record holds. Records stay under 4096 bytes. */
+export const maxToolCalls = 12;
 const settings = z.object({
   executable: file,
   hooks: file,
@@ -116,24 +120,29 @@ export const omarchySchemas = {
         chat: desktopConversation.claude.optional(),
         activity: z.enum(['ready', 'working']).optional(),
         asyncQuestion: z.literal(true).optional(),
-        tool: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
+        tool: digest.optional(),
+        // Claude's unfinished tool calls. A call without an ID never finishes.
+        calls: z
+          .array(
+            z.object({
+              id: digest.optional(),
+              name: digest,
+              asked: requestKind.optional(),
+            }),
+          )
+          .max(maxToolCalls)
           .optional(),
       })
       .optional(),
     request: uuid.nullable(),
-    kind: z.enum(['permission', 'question']).nullable(),
+    kind: requestKind.nullable(),
     revision: uuid.optional(),
     completion: z.enum(['done', 'error']).optional(),
     // A Codex CLI without the shared daemon reports only through its hooks.
     standalone: z
       .object({
         activity: z.enum(['ready', 'working']).optional(),
-        tool: z
-          .string()
-          .regex(/^[a-f0-9]{64}$/)
-          .optional(),
+        tool: digest.optional(),
       })
       .optional(),
   }),

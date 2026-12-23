@@ -12,6 +12,7 @@ import {
   readConfig,
 } from './files';
 import { parse } from '../schemas';
+import { maxToolCalls } from '../schemas/omarchy';
 
 export const desktopPackages = {
   codex: '/usr/lib/chatgpt/ChatGPT',
@@ -151,6 +152,12 @@ interface DesktopReport {
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };
 }
+const toolResults = [
+  'PostToolUse',
+  'PostToolUseFailure',
+  'PermissionDenied',
+  'PostToolBatch',
+];
 /** What an event without a request or completion changes, if anything. */
 export function nextActivity(
   prior:
@@ -168,11 +175,7 @@ export function nextActivity(
   // SessionStart can also mean resume or compaction during an existing turn.
   if (name === 'SessionStart' && prior) return;
   const toolStart = name === 'PreToolUse';
-  const toolResult = [
-    'PostToolUse',
-    'PostToolUseFailure',
-    'PermissionDenied',
-  ].includes(name);
+  const toolResult = toolResults.includes(name);
   // A parallel tool cannot resolve another tool's request. Returning an
   // async question tool only posts the question, even for a matching ID.
   if (
@@ -186,10 +189,87 @@ export function nextActivity(
     return;
   return name === 'SessionStart' || name === 'Interrupt' ? 'ready' : 'working';
 }
+type DesktopRecord = ReturnType<typeof parse<'omarchyRequest'>>;
+type ToolCall = NonNullable<
+  NonNullable<DesktopRecord['desktop']>['calls']
+>[number];
+/** Claude's permission request names its tool but not the call. Every
+ * unfinished call of that tool may own it, so all of them have to finish
+ * before the request clears. A blocked or refused call sends no result. It
+ * lasts until its batch ends, which is when Claude has resolved every call. */
+function claudeReport(
+  prior: DesktopRecord | undefined,
+  event: DesktopRecord,
+  name: string,
+  toolName: string | undefined,
+): DesktopRecord | undefined {
+  if (event.completion) return event;
+  const calls = prior?.desktop?.calls ?? [];
+  const id = event.desktop?.tool;
+  const withCalls = (record: DesktopRecord, next: ToolCall[]) => ({
+    ...record,
+    desktop: record.desktop && { ...record.desktop, calls: next },
+  });
+  const add = (call: ToolCall) => [...calls.slice(0, maxToolCalls - 1), call];
+  const { kind: asked } = event;
+  if (asked && toolName) {
+    if (name === 'PreToolUse')
+      return withCalls(event, add({ id, name: toolName, asked }));
+    // The question tool already raised this question.
+    if (asked === 'question' && prior?.kind === 'question') return;
+    const owns = (call: ToolCall) =>
+      id ? call.id === id : call.name === toolName;
+    return withCalls(
+      event,
+      calls.some(owns)
+        ? calls.map((call) => (owns(call) ? { ...call, asked } : call))
+        : add({ id, name: toolName, asked }),
+    );
+  }
+  if (asked) return event;
+  const started = name === 'PreToolUse';
+  const batch = name === 'PostToolBatch';
+  const finished = !batch && toolResults.includes(name);
+  let left: ToolCall[] = [];
+  if (started && toolName)
+    // A call beyond the limit loses its ID, so its request cannot clear early.
+    left = add({
+      id: calls.length < maxToolCalls ? id : undefined,
+      name: toolName,
+    });
+  else if (started || finished)
+    left = calls.filter((call) => !id || call.id !== id);
+  if (prior?.kind && (started || finished)) {
+    const answered =
+      finished && calls.some((call) => call.asked && call.id && call.id === id);
+    const waiting = left.flatMap((call) => call.asked ?? []);
+    if (!answered || waiting.includes(prior.kind))
+      return withCalls(prior, left);
+    // The other kind was hidden behind this one, so it alerts as a new request.
+    if (waiting.length)
+      return withCalls(
+        { ...event, kind: waiting[0], request: event.revision ?? null },
+        left,
+      );
+  }
+  const activity = nextActivity(
+    prior && { ...prior.desktop, ...prior, kind: null },
+    name,
+    undefined,
+  );
+  return (
+    activity &&
+    event.desktop && {
+      ...event,
+      desktop: { ...event.desktop, activity, calls: left },
+    }
+  );
+}
 export function writeDesktopReport(
-  event: ReturnType<typeof parse<'omarchyRequest'>>,
+  event: DesktopRecord,
   name: string,
   proc: Procfs,
+  toolName?: string,
 ) {
   const owner = event.desktop;
   if (!owner) return;
@@ -211,7 +291,8 @@ export function writeDesktopReport(
       fs.rmSync(file, { force: true });
       return;
     }
-    if (event.kind || event.completion) {
+    const codex = event.provider === 'codex';
+    if (codex && (event.kind || event.completion)) {
       writeOwned(file, event);
       return;
     }
@@ -220,7 +301,14 @@ export function writeDesktopReport(
       const stored = parse('omarchyRequest', readOwned(file, true, 4096));
       if (stored.epoch === event.epoch) prior = stored;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      // An unreadable Claude record is replaced, or it would block every event.
+      if (codex && (error as NodeJS.ErrnoException).code !== 'ENOENT')
+        throw error;
+    }
+    if (!codex) {
+      const next = claudeReport(prior, event, name, toolName);
+      if (next) writeOwned(file, next);
+      return;
     }
     const activity = nextActivity(
       prior && { ...prior.desktop, ...prior },

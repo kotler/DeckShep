@@ -22,6 +22,10 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Omarchy preview: a Claude question shows Asking instead of Approve, an approved
+  request in the Claude desktop app returns to Working when its tool finishes,
+  and a denied request clears when the turn ends or continues. Run `enable claude`
+  again to register the new Interrupt and PostToolBatch hooks.
 - Omarchy preview: the Claude desktop app shows its activity again. Claude Code
   2.1.354 starts its worker through a helper that DeckShep did not recognize.
 - Omarchy preview: Codex terminals that run without the shared daemon show their

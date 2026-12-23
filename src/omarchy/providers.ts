@@ -55,9 +55,11 @@ export const hookEvents = {
     'PermissionRequest',
     'PostToolUse',
     'PostToolUseFailure',
+    'PostToolBatch',
     'PermissionDenied',
     'Stop',
     'StopFailure',
+    'Interrupt',
     'SessionEnd',
   ],
 };
@@ -70,10 +72,13 @@ function record(provider: WindowProvider, session: string): RecordData {
     readOwned(recordFile(provider, session), true, 4096),
   );
 }
-const toolDigest = (input: { tool_use_id?: string }) =>
-  input.tool_use_id
-    ? createHash('sha256').update(input.tool_use_id).digest('hex')
-    : undefined;
+const digest = (value: string | undefined) =>
+  value ? createHash('sha256').update(value).digest('hex') : undefined;
+const questionTools = [
+  'AskUserQuestion',
+  'request_user_input',
+  'RequestUserInput',
+];
 /** One Codex process shows one conversation, the last one it started. */
 function writeStandaloneReport(
   event: RecordData,
@@ -81,7 +86,7 @@ function writeStandaloneReport(
   proc: Procfs,
 ): void {
   const { hook_event_name: name } = input,
-    tool = toolDigest(input);
+    tool = digest(input.tool_use_id);
   withOwnedLock(path.join(runtimeDir(), 'events.lock'), () => {
     if (
       readConfig().codex?.epoch !== event.epoch ||
@@ -190,18 +195,14 @@ export function recordHook(
         'request_user_input_async',
         'functions.request_user_input_async',
       ].includes(input.tool_name ?? '');
-    const kind =
-      input.hook_event_name === 'PermissionRequest'
-        ? 'permission'
-        : asyncQuestion ||
-            (input.hook_event_name === 'PreToolUse' &&
-              [
-                'AskUserQuestion',
-                'request_user_input',
-                'RequestUserInput',
-              ].includes(input.tool_name ?? ''))
-          ? 'question'
-          : null;
+    const permission = input.hook_event_name === 'PermissionRequest';
+    // Claude also requests permission to run its question tool.
+    const question =
+      asyncQuestion ||
+      ((input.hook_event_name === 'PreToolUse' ||
+        (permission && provider === 'claude')) &&
+        questionTools.includes(input.tool_name ?? ''));
+    const kind = question ? 'question' : permission ? 'permission' : null;
     const revision = randomUUID();
     const value: RecordData = {
       provider,
@@ -213,7 +214,7 @@ export function recordHook(
         ...desktop,
         chat: hostChat,
         asyncQuestion: asyncQuestion || undefined,
-        tool: toolDigest(input),
+        tool: digest(input.tool_use_id),
       },
       kind,
       request: kind ? revision : null,
@@ -225,7 +226,13 @@ export function recordHook(
             ? 'error'
             : undefined,
     };
-    if (desktop) return writeDesktopReport(value, input.hook_event_name, proc);
+    if (desktop)
+      return writeDesktopReport(
+        value,
+        input.hook_event_name,
+        proc,
+        digest(input.tool_name),
+      );
     if (provider === 'codex' && !proc.args(parent).includes('app-server'))
       return writeStandaloneReport(value, input, proc);
     const file = recordFile(provider, input.session_id);
