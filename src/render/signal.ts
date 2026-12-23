@@ -1,4 +1,5 @@
 import { textWidth } from './metrics';
+import { TITLE_TEXT } from './title';
 type AgentSnapshot = import('../domain/types').AgentSnapshot;
 type Config = import('../domain/types').Config;
 type PressContext = import('../domain/types').PressContext;
@@ -74,6 +75,7 @@ interface SignalInput {
   claudeMark: string;
   busyRing?: string;
   modeCaption?: 'Deck only';
+  longTitle?: boolean;
   appNavigation?: boolean;
   classic?: boolean;
   legacyPaths: Record<string, string>;
@@ -275,6 +277,7 @@ function signalSvg({
   legacyPaths,
   busyRing = '',
   modeCaption,
+  longTitle = false,
   appNavigation = false,
   classic = false,
 }: SignalInput) {
@@ -294,9 +297,10 @@ function signalSvg({
         : '';
   const captions: Caption[] =
       agent || textOnly
-        ? lines
-            .slice(0, 3)
-            .map((text: string, i: number) => ({ text, lead: i === 0 }))
+        ? lines.slice(0, 3).map((text: string, i: number) => ({
+            text,
+            lead: i === 0 || (longTitle && i === 1),
+          }))
         : wrapCaptions(lines),
     visible: string[] = captions.map((caption: Caption) => caption.text),
     scale: 1.4 | 1.7 = visible.length === 3 ? 1.4 : 1.7;
@@ -335,7 +339,7 @@ function signalSvg({
         : empty
           ? 24
           : agent
-            ? i === 0
+            ? captions[i].lead
               ? 26
               : i === 2 && stateRow
                 ? 24
@@ -354,7 +358,11 @@ function signalSvg({
         nominal,
         maxWidth,
         bold,
-        agent && !empty && !stateRow ? 12 : MIN_TEXT,
+        agent && !empty && !stateRow
+          ? 12
+          : longTitle && i < 2
+            ? TITLE_TEXT
+            : MIN_TEXT,
       );
       // Native key renderers can ignore textLength; a bounded font size keeps
       // long captions such as Permissions inside the same text area.

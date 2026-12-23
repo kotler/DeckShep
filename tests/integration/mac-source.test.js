@@ -8,6 +8,7 @@ const { ClaudeChats } = require('../../src/mac/claude-chats');
 const { CodexChats } = require('../../src/mac/codex-chats');
 const { LaunchServices } = require('../../src/mac/system');
 const { MacSource } = require('../../src/mac/source');
+const { exec } = require('../../src/platform/exec');
 const { WindowController } = require('../../src/app/window-controller');
 
 const HOUR = 3600e3,
@@ -156,10 +157,78 @@ test(
       ['Named', 'folder1', 'Handoff', 'Old app'],
     );
     assert.equal(list.chats[0].activeAt, NOW);
-    assert.equal(list.shown, null);
+    assert.equal(list.shown, undefined);
     assert.doesNotMatch(JSON.stringify(list), /private/);
   },
 );
+
+test(
+  'Codex names the chat on screen, or says that it cannot tell',
+  { skip: !fs.existsSync(sqlite) && 'needs sqlite3' },
+  async () => {
+    database(5, [{}]);
+    const file = path.join(root, '.codex-global-state.sqlite');
+    const save = (...values) => {
+      fs.rmSync(file, { force: true });
+      execFileSync(sqlite, [
+        '-batch',
+        '-init',
+        '/dev/null',
+        file,
+        'create table settings (scope, key, value);' +
+          ["('global', 'prompt-history', '\"private\"')"]
+            .concat(
+              values.map(
+                (value, n) =>
+                  `('owner${n}', 'desktop-last-route-v1', '${value}')`,
+              ),
+            )
+            .map((row) => `insert into settings values ${row};`)
+            .join(''),
+      ]);
+    };
+    const queries = [];
+    const chats = new CodexChats(root, (file, args, options) => {
+      queries.push(args.at(-1));
+      return exec(file, args, options);
+    });
+    const shown = async () => (await chats.list()).shown;
+    const route = (value) => JSON.stringify({ route: value, row: {} });
+    assert.equal(await shown(), undefined, 'no settings');
+    save(route('/local/' + thread(1)));
+    assert.equal(await shown(), thread(1));
+    const before = queries.length;
+    assert.equal(await shown(), thread(1));
+    assert.equal(queries.length, before + 1, 'only the list is read again');
+    save(JSON.stringify('/local/' + thread(2) + '?tab=diff'));
+    assert.equal(await shown(), thread(2));
+    save(route('/settings'));
+    assert.equal(await shown(), null);
+    for (const values of [
+      [],
+      ['not json'],
+      [route(5)],
+      [route('/local/' + thread(1)), route('/local/' + thread(2))],
+    ]) {
+      save(...values);
+      assert.equal(await shown(), undefined, JSON.stringify(values));
+    }
+  },
+);
+
+test('a chat on screen that could not be read once is read again', async () => {
+  for (const name of ['state_5.sqlite', '.codex-global-state.sqlite'])
+    fs.writeFileSync(path.join(root, name), '');
+  let busy = true;
+  const chats = new CodexChats(root, async (_, args) => {
+    if (!args.at(-1).includes('settings')) return '[]';
+    if (busy) throw Error('database is locked');
+    return JSON.stringify([{ route: '/local/' + thread(1) }]);
+  });
+  assert.equal((await chats.list()).shown, undefined);
+  busy = false;
+  assert.equal((await chats.list()).shown, thread(1));
+});
 
 test('Codex records that are missing or in a new format are refused', async () => {
   const answer = (output) => new CodexChats(root, async () => output).list();
@@ -293,7 +362,8 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
       codex: {
         chats: [chat(thread(1), 'Gamma', 2), chat(thread(2), 'Delta', 4)],
-        shown: null,
+        // As when ChatGPT's settings cannot be read.
+        shown: undefined,
       },
     },
     /** What the app does with a link. The test decides how it reports it. */
@@ -313,6 +383,7 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
     },
     beforeApps() {},
     reports: {},
+    heard: [],
     /** What one chat's hooks last said. */
     report(provider, chat, state, attentionId) {
       f.reports[provider] = [
@@ -354,7 +425,10 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
       },
     },
     { claude: reader('claude'), codex: reader('codex') },
-    { reports: async ({ provider }) => f.reports[provider] ?? [] },
+    {
+      reports: async ({ provider }) => f.reports[provider] ?? [],
+      heard: (provider) => f.heard.includes(provider),
+    },
     () => NOW,
   );
   f.source.confirmWithin = 400;
@@ -381,6 +455,14 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
   f.text = (k) =>
     [...frames.get(k).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
   f.titles = () => [0, 1, 2, 3, 4].map((k) => f.text(k)[0]);
+  /** The title of the one key with the selection dot. */
+  f.dot = () => {
+    const keys = [0, 1, 2, 3, 4].filter((k) =>
+      frames.get(k).includes('selected-agent'),
+    );
+    assert.ok(keys.length <= 1, 'more than one dot');
+    return keys.length ? f.text(keys[0])[0] : undefined;
+  };
   f.selected = () => f.app.roster.at(f.app.roster.snapshot.active)?.project;
   return f;
 }
@@ -485,31 +567,190 @@ test('the chat Claude last reported is opened again, as another view may cover i
   assert.equal(f.text(0)[0], 'Alpha');
 });
 
-test('a Codex jump says it was requested, sets no dot, and Next continues from it', async () => {
+test('a Codex jump looks like a Claude one, and the one dot moves to its chat', async () => {
   const f = deck();
+  f.front('claude');
   await f.app.refresh();
+  assert.equal(f.dot(), 'Alpha');
   await f.tap(1);
   assert.deepEqual(f.opened, [codexLink(1)]);
-  assert.deepEqual(f.text(1).slice(0, 2), ['Chat', 'requested']);
-  assert.equal(f.selected(), undefined);
-  f.wait(1300);
-  // Already in front, so only the request itself can be reported.
+  assert.deepEqual(f.text(1).slice(0, 2), ['Gamma', 'Codex app']);
+  assert.equal(f.dot(), 'Gamma');
+  // ChatGPT is already in front now.
   await f.tap(3);
-  assert.deepEqual(f.text(3).slice(0, 2), ['Chat', 'requested']);
+  assert.equal(f.dot(), 'Delta');
+  // It stays there behind any other app, and Next continues from it.
+  f.front(null);
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Delta');
   await f.tap(1);
   await f.tap(5);
   assert.deepEqual(f.opened.slice(-2), [codexLink(1), claudeLink('local_b')]);
-  assert.equal(f.selected(), 'Beta');
+  assert.equal(f.dot(), 'Beta');
   await f.tap(5);
   assert.equal(f.opened.at(-1), codexLink(2));
 });
 
-test('a Codex jump that never brings the app forward is not reported as requested', async () => {
+test('the dot and Done follow the Codex chat on screen, as they do for Claude', async () => {
+  const f = deck();
+  const show = (n) =>
+    (f.lists.codex = { ...f.lists.codex, shown: n && thread(n) });
+  const state = (k) => f.text(k)[2];
+  const wait = async (ms) => {
+    for (let n = 0; n < ms; n += 1000) {
+      f.wait(1000);
+      await f.app.refresh();
+    }
+  };
+  show(1);
+  f.front('codex');
+  f.report('codex', thread(2), 'done', 'reply-1');
+  await wait(4000);
+  assert.equal(f.dot(), 'Gamma');
+  assert.equal(state(3), 'Done', 'another chat was on screen');
+  // The user clicks the chat inside ChatGPT, without sending anything.
+  show(2);
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Delta');
+  assert.equal(state(3), 'Done', 'cleared before it could be seen');
+  await wait(3000);
+  assert.equal(state(3), 'Ready');
+  // A reply that arrives while its chat is on screen clears too, but not
+  // while another app covers it.
+  f.front(null);
+  f.report('codex', thread(2), 'done', 'reply-2');
+  await wait(4000);
+  assert.equal(f.dot(), 'Delta');
+  assert.equal(state(3), 'Done');
+  f.front('codex');
+  await wait(3000);
+  assert.equal(state(3), 'Ready');
+});
+
+test('a Codex jump waits for ChatGPT to show the chat, when it says which', async () => {
+  for (const [shown, first] of [
+    [thread(2), 'Delta'],
+    [thread(1), 'Focus'],
+    [null, 'Focus'],
+  ]) {
+    const f = deck();
+    f.lists.codex = { ...f.lists.codex, shown: thread(1) };
+    await f.app.refresh();
+    f.onOpen = () => {
+      f.front('codex');
+      setTimeout(() => {
+        f.lists.codex = { ...f.lists.codex, shown };
+      }, 100);
+    };
+    await f.tap(3);
+    assert.deepEqual(f.opened, [codexLink(2)]);
+    assert.equal(f.text(3)[0], first, String(shown));
+  }
+});
+
+test('bringing ChatGPT forward moves the dot to the Codex chat used last', async () => {
+  const f = deck();
+  f.front('claude');
+  await f.app.refresh();
+  const { chats } = f.lists.codex;
+  const show = async (front) => {
+    f.front(front);
+    await f.app.refresh();
+    return f.dot();
+  };
+  // Nothing was opened from the deck yet: Gamma had the newest message.
+  assert.equal(await show('codex'), 'Gamma');
+  assert.equal(await show(null), 'Gamma', 'it stays behind another app');
+  assert.equal(await show('claude'), 'Alpha');
+  // A chat opened from the deck is newer than any message.
+  await f.tap(3);
+  assert.equal(await show('claude'), 'Alpha');
+  assert.equal(await show('codex'), 'Delta');
+  // A message sent after that says which chat is on screen now.
+  chats[0].activeAt = NOW + 1;
+  assert.equal(await show('codex'), 'Gamma');
+  // A chat that lost its key cannot have the dot.
+  chats[0].activeAt = NOW - 1;
+  assert.equal(await show('codex'), 'Delta');
+  const [delta] = chats.splice(1, 1);
+  assert.equal(await show('codex'), 'Gamma');
+  chats.splice(0, 1, delta);
+  assert.equal(await show('codex'), 'Delta');
+  f.lists.codex.chats = [];
+  await f.tap(7);
+  assert.equal(await show('codex'), 'Codex app');
+});
+
+test('a Codex reply is not seen just because ChatGPT comes forward', async () => {
+  const f = deck();
+  f.report('codex', thread(1), 'done', 'reply-1');
+  f.front('codex');
+  await f.app.refresh();
+  assert.equal(f.dot(), 'Gamma');
+  for (let n = 0; n < 4; n++) {
+    f.wait(1500);
+    await f.app.refresh();
+  }
+  assert.equal(f.text(1)[2], 'Done');
+});
+
+test('both apps show the busy ring while a chat takes time to open', async () => {
+  for (const key of [1, 2]) {
+    const f = deck();
+    await f.app.refresh();
+    const arrive = f.onOpen;
+    let opened;
+    f.onOpen = (...link) => (opened = link);
+    const before = f.frames.get(key);
+    const press = f.tap(key);
+    while (!opened) await new Promise((resolve) => setImmediate(resolve));
+    f.wait(250);
+    f.app.animate();
+    assert.match(f.frames.get(key), /busy-ring/);
+    assert.equal(f.dot(), 'Alpha', 'the dot moved too early');
+    arrive(...opened);
+    await press;
+    assert.doesNotMatch(f.frames.get(key), /busy-ring/);
+    assert.notEqual(f.frames.get(key), before);
+  }
+});
+
+test('an app key has the dot when its app is in front, or its chat had it last', async () => {
+  const f = deck();
+  f.settings.groupByApp = true;
+  f.front('claude');
+  await f.app.refresh();
+  const dotted = () =>
+    [0, 1].map((k) => f.frames.get(k).includes('selected-agent'));
+  assert.deepEqual(dotted(), [true, false]);
+  f.front(null);
+  await f.app.refresh();
+  assert.deepEqual(dotted(), [true, false]);
+  f.front('codex');
+  await f.app.refresh();
+  assert.deepEqual(dotted(), [false, true]);
+});
+
+test('a Codex jump that never brings the app forward is reported, and keeps the dot', async () => {
   const f = deck();
   await f.app.refresh();
   f.onOpen = () => {};
   await f.tap(1);
   assert.deepEqual(f.text(1).slice(0, 2), ['Focus', 'unknown']);
+  assert.equal(f.dot(), 'Alpha');
+});
+
+test('a chat that has said nothing is Ready, once its app has reported', async () => {
+  const f = deck();
+  await f.app.refresh();
+  assert.deepEqual(f.text(0), ['Alpha', 'Claude app', 'No status']);
+  f.heard = ['claude'];
+  f.report('claude', 'local_b', 'working');
+  await f.app.refresh();
+  assert.equal(f.text(0)[2], 'Ready');
+  assert.equal(f.text(2)[2], 'Working');
+  // Codex's hooks may still be waiting to be trusted.
+  assert.equal(f.text(1)[2], 'No status');
 });
 
 test('nothing opens when the chat or desktop changes during a press', async () => {

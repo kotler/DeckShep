@@ -13,7 +13,7 @@ async function deck({ appear = true } = {}) {
     setups: [],
     enabled: { claude: false, codex: false },
     front: null,
-    shown: 'local_a',
+    shown: { claude: 'local_a', codex: uuid(1) },
     reports: {},
   };
   const chats = {
@@ -23,6 +23,7 @@ async function deck({ appear = true } = {}) {
     ],
     codex: [{ id: uuid(1), label: 'Gamma', activeAt: now - 3 }],
   };
+  f.chats = chats;
   const setup = (provider) => ({
     enabled: () => f.enabled[provider],
     preview: (enable) => {
@@ -51,9 +52,10 @@ async function deck({ appear = true } = {}) {
             })),
           open: async (app, link) => {
             f.opened.push(link ?? app.path);
+            if (f.stuck) return;
             f.front = app.provider;
-            if (app.provider === 'claude' && link)
-              f.shown = link.split('session=')[1];
+            if (link)
+              f.shown[app.provider] = link.split(/session=|threads\//)[1];
           },
         },
         Object.fromEntries(
@@ -64,13 +66,16 @@ async function deck({ appear = true } = {}) {
                 f.lists[provider]++;
                 return {
                   chats: chats[provider],
-                  shown: provider === 'claude' ? f.shown : null,
+                  shown: f.shown[provider],
                 };
               },
             },
           ]),
         ),
-        { reports: async ({ provider }) => f.reports[provider] ?? [] },
+        {
+          reports: async ({ provider }) => f.reports[provider] ?? [],
+          heard: () => false,
+        },
         () => now,
       )),
     setup: { claude: setup('claude'), codex: setup('codex') },
@@ -206,7 +211,7 @@ test('Mac keys open the exact chat and send nothing to Rex', async () => {
   assert.equal(f.opened.length, 1);
 });
 
-test('the Claude dot stays on its last shown chat behind another app', async () => {
+test('the dot follows whichever app comes forward, and stays when neither is in front', async () => {
   const f = await deck();
   f.front = 'claude';
   await f.save(both);
@@ -214,9 +219,13 @@ test('the Claude dot stays on its last shown chat behind another app', async () 
     [0, 1, 2].filter((k) => f.svg(k).includes('selected-agent'));
   const alpha = [0, 1, 2].find((k) => f.text(k)[0] === 'Alpha');
   assert.deepEqual(dotted(), [alpha]);
-  f.front = 'codex';
+  f.front = null;
   await f.settle();
   assert.deepEqual(dotted(), [alpha]);
+  f.front = 'codex';
+  await f.settle();
+  assert.equal(dotted().length, 1);
+  assert.notDeepEqual(dotted(), [alpha]);
 });
 
 test('grouping from the deck is saved, and settings of other profiles stay', async () => {
@@ -304,4 +313,36 @@ test('a key that moves from Rex to Mac belongs to one profile only', async () =>
   assert.equal(f.h.controller('mac').keys.size, 14);
   await f.tap(0);
   assert.deepEqual(f.opened, []);
+});
+
+test('a long chat title takes two lines, and chats without a status say so', async () => {
+  const f = await deck();
+  f.chats.claude[0].label = 'DeckShep trial A';
+  f.chats.claude[1].label = 'DeckShep trial B';
+  await f.save({ macShowClaudeChats: true });
+  const keys = [0, 1, 2].map((k) => f.text(k));
+  assert.deepEqual(keys.sort(), [
+    ['Codex app', 'Desktop', 'Window'],
+    ['DeckShep', 'trial A', 'No status'],
+    ['DeckShep', 'trial B', 'No status'],
+  ]);
+  const a = [0, 1, 2].find((k) => f.text(k)[1] === 'trial A');
+  assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 3);
+  // A notice replaces the title, in the usual style.
+  f.chats.codex[0].label = 'Fix login redirect loop';
+  await f.save({ macShowCodexChats: true });
+  const codex = [0, 1, 2].find((k) => f.text(k)[0] === 'Fix login');
+  f.stuck = true;
+  f.source.confirmWithin = 1;
+  await f.tap(codex);
+  // The press waits for ChatGPT to come forward before it gives up.
+  for (let n = 0; n < 50 && f.text(codex)[0] !== 'Focus'; n++)
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(f.text(codex).slice(0, 2), ['Focus', 'unknown']);
+  assert.match(f.svg(codex), /font-weight="normal"[^>]*>unknown/);
+  // A title that fits keeps the app's name in the lighter style.
+  f.chats.claude[0].label = 'Alpha';
+  await f.settle();
+  assert.deepEqual(f.text(a), ['Alpha', 'Claude app', 'No status']);
+  assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 2);
 });

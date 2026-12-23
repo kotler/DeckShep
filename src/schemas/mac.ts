@@ -25,6 +25,7 @@ export const macSchemas = {
       }),
     )
     .max(500),
+  macCodexRoute: z.array(z.object({ route: z.string().max(4096) })).length(1),
   macHook: hookPayload,
   macStatus: statusRecord,
   // The part of either provider's hook setup that allows desktop status.

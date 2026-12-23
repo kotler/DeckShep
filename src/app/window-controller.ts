@@ -19,6 +19,7 @@ import {
   type WindowObservation,
 } from '../domain/window-roster';
 import { textWidth } from '../render/metrics';
+import { titleLines } from '../render/title';
 import { createFrameCache } from '../render/frame';
 import { CompletionDisplay } from '../render/completion';
 import { attentionFaces, statusColors, type KeySpec } from '../render/spec';
@@ -48,8 +49,10 @@ export interface WindowPort {
   /** The active chat is the app's last report, which another of its views may
    * cover, so a press opens that chat again. */
   readonly reopens?: boolean;
-  /** The dot stays on the app's last shown chat while another app is in front. */
+  /** One dot, on the chat shown or opened last, whatever is in front now. */
   readonly keepsDot?: boolean;
+  /** A long chat title takes the app's line too: the logo names the app. */
+  readonly longTitles?: boolean;
 }
 interface Intent {
   action: string;
@@ -113,10 +116,11 @@ function keyCaption(value: string, size = 22, bold = false): string {
     base.pop();
   return base.join('') + suffix;
 }
+const appName = (agent: WindowAgent) => providerNames[agent.provider] + ' app';
 /** Title, folder and status, as on a Rex agent key. */
 function agentLines(agent: WindowAgent, caption: string): string[] {
   const name = providerNames[agent.provider],
-    app = name + ' app';
+    app = appName(agent);
   const unknown = agent.surface === 'app' ? 'Window' : 'Focus only';
   const [title, detail] =
     agent.surface === 'app'
@@ -141,6 +145,7 @@ export class WindowController {
     setTimeout: (fire, ms) => setTimeout(fire, ms),
     clearTimeout: (handle) => clearTimeout(handle as NodeJS.Timeout),
   });
+  #titles = { key: '', lines: new Map<string, string[]>() };
   #appearance = 0;
   #generation = -1;
   #online = false;
@@ -256,7 +261,7 @@ export class WindowController {
       appAlerts: next.appAlerts?.map(displayed),
     });
     // Like Rex: focusing an agent turns the row to it once.
-    const focused = r.at(next.active)?.id ?? null;
+    const focused = r.focused?.id ?? null;
     if (focused && (regrouped || focused !== this.#followed))
       r.reveal(focused, false);
     this.#followed = focused;
@@ -348,6 +353,15 @@ export class WindowController {
       enabled: this.animated(),
     });
   }
+  /** The chat that has the selection dot. */
+  private get dot() {
+    const r = this.roster;
+    const active = r.at(this.#active);
+    if (active || !this.source.keepsDot) return active;
+    const slot = (id: string | null) => r.slots.find((s) => s.id === id);
+    const [reported = null] = r.snapshot?.displayed?.values() ?? [];
+    return slot(r.lastAgent) ?? slot(reported);
+  }
   /** One key of row 1: an agent, or an app while the row lists apps. */
   private tile(position: number) {
     const r = this.roster,
@@ -377,6 +391,10 @@ export class WindowController {
         face: { icon: 'empty', lines: [caption], state } as Partial<KeySpec>,
       };
     }
+    const title =
+      !group && this.source.longTitles && agent.surface === 'chat'
+        ? this.chatLines(agent)
+        : undefined;
     const face: Partial<KeySpec> = {
       icon: providerIcons[agent.provider],
       lines: group
@@ -385,16 +403,17 @@ export class WindowController {
             count(group.count, 'agent'),
             statusLabels[agent.state],
           ]
-        : agentLines(agent, r.caption(agent.id)),
+        : (title ?? agentLines(agent, r.caption(agent.id))),
+      longTitle: !!title && title[1] !== appName(agent),
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
       pulse: this.pulse(group ? group.provider : agent.id, agent),
       badge: (
         group
-          ? group.selected
-          : r.at(this.#active)?.id === agent.id ||
-            (this.source.keepsDot &&
-              r.snapshot?.displayed?.get(agent.provider) === agent.id)
+          ? group.selected ||
+            (this.#active?.split('/')[0] ?? this.dot?.provider) ===
+              group.provider
+          : this.dot?.id === agent.id
       )
         ? 'selected'
         : '',
@@ -402,6 +421,25 @@ export class WindowController {
     return group
       ? { action: 'app:' + group.provider, face }
       : { action: 'tile', agent, face };
+  }
+  /** The chat's title over up to two lines, told apart from the other chats. */
+  private chatLines(agent: WindowAgent): string[] {
+    const r = this.roster;
+    const titles = r.slots
+      .filter((slot) => slot.agent?.surface === 'chat')
+      .map((slot) => r.caption(slot.id));
+    const key = JSON.stringify(titles);
+    if (this.#titles.key !== key)
+      this.#titles = { key, lines: titleLines(titles) };
+    const caption = r.caption(agent.id);
+    const [first, second = appName(agent)] = this.#titles.lines.get(
+      caption,
+    ) ?? [caption];
+    return [
+      first,
+      second,
+      agent.state === 'unknown' ? 'No status' : statusLabels[agent.state],
+    ];
   }
   /** One key of row 2. Like Rex, a key with nothing to do stays blank. */
   private control(position: number): {
@@ -543,8 +581,10 @@ export class WindowController {
       hold: !!hold && !busy,
       ...(busy ? { busyFrame: Math.floor(now / FRAME_MS) % 4 } : {}),
     };
-    if (key.feedback && key.feedback.until > now)
+    if (key.feedback && key.feedback.until > now) {
       spec.lines = key.feedback.text.split(' ');
+      spec.longTitle = false;
+    }
     return {
       action,
       target: target(agent),
@@ -771,11 +811,8 @@ export class WindowController {
         );
         if (shown) r.reveal(shown.id, true);
       }
-      if (requested) {
-        r.lastAgent = jump.to;
+      if (requested)
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };
-        this.notice(key, 'Chat requested');
-      }
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
     } finally {

@@ -79,7 +79,9 @@ export function hookPlan(
       if (!result.hooks[event].length) delete result.hooks[event];
     } else if (!existing)
       entries.push({
-        hooks: [{ type: 'command', command, timeout: 5, async: false }],
+        hooks: [
+          { type: 'command', command, timeout: seconds(event), async: false },
+        ],
       });
     if (!unwanted) result.hooks[event] = entries;
   }
@@ -140,6 +142,10 @@ function readHooks(file: string): {
     return { settings: {}, original: null };
   }
 }
+
+/** Codex allows these two events 3 seconds, and warns when asked for more. */
+const seconds = (event: string) =>
+  event === 'SessionEnd' || event === 'Interrupt' ? 3 : 5;
 
 export function configureHooks(
   options: {

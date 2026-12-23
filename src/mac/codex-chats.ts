@@ -17,8 +17,16 @@ const QUERY = `select id, name, cwd, recency_at_ms as active from threads
     and attached_thread_parent_id is null
   order by recency_at_ms desc limit 500`;
 
+// The app reopens this view after a restart, and saves it on every change. The
+// value is a route, or an object around one. A second row is another account.
+const ROUTE = `select coalesce(json_extract(value, '$.route'),
+    json_extract(value, '$')) as route
+  from settings where key = 'desktop-last-route-v1' limit 2`;
+const chatRoute = /^\/[a-z-]+\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b/;
+
 /** The ChatGPT app keeps its Codex threads in a versioned SQLite file. */
 export class CodexChats implements ChatReader {
+  #route?: { stamp: string; shown?: string | null };
   constructor(
     private readonly home = process.env.CODEX_HOME ||
       path.join(os.homedir(), '.codex'),
@@ -26,29 +34,57 @@ export class CodexChats implements ChatReader {
   ) {}
 
   async list(): Promise<ChatList> {
-    const output = await this.run(
-      '/usr/bin/sqlite3',
-      // An init file of the user's own could change the output.
-      [
-        '-batch',
-        '-init',
-        '/dev/null',
-        '-readonly',
-        '-json',
-        this.file(),
-        QUERY,
-      ],
-      { maxBuffer: 4e6, message: 'Codex chats unavailable' },
-    );
-    const threads = parse('macCodexThreads', output.trim() || '[]');
+    const [output, shown] = await Promise.all([
+      this.query(this.file(), QUERY),
+      this.shown(),
+    ]);
+    const threads = parse('macCodexThreads', output);
     return {
       chats: threads.map(({ id, name, cwd, active }) => ({
         id,
         label: chatLabel(name, cwd),
         activeAt: active,
       })),
-      shown: null,
+      shown,
     };
+  }
+  /** Read again only after the app saved its settings. */
+  private async shown(): Promise<string | null | undefined> {
+    try {
+      const file = path.join(this.home, '.codex-global-state.sqlite');
+      const { ino, size, mtimeMs } = ownedFile(file);
+      const stamp = [ino, size, mtimeMs].join('/');
+      if (this.#route?.stamp !== stamp) {
+        const [{ route }] = parse(
+          'macCodexRoute',
+          await this.query(file, ROUTE),
+        );
+        this.#route = { stamp, shown: chatRoute.exec(route)?.[1] ?? null };
+      }
+      return this.#route.shown;
+    } catch {
+      return undefined;
+    }
+  }
+  private async query(file: string, sql: string): Promise<string> {
+    const output = await this.run(
+      '/usr/bin/sqlite3',
+      // An init file of the user's own could change the output. Wait while the
+      // app is saving.
+      [
+        '-batch',
+        '-init',
+        '/dev/null',
+        '-cmd',
+        '.timeout 500',
+        '-readonly',
+        '-json',
+        file,
+        sql,
+      ],
+      { maxBuffer: 4e6, message: 'Codex chats unavailable' },
+    );
+    return output.trim() || '[]';
   }
   /** The newest version: an update leaves the old file behind, out of date. */
   private file(): string {
@@ -59,9 +95,13 @@ export class CodexChats implements ChatReader {
       .map(Number)
       .sort((a, b) => b - a)[0];
     const file = path.join(this.home, `state_${version}.sqlite`);
-    const info = fs.lstatSync(file);
-    if (!info.isFile() || info.uid !== process.getuid?.())
-      throw Error('Codex chats unavailable');
+    ownedFile(file);
     return file;
   }
+}
+function ownedFile(file: string): fs.Stats {
+  const info = fs.lstatSync(file);
+  if (!info.isFile() || info.uid !== process.getuid?.())
+    throw Error('Codex chats unavailable');
+  return info;
 }

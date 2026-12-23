@@ -1,6 +1,6 @@
 # Mac profile plan
 
-Status: design agreed with the owner on 2026-12-22. Steps 1 to 5 are built, and step 6 is open. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
+Status: design agreed with the owner on 2026-12-22. Steps 1 to 5 are built. The [deck trial](../validation/2026-12-23-mac-profile-deck.md) for step 6 passed, except for Codex questions. The profile is not in packaged builds yet. The [jump](../validation/2026-12-22-mac-profile-jumps.md) and [hook](../validation/2026-12-22-mac-profile-hooks.md) trials passed on 2026-12-22.
 
 The **Mac** profile gives local coding chats in the ChatGPT/Codex and Claude desktop apps their own Stream Deck keys. It does for macOS what the [Omarchy preview](../OMARCHY.md) does for Linux. It is meant to become the one profile that shows every agent on the Mac. Rex and Herdr App agents join in a later release, and their own profiles stay as they are. [ADR 0009](../adr/0009-mac-profile.md) records the decisions that are hard to reverse.
 
@@ -24,7 +24,7 @@ A chat gets a key when its app is running and one of these is true:
 
 Archived chats never appear. A Codex thread started in the CLI appears only while the desktop app is running it, so the same agent will not show twice once Rex joins. A chat that no longer qualifies leaves a gap until **Collapse**, as in Rex.
 
-Each key shows the chat title, or the folder name when there is no title. An untitled Codex thread shows its folder, because Codex fills the title with the first prompt until it is named.
+Each key shows the chat title, or the folder name when there is no title. An untitled Codex thread shows its folder, because Codex fills the title with the first prompt until it is named. A title that does not fit on one line takes the app's line too, because the logo already names the app. If two shortened titles would look the same, each shows the part where it differs.
 
 ### Pressing a key
 
@@ -32,16 +32,17 @@ A press opens the exact chat through the app's own link. Just before opening the
 
 | | Claude | Codex |
 | --- | --- | --- |
-| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | **Chat requested**, because nothing yet shows which thread is on screen |
-| Selection dot | On the most recently focused chat | None |
-| **Done** clears | After two seconds on screen with Claude in front | After the next prompt, or two seconds after a deck jump if the app is still in front |
+| After a press | The jump is confirmed when Claude records that session as focused. Allow about three seconds. | The same, from the view ChatGPT saves. If that cannot be read, when ChatGPT is in front |
+| Selection dot | On the most recently focused chat | The same. If the view cannot be read, on the chat last opened from the deck or sent a message |
+| **Done** clears | After two seconds on screen with Claude in front | The same. If the view cannot be read, after the next prompt or two seconds after a deck jump |
 
-A Codex chat opened with the mouse can therefore stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.
+When ChatGPT's view cannot be read, a Codex chat opened with the mouse can stay on **Done** until one of those events. This is intended. A lingering **Done** is better than hiding an unread reply.
 
 ### Status rules from the trial
 
+- A chat that has not reported shows **Ready** once any chat in its app has reported since **Show status** was turned on. Before that it shows **No status**, because Codex hooks do nothing until they are trusted.
 - A Claude question also arrives as an approval request. The tool name decides, so the key shows **Asking**.
-- **Approve** clears after a denied Claude request through the `Interrupt` hook, which reports `permission_denied`. On Omarchy, a real denial in Claude Desktop moved the key from **Approve** to **Ready** with this hook registered. Confirm it on macOS in the release check. It needs Claude Code 2.1.335 or later. If Claude carries on with the same turn after a denial or a blocked command, the `PostToolBatch` hook clears **Approve** when that group of tool calls ends. That hook has not been seen in a run yet.
+- **Approve** clears after a denied Claude request through the `Interrupt` hook, which reports `permission_denied`. On Omarchy, a real denial in Claude Desktop moved the key from **Approve** to **Ready** with this hook registered. A denial also cleared on macOS in the deck trial. It needs Claude Code 2.1.335 or later. If Claude carries on with the same turn after a denial or a blocked command, the `PostToolBatch` hook clears **Approve** when that group of tool calls ends. That hook has not been seen in a run yet.
 - A Claude approval request carries no tool ID. Take the ID from the `PreToolUse` event just before it, so that the matching result clears **Approve**. The Omarchy preview has a tested version of these rules to reuse, merged in [PR 39](https://github.com/kotler/DeckShep/pull/39).
 - A Codex question stays on **Asking** until the next prompt or the end of the turn. Its tool reports itself finished as soon as the question appears.
 
@@ -57,7 +58,7 @@ Row two matches Rex and Omarchy: Next, Page, Collapse, Group by app and Attentio
 
 Setup happens in the key settings panel. Each app has two switches, both off by default:
 
-- **Show chats** lets DeckShep read the chat list. It reads only the ID, title, folder, times, origin and archived flag, and saves none of them.
+- **Show chats** lets DeckShep read the chat list. It reads only the ID, title, folder, times, origin, archived flag and which chat is on screen, and saves none of them.
 - **Show status** uses the provider hooks only, with a preview, apply and undo. Codex users also trust the new entries through `/hooks` in the Codex CLI, then restart ChatGPT. `/hooks` did not work in the app, so the panel must say this, and people without the CLI may not be able to use Codex status.
 
 Desktop status extends the existing Claude and Codex hook setup, so there is one set of hooks per provider. Enabling hooks for Rex does not turn on desktop status. Turning on **Show status** adds the missing events to an existing setup and keeps its command. A setup for Rex alone still registers the same events as before.
@@ -74,7 +75,7 @@ These come from read-only checks on one Mac on 2026-12-22, with ChatGPT 26.1218.
 | Claude's app code accepts `claude://code/continue?session=<id>` for a specific session. | Split views and several windows. The right chat opened in all four scenes. |
 | ChatGPT's app code builds `codex://threads/<id>` links. | Several windows. The right thread opened in all four scenes. |
 | Claude keeps a local record per Code session, and its code saves a new `lastFocusedAt` when a session becomes visible. In the trial it changed only for the opened chat, within 1.7 seconds. | Split views |
-| The protocol schema bundled with ChatGPT gives `thread/list` a name, folder, times, status and originator per thread, with a filter for archived ones. No selected thread was found. | Which server DeckShep should ask, since each one may know different threads |
+| The protocol schema bundled with ChatGPT gives `thread/list` a name, folder, times, status and originator per thread, with a filter for archived ones. It names no selected thread, but the app saves the view on screen, as found in the [deck trial](../validation/2026-12-23-mac-profile-deck.md). | Which server DeckShep should ask, since each one may know different threads |
 | Agent workers run under each app: Claude's through its `disclaimer` helper, Codex's under the app or one of its helper processes. | Failed turns, interrupts and subagents. Prompts, questions, approvals and finished replies all reached the right chat. |
 | macOS reports the frontmost app without a permission prompt. | |
 
@@ -85,9 +86,9 @@ The record formats are undocumented and can change with an app update. Read them
 1. **Trial.** Throwaway code against two test chats in each signed-in app. See below.
 2. **Share the navigation controller.** Move the Omarchy roster and controller behind a source interface that both platforms use. Omarchy behavior stays the same and its existing tests pass.
 3. **Add the Mac source.** Built in `src/mac`, tested only with made-up records. Discovery, app checks, chat links and focus evidence for Codex and Claude, treated as two sources in one row. Jumps go through the existing guarded `deliver()`, with the stale-press, arming, single-use and no-retry protections. The guard pipeline allowed window focus only in the `omarchy` scope, so it needed an explicit `mac` rule.
-4. **Extend hooks and the settings panel.** Built and tested with temporary files and made-up processes, but not yet with the real apps through this code. Each provider still has one hook command. Its setup record holds two separate consents, one for Rex and one for **Show status**. The panel section opens from a Mac key.
-5. **Add the profile** behind an experimental flag in source builds. Built: `experimental.mac: true` in `config.json` adds the **Mac** profile, and release packaging refuses the flag. [Profiles](../PROFILES.md#mac-profile-experimental) explains how to try it. Tested with made-up apps only.
-6. **Run the release check** on a physical MK.2, then add it to the packaged profiles.
+4. **Extend hooks and the settings panel.** Built and tested with temporary files and made-up processes, then with the real apps in the deck trial. Each provider still has one hook command. Its setup record holds two separate consents, one for Rex and one for **Show status**. The panel section opens from a Mac key.
+5. **Add the profile** behind an experimental flag in source builds. Built: `experimental.mac: true` in `config.json` adds the **Mac** profile, and release packaging refuses the flag. [Profiles](../PROFILES.md#mac-profile-experimental) explains how to try it.
+6. **Run the release check** on a physical MK.2, then add it to the packaged profiles. The check ran on 2026-12-23 and is [recorded](../validation/2026-12-23-mac-profile-deck.md). Adding the profile is still open.
 
 ### The trial
 

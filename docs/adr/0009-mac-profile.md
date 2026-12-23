@@ -17,9 +17,14 @@ stay unchanged.
   is the fallback.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
   chat records and does not ask for Accessibility permission.
-- **Unconfirmed jumps say so.** Claude records which session was focused last.
-  Nothing equivalent was found for Codex, so a Codex press shows **Chat
-  requested** and sets no selection dot.
+- **The dot follows the last known chat.** Claude records which session was
+  focused last. ChatGPT saves the view it reopens after a restart, which names
+  the thread on screen. This was found during the deck trial. DeckShep reads that
+  one value. If it cannot, the dot marks the chat last opened from the deck or
+  sent a message, whichever is newer. That guess never counts as proof that a
+  reply was seen.
+  The first version said **Chat requested** and set no dot. The owner changed
+  this in the deck trial on 2026-12-23, so that both apps behave the same.
 - **Navigation only.** The profile grants no provider input capability. Jumps use
   the existing guarded delivery from ADR 0002.
 - **One navigation controller.** Mac and Omarchy share it, each with its own
@@ -32,7 +37,7 @@ stay unchanged.
 - **A separate plugin**, as on Omarchy, would duplicate hooks and consent and
   make it harder to add Rex and Herdr. Omarchy needed one for OpenDeck on Linux.
 - **Accessibility permission** could reveal the selected Codex thread, but it
-  grants broad access to other apps for one missing dot.
+  grants broad access to other apps, and ChatGPT's saved view names the thread.
 - **Copying the Omarchy controller** would let two versions of the same
   navigation rules drift apart.
 
@@ -40,8 +45,8 @@ stay unchanged.
 
 - The chat records and the exact-session links are partly undocumented. An app
   update can break them, which drops that app to a single key.
-- A Codex chat read with the mouse can stay on **Done** until the next prompt or
-  deck jump.
+- If ChatGPT's saved view cannot be read, a Codex chat read with the mouse can
+  stay on **Done** until the next prompt or deck jump.
 - The profile, page and key IDs derived from `mac` are frozen once released.
 - An older DeckShep rejects settings that include the new profile and starts
   from defaults with consent off.

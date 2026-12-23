@@ -111,11 +111,11 @@
 </div>
 <div id="macSetup" hidden>
   <p class="note">
-    <strong>Show chats</strong> reads each chat’s title, folder, times and
-    archived flag from this Mac, and saves none of them. Without it, the app has
-    one key. <strong>Show status</strong> adds DeckShep to the app’s hooks, so
-    keys can show Working, Asking, Approve and Done. It never stores what you or
-    the agent wrote.
+    <strong>Show chats</strong> reads each chat’s title, folder, times, archived
+    flag and whether it is on screen from this Mac, and saves none of them.
+    Without it, the app has one key. <strong>Show status</strong> adds DeckShep
+    to the app’s hooks, so keys can show Working, Asking, Approve and Done. It
+    never stores what you or the agent wrote.
   </p>
   <h2>Claude</h2>
   <sdpi-checkbox
@@ -130,9 +130,7 @@
   <sdpi-button id="macClaudeStatusPreview"
     >Preview turning status on</sdpi-button
   >
-  <sdpi-button id="macClaudeStatusApply" disabled
-    >Apply with backup</sdpi-button
-  >
+  <sdpi-button id="macClaudeStatusApply" disabled>Turn status on</sdpi-button>
   <sdpi-button id="macClaudeStatusUndo">Undo last change</sdpi-button>
   <pre
     id="macClaudeStatusDiff"
@@ -153,7 +151,7 @@
   <sdpi-button id="macCodexStatusPreview"
     >Preview turning status on</sdpi-button
   >
-  <sdpi-button id="macCodexStatusApply" disabled>Apply with backup</sdpi-button>
+  <sdpi-button id="macCodexStatusApply" disabled>Turn status on</sdpi-button>
   <sdpi-button id="macCodexStatusUndo">Undo last change</sdpi-button>
   <pre
     id="macCodexStatusDiff"

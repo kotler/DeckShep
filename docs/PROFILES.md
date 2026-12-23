@@ -102,9 +102,17 @@ in `config.json`, until it passes a check on a physical MK.2.
 - **Show chats** in the key settings gives each chat active in the last 24 hours
   its own key. **Show status** adds Working, Asking, Approve and Done, after a
   preview of the hook changes. Both are separate for each app and off by default.
-- A Claude jump is confirmed on the deck, and the dot marks the chat Claude
-  showed last. ChatGPT does not report which chat it shows, so its keys say
-  **Chat requested** and have no dot.
+  A chat that is not doing anything says Ready. Until an app's hooks have
+  reported once, its chats say **No status**.
+- A long chat title takes two lines, and the logo shows the app. Titles that
+  would look the same show the part where they differ, such as **…tests** and
+  **…docs**.
+- One dot marks the chat you looked at last, however you opened it. **Done**
+  clears after its chat has been on screen for two seconds, with its app in
+  front. Both apps save which chat they show, but not officially. If DeckShep
+  cannot read that for ChatGPT, the dot marks the Codex chat you last opened from
+  the deck or sent a message in, and **Done** clears after you press its key or
+  send another message.
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
   profile only navigates.
 

@@ -311,6 +311,21 @@ test('old records are pruned, and turning status off forgets one app', async () 
   clearDesktopStatus('codex', path.join(state, 'none'));
 });
 
+test('an app counts as heard only after a hook under the current consent', async () => {
+  const heard = (provider) => new HookStatus(state).heard(provider);
+  allow('claude');
+  allow('codex');
+  assert.equal(heard('claude'), false);
+  await send('claude', 'Stop');
+  assert.equal(heard('claude'), true);
+  assert.equal(heard('codex'), false);
+  allow('claude', uuid(8));
+  assert.equal(heard('claude'), false, 'from an earlier consent');
+  allow('claude');
+  fs.rmSync(path.join(state, 'claude-setup.json'));
+  assert.equal(heard('claude'), false, 'Show status is off');
+});
+
 test('hook input goes on to Rex unless a desktop app sent it', async () => {
   async function* input(text) {
     yield Buffer.from(text.slice(0, 5));

@@ -9,8 +9,9 @@ export interface DesktopChat {
 }
 export interface ChatList {
   chats: DesktopChat[];
-  /** The chat the app reported on screen most recently, if it reports one. */
-  shown: string | null;
+  /** The chat the app last reported on screen, null for another of its views,
+   * or undefined when the app does not say. */
+  shown?: string | null;
 }
 /** One app's unarchived local chats. Rejects when its records cannot be read. */
 export interface ChatReader {

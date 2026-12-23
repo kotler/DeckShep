@@ -251,6 +251,7 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
   );
   const apply = page.locator('#macCodexStatusApply');
   await expect(apply).toHaveAttribute('disabled', '');
+  await expect(apply).toHaveText('Turn status on');
   await page.locator('#macCodexStatusPreview').click();
   await expect(page.locator('#macCodexStatusDiff')).toContainText('codex-hook');
   await expect(page.locator('#macClaudeStatusDiff')).toBeEmpty();
@@ -266,6 +267,7 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
   await expect(page.locator('#macCodexStatusState')).toHaveText(
     'Show status: on',
   );
+  await expect(apply).toHaveText('Turn status off');
   await page.locator('#macShowClaudeChats').click();
   await expect
     .poll(() => frames.map(({ payload }) => payload))

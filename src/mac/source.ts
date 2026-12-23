@@ -5,6 +5,7 @@ import {
 } from '../agents/shared/desktop-status';
 import {
   selectionId,
+  type WindowActivity,
   type WindowAgent,
   type WindowObservation,
   type WindowProvider,
@@ -36,6 +37,8 @@ interface AppView {
   list?: ChatList;
   /** Empty without consent. */
   reports: DesktopReport[];
+  /** Its hooks work, so a chat that has said nothing is not doing anything. */
+  heard: boolean;
 }
 /** A chat that is busy or waiting keeps its key, however old it is. */
 const current = new Set(['working', 'question', 'approval']);
@@ -51,9 +54,12 @@ export class MacSource implements WindowPort {
   readonly confirmWithin = 3000;
   readonly reopens = true;
   readonly keepsDot = true;
+  readonly longTitles = true;
   #seen?: { settings: string; views: AppView[] };
   /** The chat keys each running app had when its list last worked. */
   #listed = new Map<string, string[]>();
+  /** The chat last opened from the deck in each app. */
+  readonly #opened = new Map<WindowProvider, { id: string; at: number }>();
   constructor(
     private readonly settings: MacSettingsPort,
     private readonly system: MacSystem,
@@ -72,7 +78,7 @@ export class MacSource implements WindowPort {
             : undefined,
           this.status.reports(app).catch(() => []),
         ]);
-        return { app, list, reports };
+        return { app, list, reports, heard: this.heard(app) };
       }),
     );
     if (JSON.stringify(this.settings.read()) !== JSON.stringify(settings))
@@ -80,30 +86,41 @@ export class MacSource implements WindowPort {
     this.#seen = { settings: JSON.stringify(settings), views };
     return this.observe(settings, views);
   }
+  private heard({ provider }: RunningApp): boolean {
+    try {
+      return this.status.heard(provider);
+    } catch {
+      return false;
+    }
+  }
   private observe(settings: MacSettings, views: AppView[]): WindowObservation {
     const listed = new Map<string, string[]>();
     const uncertain = new Set<string>();
     const displayed = new Map<string, string>();
+    const unconfirmed = new Set<string>();
+    const used = new Map<string, string>();
     const keys: { agent: WindowAgent; activeAt: number }[] = [];
     let active: string | null = null;
-    for (const { app, list, reports } of views) {
+    for (const { app, list, reports, heard } of views) {
       const { provider, launch } = app;
+      const activity = (conversation?: string): WindowActivity => {
+        const { status } = activityFor(reports, conversation);
+        return conversation && heard && status.state === 'unknown'
+          ? { state: 'ready', attentionId: null }
+          : status;
+      };
       const key = (id: string, project: string, conversation?: string) => ({
         id,
         provider,
         project,
-        ...activityFor(reports, conversation).status,
+        ...activity(conversation),
         binding: launch,
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),
       });
-      const shown = list?.shown
-        ? selectionId({
-            instance: INSTANCE,
-            stableId: provider,
-            conversation: list.shown,
-          })
-        : undefined;
+      const chatKey = (conversation: string) =>
+        selectionId({ instance: INSTANCE, stableId: provider, conversation });
+      const shown = list?.shown ? chatKey(list.shown) : undefined;
       if (shown) displayed.set(provider, shown);
       if (app.front) active = shown ?? provider;
       const before = this.#listed.get(launch);
@@ -119,17 +136,14 @@ export class MacSource implements WindowPort {
           current.has(activityFor(reports, id).status.state),
       );
       const agents = recent.map(({ id, label, activeAt }) => ({
-        agent: key(
-          selectionId({
-            instance: INSTANCE,
-            stableId: provider,
-            conversation: id,
-          }),
-          label,
-          id,
-        ),
+        agent: key(chatKey(id), label, id),
         activeAt,
       }));
+      if (list && list.shown === undefined) {
+        unconfirmed.add(provider);
+        const latest = this.lastUsed(provider, recent);
+        if (latest) used.set(provider, chatKey(latest));
+      }
       listed.set(
         launch,
         agents.map(({ agent }) => agent.id),
@@ -155,10 +169,25 @@ export class MacSource implements WindowPort {
       active,
       displayed,
       uncertain,
-      unconfirmed: new Set(['codex']),
+      unconfirmed,
+      used,
       agents,
       unmatched: 0,
     };
+  }
+  /** The chat last opened from the deck or sent a message, whichever is newer. */
+  private lastUsed(
+    provider: WindowProvider,
+    chats: ChatList['chats'],
+  ): string | undefined {
+    const latest = chats.toSorted((a, b) => b.activeAt - a.activeAt).at(0);
+    const opened = this.#opened.get(provider);
+    return latest &&
+      opened &&
+      opened.at >= latest.activeAt &&
+      chats.some(({ id }) => id === opened.id)
+      ? opened.id
+      : latest?.id;
   }
   toggleGroups(expected: boolean, check: () => void): void {
     if (this.settings.read().groupByApp !== expected)
@@ -211,5 +240,7 @@ export class MacSource implements WindowPort {
       throw Error('Desktop changed');
     beforeWrite();
     await this.system.open(app, link);
+    if (target.conversation)
+      this.#opened.set(provider, { id: target.conversation, at: this.now() });
   };
 }
