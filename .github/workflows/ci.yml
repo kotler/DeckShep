@@ -50,6 +50,21 @@ jobs:
             dist/*.sha256
             dist/SHA256SUMS
 
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install the accessibility bindings used by the desktop tests
+        run: sudo apt-get update && sudo apt-get install -y python3-gi gir1.2-atspi-2.0
+      - run: npm ci
+      - run: npm run test:coverage
+      - run: npm run build:omarchy
+
   e2e:
     runs-on: macos-15
     timeout-minutes: 15

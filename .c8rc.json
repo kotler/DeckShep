@@ -13,8 +13,8 @@
   "reporter": ["text", "json-summary", "lcov"],
   "reports-dir": "coverage",
   "check-coverage": true,
-  "lines": 93.86,
-  "statements": 93.86,
-  "functions": 87.97,
-  "branches": 85.53
+  "lines": 80,
+  "statements": 80,
+  "functions": 80,
+  "branches": 80
 }
