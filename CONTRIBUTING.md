@@ -27,6 +27,8 @@ inspector fixtures and typed ESLint rules; it is not the type-check command.
 These commands build locally and run isolated fixtures. They do not install the
 plugin or authorize live testing. Coverage must stay at or above 80%
 on both macOS and Linux; only the owner changes that limit.
+The Linux CI job must pass before merging. The macOS jobs only warn on a pull
+request, but the release workflow stops on any macOS test failure.
 Read [AGENTS.md](AGENTS.md) for standing safety requirements and
 [the architecture reference](docs/agents/architecture.md) for module and key behavior.
 Use Conventional Commits, separate logic, moves, formatting and documentation,
