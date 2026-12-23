@@ -55,7 +55,8 @@ function render(next) {
   statusElement.textContent = state.trouble ?? 'Connected to your apps';
   document.getElementById('presses').textContent = state.presses
     .map(
-      ({ label, opened: chat, linkMs, shownMs, said }) =>
+      ({ atMs, label, opened: chat, linkMs, shownMs, said }) =>
+        `+${(atMs / 1000).toFixed(1)} s  ` +
         (label || 'Blank key') +
         ': ' +
         (chat

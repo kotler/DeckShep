@@ -85,14 +85,16 @@ node --import tsx tests/live/mac-desktop.cjs browser
 ```
 
 Open the printed `http://127.0.0.1:…` address in any browser on this Mac. The
-page is not reachable from another computer. Click a key, or hold it. An agent can
-do the same, or call `deck.press(row, column)`, `deck.keys()` and `deck.presses()`
+page is not reachable from another computer. Click a key, or hold it: holding
+**Next agent** goes back. An agent can do the same, or call `deck.press(row, column)`, `deck.keys()` and `deck.presses()`
 in the page. An agent needs the owner's authorization for each run.
 
 - Only the trial chats are on the deck, and each press can open one of them at
   most. **Group by app** is kept in memory. Nothing is approved, answered or sent.
 - A press brings Claude or ChatGPT in front of the browser. If the agent runs in
   one of those apps, the app also leaves the agent's own chat.
+- The list gives the time of each press. A press that the deck ignored, such as
+  the second click of a double-click, is marked `?`.
 - It ends after 20 minutes, with Ctrl-C, or when a trial chat goes away.
 
 ### Results

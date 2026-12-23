@@ -9,6 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const { WebSocket } = require('ws');
 const { IntegrationSetup } = require('../../src/app/setup');
 const { CodexDesktopSetup } = require('../../src/app/codex-setup');
+const { HOLD_MS } = require('../../src/app/press-gesture');
 const { WindowController } = require('../../src/app/window-controller');
 const { recordDesktopHook } = require('../../src/mac/status');
 const { pluginName } = require('../../src/platform/paths');
@@ -743,7 +744,7 @@ async function live(t, f, ...args) {
   const wait = f.ports.wait;
   // Let the page's messages in between two turns of the made-up clock.
   f.ports.wait = async (ms) => {
-    await wait(ms);
+    if (!f.paused) await wait(ms);
     await delay(2);
   };
   f.ports.limit = Infinity;
@@ -839,6 +840,48 @@ test('the browser deck shows only the trial chats and opens the one pressed', as
   const text = await deck.stop();
   assert.match(text, /opened (Claude|ChatGPT) [AB], link \d+ ms/);
   assert.equal(f.code, 0, text);
+});
+
+test('the browser deck does not count an ignored second click as a pass', async (t) => {
+  const f = await reported();
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  const { keys } = await page.until(() => true);
+  const key = keys.findIndex(
+    ({ lines, dot }) => lines.join(' ').includes('trial') && !dot,
+  );
+  // The second click comes before the key accepts another press.
+  await page.send('press', key);
+  await page.send('press', key);
+  const text = await deck.stop();
+  assert.equal(f.opened.length, 1, text);
+  assert.match(text, /pass {2}.*: \+\d+\.\d s, opened (Claude|ChatGPT) [AB]/);
+  assert.match(
+    text,
+    /\? {5}.*: \+\d+\.\d s, opened nothing, then showed Press again/,
+  );
+  assert.equal(f.code, 1);
+});
+
+test('holding Next in the browser deck goes back instead of forward', async (t) => {
+  const f = await reported();
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  await page.until(() => true);
+  const dot = (state) => state.keys.findIndex((key) => key.dot);
+  const from = dot(page.state);
+  // A hold takes real time, and a press older than two seconds is refused.
+  f.paused = true;
+  assert.equal((await page.send('down', 5)).error, undefined);
+  await delay(HOLD_MS + 100);
+  const { state } = await page.send('up', 5);
+  f.paused = false;
+  assert.equal(f.opened.length, 1);
+  assert.equal(dot(state), (from + 3) % 4);
+  await delay(30);
+  // A short press then returns to the chat it came from.
+  assert.equal(dot((await page.send('press', 5)).state), from);
+  assert.equal(f.opened.length, 2);
 });
 
 test('the browser deck groups in memory, and saves nothing', async (t) => {
