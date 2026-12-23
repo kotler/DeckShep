@@ -1,4 +1,4 @@
-import { prepareVirtualHost } from './host';
+import type { prepareVirtualHost } from './host';
 import type { Scenario, ScenarioName } from './scenarios';
 import type { PreferencePatch } from '../../../src/domain/types';
 type Host = Awaited<ReturnType<typeof prepareVirtualHost>>;
@@ -12,10 +12,7 @@ export class VirtualDeck {
   private readonly hidden = new Set<number>();
   private readonly settings = new Map<number, Record<string, unknown>>();
   constructor(
-    private readonly prepareHost = () =>
-      prepareVirtualHost({
-        fixture: 'tests/e2e/virtual-host/scenario-dependencies.ts',
-      }),
+    private readonly prepareHost: () => Promise<Host>,
     private readonly initialProfile = 'rex',
   ) {}
   async reset(): Promise<void> {

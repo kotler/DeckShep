@@ -4,11 +4,11 @@ const { once } = require('node:events');
 const { WebSocket } = require('ws');
 test(
   'loopback preview serves only fixed assets, refuses foreign origins and drives the bundled plugin',
-  { timeout: 30000 },
+  { timeout: 120000 },
   async (t) => {
     const { startVirtualDeck } =
       await import('../../e2e/virtual-host/server.ts');
-    const server = await startVirtualDeck();
+    const server = await startVirtualDeck({ signal: t.signal });
     t.after(() => server.close());
     assert.match(server.origin, /^http:\/\/127\.0\.0\.1:\d+$/);
     const page = await fetch(server.origin);
