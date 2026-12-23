@@ -5,6 +5,7 @@ export const helperNames = [
   'visible-pane',
   'herdr-app-peer',
   'codex-hook-process',
+  'mac-control-hook',
 ];
 
 /** Verify each slice separately: lipo accepts only one -verify_arch per call. */

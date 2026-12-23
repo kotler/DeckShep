@@ -42,6 +42,9 @@ function consent(provider: WindowProvider, state: string): string | undefined {
     return undefined;
   }
 }
+/** How Claude's desktop app marks its own agents. */
+export const fromClaudeDesktop = (entry: string | undefined): boolean =>
+  ['claude-desktop', 'claude-desktop-3p'].includes(entry ?? '');
 interface RecordPorts {
   parent: number;
   environment: NodeJS.ProcessEnv;
@@ -66,9 +69,7 @@ export async function recordDesktopHook(
   if (!epoch) return false;
   if (
     provider === 'claude' &&
-    !['claude-desktop', 'claude-desktop-3p'].includes(
-      environment.CLAUDE_CODE_ENTRYPOINT ?? '',
-    )
+    !fromClaudeDesktop(environment.CLAUDE_CODE_ENTRYPOINT)
   )
     return false;
   const found = desktopWorker(provider, parent, await list());

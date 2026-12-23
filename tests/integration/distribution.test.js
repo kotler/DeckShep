@@ -24,7 +24,7 @@ function json(data) {
 function installerZip(Z, files) {
   return Z.zip(files, {
     executableFiles: [...files.keys()].filter((name) =>
-      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|codex-hook-process)$/.test(
+      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|codex-hook-process|mac-control-hook)$/.test(
         name,
       ),
     ),
@@ -43,6 +43,7 @@ test('installer repair preserves helper bytes and executable mode through real Z
   assert.equal(modes.get(prefix + 'bin/herdr-app-peer'), 0o100755);
   assert.equal(modes.get(prefix + 'bin/visible-pane'), 0o100755);
   assert.equal(modes.get(prefix + 'bin/codex-hook-process'), 0o100755);
+  assert.equal(modes.get(prefix + 'bin/mac-control-hook'), 0o100755);
   assert.equal(modes.get(prefix + 'bin/plugin.js'), 0o100644);
   assert.throws(
     () => Z.zip(files, { executableFiles: ['missing'] }),
@@ -60,7 +61,12 @@ test('installer repair preserves helper bytes and executable mode through real Z
     ['-q', archive, '-d', path.join(directory, 'unpacked')],
     { stdio: 'pipe' },
   );
-  for (const helper of ['herdr-app-peer', 'visible-pane', 'codex-hook-process'])
+  for (const helper of [
+    'herdr-app-peer',
+    'visible-pane',
+    'codex-hook-process',
+    'mac-control-hook',
+  ])
     assert.equal(
       fs.statSync(path.join(directory, 'unpacked', prefix, 'bin', helper))
         .mode & 0o777,
@@ -104,6 +110,7 @@ async function installerFiles(t) {
       'bin/visible-pane': Buffer.from('fixture'),
       'bin/herdr-app-peer': Buffer.from('fixture'),
       'bin/codex-hook-process': Buffer.from('fixture'),
+      'bin/mac-control-hook': Buffer.from('fixture'),
       'bin/plugin.js': Buffer.from('fixture'),
       'bin/doctor.js': Buffer.from('fixture'),
       'claude-hook.js': Buffer.from('fixture'),
@@ -299,6 +306,7 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
     'bin/visible-pane',
     'bin/herdr-app-peer',
     'bin/codex-hook-process',
+    'bin/mac-control-hook',
     'bin/plugin.js',
     'claude-hook.js',
     'configure-claude.js',
@@ -562,13 +570,18 @@ test('deep release verification checks provenance, checksums, each helper slice,
     receipt = verifyRelease(file, { tag, commit, sha256: hash, run });
   assert.equal(receipt.sha256, hash);
   assert.equal(receipt.gitCommit, commit);
-  assert.equal(calls.length, 9);
-  assert.equal(calls.filter(([command]) => command === 'codesign').length, 3);
+  assert.equal(calls.length, 12);
+  assert.equal(calls.filter(([command]) => command === 'codesign').length, 4);
   for (const [, args] of calls.filter(([command]) => command === 'lipo')) {
     assert.equal(args.length, 3);
     assert.equal(args[1], '-verify_arch');
   }
-  for (const helper of ['visible-pane', 'herdr-app-peer', 'codex-hook-process'])
+  for (const helper of [
+    'visible-pane',
+    'herdr-app-peer',
+    'codex-hook-process',
+    'mac-control-hook',
+  ])
     assert.deepEqual(
       calls
         .filter(

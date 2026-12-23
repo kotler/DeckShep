@@ -112,6 +112,7 @@ export function installLocal({
     'bin/visible-pane',
     'bin/herdr-app-peer',
     'bin/codex-hook-process',
+    'bin/mac-control-hook',
     'bin/plugin.js',
     'claude-hook.js',
     'configure-claude.js',
