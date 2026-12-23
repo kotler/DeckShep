@@ -577,3 +577,183 @@ test('a completed turn is acknowledged only after two seconds of focus, and a st
   await f.app.keyUp('k5');
   assert.deepEqual(f.calls, ['a']);
 });
+
+/** What the deck shows: every key's state glyph, captions and focus dot. */
+function drawn(f) {
+  return Array.from({ length: 9 }, (_, index) => {
+    const svg = f.frames.get('k' + index);
+    return {
+      state: /id="state-([a-z]+)"/.exec(svg)?.[1],
+      captions: Array.from(
+        svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g),
+        (match) => match[1],
+      ).filter(Boolean),
+      focused: svg.includes('id="selected-agent"'),
+    };
+  });
+}
+
+const shown = (captions = [], state, focused = false) => ({
+  state,
+  captions,
+  focused,
+});
+const row = (keys, focus) =>
+  keys.map((key, index) => ({ ...key, focused: index === focus }));
+// A question draws a "?" character; an approval draws its mark as a shape.
+const waiting = (provider, name, state) =>
+  shown(
+    [...(state === 'question' ? ['?'] : []), provider, name, 'Waiting'],
+    state,
+  );
+const controls = (attention, page, pin) => [
+  shown(['Attention', ...attention]),
+  shown(page),
+  shown(pin),
+  shown(['Back']),
+];
+const fixedPin = ['Fixed', 'Hold to unpin'];
+const blank = shown();
+const pageOne = [
+  waiting('Codex', 'API 1', 'question'),
+  shown(['Claude', 'API 1', 'Working'], 'working'),
+  waiting('Codex', 'API 2', 'approval'),
+  shown(['Claude', 'API 2', 'Ready'], 'ready'),
+  shown(['Codex', 'API 3', 'Done'], 'done'),
+];
+const pageTwo = [
+  waiting('Claude', 'API 3', 'question'),
+  ...Array(4).fill(blank),
+];
+
+/** Six agents across two pages. A, C and F are waiting for the user. */
+async function busyDeck() {
+  const f = fixture();
+  const states = ['question', 'working', 'approval', 'ready', 'done'];
+  for (const [index, state] of [...states, 'question'].entries()) {
+    const a = f.add(
+      100 + index,
+      'abcdef'[index],
+      index % 2 ? 'claude' : 'codex',
+    );
+    f.states.set(a.key, state);
+    if (state === 'question' || state === 'approval')
+      f.signals.set(a.key, 'request' + index);
+  }
+  await f.app.refresh();
+  return f;
+}
+
+test('the whole deck follows three waiting agents across two pages and one Back press', async () => {
+  const f = await busyDeck();
+  const at = (keys, focus, next, page) => [
+    ...row(keys, focus),
+    ...controls(['Waiting', next], [`Page ${page}/2`, '6 agents'], fixedPin),
+  ];
+  assert.deepEqual(drawn(f), at(pageOne, -1, 'API 1', 1));
+  const idleBack = f.frames.get('k8');
+  await f.tap(5);
+  assert.deepEqual(drawn(f), at(pageOne, 0, 'API 2', 1));
+  assert.notEqual(f.frames.get('k8'), idleBack, 'Back lights during a trip');
+  await f.tap(5);
+  assert.deepEqual(drawn(f), at(pageOne, 2, 'API 3', 1));
+  await f.tap(5);
+  assert.deepEqual(drawn(f), at(pageTwo, 0, 'API 1', 2));
+  await f.tap(8);
+  assert.equal(f.source.active, 'ed');
+  assert.deepEqual(f.calls, ['a', 'c', 'f', 'ed']);
+  assert.deepEqual(drawn(f), at(pageTwo, -1, 'API 1', 2));
+  assert.equal(f.frames.get('k8'), idleBack, 'Back dims after returning');
+});
+
+test('the whole deck shows a gap, Collapse, both position modes, and offline recovery', async (t) => {
+  const { HOLD_MS } = require('../../src/app/press-gesture');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = await busyDeck();
+  const page = (n, total = 2) => [`Page ${n}/${total}`, '5 agents'];
+  const attention = ['Waiting', 'API 1'];
+  f.processes.splice(1, 1);
+  await f.app.refresh();
+  const gap = [
+    ...pageOne.with(1, shown(['Closed'], 'closed')),
+    ...controls(attention, page(1), ['Collapse', ...fixedPin]),
+  ];
+  assert.deepEqual(drawn(f), gap);
+
+  f.source.partial = true;
+  await f.app.refresh();
+  const offline = drawn(f);
+  for (const key of offline.slice(0, 5))
+    assert.deepEqual(key.captions, ['Offline']);
+  assert.deepEqual(offline.slice(5), [
+    blank,
+    shown(['Page', 'Offline']),
+    blank,
+    blank,
+  ]);
+  await f.tap(0);
+  assert.deepEqual(f.calls, [], 'an offline key must not move focus');
+  f.source.partial = false;
+  await f.app.refresh();
+  assert.deepEqual(drawn(f), gap);
+
+  await f.tap(7);
+  const compact = [pageOne[0], ...pageOne.slice(2), pageTwo[0]];
+  assert.deepEqual(drawn(f), [
+    ...compact,
+    ...controls(attention, page(1, 1), fixedPin),
+  ]);
+
+  f.advance();
+  f.app.keyDown('k7');
+  f.advance(HOLD_MS);
+  t.mock.timers.tick(HOLD_MS);
+  await f.app.keyUp('k7');
+  await f.app.refresh();
+  assert.equal(f.cfg.positionMode, 'dynamic');
+  f.processes.splice(1, 1);
+  f.advance(5000);
+  await f.app.refresh();
+  assert.deepEqual(drawn(f), [
+    compact[0],
+    ...compact.slice(2),
+    blank,
+    ...controls(
+      attention,
+      ['Page 1/1', '4 agents'],
+      ['Dynamic', 'Hold to pin'],
+    ),
+  ]);
+  assert.deepEqual(f.calls, []);
+});
+
+// Hyprland focuses the workspace's last-used window before the requested one.
+for (const [name, events, active, arrives] of [
+  ['passes through that window', ['b', 'a'], 'a', true],
+  ['stops at another window', ['b'], 'b', false],
+  ['passes through two other windows', ['b', 'c', 'a'], 'a', false],
+  ['is followed by a manual switch', ['b', 'a', 'c', 'a'], 'a', false],
+])
+  test(`a jump to another workspace that ${name} ${arrives ? 'keeps' : 'does not start'} the Back trip`, async () => {
+    const f = fixture();
+    for (const [index, id] of ['a', 'b', 'c'].entries()) f.add(90 + index, id);
+    await f.app.refresh();
+    const focus = f.source.focus;
+    f.source.focus = async (target, check) => {
+      check();
+      f.calls.push(target.stableId);
+      for (const id of events) f.app.desktopEvent(id);
+      f.source.active = active;
+    };
+    await f.tap(0);
+    assert.equal(f.app.roster.origin, arrives ? 'ed' : null);
+    const face = drawn(f)[0];
+    assert.equal(face.focused, active === 'a');
+    assert.deepEqual(
+      face.captions,
+      arrives ? ['Codex', 'API 1', 'Unknown'] : ['Focus', 'unknown'],
+    );
+    f.source.focus = focus;
+    await f.tap(8);
+    assert.deepEqual(f.calls, arrives ? ['a', 'ed'] : ['a']);
+  });

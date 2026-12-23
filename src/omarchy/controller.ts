@@ -51,6 +51,7 @@ interface Jump {
   via?: string;
   observed: boolean;
   interrupted: boolean;
+  passed?: string;
   sent: boolean;
 }
 const statusLabels: Record<WindowActivity['state'], string> = {
@@ -188,6 +189,23 @@ export class WindowController {
       appAlerts: next.appAlerts?.map(displayed),
     });
   }
+  /** Hyprland switches workspaces by focusing the window last used there, then
+   * the requested one. Allow one such stop on the way to the target. The read
+   * that follows every jump still refuses if focus never leaves it. */
+  private passesThrough(window: string | null): boolean {
+    const jump = this.#jump;
+    if (
+      !window ||
+      !jump?.sent ||
+      jump.observed ||
+      jump.interrupted ||
+      window === jump.window ||
+      window === this.#active?.split('/')[0]
+    )
+      return false;
+    jump.passed ??= window;
+    return jump.passed === window;
+  }
   desktopEvent(address?: string): void {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
@@ -198,6 +216,7 @@ export class WindowController {
     if (address !== undefined) {
       const window =
         this.source.addresses.get(address.replace(/^0x/, '')) ?? null;
+      if (this.passesThrough(window)) return;
       if (
         window !== this.#active?.split('/')[0] &&
         !(
