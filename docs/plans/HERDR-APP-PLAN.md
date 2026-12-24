@@ -360,7 +360,7 @@ product/release gates remain before promotion; fixtures do not satisfy them.
 1. Input through core terminal input, addressed by terminal ID, gated on: exact
    verified version (H4), foreground PID and start-time match, provider identity
    (Codex: title or daemon identity, never the footer; Claude: the hooks-only
-   press-time proof, never a status line — see `NO-STATUS-LINE-PLAN.md`),
+   press-time proof, never a status line),
    verified App focus, and a fresh
    passive `terminal.read` with explicit `lines:0` and a complete screen result
    showing the expected native UI. `terminal.peek` opens an overlay and is not

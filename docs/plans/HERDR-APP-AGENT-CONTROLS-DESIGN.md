@@ -8,7 +8,7 @@
 
 ## Overview
 
-When a user clicks a Codex or Claude Code pane in Herdr App, the bottom row of the Stream Deck should follow that pane automatically. For example, clicking from a ready Codex chat into a working Claude session should retire Codex’s Model key as soon as DeckShep observes the switch. A user who then moves to their editor should still be able to use the controls DeckShep can verify for that Claude session while the editor keeps keyboard focus. The long-term reference is the Rex layout for each provider and state. [Reviewed controls brief](herdr-app-agent-controls/concepts_brief.md) · [Rex profile and key map](../PROFILES.md)
+When a user clicks a Codex or Claude Code pane in Herdr App, the bottom row of the Stream Deck should follow that pane automatically. For example, clicking from a ready Codex chat into a working Claude session should retire Codex’s Model key as soon as DeckShep observes the switch. A user who then moves to their editor should still be able to use the controls DeckShep can verify for that Claude session while the editor keeps keyboard focus. The long-term reference is the Rex layout for each provider and state. [Rex profile and key map](../PROFILES.md)
 
 The first milestone is passive focus tracking. The first action to verify end to end is **Model** on a ready Codex CLI session, in row 3, column 1. These milestones have separate success criteria. Showing the right key demonstrates focus tracking. Reading back the intended model from the target session after one press demonstrates the setting change.
 
@@ -140,7 +140,7 @@ The selection criterion is the full set of acceptance cases in the technical pla
 
 ### Drive row 3 from the last local deck selection
 
-Rejected by author through the approved automatic focus-following goal. This would reuse the navigation controller’s local choice, but a click in Herdr can select a different pane. With focus consent off, choosing B on the deck while Herdr still reports A would put B’s controls under an A-focused workflow. The control target follows fresh App selection evidence. Page browsing and local navigation remain separate inputs to the display. [Reviewed alternatives](herdr-app-agent-controls/concepts_brief.md)
+Rejected by author through the approved automatic focus-following goal. This would reuse the navigation controller’s local choice, but a click in Herdr can select a different pane. With focus consent off, choosing B on the deck while Herdr still reports A would put B’s controls under an A-focused workflow. The control target follows fresh App selection evidence. Page browsing and local navigation remain separate inputs to the display.
 
 ### Raise Herdr and use the frontmost application’s keyboard
 
@@ -154,7 +154,7 @@ Retain the existing reads for passive tracking and evidence gathering. Reject th
 
 Carry this forward as a capability dependency for both routes. An operation that compares captured focus, process/session, ready state, DeckShep authorization and expiry where it takes effect could close the interval left by client checks. The native route needs the condition at terminal delivery. The provider route needs it at settings application. Coordination must make App focus and DeckShep authorization revisions meaningful to the recipient, including reconnects, switches away and back, and consent or visibility changes.
 
-The cost is additional protocol support and validation across App, Core and provider lifetimes. A helper or mod that publishes a cached snapshot alone leaves the same interval unresolved. This design defines the required behavior and acceptance evidence. Choosing an upstream extension or another supported implementation depends on the remaining interface investigation. [Brainstorm analysis](herdr-app-agent-controls/concepts_brief.md) · [Technical evaluation](herdr-app-agent-controls/delivery_evaluation.md)
+The cost is additional protocol support and validation across App, Core and provider lifetimes. A helper or mod that publishes a cached snapshot alone leaves the same interval unresolved. This design defines the required behavior and acceptance evidence. Choosing an upstream extension or another supported implementation depends on the remaining interface investigation. [Technical evaluation](herdr-app-agent-controls/delivery_evaluation.md)
 
 ## Detailed Implementation Plan
 
@@ -627,10 +627,10 @@ with that output directory ignored by Git. No real Codex session or Model
 mutation is claimed. Neither candidate has the real recipient mapping needed
 to proceed to P3. See the [P2 result](herdr-app-agent-controls/delivery_evaluation.md#p2-implementation-checkpoint-2026-11-14).
 
-The revised design carries forward focused-pane targeting, background operation, provider-specific Rex behavior and stale-press protection from the reviewed brief. The owner selected passive tracking first, Codex Model as the first control to qualify, and evaluation of both delivery paths before selection. Revisions address G01–G11 in the consolidated review by moving feasibility ahead of shared authority work, specifying executable contracts and lifecycle, and clarifying UI and evidence outcomes.
+The revised design carries forward focused-pane targeting, background operation, provider-specific Rex behavior and stale-press protection from the reviewed brief. The owner selected passive tracking first, Codex Model as the first control to qualify, and evaluation of both delivery paths before selection. Review revisions moved feasibility ahead of shared authority work, specifying executable contracts and lifecycle, and clarifying UI and evidence outcomes.
 
 Retirement and recovery use the canonical outcome and tombstone rules above. Fresh review revisions also preserve native footer behavior, identify the Model target while browsing, and correct connection, dispatch-checkpoint and browser-entry instructions.
 
-[Consolidated review](reviews/herdr-app-agent-controls/consolidated_review_report.md) · [Resolution record](reviews/herdr-app-agent-controls/goldfish_review_report.md) · [Fresh review](reviews/herdr-app-agent-controls/round-2/consolidated_review_report.md)
+[Passive controls validation](../validation/2026-11-14-herdr-app-agent-controls.md)
 
 *Drafted with EGM*

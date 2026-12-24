@@ -41,7 +41,7 @@ Update these instructions when owner decisions change.
 ## Verification and authorization
 
 Use Node selected by `.nvmrc` and macOS Command Line Tools. `package.json` scripts
-are the command authority. Read `CONTRIBUTING.md` before coding, reviewing or
+are the command authority. Read `docs/CONTRIBUTING.md` before coding, reviewing or
 selecting validation; it owns code conventions and check guidance.
 Run checks appropriate to the change and required CI checks. Keep coverage
 thresholds. Confirm with `rg` before deleting anything Knip reports unused.
@@ -94,8 +94,7 @@ or hardware behavior.
 - Release preparation or downloaded verification: `docs/RELEASING.md`.
 - Issue/spec work: `docs/agents/issue-tracker.md` (GitHub Issues),
   `docs/agents/triage-labels.md` (five default labels).
-- Terminology or decisions: `docs/agents/domain.md`, root `GLOSSARY.md`, `docs/adr/`.
-  `docs/plans/REFACTOR-PLAN.md` is historical.
+- Terminology or decisions: `docs/agents/domain.md`, `docs/GLOSSARY.md`, `docs/adr/`.
 
 ## Owner decisions
 
