@@ -99,7 +99,10 @@ export class MacController {
   }
   inspectorRequest(event: Parameters<typeof macInspectorRequest>[0]): void {
     const { desktop, preferences, save, emit } = this.options;
-    const agents = this.#app.roster.snapshot?.agents ?? [];
+    // An agent in a terminal does not mean that its provider's app is running.
+    const agents = (this.#app.roster.snapshot?.agents ?? []).filter(
+      ({ terminal }) => !terminal,
+    );
     macInspectorRequest(event, {
       preferences,
       running: [...new Set(agents.map(({ provider }) => provider))],

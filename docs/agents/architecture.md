@@ -122,8 +122,10 @@ from the flat layout.
 The Omarchy preview uses a shared controller (`src/app/window-controller.ts`) and
 roster (`src/domain/window-roster.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
-(Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
-`attention` may focus a window, which the guard pipeline enforces. The
+(Back) and `groupApps`. An agent in a terminal app sets `terminal`, and is then
+grouped and named by that app instead of its provider (ADR 0012). All are local.
+Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
+pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by
 `src/omarchy/discovery.ts`. Another platform supplies its own port and scope, and
 `windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys

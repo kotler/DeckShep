@@ -15,6 +15,7 @@ import {
   selectionId,
   type WindowActivity,
   type WindowAgent,
+  type WindowApp,
   type WindowProvider,
   type WindowRef,
   type WindowObservation,
@@ -132,9 +133,11 @@ const statusLabels: Record<WindowActivity['state'], string> = {
   approval: 'Approve',
   unknown: 'Unknown',
 };
-const providerNames: Record<WindowProvider, string> = {
+const appNames: Record<WindowApp, string> = {
   codex: 'Codex',
   claude: 'Claude',
+  rex: 'Rex',
+  herdr: 'Herdr',
 };
 const providerIcons: Record<WindowProvider, string> = {
   codex: 'codex',
@@ -154,10 +157,12 @@ function keyCaption(value: string, size = 22, bold = false): string {
     base.pop();
   return base.join('') + suffix;
 }
-const appName = (agent: WindowAgent) => providerNames[agent.provider] + ' app';
+/** A terminal app goes by its own name, a desktop app by its provider's. */
+const appName = (agent: WindowAgent) =>
+  agent.terminal ? appNames[agent.terminal] : appNames[agent.provider] + ' app';
 /** Title, folder and status, as on a Rex agent key. */
 function agentLines(agent: WindowAgent, caption: string): string[] {
-  const name = providerNames[agent.provider],
+  const name = appNames[agent.provider],
     app = appName(agent);
   const unknown = agent.surface === 'app' ? 'Window' : 'Focus only';
   const [title, detail] =
@@ -321,7 +326,7 @@ export class WindowController {
     this.#followed = focused;
     const live = new Set<string>([
       ...r.slots.map((slot) => slot.id),
-      ...r.providers,
+      ...r.apps,
     ]);
     for (const id of this.#phases.keys())
       if (!live.has(id)) this.#phases.delete(id);
@@ -420,9 +425,9 @@ export class WindowController {
   private tile(position: number) {
     const r = this.roster,
       index = r.page * 5 + position;
-    const provider = r.listing ? r.providers[index] : undefined;
+    const app = r.listing ? r.apps[index] : undefined;
     const slot = r.listing ? undefined : r.row[index];
-    const group = provider && r.group(provider);
+    const group = app && r.group(app);
     const agent = group ? group.shown : slot?.agent;
     if (!this.#online || !agent) {
       const present = group ?? slot;
@@ -450,10 +455,11 @@ export class WindowController {
         ? this.chatLines(agent)
         : undefined;
     const face: Partial<KeySpec> = {
-      icon: providerIcons[agent.provider],
+      // A terminal app holds agents of both providers, so its key has no logo.
+      icon: group && agent.terminal ? 'blank' : providerIcons[agent.provider],
       lines: group
         ? [
-            providerNames[group.provider],
+            appNames[group.app],
             count(group.count, 'agent'),
             statusLabels[agent.state],
           ]
@@ -461,19 +467,19 @@ export class WindowController {
       longTitle: !!title && title[1] !== appName(agent),
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
-      pulse: this.pulse(group ? group.provider : agent.id, agent),
+      pulse: this.pulse(group ? group.app : agent.id, agent),
       badge: (
         group
           ? group.selected ||
-            (this.#active?.split('/')[0] ?? this.dot?.provider) ===
-              group.provider
+            (this.#active?.split('/')[0] ??
+              r.slots.find(({ id }) => id === this.dot?.id)?.app) === group.app
           : this.dot?.id === agent.id
       )
         ? 'selected'
         : '',
     };
     return group
-      ? { action: 'app:' + group.provider, face }
+      ? { action: 'app:' + group.app, face }
       : { action: 'tile', agent, face };
   }
   /** The chat's title over up to two lines, told apart from the other chats. */
@@ -562,9 +568,9 @@ export class WindowController {
         if (r.grouped && r.open)
           return {
             action: 'apps',
-            face: { icon: 'left', lines: ['Back', providerNames[r.open]] },
+            face: { icon: 'left', lines: ['Back', appNames[r.open]] },
           };
-        if (!r.grouped && r.providers.length < 2) return blank;
+        if (!r.grouped && r.apps.length < 2) return blank;
         return {
           action: 'groupApps',
           face: r.grouped
@@ -809,16 +815,17 @@ export class WindowController {
         await this.refresh(true);
         return;
       case 'apps': {
-        const left = r.providers.findIndex((provider) => provider === r.open);
+        const left = r.apps.findIndex((app) => app === r.open);
         r.open = null;
         r.page = Math.floor(Math.max(0, left) / 5);
         return this.drawAll();
       }
-      case 'app:codex':
-      case 'app:claude':
-        r.open = press.action === 'app:codex' ? 'codex' : 'claude';
-        r.page = 0;
-        return this.drawAll();
+    }
+    const opened = r.apps.find((app) => press.action === 'app:' + app);
+    if (opened) {
+      r.open = opened;
+      r.page = 0;
+      return this.drawAll();
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const { action, verificationKey } = press;
