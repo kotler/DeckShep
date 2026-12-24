@@ -16,7 +16,8 @@ import type { Bridge } from './session';
 
 const digest = (...fields: unknown[]) =>
   createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
-const paneId = (a: AgentSnapshot) => 'rex/' + digest(a.session, a.block);
+const paneId = (a: { session?: string; block?: string }) =>
+  'rex/' + digest(a.session, a.block);
 
 function activity(a: AgentSnapshot): WindowActivity {
   const attentionId = a.statusAt ?? null;
@@ -163,7 +164,7 @@ export class MacRex implements TerminalSource {
         id === tile ? fresh : a,
       );
       bridge.agents = discovered;
-    } else discovered = await bridge.discover();
+    } else discovered = await bridge.discover({ allowMissingForeground: true });
     bridge.checkSource?.();
     const client: unknown = bridge.lastClient?.client_id;
     if (typeof client !== 'string' || !client) throw Error('Rex unavailable');
@@ -224,6 +225,9 @@ export class MacRex implements TerminalSource {
       focusable: ids,
       live: ids,
       active,
+      // A listed pane without a process report has not closed. Its key stays
+      // unavailable, and the native focus still needs complete proof.
+      uncertain: new Set(bridge.unreported.map(paneId)),
       cached: tile ? new Set([...ids].filter((id) => id !== tile)) : undefined,
       unmatched: 0,
     };

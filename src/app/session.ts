@@ -80,6 +80,8 @@ class Bridge {
   declare claude: import('../agents/claude/controls').ClaudeControls;
   declare agents: any[] | undefined;
   declare navigationAgents: AgentSnapshot[] | undefined;
+  /** Listed panes that the last discovery omitted for want of a process report. */
+  unreported: { session: string; block: string }[] = [];
   declare lastNavigationTarget:
     import('../domain/types').TargetRef | null | undefined;
   declare lastClient: any;
@@ -255,18 +257,19 @@ class Bridge {
   method(t: any, m: any) {
     return this.run(['block', 'call', '-s', t.session, '-b', t.block, m]);
   }
-  async agent(t: any, terminalOnly = false, allowMissingForeground = false) {
+  async agent(
+    t: any,
+    terminalOnly = false,
+    unreported?: { session: string; block: string }[],
+  ) {
     let p: any = await this.method(t, 'process');
     if (!p || !Object.hasOwn(p, 'foreground')) {
       // A listed pane may have no process report yet. Display refresh can
       // omit it; targeted operations and slot removal need complete proof.
-      if (
-        allowMissingForeground &&
-        p &&
-        typeof p === 'object' &&
-        !Array.isArray(p)
-      )
+      if (unreported && p && typeof p === 'object' && !Array.isArray(p)) {
+        unreported.push({ session: t.session, block: t.block });
         return null;
+      }
       throw Error('Incomplete terminal process metadata');
     }
     this.checkSource?.();
@@ -333,6 +336,7 @@ class Bridge {
     const client: any = await this.client(),
       listing: any = await this.run(['ls', '--json']);
     const agents: any[] = [],
+      unreported: { session: string; block: string }[] = [],
       focuses: import('../terminals/rex/display-focus').SessionFocus[] = [];
     if (!Array.isArray(listing?.sessions))
       throw Error('Incomplete Rex session list');
@@ -373,7 +377,11 @@ class Bridge {
               window: w.window_id,
               block: b.block_id,
             };
-            const a: any = await this.agent(t, true, allowMissingForeground);
+            const a: any = await this.agent(
+              t,
+              true,
+              allowMissingForeground ? unreported : undefined,
+            );
             if (a) {
               try {
                 const title = await this.method(t, 'title');
@@ -398,6 +406,7 @@ class Bridge {
       )
         this.slots.push({ session: a.session, block: a.block });
     this.agents = agents;
+    this.unreported = unreported;
     this.navigationAgents = agents.map(navigationSnapshot);
     this.lastClient = client;
     this.sessionFocuses = focuses;

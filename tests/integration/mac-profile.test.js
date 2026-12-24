@@ -1262,6 +1262,8 @@ function rexFixture() {
                 },
               ],
             };
+          if (args[6] === 'process' && r.unreported?.includes(pane.block))
+            return {};
           if (args[6] === 'process')
             return {
               foreground: {
@@ -1604,6 +1606,34 @@ test('Mac Rex slow and offline reads keep slots without blocking Herdr or deskto
   await flush();
   assert.deepEqual(f.text(4), ['North', 'Rex', 'Done']);
   assert.equal(f.text(2)[0], 'Delta');
+});
+
+test('Mac Rex keeps the other panes while one has no process report yet', async () => {
+  const { rex, f } = await rexDeck();
+  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  rex.panes.push({
+    block: 'c',
+    title: 'New',
+    pid: 103,
+    name: 'codex',
+    state: 'idle',
+  });
+  rex.unreported = ['b', 'c'];
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['North', 'Rex', 'Done']);
+  // No proof that the pane closed, so its slot is unavailable and not a gap.
+  assert.notDeepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.notEqual(f.text(6)?.[0], 'Collapse');
+  await f.press(3);
+  assert.deepEqual(rex.writes, []);
+  await f.press(2);
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  rex.unreported = [];
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.deepEqual(f.text(4), ['New', 'Rex', 'Ready']);
 });
 
 test('Mac Rex refuses a changed client or title during native focus preflight', async () => {
