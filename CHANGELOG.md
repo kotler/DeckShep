@@ -26,6 +26,8 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Mac profile: Codex chats keep their keys while the ChatGPT app is open but its
+  agent has shut down. DeckShep could not read their list then.
 - Mac profile: a key no longer says **Focus unknown** when its chat did open but
   the app briefly reported no chat, or macOS no app in front, on the way.
 - Mac profile: a Claude chat that is already on screen opens without **Focus

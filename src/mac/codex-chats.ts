@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { exec } from '../platform/exec';
 import { ownedDirectory } from '../platform/owned-files';
 import { parse } from '../schemas';
@@ -52,8 +53,7 @@ export class CodexChats implements ChatReader {
   private async shown(): Promise<string | null | undefined> {
     try {
       const file = path.join(this.home, '.codex-global-state.sqlite');
-      const { ino, size, mtimeMs } = ownedFile(file);
-      const stamp = [ino, size, mtimeMs].join('/');
+      const stamp = stampOf(file);
       if (this.#route?.stamp !== stamp) {
         const [{ route }] = parse(
           'macCodexRoute',
@@ -66,7 +66,21 @@ export class CodexChats implements ChatReader {
       return undefined;
     }
   }
+  /** Codex removes the files beside its database when it closes it. SQLite then
+   * cannot open it for reading alone, unless told that nothing will change it. */
   private async query(file: string, sql: string): Promise<string> {
+    try {
+      return await this.sqlite(file, sql);
+    } catch (error) {
+      const before = closedFile(file);
+      if (!before) throw error;
+      const closed = pathToFileURL(file).href + '?immutable=1';
+      const output = await this.sqlite(closed, sql);
+      if (closedFile(file) !== before) throw error;
+      return output;
+    }
+  }
+  private async sqlite(file: string, sql: string): Promise<string> {
     const output = await this.run(
       '/usr/bin/sqlite3',
       // An init file of the user's own could change the output. Wait while the
@@ -104,4 +118,15 @@ function ownedFile(file: string): fs.Stats {
   if (!info.isFile() || info.uid !== process.getuid?.())
     throw Error('Codex chats unavailable');
   return info;
+}
+/** Changes with every change of the file. */
+function stampOf(file: string): string {
+  const { ino, size, mtimeMs } = ownedFile(file);
+  return [ino, size, mtimeMs].join('/');
+}
+/** Identifies a database that nobody has open. */
+function closedFile(file: string): string | undefined {
+  if (['-wal', '-shm', '-journal'].some((end) => fs.existsSync(file + end)))
+    return;
+  return stampOf(file);
 }
