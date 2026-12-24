@@ -86,6 +86,7 @@ function deck(scope, h, { poll, front, show }) {
       front(place !== 'another app');
       await wait(2000);
     },
+    openSouth: () => press(key('South')),
     routes: {
       'its own key': () => press(key('North')),
       Next: () => press(5),
