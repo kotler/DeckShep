@@ -365,6 +365,26 @@ for (const provider of ['claude', 'codex'])
     assert.equal(f.status('done', 'two', provider), 'done');
   });
 
+test('an answered request does not come back while the turn ends', async () => {
+  for (const event of ['Stop', 'Interrupt', 'UserPromptSubmit']) {
+    const f = await fixture();
+    f.send('PermissionRequest');
+    f.status('approval');
+    await f.press(1, 'approval');
+    f.now += 60_000;
+    f.send(event);
+    // The status hook of the same event is slower.
+    assert.equal(f.status('approval'), 'working', event);
+    f.send('UserPromptSubmit');
+    assert.equal(f.status('approval'), 'working', event + ', then a prompt');
+    assert.equal(f.status('done', 'two'), 'done');
+    assert.equal(f.status('approval', 'three'), 'approval', 'a new request');
+    // If it never stores anything, the stored status counts again.
+    f.now += 5000;
+    assert.equal(f.status('approval'), 'approval', event);
+  }
+});
+
 test('a new Done is believed even if its event never arrived here', async () => {
   const f = await fixture();
   f.send('UserPromptSubmit');

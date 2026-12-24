@@ -107,3 +107,18 @@ order:
 6. **The microphone key**, after its own trial in both apps. It uses the app's dictation
    shortcut and Accessibility permission, not the hook, so it can move earlier.
    Its setup steps in the Stream Deck app and the README are part of the same change.
+
+## ChatGPT questions stay in ChatGPT
+
+The owner decided this on 2026-12-23, after a trial. The chat's key says **Asking**, and
+the user answers in ChatGPT.
+
+ChatGPT hides its question while a `PreToolUse` hook waits, so DeckShep would have to show
+it. A trial on the live deck did that and worked: ten of ten choices came back exactly,
+and every way of handing a question back left it in ChatGPT once. The owner does not want
+a separate window for questions, so it was not built. The trial's code is on the local
+branch `trial/codex-questions`.
+
+Once ChatGPT shows the question, no hook can answer it. `PostToolUse` could add the choice
+to the turn, but the question would stay open, and an answer in ChatGPT is not seen until
+the hook ends. It could be answered twice.

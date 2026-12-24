@@ -134,7 +134,13 @@ interface Turn {
   ended: boolean;
   quietUntil: number;
   /** A stored status that an answer from here has overtaken. */
-  overtaken?: { states: string[]; id?: string; until: number };
+  overtaken?: {
+    states: string[];
+    id?: string;
+    until: number;
+    /** Set when the turn ends, until the slower status hook has stored that. */
+    over?: boolean;
+  };
   /** The request that the chat's status last named. */
   asked?: string;
 }
@@ -218,13 +224,20 @@ export class MacControls implements ReplyPort {
   /** Ends everything that belonged to one turn. */
   private over(turn: Turn): void {
     this.release(turn);
+    const { overtaken } = turn;
     Object.assign(turn, {
       id: randomUUID(),
       queued: undefined,
       sending: undefined,
       stopping: false,
       ended: false,
-      overtaken: undefined,
+      // Its ID names one stored status, so a new request is never hidden.
+      overtaken:
+        overtaken?.id && !overtaken.over
+          ? { ...overtaken, until: this.now() + STORED_MS, over: true }
+          : overtaken?.over
+            ? overtaken
+            : undefined,
     });
   }
   private release(turn: Turn): void {
@@ -376,8 +389,9 @@ export class MacControls implements ReplyPort {
       return { ...report, activity: { state: 'ready', attentionId: null } };
     const { overtaken } = turn;
     if (!attentionId || !overtaken?.states.includes(state)) return report;
-    if (!overtaken.id && this.now() < overtaken.until)
-      overtaken.id = attentionId;
+    const recent = this.now() < overtaken.until;
+    if (overtaken.over && !recent) return report;
+    if (!overtaken.id && recent) overtaken.id = attentionId;
     return overtaken.id === attentionId
       ? { ...report, activity: { state: 'working', attentionId: null } }
       : report;
