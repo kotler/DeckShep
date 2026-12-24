@@ -19,16 +19,18 @@ export function state(
   agent: Pick<AgentSnapshot, 'app' | 'pid' | 'name'>,
   now: number | undefined = Date.now(),
   maxAge: number | undefined = 86400000,
+  /** A waiting agent does not repeat its report, so its last one still holds. */
+  keepSettled = false,
 ): StatusResult {
-  const valid: StatusRecord[] = records.filter(
+  const own: StatusRecord[] = records.filter(
     (r: StatusRecord) =>
       (r.effective_app || r.app) === agent.app &&
       r.owner?.pid === agent.pid &&
       r.owner?.name === agent.name &&
       Number.isFinite(Date.parse(r.updated_at)) &&
-      now - Date.parse(r.updated_at) <= maxAge &&
       Date.parse(r.updated_at) <= now + 60000,
   );
+  const valid = own.filter((r) => now - Date.parse(r.updated_at) <= maxAge);
   const priority: AgentState[] = [
     'blocked',
     'error',
@@ -42,6 +44,11 @@ export function state(
     );
     if (r) return { state: s, kind: r.kind, statusAt: r.updated_at };
   }
+  const last = own
+    .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
+    .at(0);
+  if (keepSettled && (last?.state === 'idle' || last?.state === 'done'))
+    return { state: last.state, kind: last.kind, statusAt: last.updated_at };
   return { state: 'unknown' };
 }
 type TokenSource = Pick<

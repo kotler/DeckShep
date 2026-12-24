@@ -348,6 +348,7 @@ class Bridge {
         a,
         Date.now(),
         this.config.statusMaxAgeMs,
+        this.config.keepSettledStatus,
       );
     } catch {}
     const agent: any = {
