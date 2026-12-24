@@ -5,7 +5,8 @@ export type MacPanelPreferences = ReturnType<typeof macPreferences> & {
   animationEnabled?: boolean;
 };
 
-/** Desktop chat status for one provider: its hooks, and what they stored. */
+/** Desktop chat status for one provider: its hooks, and what they stored. The
+ * plugin's turns row three on and off with it. */
 export interface DesktopStatusSetup {
   enabled(): boolean;
   preview(enable: boolean): { before: string; after: string };
@@ -14,9 +15,22 @@ export interface DesktopStatusSetup {
   /** Forgets stored statuses. Runs after status is turned off. */
   clear(): void;
 }
+/** Row three for one provider: its own hooks, apart from the status hooks. */
+export interface DesktopControlSetup {
+  enabled(): boolean;
+  preview(enable: boolean): { before: string; after: string };
+  apply(): void;
+}
 const names = { claude: 'Claude', codex: 'Codex' };
 const applied: Record<WindowProvider, string> = {
-  claude: 'Claude status is on. Chats update from their next message.',
+  claude:
+    'Claude status and controls are on. Chats update from their next message.',
+  codex:
+    'Codex hooks added. Trust them with /hooks in the Codex CLI, not the app, then restart ChatGPT.',
+};
+const controlsApplied: Record<WindowProvider, string> = {
+  claude:
+    'Claude controls are on. Row three works from the next message in each chat.',
   codex:
     'Codex hooks added. Trust them with /hooks in the Codex CLI, not the app, then restart ChatGPT.',
 };
@@ -31,6 +45,7 @@ export function macInspectorRequest(
     /** Apps that are running now. */
     running: WindowProvider[];
     setup: Record<WindowProvider, DesktopStatusSetup>;
+    controls: Record<WindowProvider, DesktopControlSetup>;
     save(patch: unknown): void;
     emit(
       event: string,
@@ -39,7 +54,7 @@ export function macInspectorRequest(
     ): void;
   },
 ): void {
-  const { setup } = options;
+  const { setup, controls } = options;
   const emit = (payload: Record<string, unknown>) =>
     options.emit('sendToPropertyInspector', event.context, payload);
   const status = (message = '') =>
@@ -53,6 +68,10 @@ export function macInspectorRequest(
       showStatus: {
         claude: setup.claude.enabled(),
         codex: setup.codex.enabled(),
+      },
+      allowControls: {
+        claude: controls.claude.enabled(),
+        codex: controls.codex.enabled(),
       },
       setupBusy: false,
       message: message.slice(0, 160),
@@ -70,6 +89,23 @@ export function macInspectorRequest(
   const target = setup[provider];
   const name = names[provider];
   try {
+    if (kind === 'desktopControlsPreview') {
+      const on = controls[provider].enabled();
+      if (!on && !target.enabled())
+        return status(`Turn on Show status for ${name} first`);
+      emit({ kind, provider, ...controls[provider].preview(!on) });
+      return status(
+        `Review the exact changes below, then click Turn controls ${on ? 'off' : 'on'}`,
+      );
+    }
+    if (kind === 'desktopControlsApply') {
+      controls[provider].apply();
+      return status(
+        controls[provider].enabled()
+          ? controlsApplied[provider]
+          : name + ' controls are off and their hooks were removed.',
+      );
+    }
     const before = target.enabled();
     switch (kind) {
       case 'desktopStatusPreview':
@@ -79,7 +115,7 @@ export function macInspectorRequest(
           ...target.preview(!target.enabled()),
         });
         return status(
-          `Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
+          `This also turns controls ${before ? 'off' : 'on'}. Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
         );
       case 'desktopStatusApply':
         target.apply();
@@ -96,8 +132,15 @@ export function macInspectorRequest(
     // The last change to undo may have been to the Rex controls.
     if (now === before)
       return status(name + ' hooks updated; status is unchanged');
-    if (now) return status(applied[provider]);
-    return status(name + ' status is off. Its stored statuses were removed.');
+    if (now)
+      return status(
+        controls[provider].enabled() || provider === 'codex'
+          ? applied[provider]
+          : 'Claude status is on. Its controls are off.',
+      );
+    return status(
+      name + ' status and controls are off. Stored statuses were removed.',
+    );
   } catch {
     status(name + ' hooks changed or unavailable; preview again');
   }

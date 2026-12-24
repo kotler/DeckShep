@@ -44,7 +44,14 @@ const booleans: string[] = [
     'macShowCodexChats',
     'macGroupByApp',
   ],
-  macProviders = { macClaudeStatus: 'claude', macCodexStatus: 'codex' },
+  /** The buttons that preview and apply hook changes, by element prefix. */
+  macHooks = [
+    { id: 'macClaudeStatus', provider: 'claude', setting: 'Status' },
+    { id: 'macCodexStatus', provider: 'codex', setting: 'Status' },
+    { id: 'macClaudeControls', provider: 'claude', setting: 'Controls' },
+    { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
+  ],
+  macTexts: string[] = ['macQueueMessage'],
   promptNames: string[] = ['review', 'tests', 'continue'];
 for (const action of [
   'collapse',
@@ -150,15 +157,22 @@ function fillMac(status: any) {
     : 'Open Claude or ChatGPT to see its chats';
   byId('selection').textContent = '';
   byId('message').textContent = status.message;
-  for (const [id, provider] of Object.entries(macProviders)) {
-    const on = status.showStatus[provider] === true;
-    byId(id + 'State').textContent = on
-      ? 'Show status: on'
-      : 'Show status: off';
-    byId(id + 'Preview').textContent = on
-      ? 'Preview turning status off'
-      : 'Preview turning status on';
-    byId(id + 'Apply').textContent = on ? 'Turn status off' : 'Turn status on';
+  for (const { id, provider, setting } of macHooks) {
+    const controls = setting === 'Controls';
+    const showing = status.showStatus[provider] === true;
+    const on = controls ? status.allowControls[provider] === true : showing;
+    byId(id + 'State').textContent =
+      (controls ? 'Allow controls: ' : 'Show status: ') +
+      (on ? 'on' : 'off') +
+      (controls && on && !showing ? ', but it needs Show status' : '');
+    const change = `${setting.toLowerCase()} ${on ? 'off' : 'on'}`;
+    byId(id + 'Preview').textContent = 'Preview turning ' + change;
+    byId(id + 'Apply').textContent = 'Turn ' + change;
+  }
+  for (const key of macTexts) {
+    byId(key).disabled = status.setupBusy;
+    if (document.activeElement !== byId(key))
+      byId(key).value = shared[key] || '';
   }
 }
 function fill(status: any) {
@@ -281,7 +295,12 @@ function save(key: string) {
     ).message;
   }
 }
-for (const key of [...booleans, ...promptNames, ...connectionFields])
+for (const key of [
+  ...booleans,
+  ...promptNames,
+  ...connectionFields,
+  ...macTexts,
+])
   byId(key).addEventListener(
     booleans.includes(key) && byId(key).tagName === 'SDPI-CHECKBOX'
       ? 'valuechange'
@@ -316,12 +335,14 @@ for (const kind of [
       byId('claudeDiff').textContent = '';
     }
   });
-for (const [id, provider] of Object.entries(macProviders))
-  for (const step of ['Preview', 'Apply', 'Undo'])
+for (const { id, provider, setting } of macHooks)
+  for (const step of setting === 'Status'
+    ? ['Preview', 'Apply', 'Undo']
+    : ['Preview', 'Apply'])
     byId(id + step).addEventListener('click', () => {
       send(
         'sendToPlugin',
-        { kind: 'desktopStatus' + step, provider },
+        { kind: 'desktop' + setting + step, provider },
         actionContext,
       );
       byId(id + 'Apply').disabled = true;
@@ -393,9 +414,13 @@ byId('action').addEventListener('change', () =>
             list.add(option);
           }
         }
-        if (payload?.kind === 'desktopStatusPreview') {
-          const id =
-            payload.provider === 'codex' ? 'macCodexStatus' : 'macClaudeStatus';
+        const previewed = macHooks.find(
+          ({ provider, setting }) =>
+            payload?.kind === 'desktop' + setting + 'Preview' &&
+            payload.provider === provider,
+        );
+        if (previewed) {
+          const { id } = previewed;
           byId(id + 'Diff').textContent =
             'Before\n' + payload.before + '\nAfter\n' + payload.after;
           byId(id + 'Apply').disabled = false;

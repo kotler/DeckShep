@@ -3,12 +3,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawn, execFile } = require('node:child_process');
+const { spawn } = require('node:child_process');
 const { createHash } = require('node:crypto');
-const { promisify } = require('node:util');
+const {
+  buildHooks,
+  nodeArguments,
+  root,
+  underBash,
+} = require('../helpers/control-hook.cjs');
 
-const run = promisify(execFile);
-const root = path.resolve(__dirname, '../..');
 const session = '00000000-0000-4000-8000-000000000001';
 const event = JSON.stringify({
   session_id: session,
@@ -23,46 +26,7 @@ let shared;
 before(async () => {
   if (process.platform !== 'darwin') return;
   shared = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dsc-')));
-  const compile = async (name, sources, flags) => {
-    const file = path.join(shared, name);
-    await run(
-      'swiftc',
-      [
-        '-target',
-        (process.arch === 'arm64' ? 'arm64' : 'x86_64') + '-apple-macosx13.0',
-        '-module-cache-path',
-        path.join(shared, 'cache'),
-        ...sources,
-        ...flags,
-        '-o',
-        file,
-      ],
-      { cwd: root, timeout: 90_000 },
-    );
-    await run('codesign', ['--force', '--sign', '-', file]);
-  };
-  const hook = 'native/mac-control-hook.swift';
-  await Promise.all([
-    compile(
-      'shipped',
-      [hook, 'native/mac-control-hook-trust.swift'],
-      ['-lbsm'],
-    ),
-    compile(
-      'trusting',
-      [hook, 'tests/fixtures/mac-control-hook-trust.swift'],
-      ['-lbsm'],
-    ),
-    compile(
-      'peer',
-      [
-        'native/herdr-app-peer.swift',
-        'native/herdr-app-session.swift',
-        'native/herdr-app-peer-main.swift',
-      ],
-      ['-lbsm'],
-    ),
-  ]);
+  await buildHooks(shared);
 });
 after(() => shared && fs.rmSync(shared, { recursive: true, force: true }));
 
@@ -79,38 +43,28 @@ function folder(t, hook = 'trusting') {
     path.join(root, 'tests/fixtures/mac-control-plugin.cjs'),
     path.join(bin, 'plugin.js'),
   );
-  fs.copyFileSync(path.join(shared, hook), path.join(bin, 'mac-control-hook'));
+  fs.copyFileSync(
+    path.join(shared, hook),
+    path.join(bin, 'deckshep-mac-control-hook'),
+  );
   fs.copyFileSync(path.join(shared, 'peer'), path.join(bin, 'herdr-app-peer'));
   return {
     bin,
     plugin: path.join(bin, 'plugin.js'),
-    hook: path.join(bin, 'mac-control-hook'),
+    hook: path.join(bin, 'deckshep-mac-control-hook'),
     socket: path.join(directory, 'controls', 'hook.sock'),
   };
 }
 /** Starts a stand-in plugin from the shell that the test hook trusts. */
 async function plugin(t, at, mode, detail, { shell = true, script } = {}) {
   const args = [
-    '--require',
-    path.join(root, 'node_modules/tsx/dist/preflight.cjs'),
-    '--import',
-    require('node:url').pathToFileURL(
-      path.join(root, 'node_modules/tsx/dist/loader.mjs'),
-    ).href,
-    script ?? at.plugin,
+    ...nodeArguments(script ?? at.plugin),
     at.socket,
     mode,
     JSON.stringify(detail ?? null),
   ];
   const child = shell
-    ? // The last command keeps the shell as the parent.
-      spawn(
-        '/bin/bash',
-        ['-c', '"$@"; true', 'deck', process.execPath, ...args],
-        {
-          cwd: root,
-        },
-      )
+    ? spawn('/bin/bash', underBash(process.execPath, args), { cwd: root })
     : spawn(process.execPath, args, { cwd: root });
   t.after(async () => {
     if (child.exitCode !== null) return;
@@ -264,7 +218,7 @@ test('the plugin and the control hook accept each other', only, async (t) => {
       .digest('hex');
   const hashes = {
     peerHash: hash('herdr-app-peer'),
-    hookHash: hash('mac-control-hook'),
+    hookHash: hash('deckshep-mac-control-hook'),
   };
   const next = await plugin(t, at, 'real', { root, hashes, output: allow });
   const result = await hook(at);

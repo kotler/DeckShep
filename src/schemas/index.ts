@@ -74,6 +74,12 @@ const macPreferences = z
     macShowClaudeChats: bool,
     macShowCodexChats: bool,
     macGroupByApp: bool,
+    // One plain line, because it is sent as the user's own message.
+    macQueueMessage: z
+      .string()
+      .max(4000)
+      .regex(/^(?!\s*[!/])[^\x00-\x1f\x7f]*$/, 'Use one line of plain text')
+      .optional(),
   })
   .strict();
 export const settingsV3 = settingsV2.extend({

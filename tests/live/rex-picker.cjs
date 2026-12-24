@@ -280,7 +280,7 @@ async function checkPicker({
       const expected =
         quote(process.execPath) +
         ' ' +
-        quote(path.join(hookPlugin, 'codex-hook.js'));
+        quote(path.join(hookPlugin, 'deckshep-codex-hook.js'));
       const { hooks } = JSON.parse(
         fs.readFileSync(path.join(root, 'home/.codex/hooks.json'), 'utf8'),
       );

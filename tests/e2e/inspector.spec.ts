@@ -134,16 +134,18 @@ async function macPanel(page: Page) {
       macShowClaudeChats: false,
       macShowCodexChats: false,
       macGroupByApp: false,
+      macQueueMessage: '',
     },
     running: ['claude'],
     showStatus: { claude: false, codex: reply.on },
+    allowControls: { claude: true, codex: false },
     setupBusy: false,
     message: '',
   });
   const frames = await inspector(
     page,
     ({ kind, provider }) =>
-      kind === 'desktopStatusPreview'
+      kind === 'desktopStatusPreview' || kind === 'desktopControlsPreview'
         ? [
             { kind, provider, before: '{}', after: '{ "codex-hook": true }' },
             status(),
@@ -268,6 +270,17 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
     'Show status: on',
   );
   await expect(apply).toHaveText('Turn status off');
+  await expect(page.locator('#macClaudeControlsState')).toHaveText(
+    'Allow controls: on, but it needs Show status',
+  );
+  const controls = page.locator('#macCodexControlsApply');
+  await expect(controls).toHaveAttribute('disabled', '');
+  await page.locator('#macCodexControlsPreview').click();
+  await expect(page.locator('#macCodexControlsDiff')).toContainText('After');
+  await expect(controls).toHaveText('Turn controls on');
+  await controls.click();
+  await page.locator('#macQueueMessage').fill('Run the tests.');
+  await page.locator('#macQueueMessage').blur();
   await page.locator('#macShowClaudeChats').click();
   await expect
     .poll(() => frames.map(({ payload }) => payload))
@@ -275,12 +288,18 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
       kind: 'preferences',
       preferences: { macShowClaudeChats: true },
     });
+  expect(frames.map(({ payload }) => payload)).toContainEqual({
+    kind: 'preferences',
+    preferences: { macQueueMessage: 'Run the tests.' },
+  });
   expect(
     frames
       .map(({ payload }) => payload)
-      .filter((payload) => payload?.kind?.startsWith('desktopStatus')),
+      .filter((payload) => payload?.kind?.startsWith('desktop')),
   ).toEqual([
     { kind: 'desktopStatusPreview', provider: 'codex' },
     { kind: 'desktopStatusApply', provider: 'codex' },
+    { kind: 'desktopControlsPreview', provider: 'codex' },
+    { kind: 'desktopControlsApply', provider: 'codex' },
   ]);
 });

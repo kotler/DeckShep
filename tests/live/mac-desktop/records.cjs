@@ -53,7 +53,11 @@ function chatReader(machine, provider) {
     machine.codexHome,
     async (file, args, options) => {
       const text = await machine.run(file, args, options);
-      if (/^state_\d+\.sqlite$/.test(path.basename(args.at(-2) ?? '')))
+      if (
+        /^state_\d+\.sqlite(\?immutable=1)?$/.test(
+          path.basename(args.at(-2) ?? ''),
+        )
+      )
         output = text.trim() || '[]';
       return text;
     },

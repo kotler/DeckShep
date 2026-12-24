@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { harness } = require('../helpers/plugin-harness');
+const { MacControls } = require('../../src/mac/controls');
 const { MacSource } = require('../../src/mac/source');
 
 const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
@@ -37,7 +38,17 @@ async function deck({ appear = true } = {}) {
     undo: () => f.setups.push([provider, 'undo']),
     clear: () => f.setups.push([provider, 'clear']),
   });
+  const allowed = { claude: false, codex: false };
+  const controls = (provider) => ({
+    enabled: () => allowed[provider],
+    preview: (enable) => {
+      f.setups.push([provider, 'controls', enable]);
+      return { before: '{}', after: '{"hooks":2}' };
+    },
+    apply: () => (allowed[provider] = !allowed[provider]),
+  });
   const mac = {
+    controls: { claude: controls('claude'), codex: controls('codex') },
     source: (settings) =>
       (f.source = new MacSource(
         settings,
@@ -77,9 +88,50 @@ async function deck({ appear = true } = {}) {
           heard: () => false,
         },
         () => now,
+        new MacControls({
+          enabled: (provider) => allowed[provider] && f.enabled[provider],
+          message: () => settings.read().queueMessage,
+          open: async (ports) => {
+            f.ports = ports;
+            return { close: async () => {} };
+          },
+          settle: () => {},
+        }),
       )),
     setup: { claude: setup('claude'), codex: setup('codex') },
   };
+  /** Turns both apps' status and controls on, with the chats shown. */
+  f.allow = async () => {
+    f.enabled.claude = f.enabled.codex = true;
+    allowed.claude = allowed.codex = true;
+    await f.save({ ...both, macQueueMessage: 'Next.' });
+  };
+  f.answers = [];
+  f.hook = (name, chat = 'local_a') => {
+    const provider = chat.startsWith('local_') ? 'claude' : 'codex';
+    const event = {
+      provider,
+      name,
+      session: uuid(1),
+      chat: provider === 'claude' ? chat : undefined,
+      raw: Buffer.from('{"tool_name":"Bash","tool_input":{}}'),
+    };
+    if (!f.ports.wants(event)) return undefined;
+    const ended = new AbortController();
+    f.ports.request({
+      ...event,
+      sender: { app: { pid: provider === 'claude' ? 1 : 2 } },
+      ended: ended.signal,
+      answer: async (output) => {
+        if (ended.signal.aborted) return 'ended';
+        ended.abort();
+        if (output) f.answers.push(output);
+        return output ? 'printed' : 'passed';
+      },
+    });
+    return ended;
+  };
+  f.row = () => [10, 11, 12, 13, 14].map((k) => f.text(k).join(' '));
   f.timers = [];
   f.h = harness({
     experimentalHerdrApp: true,
@@ -345,4 +397,112 @@ test('a long chat title takes two lines, and chats without a status say so', asy
   await f.settle();
   assert.deepEqual(f.text(a), ['Alpha', 'Claude app', 'No status']);
   assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 2);
+});
+
+test('Allow controls needs Show status, a preview, and its own choice', async () => {
+  const f = await deck();
+  const ask = (kind, provider = 'claude') => f.panel({ kind, provider });
+  assert.match(ask('desktopControlsPreview').message, /Show status for Claude/);
+  assert.deepEqual(f.setups, []);
+  f.enabled.claude = true;
+  assert.match(ask('desktopControlsPreview').message, /Turn controls on/);
+  assert.deepEqual(f.setups, [['claude', 'controls', true]]);
+  const on = ask('desktopControlsApply');
+  assert.deepEqual(on.allowControls, { claude: true, codex: false });
+  assert.ok(on.message.length <= 160);
+  // It can be turned off after Show status, which it is then no use without.
+  f.enabled.claude = false;
+  assert.match(ask('desktopControlsPreview').message, /Turn controls off/);
+  assert.equal(ask('desktopControlsApply').allowControls.claude, false);
+  f.enabled.codex = true;
+  assert.match(ask('desktopControlsApply', 'codex').message, /\/hooks/);
+});
+
+test('a queue message is one plain line', async () => {
+  const f = await deck();
+  await f.save({ macQueueMessage: 'Run the tests.' });
+  assert.equal(f.settings().profiles.mac.macQueueMessage, 'Run the tests.');
+  for (const text of ['/clear', ' !ls', 'one\ntwo', 'x'.repeat(4001)])
+    assert.match(
+      f.panel({ kind: 'preferences', preferences: { macQueueMessage: text } })
+        .message,
+      /not saved/,
+    );
+});
+
+const decided = (behavior) => (output) =>
+  output.hookSpecificOutput?.decision?.behavior === behavior;
+
+test('row three answers only a request that is still on its key', async () => {
+  const f = await deck();
+  await f.allow();
+  const shown = ['Approve', 'Deny', '', '', 'Deny and stop'];
+  const blank = ['', '', '', '', ''];
+  f.front = 'claude';
+  f.reports.claude = [
+    { chat: 'local_a', activity: { state: 'approval', attentionId: 'one' } },
+  ];
+  await f.settle();
+  assert.deepEqual(f.row(), blank, 'no hook holds it');
+  f.hook('PermissionRequest');
+  await f.settle();
+  assert.deepEqual(f.row(), shown);
+  // Pressed as the key appeared.
+  f.emit('keyDown', 10);
+  f.emit('keyUp', 10);
+  await f.settle();
+  assert.deepEqual(f.answers, []);
+  // The app went to the back, or to another chat, since the last reading.
+  for (const change of [
+    () => (f.front = null),
+    () => {
+      f.front = 'claude';
+      f.shown.claude = 'local_b';
+    },
+  ]) {
+    f.h.tick(1500);
+    change();
+    await f.tap(10);
+    assert.deepEqual(f.answers, []);
+    f.shown.claude = 'local_a';
+    f.front = 'claude';
+    f.h.tick(1500);
+    await f.settle();
+    assert.deepEqual(f.row(), shown);
+  }
+  await f.tap(10);
+  assert.equal(f.answers.length, 1);
+  assert.ok(f.answers.every(decided('allow')));
+  assert.equal(f.text(0).at(-1), 'Working', 'before the hooks say so');
+  await f.tap(10);
+  assert.equal(f.answers.length, 1);
+  assert.deepEqual(f.opened, []);
+});
+
+test('a status that arrives after its request does not delay a press', async () => {
+  const f = await deck();
+  await f.allow();
+  f.front = 'claude';
+  f.hook('PermissionRequest');
+  await f.settle();
+  f.h.tick(400);
+  f.reports.claude = [
+    { chat: 'local_a', activity: { state: 'approval', attentionId: 'one' } },
+  ];
+  await f.tap(11);
+  assert.equal(f.answers.length, 1);
+  assert.ok(f.answers.every(decided('deny')));
+});
+
+test('a press that waited too long is refused', async () => {
+  const f = await deck();
+  await f.allow();
+  f.front = 'claude';
+  f.hook('PermissionRequest');
+  await f.settle();
+  f.h.tick(400);
+  f.emit('keyDown', 10);
+  f.h.tick(2001);
+  await f.settle();
+  assert.deepEqual(f.answers, []);
 });

@@ -25,12 +25,12 @@ export type SenderCheck = (
  */
 export function nativeSenderCheck({
   bin = path.join(pluginDirectory, 'bin'),
+  hook = path.join(bin, 'deckshep-mac-control-hook'),
   peerHash = packagedPeerHelperSha256,
   hookHash = packagedControlHookSha256,
   list = processes,
 } = {}): SenderCheck {
   const helper = path.join(bin, 'herdr-app-peer');
-  const hook = path.join(bin, 'mac-control-hook');
   return async (socket, provider) => {
     const unchanged = [
       pinPeerHelper(helper, peerHash),

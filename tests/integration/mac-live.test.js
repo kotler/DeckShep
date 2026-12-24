@@ -202,6 +202,8 @@ function mac({ hooks = true } = {}) {
         .join('');
     }
     if (name === 'sqlite3') {
+      if (f.closed && !args.at(-2).endsWith('?immutable=1'))
+        throw Error('Codex chats unavailable');
       if (/state_\d/.test(args.at(-2))) return JSON.stringify(f.threads);
       return JSON.stringify(f.saved === undefined ? [] : [{ route: f.saved }]);
     }
@@ -215,7 +217,13 @@ function mac({ hooks = true } = {}) {
   };
   for (const label of Object.keys(ids.claude)) f.session(label);
   write(path.join(codexHome, 'state_5.sqlite'), '');
-  for (const name of ['manifest.json', 'claude-hook.js', 'codex-hook.js'])
+  for (const name of [
+    'manifest.json',
+    'claude-hook.js',
+    'codex-hook.js',
+    'deckshep-claude-hook.js',
+    'deckshep-codex-hook.js',
+  ])
     write(path.join(plugin, name), '{}');
   write(settings, { theme: 'dark' });
   f.show('codex', ids.codex.A);
@@ -268,7 +276,14 @@ test('nothing is read without current authorization, or in CI', async () => {
     { ASW_LIVE: '1', ASW_LIVE_AUTHORIZATION: 'test-owned-only' },
     { ...allowed, CI: 'true' },
   ])
-    for (const command of ['check', 'jump', 'watch', 'browser']) {
+    for (const command of [
+      'check',
+      'jump',
+      'watch',
+      'browser',
+      'controls-on',
+      'controls-off',
+    ]) {
       const said = [];
       const code = await main([command], {
         env,
@@ -443,6 +458,14 @@ test('jump opens only the trial chats, and times each one', async () => {
       ([file]) => !/claude-code-sessions|global-state/.test(file),
     );
   assert.deepEqual(ours(contents()), ours(before));
+});
+
+test('jump finds the trial chats after Codex has closed its records', async () => {
+  const f = mac({ hooks: false });
+  f.closed = true;
+  const text = await f.run('jump', 'codex');
+  assert.equal(f.code, 0, text);
+  assert.equal(f.opened.length, 3);
 });
 
 test('jump keeps a key for trial chats that were last used long ago', async () => {
@@ -951,4 +974,98 @@ test('an unexpected error prints none of its details', async () => {
   });
   assert.equal(code, 1);
   assert.deepEqual(said, ['Stopped by an unexpected error.']);
+});
+
+test('live deck controls change only their own hooks, and all of them go again', async () => {
+  const f = mac();
+  const built = [];
+  f.ports.build = async ({ controls }) => {
+    built.push(controls);
+    write(path.join(controls, 'bin/mac-control-hook'), '');
+  };
+  const files = [f.settings, path.join(f.codexHome, 'hooks.json')];
+  const read = () =>
+    files.map((file) => JSON.parse(fs.readFileSync(file, 'utf8')));
+  const before = read();
+  const text = await f.run('controls-on');
+  assert.equal(f.code, 0, text);
+  assert.match(text, /Claude: live deck controls are on/);
+  assert.match(text, /\/hooks/);
+  assert.equal(built.length, 1);
+  const count = (settings) => Object.values(settings.hooks).flat().length;
+  assert.deepEqual(
+    read().map((settings, n) => count(settings) - count(before[n])),
+    [7, 5],
+  );
+  assert.match(await f.run('controls-off'), /ChatGPT: .* are off/);
+  assert.deepEqual(read(), before);
+  assert.deepEqual(fs.readdirSync(built[0]), ['control-backups']);
+  assert.equal(await f.run('controls-off'), '', 'nothing to do');
+  fs.rmSync(path.join(f.plugin, 'state/claude-setup.json'));
+  assert.match(await f.run('controls-on', 'claude'), /Show status first/);
+  assert.equal(f.code, 1);
+  assert.deepEqual(read(), before);
+});
+
+test('row three of the browser deck answers only a trial chat', async (t) => {
+  const f = await reported();
+  let given;
+  f.ports.answers = {
+    enabled: () => true,
+    message: () => 'Next.',
+    open: async (ports) => {
+      given = ports;
+      return { close: async () => {} };
+    },
+    settle: () => {},
+  };
+  const answers = [];
+  const ask = (label) => {
+    const event = {
+      provider: 'claude',
+      name: 'PermissionRequest',
+      session: uuid(7),
+      chat: ids.claude[label],
+      raw: Buffer.from('{"tool_name":"Bash","tool_input":{}}'),
+    };
+    if (!given.wants(event)) return false;
+    const ended = new AbortController();
+    given.request({
+      ...event,
+      sender: { app: { pid: 10 } },
+      ended: ended.signal,
+      answer: async (output) => {
+        ended.abort();
+        answers.push(output);
+        return 'printed';
+      },
+    });
+    return true;
+  };
+  await f.hook('claude', 'A', 'UserPromptSubmit');
+  const deck = await live(t, f);
+  const page = await deck.connect();
+  const row = (state) =>
+    state.keys.slice(10).map(({ lines }) => lines.join(' ').trim());
+  assert.equal(ask('other'), false);
+  assert.equal(ask('A'), true);
+  await page.until((s) => row(s)[0] === 'Approve');
+  // Another app in front hides the keys, but a click on this page does not.
+  f.front = null;
+  await page.until((s) => row(s)[0] === '');
+  const gone = f.ports.now();
+  while (f.ports.now() - gone < 3000) await delay(5);
+  await page.send('focus');
+  await delay(30);
+  assert.equal(row((await page.send('state')).state)[0], '');
+  f.front = 'claude';
+  await page.until((s) => row(s)[0] === 'Approve');
+  f.front = null;
+  // Every key is armed 350 ms after it was drawn.
+  await delay(30);
+  await page.send('press', 11);
+  await page.until(() => answers.length === 1);
+  assert.equal(answers[0].hookSpecificOutput.decision.behavior, 'deny');
+  assert.deepEqual(f.opened, []);
+  assert.match(await deck.stop(), /Row three can answer the trial chats/);
 });

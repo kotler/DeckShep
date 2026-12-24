@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { copyDependencyLicenses } from './dependency-licenses.mjs';
 import { createHash } from 'node:crypto';
 import { tree } from './archive.mjs';
-import { bundle } from './bundle.mjs';
+import { bundle, writeOldHookNames } from './bundle.mjs';
 import { buildBackends, profileArchive, PROFILE_NAMES } from './profiles.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const pluginName = 'com.kotl3r.deckshep.sdPlugin';
@@ -88,7 +88,7 @@ export async function build({ universal = false } = {}) {
       : [os.arch() === 'arm64' ? 'arm64' : 'x86_64'];
     for (const [name, sources, flags] of [
       ['visible-pane', ['visible-pane.swift'], []],
-      ['codex-hook-process', ['codex-hook-process.swift'], []],
+      ['deckshep-codex-hook-process', ['codex-hook-process.swift'], []],
       [
         'herdr-app-peer',
         [
@@ -99,7 +99,7 @@ export async function build({ universal = false } = {}) {
         ['-lbsm'],
       ],
       [
-        'mac-control-hook',
+        'deckshep-mac-control-hook',
         ['mac-control-hook.swift', 'mac-control-hook-trust.swift'],
         ['-lbsm'],
       ],
@@ -139,9 +139,9 @@ export async function build({ universal = false } = {}) {
   }
   const entries = [
     ['src/plugin/entry.mts', 'bin/plugin.js'],
-    ['src/plugin/hook-entry.ts', 'claude-hook.js'],
+    ['src/plugin/hook-entry.ts', 'deckshep-claude-hook.js'],
     ['src/plugin/configure-entry.ts', 'configure-claude.js'],
-    ['src/plugin/codex-hook-entry.ts', 'codex-hook.js'],
+    ['src/plugin/codex-hook-entry.ts', 'deckshep-codex-hook.js'],
     ['src/plugin/configure-codex-entry.ts', 'configure-codex.js'],
     ['src/inspector/index.ts', 'inspector.js', { browser: true }],
     [
@@ -160,12 +160,13 @@ export async function build({ universal = false } = {}) {
     await bundle(path.join(root, entry), path.join(destination, output), {
       ...options,
       peerHelperSha256: helperSha256('herdr-app-peer'),
-      controlHookSha256: helperSha256('mac-control-hook'),
+      controlHookSha256: helperSha256('deckshep-mac-control-hook'),
     });
     // Stable standalone source-install paths are also generated, never tracked.
     fs.mkdirSync(path.dirname(path.join(source, output)), { recursive: true });
     fs.copyFileSync(path.join(destination, output), path.join(source, output));
   }
+  for (const directory of [destination, source]) writeOldHookNames(directory);
   fs.copyFileSync(
     path.join(root, 'vendor/sdpi/sdpi-components.js'),
     path.join(destination, 'sdpi-components.js'),

@@ -72,6 +72,9 @@ seven in one app, for paging. Choose the scenario and the **Mac** profile, then
 **Enable fixture consent** to turn on **Show chats** and **Show status** for both.
 
 - `showStatus('claude' | 'codex', on)` presses the panel's button for one app.
+- `allowControls('claude' | 'codex')` turns row three on for one app. A `hook` in
+  `changeApps` then stands for one event of a chat's control hook, and its answer is
+  traced.
   **Show chats** is `setPreferences({ macShowClaudeChats: true })`, or
   `macShowCodexChats`.
 - `changeApps({ front, shown, states })` does what a person does in the apps:

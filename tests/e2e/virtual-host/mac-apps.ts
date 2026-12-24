@@ -4,6 +4,8 @@ import type {
   WindowActivity,
   WindowProvider,
 } from '../../../src/domain/window-roster';
+import type { ControlPorts } from '../../../src/mac/control-socket';
+import { MacControls } from '../../../src/mac/controls';
 import { MacSource } from '../../../src/mac/source';
 
 export interface VirtualChat {
@@ -30,6 +32,8 @@ export interface AppChange {
   front?: WindowProvider | null;
   shown?: Partial<Record<WindowProvider, string | null>>;
   states?: Record<string, VirtualChat['state']>;
+  /** One event of a chat's control hook. What it answers is traced. */
+  hook?: { chat: string; name: string; tool?: string; input?: unknown };
 }
 const providers: WindowProvider[] = ['claude', 'codex'];
 const isProvider = (value: string): value is WindowProvider =>
@@ -61,14 +65,17 @@ export function changeApps(mac: MacScenario, change: AppChange): void {
     chat(id, chats).state = state;
 }
 
+const session = '00000000-0000-4000-8000-000000000009';
 /** The Mac profile's real source and rules over made-up apps. No app, chat
  * record or hook on this computer is read, opened or changed. */
 export function virtualMac(
   current: () => MacScenario | undefined,
   clock: () => number,
   opened: (args: string[]) => void,
-): MacDesktop {
+): MacDesktop & { hook(event: NonNullable<AppChange['hook']>): void } {
   const enabled = { claude: false, codex: false };
+  const allowed = { claude: false, codex: false };
+  let ports: Pick<ControlPorts, 'wants' | 'request'> | undefined;
   const started = clock();
   const reader = (provider: WindowProvider) => ({
     list: async () => {
@@ -107,7 +114,45 @@ export function virtualMac(
     },
     clear: () => {},
   });
+  const controls = (provider: WindowProvider) => ({
+    enabled: () => allowed[provider],
+    preview: () => ({ before: '{}', after: '{"hooks":{}}' }),
+    apply: () => {
+      allowed[provider] = !allowed[provider];
+    },
+  });
   return {
+    controls: { claude: controls('claude'), codex: controls('codex') },
+    hook({ chat, name, tool = 'Bash', input = {} }) {
+      const provider = chat.startsWith('local_') ? 'claude' : 'codex';
+      const event = {
+        provider,
+        name,
+        session: provider === 'claude' ? session : chat,
+        chat: provider === 'claude' ? chat : undefined,
+        raw: Buffer.from(
+          JSON.stringify({ tool_name: tool, tool_input: input }),
+        ),
+      } as const;
+      if (!ports?.wants(event)) return;
+      const ended = new AbortController();
+      const process = (pid: number) => ({ pid, start: '1' });
+      ports.request({
+        ...event,
+        sender: {
+          worker: process(3),
+          app: process(provider === 'claude' ? 1 : 2),
+        },
+        ended: ended.signal,
+        answer: async (output) => {
+          if (ended.signal.aborted) return 'ended';
+          ended.abort();
+          if (!output) return 'passed';
+          opened(['answer', JSON.stringify(output)]);
+          return 'printed';
+        },
+      });
+    },
     source: (settings) =>
       new MacSource(
         settings,
@@ -143,6 +188,18 @@ export function virtualMac(
           heard: (provider) => enabled[provider],
         },
         clock,
+        new MacControls(
+          {
+            enabled: (provider) => allowed[provider] && enabled[provider],
+            message: () => settings.read().queueMessage,
+            open: async (given) => {
+              ports = given;
+              return { close: async () => {} };
+            },
+            settle: () => {},
+          },
+          clock,
+        ),
       ),
     setup: { claude: setup('claude'), codex: setup('codex') },
   };

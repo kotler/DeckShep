@@ -55,13 +55,14 @@ function render(next) {
   statusElement.textContent = state.trouble ?? 'Connected to your apps';
   document.getElementById('presses').textContent = state.presses
     .map(
-      ({ atMs, label, opened: chat, linkMs, shownMs, said }) =>
+      ({ atMs, label, opened: chat, linkMs, shownMs, said, front }) =>
         `+${(atMs / 1000).toFixed(1)} s  ` +
         (label || 'Blank key') +
         ': ' +
         (chat
           ? `opened ${chat}, link ${linkMs} ms, on screen ${shownMs ?? '?'} ms`
-          : `opened nothing, then showed ${said || 'nothing'}`),
+          : `opened nothing, then showed ${said || 'nothing'}`) +
+        (front ? `, in front: ${front}` : ''),
     )
     .join('\n');
 }
@@ -74,6 +75,10 @@ socket.addEventListener('message', (event) => {
   if (message.error) request?.reject(Error(message.error));
   else request?.resolve(message.state);
 });
+// A click here takes the front from the app, which a real deck never does.
+for (const name of ['focus', 'blur'])
+  window.addEventListener(name, () => attempt(name));
+if (document.hasFocus()) attempt('focus');
 socket.addEventListener('close', () => {
   statusElement.textContent = 'The live deck has ended';
   for (const button of buttons) button.disabled = true;

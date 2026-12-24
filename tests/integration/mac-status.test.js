@@ -10,6 +10,7 @@ const {
   clearDesktopStatus,
   desktopStatusEnabled,
   recordDesktopHook,
+  settleDesktopTurn,
 } = require('../../src/mac/status');
 const { runDesktopHook } = require('../../src/mac/hook');
 const { withFileLock } = require('../../src/platform/owned-files');
@@ -549,3 +550,27 @@ test(
     );
   },
 );
+
+test('a Claude turn that DeckShep ended is stored as over', async () => {
+  allow('claude');
+  await send('claude', 'UserPromptSubmit');
+  await send('claude', 'PreToolUse', { tool_name: 'Bash', tool_use_id: 'a' });
+  settleDesktopTurn('claude', uuid(1), state);
+  assert.deepEqual(await states('claude'), ['ready']);
+  // The refused tool's late result does not reopen it. A new prompt does.
+  await send('claude', 'PostToolUse', { tool_name: 'Bash', tool_use_id: 'a' });
+  assert.deepEqual(await states('claude'), ['ready']);
+  await send('claude', 'UserPromptSubmit');
+  assert.deepEqual(await states('claude'), ['working']);
+  await send('claude', 'PermissionRequest', { tool_name: 'Bash' });
+  settleDesktopTurn('claude', uuid(1), state);
+  assert.deepEqual(await states('claude'), ['ready']);
+  await send('claude', 'UserPromptSubmit');
+  await send('claude', 'Stop');
+  settleDesktopTurn('claude', uuid(1), state);
+  assert.deepEqual(await states('claude'), ['done'], 'it finished by itself');
+  settleDesktopTurn('claude', uuid(2), state);
+  assert.equal(files().length, 1, 'another chat gets no record');
+  fs.rmSync(path.join(state, 'claude-setup.json'));
+  settleDesktopTurn('claude', uuid(1), state);
+});

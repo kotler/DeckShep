@@ -225,7 +225,7 @@ test('configuration refuses malformed and symlinked files without touching other
     directory = path.join(f.directory, 'plugin');
   fs.mkdirSync(home, { mode: 0o700 });
   fs.mkdirSync(directory, { mode: 0o700 });
-  fs.writeFileSync(path.join(directory, 'codex-hook.js'), 'fixture');
+  fs.writeFileSync(path.join(directory, 'deckshep-codex-hook.js'), 'fixture');
   const file = path.join(home, 'hooks.json'),
     options = { home, directory, apply: true };
   for (const value of ['null', '[]', '{', '{"hooks":{"SessionStart":[{}]}}']) {

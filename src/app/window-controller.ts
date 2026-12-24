@@ -1,3 +1,4 @@
+import { isReplyAction, type ReplyAction } from '../domain/chat-replies';
 import type { TypedHostPort } from './host-frame';
 import { deliver } from './delivery';
 import { createPressGestures, type GestureKind } from './press-gesture';
@@ -34,6 +35,40 @@ const REQUESTED_MS = 6000;
 const CONTROL = '#233a50';
 const DIMMED = '#38414b';
 
+/** One row three key: what it answers, and how it looks. */
+export interface ReplyKey {
+  /** Without an action the key is dimmed and does nothing. */
+  action?: ReplyAction;
+  /** The one request or turn the key belongs to. */
+  key: string;
+  icon: string;
+  lines: string[];
+  tone?: 'go' | 'stop' | 'plain';
+}
+/** Answers to a desktop chat, for platforms that support them. */
+export interface ReplyPort {
+  /** Row three for the chat with the dot, by position. `front` means that the
+   * chat is on screen in the app that is in front. */
+  keys(
+    chat: WindowRef,
+    state: WindowActivity['state'],
+    front: boolean,
+  ): (ReplyKey | undefined)[];
+  /** Sends one answer. Returns what to show when it may not have arrived. */
+  press(
+    chat: WindowRef,
+    action: ReplyAction,
+    key: string,
+    beforeWrite: () => void,
+  ): Promise<string | undefined>;
+  /** Called when the keys or a chat's status changed between readings. */
+  listen(changed: () => void): void;
+}
+const tones = {
+  go: { color: '#2b654c', accent: '#28ad82' },
+  stop: { color: '#893748', accent: '#d34263' },
+  plain: { color: '#24394b', accent: '#389ed7' },
+};
 /** One platform's desktop: what is open, and how to focus it. */
 export interface WindowPort {
   readonly scope: WindowScope;
@@ -53,10 +88,13 @@ export interface WindowPort {
   readonly keepsDot?: boolean;
   /** A long chat title takes the app's line too: the logo names the app. */
   readonly longTitles?: boolean;
+  /** Row three. Without it the row stays blank. */
+  readonly replies?: ReplyPort;
 }
 interface Intent {
   action: string;
   target: WindowRef | null;
+  verificationKey?: string;
 }
 type Face = Intent & {
   hold?: Intent;
@@ -164,7 +202,12 @@ export class WindowController {
     private readonly host: TypedHostPort,
     private readonly now = () => performance.now(),
     private readonly animated = () => true,
-  ) {}
+  ) {
+    source.replies?.listen(() => {
+      this.drawAll();
+      void this.refresh(true);
+    });
+  }
   get visible(): boolean {
     return this.#keys.size > 0;
   }
@@ -459,6 +502,7 @@ export class WindowController {
     hold?: { action: string; agent?: WindowAgent };
     face?: Partial<KeySpec>;
     context?: unknown;
+    verificationKey?: string;
   } {
     const r = this.roster,
       s = r.snapshot,
@@ -550,13 +594,40 @@ export class WindowController {
         return blank;
     }
   }
+  /** One key of row 3: an answer to the chat with the dot. */
+  private reply(position: number): ReturnType<WindowController['control']> {
+    const id = this.dot?.id;
+    const agent = this.roster.slots.find((slot) => slot.id === id)?.agent;
+    const instance = this.roster.snapshot?.instance;
+    const shown =
+      this.#online && instance && agent?.surface === 'chat'
+        ? this.source.replies?.keys(
+            windowRef(instance, agent.id),
+            agent.state,
+            this.#active === agent.id,
+          )[position - 10]
+        : undefined;
+    if (!shown) return { action: 'blank' };
+    const { action, key, icon, lines, tone } = shown;
+    return action
+      ? {
+          action,
+          agent,
+          verificationKey: key,
+          face: { icon, lines, ...tones[tone ?? 'plain'] },
+          context: key,
+        }
+      : { action: 'blank', face: { icon, lines, dim: true } };
+  }
   private face(key: Key): Face {
     const r = this.roster,
       { position } = key;
     const isAgent = position < 5;
     const shown: ReturnType<WindowController['control']> = isAgent
       ? this.tile(position)
-      : this.control(position);
+      : position < 10
+        ? this.control(position)
+        : this.reply(position);
     const { action, agent, hold, face = {} } = shown;
     const target = (agent?: WindowAgent) =>
       agent && r.snapshot ? windowRef(r.snapshot.instance, agent.id) : null;
@@ -570,7 +641,10 @@ export class WindowController {
       action,
       [agent, hold?.agent].map((a) => a && [a.id, a.binding]),
       shown.context,
-      agent ? [this.#active, agent.attentionId] : null,
+      // A reply names its own request, whose status can arrive after it.
+      agent && !shown.verificationKey
+        ? [this.#active, agent.attentionId]
+        : null,
       action === 'tile' ? face.lines : null,
     ]);
     const now = this.now();
@@ -599,6 +673,7 @@ export class WindowController {
     return {
       action,
       target: target(agent),
+      verificationKey: shown.verificationKey,
       hold: hold && { action: hold.action, target: target(hold.agent) },
       stamp,
       spec,
@@ -636,7 +711,11 @@ export class WindowController {
     key.down = true;
     // A second press waits until the first one has finished.
     if (key.loadingAt !== undefined) return;
-    const press = ({ action, target }: Intent): GuardContext => ({
+    const press = ({
+      action,
+      target,
+      verificationKey,
+    }: Intent): GuardContext => ({
       scope: this.source.scope,
       appearance: key.appearance,
       visibility: 0,
@@ -646,6 +725,7 @@ export class WindowController {
       stamp: String(face.revision),
       action,
       target,
+      verificationKey,
       armedAt: face.armedAt,
       pressedAt,
       setupBusy: false,
@@ -741,6 +821,23 @@ export class WindowController {
         return this.drawAll();
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
+    const { action, verificationKey } = press;
+    const { replies } = this.source;
+    if (replies && verificationKey && isReplyAction(action)) {
+      const { generation } = this.source;
+      const said = await deliver(guards, press, target, generation, (permit) =>
+        replies.press(target, action, verificationKey, () => {
+          check();
+          guards.consume(permit, target, this.source.generation, {
+            kind: 'providerMutation',
+            method: action,
+            verificationKey,
+          });
+        }),
+      );
+      if (said) this.notice(key, said);
+      return;
+    }
     const to = selectionId(target),
       front = this.#active?.split('/')[0] === target.stableId;
     // The app cannot say which chat it opened, so only its window is checked.

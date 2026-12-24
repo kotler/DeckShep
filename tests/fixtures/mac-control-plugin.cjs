@@ -41,7 +41,8 @@ async function real({ root, hashes, output }) {
     list: async () => {
       const facts = await processes();
       for (const fact of facts.values())
-        if (fact.command.endsWith('/mac-control-hook')) fact.parent = 9000001;
+        if (fact.command.endsWith('/deckshep-mac-control-hook'))
+          fact.parent = 9000001;
       const add = (pid, parent, command) =>
         facts.set(pid, { pid, parent, start, command });
       add(9000001, 9000002, app + 'Resources/claude');

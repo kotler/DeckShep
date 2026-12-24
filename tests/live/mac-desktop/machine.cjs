@@ -50,6 +50,8 @@ function machine({ home = os.homedir(), run = exec } = {}) {
     codexHome,
     plugin,
     state: path.join(plugin, 'state'),
+    // The live deck's own hook, socket and record of what it changed.
+    controls: path.join(support, 'DeckShep/live-controls'),
     hookFiles: {
       claude: path.join(home, '.claude/settings.json'),
       codex: path.join(codexHome, 'hooks.json'),

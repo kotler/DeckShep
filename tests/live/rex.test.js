@@ -87,7 +87,7 @@ test(
     if (providers)
       fs.copyFileSync(
         path.resolve(
-          'dist/com.kotl3r.deckshep.sdPlugin/bin/codex-hook-process',
+          'dist/com.kotl3r.deckshep.sdPlugin/bin/deckshep-codex-hook-process',
         ),
         path.join(directory, 'codex-hook-process'),
       );

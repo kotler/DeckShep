@@ -260,7 +260,7 @@ test('Codex setup previews, backs up, preserves other hooks and removes only its
     directory = path.join(f.directory, 'plugin');
   fs.mkdirSync(home, { mode: 0o700 });
   fs.mkdirSync(directory, { mode: 0o700 });
-  fs.writeFileSync(path.join(directory, 'codex-hook.js'), 'fixture');
+  fs.writeFileSync(path.join(directory, 'deckshep-codex-hook.js'), 'fixture');
   const hooksFile = path.join(home, 'hooks.json');
   const original = {
     hooks: {

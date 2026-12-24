@@ -6,12 +6,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict'),
   fs = require('node:fs'),
   path = require('node:path');
-const { plan, commands } = require('../../src/agents/claude/configure');
+const { plan } = require('../../src/agents/claude/configure');
 const { legacyInstall } = require('../helpers/claude-legacy');
 
 const dir = '/fixture/com.kotl3r.deckshep.sdPlugin',
   node = '/fixture/node',
-  wrapper = commands(dir, node).status;
+  wrapper = legacyInstall({}, null, { dir, node }).settings.statusLine.command;
 const userLine = { type: 'command', command: 'my-status', padding: 1 };
 const fixtures = {
   none: () => ({ settings: {}, saved: null }),

@@ -217,6 +217,55 @@ test(
   },
 );
 
+test(
+  'Codex chats can be read after its agent has closed the file',
+  { skip: !fs.existsSync(sqlite) && 'needs sqlite3' },
+  async () => {
+    database(5, [{ name: 'Named' }]);
+    const file = path.join(root, 'state_5.sqlite');
+    execFileSync(sqlite, [file, 'pragma journal_mode=wal;']);
+    // The agent's own SQLite removes these when it closes the file.
+    const close = () => {
+      for (const suffix of ['-wal', '-shm'])
+        fs.rmSync(file + suffix, { force: true });
+    };
+    close();
+    const labels = async (run) =>
+      (await new CodexChats(root, run).list()).chats.map(({ label }) => label);
+    assert.deepEqual(await labels(), ['Named']);
+    // The Mac's SQLite refuses to open it. Others add the missing files instead.
+    if (process.platform === 'darwin')
+      assert.deepEqual(
+        fs.readdirSync(root),
+        ['state_5.sqlite'],
+        'changed files',
+      );
+    close();
+
+    // Reading past a writer could show half of a change.
+    fs.writeFileSync(file + '-wal', '');
+    let immutable = 0;
+    const count = (change) => async (command, args, options) => {
+      if (!args.at(-2).includes('immutable')) throw Error('unable to open');
+      immutable++;
+      const output = await exec(command, args, options);
+      change?.();
+      return output;
+    };
+    await assert.rejects(labels(count()), /unable to open/);
+    assert.equal(immutable, 0);
+    fs.rmSync(file + '-wal');
+    assert.deepEqual(await labels(count()), ['Named']);
+    for (const change of [
+      () => fs.writeFileSync(file + '-wal', ''),
+      () => fs.appendFileSync(file, 'x'),
+    ]) {
+      await assert.rejects(labels(count(change)), /unable to open/);
+      fs.rmSync(file + '-wal', { force: true });
+    }
+  },
+);
+
 test('a chat on screen that could not be read once is read again', async () => {
   for (const name of ['state_5.sqlite', '.codex-global-state.sqlite'])
     fs.writeFileSync(path.join(root, name), '');

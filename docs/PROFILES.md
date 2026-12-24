@@ -103,6 +103,9 @@ apps their own keys. To set it up:
 3. For **Show status**, preview the hook changes, then click **Turn status on**.
    For Codex, also trust the new hooks with `/hooks` in the Codex CLI and restart
    ChatGPT. `/hooks` does not work in the app.
+   This also turns on **Allow controls**, for the keys in row 3. You can turn that off
+   on its own.
+4. Write a **Queue message** if you want to use **Queue**.
 
 How it behaves:
 
@@ -123,8 +126,40 @@ How it behaves:
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank: this
-  profile only navigates.
+- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
+  **Allow controls** is off.
+
+### Row 3: answer a desktop chat
+
+Row 3 acts on the chat with the dot. **Allow controls** is separate for each app. It
+turns on and off with **Show status**, which it needs, and you can turn it off on its
+own. If you turned on **Show status** in an earlier version, turn on **Allow
+controls** yourself: DeckShep never adds hooks without a preview.
+
+| The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
+| --- | --- | --- | --- | --- | --- |
+| Working | | Queue | | | Stop next step |
+| Approve (Claude) | Approve | Deny | | | Deny and stop |
+| Asking (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |
+
+- **Approve**, **Deny** and the options appear only while Claude is in front and
+  shows that request. Read it there first: a key cannot show it. You can always
+  answer in Claude instead, and after 30 seconds only Claude can.
+- **Approve** allows that one request. It never adds a rule or changes the mode.
+  Claude's plans, and questions with several answers, are answered in Claude.
+- ChatGPT hides a request while DeckShep holds it, so its approvals and questions are
+  answered in ChatGPT. The chat's key says **Asking** or **Approve**, and a press
+  opens it.
+- **Queue** holds your saved message until the reply ends, then sends it once. Press
+  it again to remove the message. Stopping the chat, a failed reply or restarting
+  Stream Deck also removes it.
+- **Stop next step** refuses the agent's next tool and asks it to end its turn. The
+  tool that is running, and text being written, still finish. A few tools, such as
+  Codex web search, cannot be refused.
+- A chat gets these keys after its next message or tool, once its app has loaded the
+  new hooks.
+- **Check the app** means that DeckShep cannot tell whether an answer arrived. It
+  never sends one twice.
 
 Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the
 saved settings: after a downgrade it uses its defaults with consent off.
@@ -133,7 +168,8 @@ The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
 ## Key map (Stream Deck MK.2, 5×3)
 
 One page, no folders. Row 1 shows agents, row 2 navigates, row 3 controls the
-selected agent in Rex. Herdr App’s third row stays blank.
+selected agent in Rex. Herdr App’s third row stays blank, and the Mac profile has
+[its own](#row-3-answer-a-desktop-chat).
 
 | | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |

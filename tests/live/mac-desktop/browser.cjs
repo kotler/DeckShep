@@ -65,10 +65,16 @@ async function serve(connected) {
 }
 
 async function browser(machine, providers, { say, signal, ports = {} }) {
-  const { now, wait, limit, ...rest } = { ...live, ...ports };
+  const { now, wait, limit, ...rest } = {
+    ...live,
+    // Trying row three takes longer.
+    ...(ports.answers ? { limit: 3 * live.limit } : {}),
+    ...ports,
+  };
   const deck = await openDeck(machine, providers, { now, ...rest });
   const start = now();
   const presses = [];
+  const focused = new Set();
   let held, trouble, sent;
   const state = () => ({
     trouble,
@@ -84,6 +90,17 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     const press = await deck.up(key);
     const after = (at) =>
       at === undefined ? null : Math.round(at - press.downAt);
+    const said = deck.face(key).lines.join(' ');
+    // The apps in front while the press was checked, in the order seen.
+    const front =
+      press.fronts
+        .map(({ name, at }) => `${name} ${after(at)} ms`)
+        .join(', ') || 'not read';
+    const failed = REFUSED.test(said);
+    if (failed)
+      say(
+        `+${((press.downAt - start) / 1000).toFixed(1)} s  ${said} after ${after(press.endedAt)} ms. In front: ${front}`,
+      );
     presses.push({
       key,
       atMs: Math.round(press.downAt - start),
@@ -91,11 +108,17 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
       opened: press.chat?.name ?? null,
       linkMs: after(press.openedAt),
       shownMs: after(press.shownAt),
-      said: deck.face(key).lines.join(' '),
+      said,
+      front: failed ? front : undefined,
     });
   }
   async function command(client, { method, key }) {
     if (method === 'state') return;
+    if (method === 'focus' || method === 'blur') {
+      if (method === 'focus') focused.add(client);
+      else focused.delete(client);
+      return deck.page(focused.size > 0);
+    }
     if (!Number.isInteger(key) || key < 0 || key > 14)
       throw new Refusal('There is no such key.');
     if (method === 'down' || method === 'press') {
@@ -131,6 +154,8 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     });
     // A page that closes with a key down must not press it.
     client.on('close', () => {
+      focused.delete(client);
+      deck.page(focused.size > 0);
       if (held?.client !== client || held.ending) return;
       deck.cancel(held.key);
       held = undefined;
@@ -174,20 +199,24 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
   } finally {
     if (held && !held.ending) deck.cancel(held.key);
     await page.close();
+    await deck.close();
   }
   say(ended);
-  return presses.map(({ atMs, label, opened, linkMs, shownMs, said }) => ({
-    group: 'Presses',
-    item: label || 'Blank key',
-    // The deck ignored the press, as it does with a second click, or the chat
-    // was not seen on screen.
-    outcome:
-      REFUSED.test(said) || (opened && shownMs === null) ? 'unsure' : 'pass',
-    note:
-      `+${(atMs / 1000).toFixed(1)} s, ` +
-      (opened
-        ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
-        : `opened nothing, then showed ${said || 'nothing'}`),
-  }));
+  return presses.map(
+    ({ atMs, label, opened, linkMs, shownMs, said, front }) => ({
+      group: 'Presses',
+      item: label || 'Blank key',
+      // The deck ignored the press, as it does with a second click, or the chat
+      // was not seen on screen.
+      outcome:
+        REFUSED.test(said) || (opened && shownMs === null) ? 'unsure' : 'pass',
+      note:
+        `+${(atMs / 1000).toFixed(1)} s, ` +
+        (opened
+          ? `opened ${opened}, link ${linkMs} ms, on screen ${shownMs ?? 'not seen'}${shownMs === null ? '' : ' ms'}`
+          : `opened nothing, then showed ${said || 'nothing'}`) +
+        (front ? `, in front: ${front}` : ''),
+    }),
+  );
 }
 module.exports = { browser };

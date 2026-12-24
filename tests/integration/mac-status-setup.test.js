@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { IntegrationSetup } = require('../../src/app/setup');
 const { CodexDesktopSetup } = require('../../src/app/codex-setup');
+const { ControlSetup } = require('../../src/app/control-setup');
+const { statusWithControls } = require('../../src/app/status-with-controls');
 const { macInspectorRequest } = require('../../src/app/mac-inspector');
 const claude = require('../../src/agents/claude/configure');
 const { setupMode } = require('../../src/agents/claude/state');
@@ -41,7 +43,12 @@ beforeEach(() => {
   hooksFile = path.join(codexHome, 'hooks.json');
   for (const directory of [plugin, path.dirname(settings), codexHome])
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  for (const name of ['claude-hook.js', 'codex-hook.js'])
+  for (const name of [
+    'deckshep-claude-hook.js',
+    'deckshep-codex-hook.js',
+    'claude-hook.js',
+    'codex-hook.js',
+  ])
     fs.writeFileSync(path.join(plugin, name), '// fixture');
   fs.writeFileSync(settings, JSON.stringify(originalClaude), { mode: 0o600 });
   fs.writeFileSync(hooksFile, JSON.stringify(originalCodex), { mode: 0o600 });
@@ -256,6 +263,7 @@ function panel() {
           preferences: () => macPreferences(saved),
           running: ['claude'],
           setup,
+          controls: { claude: controls, codex: controls },
           save: (patch) => (saved = codec.update(saved, 'mac', patch)),
           emit: (event, context, body) => {
             assert.equal(event, 'sendToPropertyInspector');
@@ -271,6 +279,7 @@ function panel() {
     sent,
   };
 }
+const controls = { enabled: () => false };
 const bind = (setup) => ({
   preview: (enable) => setup.preview(enable),
   apply: () => setup.apply(),
@@ -284,12 +293,18 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
+    macQueueMessage: '',
   });
+  assert.deepEqual(start.allowControls, { claude: false, codex: false });
   assert.deepEqual(start.showStatus, { claude: false, codex: false });
   const apply = { kind: 'desktopStatusApply', provider: 'codex' };
   assert.match(f.request(apply).message, /preview again/);
   assert.deepEqual(json(hooksFile), originalCodex);
-  f.request({ kind: 'desktopStatusPreview', provider: 'codex' });
+  const preview = f.request({
+    kind: 'desktopStatusPreview',
+    provider: 'codex',
+  });
+  assert.match(preview.message, /^This also turns controls on\./);
   assert.equal(f.sent[0].kind, 'desktopStatusPreview');
   assert.match(f.sent[0].after, /codex-hook/);
   const on = f.request(apply);
@@ -302,6 +317,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
   assert.doesNotMatch(f.sent[0].after, /codex-hook/);
   const off = f.request(apply);
   assert.equal(off.showStatus.codex, false);
+  assert.match(off.message, /status and controls are off/);
   assert.equal(fs.existsSync(record), false);
   assert.deepEqual(json(hooksFile), originalCodex);
   f.request({ kind: 'desktopStatusUndo', provider: 'codex' });
@@ -360,4 +376,205 @@ test('Codex is asked for no more time than it allows each event', () => {
     ['SessionEnd', 3],
   ]);
   assert.equal(own.length, hookEvents.codex.length);
+});
+
+for (const provider of ['claude', 'codex'])
+  test(`${provider} hooks from before the rename keep their command until set up again`, () => {
+    const now = `/deckshep-${provider}-hook.js'`;
+    const old = `/${provider}-hook.js'`;
+    const only = (name) => {
+      const { commands } = installed(provider);
+      assert.equal(commands.size, 1);
+      assert([...commands][0].endsWith(name), [...commands][0]);
+    };
+    change(provider, true);
+    only(now);
+    for (const file of [
+      files[provider](),
+      path.join(state, provider + '-setup.json'),
+    ])
+      fs.writeFileSync(
+        file,
+        fs.readFileSync(file, 'utf8').replaceAll(now, old),
+      );
+    // Another purpose joins the command that the user already trusts.
+    rex[provider].main();
+    only(old);
+    rex[provider].main('--remove');
+    only(old);
+    change(provider, false);
+    assert.equal(installed(provider).commands.size, 0);
+    change(provider, true);
+    only(now);
+  });
+
+test('a Rex setup from before the rename can be repeated and removed', () => {
+  for (const provider of ['claude', 'codex']) {
+    const file = files[provider]();
+    const before = fs.readFileSync(file, 'utf8');
+    rex[provider].main();
+    for (const name of [file, path.join(state, provider + '-setup.json')])
+      fs.writeFileSync(
+        name,
+        fs
+          .readFileSync(name, 'utf8')
+          .replaceAll(`/deckshep-${provider}-hook.js`, `/${provider}-hook.js`),
+      );
+    const old = json(file);
+    rex[provider].main();
+    assert.deepEqual(json(file), old);
+    rex[provider].main('--remove');
+    assert.deepEqual(json(file), JSON.parse(before));
+  }
+});
+
+/** Show status as the plugin sets it up, with row three's hooks. */
+function together(provider) {
+  const hook = path.join(plugin, 'deckshep-mac-control-hook');
+  fs.writeFileSync(hook, '');
+  const controls = new ControlSetup(provider, {
+    settings: files[provider](),
+    state,
+    hook,
+    socket: path.join(home, 'hook.sock'),
+  });
+  const setup = setups[provider]();
+  const status = statusWithControls(
+    {
+      preview: (enable) => setup.preview(enable),
+      apply: () => setup.apply(),
+      undo: () => setup.undo(),
+      enabled: () => desktopStatusEnabled(provider, state),
+      clear: () => {},
+    },
+    controls,
+  );
+  return {
+    controls,
+    status,
+    on: () => [status.enabled(), controls.enabled()],
+    change(target, enable) {
+      const { after } = target.preview(enable);
+      target.apply();
+      assert.deepEqual(json(files[provider]()), JSON.parse(after));
+    },
+  };
+}
+for (const provider of ['claude', 'codex']) {
+  const original = { claude: originalClaude, codex: originalCodex }[provider];
+  const now = () => json(files[provider]());
+  const controlEntries = () =>
+    JSON.stringify(now()).split('mac-control-hook').length - 1;
+
+  test(`${provider} status turns controls on and off with it, in one preview`, () => {
+    const f = together(provider);
+    assert.throws(() => f.status.apply(), /Preview/);
+    const { before, after } = f.status.preview(true);
+    assert.deepEqual(JSON.parse(before), original);
+    assert.match(after, /mac-control-hook/);
+    assert.deepEqual(now(), original, 'preview wrote');
+    assert.deepEqual(f.on(), [false, false]);
+    f.change(f.status, true);
+    assert.deepEqual(f.on(), [true, true]);
+    f.change(f.status, false);
+    assert.deepEqual(f.on(), [false, false]);
+    assert.deepEqual(now(), original);
+  });
+
+  test(`${provider} controls can be off while status is on`, () => {
+    const f = together(provider);
+    f.change(f.status, true);
+    f.change(f.controls, false);
+    assert.deepEqual(f.on(), [true, false]);
+    assert.equal(controlEntries(), 0);
+    f.change(f.status, false);
+    assert.deepEqual(now(), original);
+  });
+
+  test(`${provider} undo leaves no controls without status`, () => {
+    const f = together(provider);
+    f.change(f.status, true);
+    f.status.undo();
+    assert.deepEqual(f.on(), [false, false]);
+    assert.deepEqual(now(), original);
+    f.change(f.status, true);
+    f.change(f.status, false);
+    // The controls come back only when the user turns them on.
+    f.status.undo();
+    assert.deepEqual(f.on(), [true, false]);
+    assert.equal(controlEntries(), 0);
+  });
+
+  test(`${provider} settings that changed since the preview keep both as they were`, () => {
+    const f = together(provider);
+    const edit = () => {
+      const edited = { ...now(), note: 'mine' };
+      fs.writeFileSync(files[provider](), JSON.stringify(edited));
+      return edited;
+    };
+    f.status.preview(true);
+    const first = edit();
+    assert.throws(() => f.status.apply(), /changed/);
+    assert.deepEqual(now(), first);
+    assert.deepEqual(f.on(), [false, false]);
+    f.change(f.status, true);
+    f.status.preview(false);
+    const second = edit();
+    second.other = 1;
+    fs.writeFileSync(files[provider](), JSON.stringify(second));
+    assert.throws(() => f.status.apply(), /changed/);
+    assert.deepEqual(now(), second);
+    assert.deepEqual(f.on(), [true, true]);
+    // An undo that cannot work keeps the controls too.
+    assert.throws(() => f.status.undo(), /changed/);
+    assert.deepEqual(now(), second);
+    assert.deepEqual(f.on(), [true, true]);
+  });
+}
+
+test('an undo of the Rex hooks keeps the controls', () => {
+  const f = together('claude');
+  f.change(f.status, true);
+  const before = json(settings);
+  const setup = new IntegrationSetup({ home, plugin, settings });
+  setup.preview();
+  setup.apply();
+  f.status.undo();
+  assert.deepEqual(json(settings), before);
+  assert.deepEqual(f.on(), [true, true]);
+});
+
+test('controls are added only as previewed, and never outlast the status', () => {
+  const on = { status: false, controls: false };
+  let settings = 'start';
+  const setup = statusWithControls(
+    {
+      enabled: () => on.status,
+      clear: () => {},
+      preview: () => ({ before: settings, after: 'with status' }),
+      apply: () => {
+        on.status = true;
+        // Someone else writes the file right after.
+        settings = 'changed';
+      },
+      undo: () => (on.status = false),
+    },
+    {
+      enabled: () => on.controls,
+      over: (text) => text + ' and controls',
+      preview: (enable) => ({
+        before: settings,
+        after: settings + (enable ? ' and controls' : ''),
+      }),
+      apply: () => (on.controls = !on.controls),
+    },
+  );
+  assert.equal(setup.preview(true).after, 'with status and controls');
+  assert.throws(() => setup.apply(), /preview again/);
+  assert.deepEqual(on, { status: true, controls: false });
+  // One preview is good for one change.
+  assert.throws(() => setup.apply(), /Preview/);
+  on.controls = true;
+  setup.undo();
+  assert.deepEqual(on, { status: false, controls: false });
 });

@@ -5,8 +5,29 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: row 3 can answer the chat with the dot. Claude gets **Approve**,
+  **Deny**, **Deny and stop** and up to four options for a question. Claude and
+  ChatGPT both get **Queue**, which sends a saved message when the reply ends, and
+  **Stop next step**. Turning on **Show status** now also turns on **Allow controls**,
+  in one preview. You can turn controls off on their own. If **Show status** is
+  already on, turn on **Allow controls** yourself. See
+  [Profiles](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+
+### Changed
+
+- Once a **Queue message** is saved, beta 4 cannot read the saved settings. After a
+  downgrade it uses its defaults with consent off.
+- Every hook in the plugin now has `deckshep` in its name, such as
+  `deckshep-claude-hook.js`. Hooks you already set up keep working under their old
+  name, with nothing to trust again. They get the new name when you turn them off
+  and on.
+
 ### Fixed
 
+- Mac profile: Codex chats keep their keys while the ChatGPT app is open but its
+  agent has shut down. DeckShep could not read their list then.
 - Mac profile: a key no longer says **Focus unknown** when its chat did open but
   the app briefly reported no chat, or macOS no app in front, on the way.
 - Mac profile: a Claude chat that is already on screen opens without **Focus

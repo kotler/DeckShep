@@ -186,6 +186,11 @@ class ScenarioSession extends Bridge {
     throw Error('Fixture prompt unavailable');
   }
 }
+const mac = virtualMac(
+  () => current.mac,
+  () => clock,
+  (args) => process.send?.({ kind: 'fixtureInput', args }),
+);
 async function command(message: Record<string, unknown>): Promise<void> {
   try {
     if (message.command === 'scenario') {
@@ -207,7 +212,9 @@ async function command(message: Record<string, unknown>): Promise<void> {
       for (const timer of timers) if (timer.period !== 250) timer.callback();
     } else if (message.command === 'changeApps') {
       if (!current.mac) throw Error('No fixture apps');
-      changeApps(current.mac, message.value as AppChange);
+      const change = message.value as AppChange;
+      changeApps(current.mac, change);
+      if (change.hook) mac.hook(change.hook);
       for (const timer of timers) if (timer.period !== 250) timer.callback();
     } else if (message.command === 'advance') {
       const amount = Number(message.value);
@@ -247,11 +254,7 @@ export function applicationDependencies() {
   });
   return {
     experimentalHerdrApp: true,
-    mac: virtualMac(
-      () => current.mac,
-      () => clock,
-      (args) => process.send?.({ kind: 'fixtureInput', args }),
-    ),
+    mac,
     diagnostics: async () => [
       { id: 'rex-api', ok: true, reason: 'Fixture server API 23 (minimum 17)' },
     ],

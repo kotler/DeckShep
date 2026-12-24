@@ -4,11 +4,10 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { hookEvents, setupRecord, type CodexHookSetup } from './hook-contract';
 import { hookEvents as desktopHookEvents } from '../shared/desktop-status';
+import { hookFile, quote } from '../shared/hook-file';
 import { readPrivate, writePrivate, privateDirectory } from './hook-files';
 import { pluginDirectory } from '../../platform/paths';
 
-const quote = (value: string): string =>
-  "'" + value.replace(/'/g, "'\\''") + "'";
 type Settings = Record<string, any>;
 export function hookPlan(
   settings: Settings,
@@ -171,7 +170,11 @@ export function configureHooks(
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
-  const hook = path.join(directory, 'codex-hook.js');
+  const hook = hookFile(
+    directory,
+    'codex',
+    saved?.active || saved?.desktop ? saved.command : undefined,
+  );
   const revoking = options.remove || options.desktop === false;
   if (!revoking && !fs.statSync(hook).isFile())
     throw Error('Build the Codex hook helper first');
