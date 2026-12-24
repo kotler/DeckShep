@@ -13,6 +13,7 @@ import {
 import { desktopConversation } from '../schemas/omarchy';
 import type { ChatList, ChatReader } from './chats';
 import type { MacControls } from './controls';
+import type { MacDictation } from './dictation';
 import type { StatusReader } from './status';
 import type { MacSystem, RunningApp } from './system';
 
@@ -35,6 +36,8 @@ export interface MacSettings {
   showChats: Record<WindowProvider, boolean>;
   /** What Queue sends. Empty until the user writes it. */
   queueMessage?: string;
+  /** Consent to press the apps' dictation shortcuts. */
+  dictation?: boolean;
 }
 export interface MacSettingsPort {
   read(): MacSettings;
@@ -80,6 +83,7 @@ export class MacSource implements WindowPort {
     private readonly status: StatusReader,
     private readonly now: () => number = Date.now,
     readonly replies?: MacControls,
+    readonly dictation?: MacDictation,
   ) {}
 
   /** What the hooks stored, corrected by the answers sent from the deck. */
@@ -93,6 +97,7 @@ export class MacSource implements WindowPort {
     const settings = this.settings.read();
     const apps = await this.system.apps();
     this.replies?.look(apps);
+    this.dictation?.look(apps);
     const views = await Promise.all(
       apps.map(async (app): Promise<AppView> => {
         const [list, reports] = await Promise.all([

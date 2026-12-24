@@ -1,6 +1,6 @@
 # 0010 — Row three controls for desktop chats, through hooks only
 
-Status: accepted, 2026-12-23, except the microphone key, which is not built. The keys
+Status: accepted, 2026-12-23. The microphone key is built but not yet tried on a deck. The other keys
 were [tried](../validation/2026-12-23-mac-row-three-trial.md) in a browser first, then
 built and tried on a physical Stream Deck. This replaces "Navigation only" in
 [ADR 0009](0009-mac-profile.md); the rest of that record stands. The evidence is in
@@ -69,7 +69,8 @@ works, so a late press meant for **Queue** can become **Deny** but never
 
 ### The microphone key
 
-The owner asked for it on 2026-12-23. It is not built yet. It was
+The owner asked for it on 2026-12-23. It is built, but the built key has not been tried
+on a deck yet. It was
 [tried](../validation/2026-12-23-mac-microphone-trial.md) on a physical deck the same
 day, in both apps, with a separate test plugin. The trial changed three things in the
 first plan: one key does both gestures, the permission goes to a helper app, and the
@@ -80,7 +81,10 @@ key has more states.
 - **Hold to talk**: holding the key for 450 ms or longer listens until it is released.
 - **Tap to start, tap to stop**: a shorter press starts listening and the next one stops.
 
-Both start listening on key-down, so neither waits for the other.
+Both start listening on key-down, so neither waits for the other. In both, DeckShep
+sends the shortcut once to start and once to stop. The trial held Claude's shortcut down
+for a hold instead. That only works while Claude's **Hold to record** is on, which
+DeckShep cannot read, and a crash could have left the key down.
 
 - **The app does the listening.** DeckShep only presses the app's own dictation
   shortcut. It never records sound or sees the text. It asks macOS only whether the app
@@ -100,9 +104,13 @@ Both start listening on key-down, so neither waits for the other.
   sent. Finishing ends when the microphone is off. DeckShep cannot see when the app has
   finished writing the text.
 - **It always lets go.** Switching chats, leaving the app, a lost deck, a plugin restart
-  or a time limit stops listening in both gestures. The program that sends the keys
+  or a two minute limit stops listening in both gestures. The program that sends the keys
   keeps these rules itself, so they still hold when the plugin is gone.
-- **Stopping is never refused.** Starting needs every check to pass, but the press or
+- **It needs the app in front, with the chat that has the dot.** ChatGPT does not always
+  say which chat it shows, so there only the app is checked. The key does not open the
+  chat itself. Press the chat first.
+- **Stopping is never refused**, so the key stays in column 3 while an app listens, even
+  over **Option 3**. Starting needs every check to pass, but the press or
   release that stops always works. The one exception is a microphone that is already
   off: the shortcut is a toggle there, and sending it would start listening again.
 
@@ -111,7 +119,7 @@ Both start listening on key-down, so neither waits for the other.
 | It is not turned on, or macOS has not allowed it     | Allow access   |
 | The app has no dictation shortcut that DeckShep knows | Set shortcut   |
 | The app is not open                                  | App not open   |
-| The chat with the dot cannot be brought to the front | Chat not ready |
+| The chat with the dot is not in front                | Chat not ready |
 | The app already uses the microphone                  | Mic in use     |
 | DeckShep cannot tell                                 | Unavailable    |
 
@@ -130,11 +138,11 @@ Claude and ChatGPT under **Choose Apps**. macOS shows no prompt of its own.
 
 - **In the Stream Deck app**, the key's settings list the steps for each app in order,
   with a mark on the ones that are done. They name the exact macOS setting and app
-  setting, and offer a button that opens the macOS one. A **Check again** button
-  updates the marks. DeckShep changes neither setting itself.
+  setting, and offer buttons that open the macOS one and show the helper app in Finder.
+  The marks update by themselves. DeckShep changes neither setting itself.
 - **In the README**, a short section has the same steps, says what the permission allows
   and how to take it back, and explains each message on the grey key.
-- Pressing the grey key points to these settings. The steps are written from the trial,
+- Pressing the grey key points to these settings when something has to be set up. The steps are written from the trial,
   so they match what the apps and macOS really show.
 
 It keeps column 3 and is blank while a chat asks for approval or an answer, because
@@ -146,10 +154,15 @@ The trial had to show three things for each app:
 | ----------------------------------------------------------------------------------------------- | ------- | ------- |
 | Listening starts and stops when it should, and the text lands in the message box without being sent | Passed  | Passed  |
 | macOS gives the permission to the helper, and DeckShep can tell when it is missing              | Passed  | Passed  |
-| DeckShep can tell which shortcut is set                                                         | Not yet | Not yet |
+| DeckShep can tell which shortcut is set                                                         | In code | In code |
 
 The trial used each app's default shortcut, Command+D in Claude and Command+Shift+D in
-ChatGPT. Both can be changed in the app, so the last row must be settled before release.
+ChatGPT. Both can be changed in the app. Each app keeps its choice in a plain settings
+file, found by reading the app's code: `claude_desktop_config.json` and
+`keybindings.json` in the Codex home. DeckShep reads that one value before each start. It
+presses only a letter, digit or function key with Command or Control, so never Return. A
+file that cannot be read means **Unavailable**, not the default. A changed shortcut has
+not been tried yet.
 
 **The app's own Dictate button was tried first** and is not used. The owner chose the
 Dictate key of Elgato's ChatGPT plugin as the model, and that key looks for this button.
@@ -266,6 +279,11 @@ the details. Leaving both apps blank was the alternative.
 - The hook entry for Claude's `PermissionRequest` has a 40 second limit, longer than
   the 30 second hold.
 
+- `native/mac-dictation.swift` is the helper app. It checks that its commands come from
+  the plugin beside it, started by Stream Deck, as the hook does. The plugin checks the
+  helper by its process and pinned hash. A start goes through `deliver()` with its own
+  permit. A stop needs none, because the helper only stops what it started.
+
 ### What the keys had to meet
 
 - **Queue:** the chat stays on **Working** until the reply to the queued message is
@@ -292,8 +310,6 @@ the details. Leaving both apps blank was the alternative.
 - The plugin has one more Swift program to build and sign for both processor types.
 - A queued message continues a turn that status hooks just reported as **Done**, so
   status must return to **Working** without a new prompt event.
-- The microphone key needs a gesture that knows when a held key is released. Today a
-  hold fires once.
 - The microphone key adds a helper app to build, sign and explain. A build with a different
   signature may need the permission again.
 - New settings follow the existing downgrade rule: an older DeckShep starts from

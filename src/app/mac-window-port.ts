@@ -80,6 +80,9 @@ export class MacWindowPort implements WindowPort {
   get replies() {
     return this.desktop.replies;
   }
+  get dictation() {
+    return this.desktop.dictation;
+  }
   toggleGroups(expected: boolean, check: () => void) {
     this.desktop.toggleGroups(expected, check);
   }

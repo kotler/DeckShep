@@ -231,6 +231,34 @@
     show Deck only. A request also brings Herdr forward, but cannot confirm
     keyboard focus. Row 3 stays blank.
   </p>
+  <h2>Microphone key</h2>
+  <sdpi-checkbox
+    id="macDictation"
+    disabled
+    label="Allow the microphone key"
+  ></sdpi-checkbox>
+  <p class="note">
+    Hold the key to talk, or tap it to start and tap again to stop. The app
+    listens and leaves your words in its message box, unsent. DeckShep only
+    presses the app’s dictation shortcut. It stops after two minutes, or when
+    you leave the chat.
+  </p>
+  <p class="note"><strong>Claude</strong></p>
+  <pre id="macClaudeDictation" style="white-space: pre-wrap"></pre>
+  <p class="note"><strong>ChatGPT</strong></p>
+  <pre id="macCodexDictation" style="white-space: pre-wrap"></pre>
+  <p class="note">
+    To allow it, open <strong>Privacy &amp; Security</strong> in System
+    Settings, then <strong>System &amp; App Protection Override</strong>, or
+    <strong>Accessibility</strong> before macOS 27. Click <strong>+</strong> and
+    add <strong>DeckShep Dictation</strong>, not Stream Deck. Under
+    <strong>Choose Apps</strong>, pick only Claude and ChatGPT. Drag the app
+    from Finder if the list does not show it.
+  </p>
+  <sdpi-button id="dictationHelper"
+    >Show DeckShep Dictation in Finder</sdpi-button
+  >
+  <sdpi-button id="dictationSettings">Open macOS settings</sdpi-button>
   <h2>Queue message</h2>
   <label
     >Sent when the current reply ends<textarea

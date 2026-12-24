@@ -1,7 +1,11 @@
 import { isReplyAction, type ReplyAction } from '../domain/chat-replies';
 import type { TypedHostPort } from './host-frame';
 import { deliver } from './delivery';
-import { createPressGestures, type GestureKind } from './press-gesture';
+import {
+  createPressGestures,
+  HOLD_MS,
+  type GestureKind,
+} from './press-gesture';
 import {
   GuardPipeline,
   type GuardContext,
@@ -65,6 +69,49 @@ export interface ReplyPort {
   /** Called when the keys or a chat's status changed between readings. */
   listen(changed: () => void): void;
 }
+/** One press of the microphone key, from key-down until its dictation began. */
+export interface Talk {
+  at: number;
+  began?: boolean;
+  /** Let go or pressed again before it began, so it must not begin. */
+  over?: boolean;
+}
+export interface DictationSetup {
+  shortcut: 'set' | 'none' | 'unknown';
+  /** Undefined until the helper has looked at the running app. */
+  allowed?: boolean;
+}
+export interface DictationFace {
+  /** Without it the key is dimmed and a press does nothing. */
+  does?: 'start' | 'stop' | 'help';
+  /** The launch of the app that the key belongs to. */
+  key: string;
+  icon: string;
+  lines: string[];
+  tone?: ReplyKey['tone'];
+}
+/** The desktop apps' own dictation, for platforms that support it. */
+export interface DictationPort {
+  /** The app that listens for a key, from the start until it has stopped. */
+  readonly active: WindowProvider | undefined;
+  face(provider: WindowProvider, front: boolean): DictationFace;
+  start(
+    provider: WindowProvider,
+    chat: string | null,
+    talk: Talk,
+    beforeWrite: () => void,
+  ): void;
+  /** Stopping is never refused, so it needs no permit. */
+  stop(): void;
+  /** Called with what is on screen after every reading. */
+  shown(id: string | null): void;
+  /** Setup for the panel: the app's shortcut, and what macOS allows. */
+  setup(provider: WindowProvider): DictationSetup;
+  /** No key is left. Whatever listens is stopped. */
+  close(): void;
+  listen(changed: () => void): void;
+}
+const MICROPHONE = 12;
 const tones = {
   go: { color: '#2b654c', accent: '#28ad82' },
   stop: { color: '#893748', accent: '#d34263' },
@@ -102,6 +149,8 @@ export interface WindowPort {
   readonly longTitles?: boolean;
   /** Row three. Without it the row stays blank. */
   readonly replies?: ReplyPort;
+  /** The microphone key in row three. */
+  readonly dictation?: DictationPort;
 }
 interface Intent {
   action: string;
@@ -123,6 +172,7 @@ interface Key {
   loadingAt?: number;
   image?: string;
   feedback?: { text: string; until: number };
+  talk?: Talk;
 }
 interface Jump {
   to: string;
@@ -232,6 +282,7 @@ export class WindowController {
       this.drawAll();
       void this.refresh(true);
     });
+    source.dictation?.listen(() => this.drawAll());
   }
   get visible(): boolean {
     return this.#keys.size > 0;
@@ -250,8 +301,13 @@ export class WindowController {
   }
   disappear(id: string): void {
     this.#gestures.cancel(id);
+    const key = this.#keys.get(id);
     this.#keys.delete(id);
+    if (key?.talk) key.talk.over = true;
+    // Nobody could stop it from the deck any more.
+    if (key?.position === MICROPHONE) this.source.dictation?.stop();
     if (!this.visible) {
+      this.source.dictation?.close();
       this.#online = false;
       this.#stepFrom = undefined;
       this.#completion.interruptDwell();
@@ -287,6 +343,7 @@ export class WindowController {
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
+    this.source.dictation?.shown(next.active);
     if (
       this.#requested &&
       (this.now() > this.#requested.until ||
@@ -649,14 +706,22 @@ export class WindowController {
     const id = this.dot?.id;
     const agent = this.roster.slots.find((slot) => slot.id === id)?.agent;
     const instance = this.roster.snapshot?.instance;
-    const shown =
+    const keys =
       this.#online && instance && agent?.surface === 'chat' && !agent.terminal
-        ? this.source.replies?.keys(
+        ? (this.source.replies?.keys(
             windowRef(instance, agent.id),
             agent.state,
             this.#active === agent.id,
-          )[position - 10]
-        : undefined;
+          ) ?? [])
+        : [];
+    if (position === MICROPHONE) {
+      const answers = keys.some(
+        (key) => key?.action && !['queue', 'stopNextStep'].includes(key.action),
+      );
+      const microphone = this.microphone(agent, answers);
+      if (microphone) return microphone;
+    }
+    const shown = keys[position - 10];
     if (!shown) return { action: 'blank' };
     const { action, key, icon, lines, tone } = shown;
     return action
@@ -668,6 +733,43 @@ export class WindowController {
           context: key,
         }
       : { action: 'blank', face: { icon, lines, dim: true } };
+  }
+  /** Column 3, except while a chat waits for an approval or an answer. A key that
+   * can stop stays, whatever else has changed. */
+  private microphone(agent: WindowAgent | undefined, answers: boolean) {
+    const { dictation } = this.source;
+    const active = dictation?.active;
+    if (!dictation) return;
+    if (
+      !active &&
+      (!this.#online ||
+        !agent?.surface ||
+        agent.terminal ||
+        answers ||
+        agent.state === 'approval' ||
+        agent.state === 'question')
+    )
+      return;
+    const provider = active ?? agent!.provider;
+    const { does, key, icon, lines, tone } = dictation.face(
+      provider,
+      // An app that does not name its chat still has its message box in front.
+      this.#active === agent?.id || this.#active === provider,
+    );
+    return {
+      action: does
+        ? { start: 'dictate', stop: 'stopDictation', help: 'dictationHelp' }[
+            does
+          ]
+        : 'blank',
+      agent: does === 'start' ? agent : undefined,
+      verificationKey: key,
+      face:
+        does && does !== 'help'
+          ? { icon, lines, ...tones[tone ?? 'plain'] }
+          : { icon, lines, dim: true },
+      context: key,
+    };
   }
   private face(key: Key): Face {
     const r = this.roster,
@@ -761,6 +863,14 @@ export class WindowController {
       face = key?.display;
     if (!key || !face || key.down || face.action === 'blank') return;
     key.down = true;
+    // Neither waits for anything that is still under way.
+    if (face.action === 'stopDictation') {
+      key.talk = undefined;
+      return this.source.dictation?.stop();
+    }
+    if (face.action === 'dictationHelp')
+      return this.notice(key, 'See key setup');
+    if (key.talk && !key.talk.began) key.talk.over = true;
     // A second press waits until the first one has finished.
     if (key.loadingAt !== undefined) return;
     const press = ({
@@ -787,8 +897,10 @@ export class WindowController {
     // Both gestures act on what the key showed when it went down.
     const tap = press(face),
       hold = face.hold && press(face.hold);
+    if (face.action === 'dictate') key.talk = { at: pressedAt };
+    const { talk } = key;
     this.#gestures.down(id, !!hold, (kind: GestureKind) =>
-      this.enqueue(key, kind === 'hold' && hold ? hold : tap),
+      this.enqueue(key, kind === 'hold' && hold ? hold : tap, talk),
     );
   }
   keyUp(id: string): Promise<void> {
@@ -796,13 +908,20 @@ export class WindowController {
     if (key?.down) {
       key.down = false;
       this.#gestures.up(id);
+      this.letGo(key);
     }
     return this.#queue;
   }
-  private enqueue(key: Key, press: GuardContext): void {
+  /** The end of a hold stops what the key-down began. A tap leaves it on. */
+  private letGo({ talk }: Key): void {
+    if (!talk || this.now() - talk.at < HOLD_MS) return;
+    if (talk.began) this.source.dictation?.stop();
+    talk.over = true;
+  }
+  private enqueue(key: Key, press: GuardContext, talk?: Talk): void {
     key.loadingAt = this.now() + LOADING_DELAY_MS;
     this.#queue = this.#queue
-      .then(() => this.act(key, press))
+      .then(() => this.act(key, press, talk))
       .catch(() => {
         this.notice(key, 'Press again');
       })
@@ -816,7 +935,7 @@ export class WindowController {
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
-  private async act(key: Key, press: GuardContext): Promise<void> {
+  private async act(key: Key, press: GuardContext, talk?: Talk): Promise<void> {
     const guards = new GuardPipeline(
       () => ({
         visible: this.#online && this.#keys.get(key.id) === key,
@@ -878,6 +997,28 @@ export class WindowController {
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const { action, verificationKey } = press;
+    const { dictation } = this.source;
+    if (dictation && talk && verificationKey && action === 'dictate')
+      return deliver(
+        guards,
+        press,
+        target,
+        this.source.generation,
+        async (permit) =>
+          dictation.start(
+            target.stableId as WindowProvider,
+            this.#active,
+            talk,
+            () => {
+              check();
+              guards.consume(permit, target, this.source.generation, {
+                kind: 'providerMutation',
+                method: action,
+                verificationKey,
+              });
+            },
+          ),
+      );
     const { replies } = this.source;
     if (replies && verificationKey && isReplyAction(action)) {
       const { generation } = this.source;
@@ -920,6 +1061,8 @@ export class WindowController {
     let requestOnly = false;
     try {
       if (jump.to !== this.#active || this.source.reopens) {
+        // The rest of the words would end up in the other chat.
+        this.source.dictation?.stop();
         const outcome = await deliver(
           guards,
           press,

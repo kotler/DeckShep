@@ -1,7 +1,7 @@
 import { zip, unzip } from './archive.mjs';
-import { helperNames } from './native-helpers.mjs';
+import { dictationProgram, helperNames } from './native-helpers.mjs';
 
-const executableFiles = helperNames.map(
+const executableFiles = [...helperNames, dictationProgram].map(
   (name) => 'com.kotl3r.deckshep.sdPlugin/bin/' + name,
 );
 

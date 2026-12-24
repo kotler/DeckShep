@@ -112,9 +112,9 @@ export class GuardPipeline {
         !(
           ['tile', 'attention', 'next', 'previous'].includes(context.action) ||
           (context.scope === 'mac' &&
-            isReplyAction(context.action) &&
-            'conversation' in target &&
-            !!context.verificationKey)
+            !!context.verificationKey &&
+            (context.action === 'dictate' ||
+              (isReplyAction(context.action) && 'conversation' in target)))
         ))
     )
       throw Error('Window focus target changed');
@@ -153,8 +153,8 @@ export class GuardPipeline {
       (!grant.context.target ||
         targetKey(grant.context.target) !== grant.target ||
         grant.context.action !== grant.action ||
-        (isReplyAction(grant.action)
-          ? // A reply also names the one request or turn that its key showed.
+        (isReplyAction(grant.action) || grant.action === 'dictate'
+          ? // It also names the request, turn or app launch that its key showed.
             input.kind !== 'providerMutation' ||
             input.method !== grant.action ||
             input.verificationKey !== grant.verificationKey ||

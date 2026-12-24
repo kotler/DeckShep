@@ -299,6 +299,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macRexVisiblePane: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
+    macDictation: false,
   });
   assert.deepEqual(start.allowControls, { claude: false, codex: false });
   assert.deepEqual(start.showStatus, { claude: false, codex: false });

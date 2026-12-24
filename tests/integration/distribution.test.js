@@ -24,7 +24,7 @@ function json(data) {
 function installerZip(Z, files) {
   return Z.zip(files, {
     executableFiles: [...files.keys()].filter((name) =>
-      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|deckshep-codex-hook-process|deckshep-mac-control-hook)$/.test(
+      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|deckshep-codex-hook-process|deckshep-mac-control-hook|DeckShep Dictation\.app\/Contents\/MacOS\/deckshep-dictation)$/.test(
         name,
       ),
     ),
@@ -66,6 +66,7 @@ test('installer repair preserves helper bytes and executable mode through real Z
     'visible-pane',
     'deckshep-codex-hook-process',
     'deckshep-mac-control-hook',
+    'DeckShep Dictation.app/Contents/MacOS/deckshep-dictation',
   ])
     assert.equal(
       fs.statSync(path.join(directory, 'unpacked', prefix, 'bin', helper))
@@ -111,6 +112,9 @@ async function installerFiles(t) {
       'bin/herdr-app-peer': Buffer.from('fixture'),
       'bin/deckshep-codex-hook-process': Buffer.from('fixture'),
       'bin/deckshep-mac-control-hook': Buffer.from('fixture'),
+      'bin/DeckShep Dictation.app/Contents/Info.plist': Buffer.from('fixture'),
+      'bin/DeckShep Dictation.app/Contents/MacOS/deckshep-dictation':
+        Buffer.from('fixture'),
       'bin/plugin.js': Buffer.from('fixture'),
       'bin/doctor.js': Buffer.from('fixture'),
       'deckshep-claude-hook.js': Buffer.from('fixture'),
@@ -314,13 +318,16 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
     '{"owned":"preserve"}',
   );
   const source = path.join(root, 'checkout/dist', A.PLUGIN);
-  fs.mkdirSync(path.join(source, 'bin'), { recursive: true });
+  fs.mkdirSync(path.join(source, 'bin/DeckShep Dictation.app/Contents/MacOS'), {
+    recursive: true,
+  });
   for (const name of [
     'manifest.json',
     'bin/visible-pane',
     'bin/herdr-app-peer',
     'bin/deckshep-codex-hook-process',
     'bin/deckshep-mac-control-hook',
+    'bin/DeckShep Dictation.app/Contents/MacOS/deckshep-dictation',
     'bin/plugin.js',
     'deckshep-claude-hook.js',
     'claude-hook.js',
@@ -586,8 +593,8 @@ test('deep release verification checks provenance, checksums, each helper slice,
     receipt = verifyRelease(file, { tag, commit, sha256: hash, run });
   assert.equal(receipt.sha256, hash);
   assert.equal(receipt.gitCommit, commit);
-  assert.equal(calls.length, 12);
-  assert.equal(calls.filter(([command]) => command === 'codesign').length, 4);
+  assert.equal(calls.length, 15);
+  assert.equal(calls.filter(([command]) => command === 'codesign').length, 5);
   for (const [, args] of calls.filter(([command]) => command === 'lipo')) {
     assert.equal(args.length, 3);
     assert.equal(args[1], '-verify_arch');
@@ -597,12 +604,13 @@ test('deep release verification checks provenance, checksums, each helper slice,
     'herdr-app-peer',
     'deckshep-codex-hook-process',
     'deckshep-mac-control-hook',
+    'DeckShep Dictation.app/Contents/MacOS/deckshep-dictation',
   ])
     assert.deepEqual(
       calls
         .filter(
           ([command, args]) =>
-            command === 'lipo' && path.basename(args[0]) === helper,
+            command === 'lipo' && args[0].endsWith('/' + helper),
         )
         .map(([, args]) => args[2]),
       ['arm64', 'x86_64'],

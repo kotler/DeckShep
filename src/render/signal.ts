@@ -150,6 +150,13 @@ glyphs.groupSessions =
   '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>';
 glyphs.flatAgents =
   '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
+// Own-drawn microphones: ready, listening with sound beside it, and crossed out.
+const microphone =
+  '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/>';
+glyphs.mic = microphone;
+glyphs.micLive =
+  '<rect x="9" y="3" width="6" height="11" rx="3" fill="white"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M4 4.5a6 6 0 0 0 0 5"/><path d="M20 4.5a6 6 0 0 1 0 5"/>';
+glyphs.micOff = microphone + '<path d="m4 4 16 16"/>';
 const MIN_TEXT = 20,
   TEXT_WIDTH = 120,
   ELLIPSIS = '…';

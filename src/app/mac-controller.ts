@@ -9,6 +9,7 @@ import type { HostFrame } from './host-frame';
 import {
   macInspectorRequest,
   type DesktopControlSetup,
+  type DictationHelp,
   type DesktopStatusSetup,
   type MacPanelPreferences,
 } from './mac-inspector';
@@ -20,6 +21,7 @@ interface MacSettingsPort {
     groupByApp: boolean;
     showChats: Record<WindowProvider, boolean>;
     queueMessage: string;
+    dictation: boolean;
   };
   setGroupByApp(value: boolean): void;
 }
@@ -31,6 +33,8 @@ export interface MacDesktop {
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
+  /** Opens what the user needs to allow the dictation helper. */
+  dictation?: DictationHelp;
 }
 interface Options {
   base: Config;
@@ -65,6 +69,7 @@ export class MacController {
               codex: saved.macShowCodexChats,
             },
             queueMessage: saved.macQueueMessage.trim(),
+            dictation: saved.macDictation,
           };
         },
         setGroupByApp: (value) => save({ macGroupByApp: value }),
@@ -151,6 +156,8 @@ export class MacController {
       running: [...new Set(agents.map(({ provider }) => provider))],
       setup: desktop.setup,
       controls: desktop.controls,
+      dictation: this.#port.dictation,
+      dictationHelp: desktop.dictation,
       save,
       emit,
     });

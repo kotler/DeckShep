@@ -3,9 +3,6 @@
 // so the app asks the user as usual.
 import Darwin
 import Foundation
-import Security
-
-enum ControlHookError: Error { case unavailable }
 
 let maxEvent = 4_000_000
 let maxAnswer = 65_536
@@ -101,90 +98,6 @@ final class Connection {
     }
 }
 
-func processFact(_ pid: Int32) throws -> proc_bsdinfo {
-    var info = proc_bsdinfo()
-    let size = Int32(MemoryLayout<proc_bsdinfo>.size)
-    guard pid > 1, proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
-          info.pbi_uid == getuid(), info.pbi_ruid == getuid() else {
-        throw ControlHookError.unavailable
-    }
-    return info
-}
-
-func realPath(_ file: String) -> String? {
-    guard let resolved = realpath(file, nil) else { return nil }
-    defer { free(resolved) }
-    return String(cString: resolved)
-}
-
-/// The arguments a process was started with.
-func arguments(_ pid: Int32) throws -> [String] {
-    var name = [CTL_KERN, KERN_PROCARGS2, pid]
-    var size = 0
-    guard sysctl(&name, 3, nil, &size, nil, 0) == 0, size > 4, size <= 4_194_304 else {
-        throw ControlHookError.unavailable
-    }
-    var buffer = [UInt8](repeating: 0, count: size)
-    guard sysctl(&name, 3, &buffer, &size, nil, 0) == 0, size > 4 else {
-        throw ControlHookError.unavailable
-    }
-    let count = buffer.withUnsafeBytes { Int($0.loadUnaligned(as: Int32.self)) }
-    guard count > 0, count <= 256 else { throw ControlHookError.unavailable }
-    var index = 4
-    // The executable's path and its padding come first.
-    while index < size, buffer[index] != 0 { index += 1 }
-    while index < size, buffer[index] == 0 { index += 1 }
-    var found: [String] = []
-    while found.count < count, index < size {
-        guard let end = buffer[index..<size].firstIndex(of: 0) else { break }
-        found.append(String(decoding: buffer[index..<end], as: UTF8.self))
-        index = end + 1
-    }
-    return found
-}
-
-/// Another program could own the socket and approve its own request. The answer
-/// counts only if it comes from this hook's own plugin, started by Stream Deck.
-func checkPlugin(_ descriptor: Int32) throws {
-    var token = audit_token_t()
-    var size = socklen_t(MemoryLayout<audit_token_t>.size)
-    guard getsockopt(descriptor, SOL_LOCAL, LOCAL_PEERTOKEN, &token, &size) == 0,
-          size == MemoryLayout<audit_token_t>.size,
-          audit_token_to_euid(token) == getuid() else { throw ControlHookError.unavailable }
-    let pid = audit_token_to_pid(token)
-    let before = try processFact(pid)
-
-    var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-    guard proc_pidpath(getpid(), &buffer, UInt32(buffer.count)) > 0,
-          let own = realPath(String(cString: buffer)) else { throw ControlHookError.unavailable }
-    let plugin = URL(fileURLWithPath: own).deletingLastPathComponent()
-        .appendingPathComponent("plugin.js").path
-    guard try arguments(pid).contains(where: { $0.hasSuffix("/plugin.js") && realPath($0) == plugin }) else {
-        throw ControlHookError.unavailable
-    }
-
-    var requirement: SecRequirement?
-    var deck: SecCode?
-    let parent = Int32(bitPattern: before.pbi_ppid)
-    guard parent > 1,
-          SecRequirementCreateWithString(deckRequirement as CFString, [], &requirement) == errSecSuccess,
-          let requirement,
-          SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: parent] as CFDictionary, [], &deck) == errSecSuccess,
-          let deck,
-          SecCodeCheckValidity(deck, [], requirement) == errSecSuccess else {
-        throw ControlHookError.unavailable
-    }
-    // The token names one process, even if its ID has been used again since.
-    var current = token
-    guard proc_pidpath_audittoken(&current, &buffer, UInt32(buffer.count)) > 0 else {
-        throw ControlHookError.unavailable
-    }
-    let after = try processFact(pid)
-    guard before.pbi_ppid == after.pbi_ppid,
-          before.pbi_start_tvsec == after.pbi_start_tvsec,
-          before.pbi_start_tvusec == after.pbi_start_tvusec else { throw ControlHookError.unavailable }
-}
-
 func printAnswer(_ answer: Data) throws {
     var written = 0
     try answer.withUnsafeBytes { bytes in
@@ -222,7 +135,8 @@ func runControlHook() throws {
     // A stalled signature check must not hold the app.
     let limit = DispatchWorkItem { _exit(0) }
     DispatchQueue.global().asyncAfter(deadline: .now() + 1, execute: limit)
-    try checkPlugin(connection.descriptor)
+    // The hook lies beside the plugin's own script.
+    try checkPlugin(connection.descriptor, folder: ownProgram().deletingLastPathComponent())
     limit.cancel()
     try printAnswer(answer + Data([10]))
     try connection.send(Data("printed\n".utf8), until: milliseconds() + firstAnswerMs)

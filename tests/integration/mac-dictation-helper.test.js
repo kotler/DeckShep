@@ -1,0 +1,85 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { openDictation } = require('../../src/mac/dictation-helper');
+
+const posix = { skip: process.platform === 'win32' };
+function setup(t) {
+  // A socket path has to be short.
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const f = { file: path.join(home, 'c/mic.sock'), phases: [], closed: 0 };
+  f.events = {
+    phase: (app, phase) => f.phases.push([app, phase]),
+    closed: () => f.closed++,
+  };
+  f.start = async (file) => {
+    f.helper = net.connect(file);
+    f.received = '';
+    f.helper.on('data', (data) => (f.received += data));
+    f.helper.on('error', () => {});
+  };
+  return f;
+}
+const until = async (done) => {
+  for (let n = 0; n < 200 && !done(); n++)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.ok(done());
+};
+
+test('the helper’s phases arrive and commands reach it', posix, async (t) => {
+  const f = setup(t);
+  const link = await openDictation(f.events, {
+    file: f.file,
+    start: f.start,
+    check: async () => {},
+  });
+  assert.equal(fs.statSync(path.dirname(f.file)).mode & 0o077, 0);
+  f.helper.write('{"app":"claude","phase":"rea');
+  f.helper.write('dy"}\n{"app":"codex","phase":"noAccess"}\n');
+  await until(() => f.phases.length === 2);
+  assert.deepEqual(f.phases, [
+    ['claude', 'ready'],
+    ['codex', 'noAccess'],
+  ]);
+  link.send('stop claude');
+  await until(() => f.received === 'stop claude\n');
+  link.close();
+  await until(() => f.closed === 1 && f.helper.destroyed);
+});
+
+test('a line that is not a phase ends the connection', posix, async (t) => {
+  const f = setup(t);
+  await openDictation(f.events, {
+    file: f.file,
+    start: f.start,
+    check: async () => {},
+  });
+  f.helper.write('{"app":"claude","phase":"anything"}\n');
+  await until(() => f.closed === 1);
+  assert.deepEqual(f.phases, []);
+});
+
+test('a program that is not the helper gets no commands', posix, async (t) => {
+  const f = setup(t);
+  await assert.rejects(
+    openDictation(f.events, {
+      file: f.file,
+      start: f.start,
+      check: async () => {
+        throw Error('Helper unverified');
+      },
+      waitMs: 100,
+    }),
+    /did not connect/,
+  );
+  assert.equal(f.received, '');
+  // A build without a pinned hash approves nothing.
+  await assert.rejects(
+    openDictation(f.events, { file: f.file, start: f.start, waitMs: 100 }),
+    /did not connect/,
+  );
+});

@@ -83,6 +83,7 @@ const macPreferences = z
     macRexVisiblePane: bool,
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
+    macDictation: bool,
     // One plain line, because it is sent as the user's own message.
     macQueueMessage: z
       .string()
@@ -91,6 +92,50 @@ const macPreferences = z
       .optional(),
   })
   .strict();
+/** Only what names Claude's dictation shortcut. The file also holds connectors,
+ * whose settings can be secret and are dropped here. */
+const claudeShortcuts = z.object({
+  preferences: z
+    .object({
+      dictationShortcut: z
+        .union([
+          z.enum(['default', 'off']),
+          z.object({ accelerator: z.string().max(100) }),
+        ])
+        .optional(),
+      epitaxyPrefs: z
+        .object({ customShortcuts: z.unknown().optional() })
+        .optional(),
+    })
+    .optional(),
+});
+const codexShortcuts = z
+  .array(
+    z.object({
+      command: z.string().max(200),
+      key: z.string().max(100).nullable(),
+    }),
+  )
+  .max(1000);
+const dictationPhase = z
+  .object({
+    app: z.enum(['claude', 'codex']),
+    phase: z.enum([
+      'ready',
+      'starting',
+      'listening',
+      'stopping',
+      'stuck',
+      'notStarted',
+      'notInFront',
+      'notOpen',
+      'noAccess',
+      'noShortcut',
+      'micInUse',
+    ]),
+  })
+  .strict();
+export type DictationPhase = z.infer<typeof dictationPhase>['phase'];
 export const settingsV3 = settingsV2.extend({
   version: z.literal(3),
   profiles: settingsV2.shape.profiles.extend({
@@ -310,6 +355,9 @@ export const schemas = {
   ...herdrAppSchemas,
   herdrAppProfile,
   herdrAppPreferencePatch,
+  claudeShortcuts,
+  codexShortcuts,
+  dictationPhase,
   macPreferences,
   macPreferencePatch: macPreferences.extend({ animationEnabled: bool }),
   config,

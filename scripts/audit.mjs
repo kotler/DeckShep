@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { unzip, safeName } from './archive.mjs';
 import { validProvenanceTag } from './release-policy.mjs';
 import { verifyInstallerHelperModes } from './installer-modes.mjs';
+import { dictationApp, dictationProgram } from './native-helpers.mjs';
 import {
   PROFILE_IDS,
   PAGE_IDS,
@@ -196,6 +197,8 @@ export function auditInstaller(data) {
     'bin/herdr-app-peer',
     'bin/deckshep-codex-hook-process',
     'bin/deckshep-mac-control-hook',
+    'bin/' + dictationProgram,
+    'bin/' + dictationApp + '/Contents/Info.plist',
     'bin/plugin.js',
     'deckshep-claude-hook.js',
     'claude-hook.js',
