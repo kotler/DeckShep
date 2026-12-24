@@ -32,6 +32,37 @@ test('only a timed-out Rex call is marked as momentary', async () => {
   }
 });
 
+test('a missing Rex is searched for again after 15 seconds, a failed search at once', async () => {
+  let now = 0,
+    searches = 0,
+    problem = 'Rex not found; set its binary path';
+  const transport = new RexTransport(() => ({ rexPath: '' }), {
+    directory: '/fixture/plugin',
+    now: () => now,
+    discover: async () => {
+      searches++;
+      if (problem) throw Error(problem);
+      return {
+        binary: '/fixture/Rex.app/rex',
+        application: '/fixture/Rex.app',
+      };
+    },
+    execute: async () => '[]',
+  });
+  const list = () => transport.command(['ls', '--json']);
+  await assert.rejects(list(), /not found/);
+  now = 15_000;
+  await assert.rejects(list(), /not found/);
+  assert.equal(searches, 1);
+  now++;
+  problem = 'Rex installation ambiguous';
+  await assert.rejects(list(), /ambiguous/);
+  assert.equal(searches, 2);
+  problem = '';
+  assert.deepEqual(await list(), []);
+  assert.equal(searches, 3);
+});
+
 test('one timed-out discovery keeps the agent row; a second shows offline', async () => {
   const h = harness();
   await h.ready();
