@@ -26,9 +26,10 @@ function selectionKey(status: Status): string {
 }
 function assertView(status: Status): void {
   // Model selection can coexist with another keyboard owner. These known
-  // exceptional contexts are refused even for selection feedback.
+  // exceptional contexts are refused even for selection feedback. Herdr's own
+  // notice, for example when an agent finishes, leaves the panes as they are.
   if (
-    status.overlays.length ||
+    status.overlays.some((name) => name !== 'toast') ||
     Object.keys(status.floats).length ||
     status.errors.length
   )

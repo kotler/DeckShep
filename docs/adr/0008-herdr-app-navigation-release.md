@@ -56,6 +56,18 @@ request never brings the app forward. This still does not establish keyboard foc
 the dot moves only when that process is in front and reports the pane as selected.
 Herdr's own `raise` command stays unused. The Herdr App profile is unchanged.
 
+### Amendment, 2026-12-24: read and navigate under a Herdr notice
+
+When an agent finishes behind another app, Herdr shows a notice for about five
+seconds and lists it as an overlay named `toast`. DeckShep refused any overlay, so
+every Herdr key lost its status just as an agent finished.
+
+An overlay named exactly `toast` no longer refuses the read. Keys keep their
+status, the dot keeps following the selection, and a consented press may send its
+one plain pane request. This applies to the Herdr App and Mac profiles. Any other
+name, an unnamed overlay, a float or a reported error still refuses both. A notice
+from a Herdr mod with another name is refused too. Every other check is unchanged.
+
 ## Navigation trust and updates
 
 The production factory uses the native descriptor-based peer session and the

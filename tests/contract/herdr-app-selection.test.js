@@ -206,6 +206,9 @@ test('overlays, floats and host errors refuse without reflecting their private v
   for (const phase of ['before', 'after']) {
     for (const [field, value] of [
       ['overlays', ['private-overlay']],
+      ['overlays', [null]],
+      ['overlays', ['Toast']],
+      ['overlays', ['toast', 'private-overlay']],
       ['floats', { private: { cwd: '/private/synthetic' } }],
       ['errors', ['private error with a path']],
     ]) {
@@ -216,6 +219,18 @@ test('overlays, floats and host errors refuse without reflecting their private v
         (error) => error.message === 'App view unavailable',
       );
     }
+  }
+});
+
+test("Herdr's own notice does not hide the view, whenever it opens or closes", async () => {
+  for (const phases of [['before'], ['after'], ['before', 'after']]) {
+    const x = fixture();
+    x.world.spaces[0].tabs[0].terminals[0].status = 'done';
+    for (const phase of phases) x[phase].overlays = ['toast'];
+    const snapshot = await x.reader.read();
+    assert.equal(snapshot.panes[0].reportedStatus, 'done');
+    assert.deepEqual(snapshot.selected, target());
+    assert.equal(snapshot.verifiedFocus, false);
   }
 });
 
