@@ -14,7 +14,10 @@ export interface TerminalSource {
   /** Retire the old endpoint immediately when consent or home changes. */
   configure(): boolean;
   retire(): void;
-  snapshot(press?: GuardContext): Promise<WindowObservation>;
+  snapshot(
+    press?: GuardContext,
+    target?: WindowRef,
+  ): Promise<WindowObservation>;
   focus(
     target: WindowRef,
     beforeWrite: () => void,
@@ -122,9 +125,9 @@ export class MacWindowPort implements WindowPort {
       uncertain: union('uncertain'),
       // Another source's poll cannot prove two seconds of uninterrupted viewing.
       cached: new Set(
-        views
-          .filter((r) => r !== updated)
-          .flatMap((r) => [...(r.view?.windows ?? [])]),
+        views.flatMap((r) => [
+          ...((r === updated ? r.view?.cached : r.view?.windows) ?? []),
+        ]),
       ),
     };
   }
@@ -133,11 +136,18 @@ export class MacWindowPort implements WindowPort {
     this.#publish = publish;
   }
 
-  #read(r: Reading, source?: TerminalSource, press?: GuardContext) {
+  #read(
+    r: Reading,
+    source?: TerminalSource,
+    press?: GuardContext,
+    target?: WindowRef,
+  ) {
     if (r.pending) return r.pending;
     r.started = this.now();
     const order = ++this.#sequence;
-    const work = source ? source.snapshot(press) : this.desktop.snapshot();
+    const work = source
+      ? source.snapshot(press, target)
+      : this.desktop.snapshot();
     r.pending = work
       .then(
         (view) => {
@@ -159,10 +169,18 @@ export class MacWindowPort implements WindowPort {
     return r.pending;
   }
 
-  pollTerminals() {
+  pollTerminals(terminal?: TerminalApp) {
     this.configure();
     if (!this.#sources.size) return;
-    for (const reading of [this.#desktop, ...this.#sources.values()]) {
+    // Check each terminal on its own tick. Two missed Herdr ticks or one
+    // missed Rex tick exceed the 1.5 s grace period for an outstanding read.
+    const scheduled = [...this.#sources].filter(
+      ([source]) => !terminal || terminal === source.terminal,
+    );
+    for (const reading of [
+      this.#desktop,
+      ...scheduled.map(([, reading]) => reading),
+    ]) {
       if (
         reading.pending &&
         this.now() - reading.started! >= 1500 &&
@@ -172,7 +190,7 @@ export class MacWindowPort implements WindowPort {
         this.#publish?.(this.#combined());
       }
     }
-    for (const [source, reading] of this.#sources) {
+    for (const [source, reading] of scheduled) {
       if (source.busy || reading.pending) continue;
       void this.#read(reading, source).then(() => {
         if (this.#sources.get(source) === reading)
@@ -208,7 +226,7 @@ export class MacWindowPort implements WindowPort {
       while (r.pending) await r.pending;
       if (this.now() > deadline || (owner && this.#sources.get(owner) !== r))
         return false;
-      const ok = await this.#read(r, owner, press);
+      const ok = await this.#read(r, owner, press, target);
       if (owner && this.#sources.get(owner) !== r) return false;
       this.#publish?.(this.#combined(r));
       return ok && !!r.view?.focusable.has(selectionId(target));

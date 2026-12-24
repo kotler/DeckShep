@@ -79,6 +79,8 @@ const macPreferences = z
       .max(1024)
       .regex(/^(?:\/[^\x00-\x1f\x7f]*)?$/)
       .optional(),
+    macShowRexAgents: bool,
+    macRexVisiblePane: bool,
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
     // One plain line, because it is sent as the user's own message.

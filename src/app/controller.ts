@@ -285,6 +285,7 @@ function createApplication(dependencies: Record<string, any>) {
     const { animation } = base;
     const controller = new MacController({
       base,
+      rex: backendFactory,
       backend: dependencies.appFocusBackend || appFocusBackend,
       desktop,
       preferences: () => ({
@@ -301,7 +302,8 @@ function createApplication(dependencies: Record<string, any>) {
       emit,
       clock: focusClock,
     });
-    schedule(() => controller.refreshTerminals(), 750);
+    schedule(() => controller.refreshTerminals('herdr'), 750);
+    schedule(() => controller.refreshTerminals('rex'), 2000);
     return controller;
   }
   function applyAllSettings() {

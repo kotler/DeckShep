@@ -28,6 +28,7 @@ export function attachBridge(
   generation: number,
   guards: GuardPipeline,
   active: () => PressContext | null,
+  beforeTransport?: ConstructorParameters<typeof DeliveryKernel>[4],
 ) {
   b.backendKey = backendKey(c);
   b.generation = generation;
@@ -50,6 +51,7 @@ export function attachBridge(
             return backend;
           }
         : undefined,
+      beforeTransport,
     ),
   );
 }
