@@ -155,14 +155,15 @@ press.
 
 The selected agent has a white dot in the corner. Every other agent's key is dark.
 
-- **Quiet mark** is the default. It fills the selected key with its state's color. Other
-  keys show the state in color at the bottom.
-- **Status band** puts the state's color in a band at the bottom. The band is brightest on
-  the selected key, and dark on others that need nothing from you.
+- **Quiet mark** is the default. It has a large logo behind the text and fills the
+  selected key with its state's color. Other keys show the state in color at the bottom.
+- **Status band** has the logo in the corner and the state's color in a band at the
+  bottom. The band is brightest on the selected key, and dark on others that need nothing
+  from you.
 
-Both show the same things in the same places: the logo and app (**Desktop**, **Rex** or
-**Herdr**), the title, the folder and the state. The folder is left out when it is the
-title or when the title needs two lines.
+Both show the same lines: the app (**Desktop**, **Rex** or **Herdr**), the title, the
+folder and the state. The folder is left out when it is the title or when the title needs
+two lines.
 
 **Attention** names the agent it goes to. If that name looks like another one, it says
 **Other group**, the page or **Other agent** instead.

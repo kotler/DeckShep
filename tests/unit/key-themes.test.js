@@ -261,7 +261,9 @@ for (const style of THEMES) {
     ]);
   });
 
-  test(`${style}: the mark is solid and stands out on every key`, () => {
+  test(`${style}: the provider's mark stands out on every key`, () => {
+    // Beside the app in Status band, and behind the text in Quiet mark.
+    const [scale, ratio] = style === 'band' ? ['1.416667', 4.5] : ['4.4', 2];
     for (const state of Object.keys(LIVE))
       for (const icon of ['codex', 'claude-code'])
         for (const badge of ['', 'selected']) {
@@ -270,10 +272,10 @@ for (const style of THEMES) {
             `<g id="agent-mark-${icon}"[^>]*>.*?</g></g>`,
           ).exec(image);
           assert.doesNotMatch(mark, /opacity/);
-          // The mark is 34 units wide, so 17 pixels on a key.
-          assert.match(mark, /scale\(1\.416667\)/);
+          assert.ok(mark.includes(`scale(${scale})`));
           const color = /fill="(#[0-9a-f]{6})"/.exec(mark)[1];
-          assert.ok(contrast(image, mark, color) >= 4.5, state);
+          const alone = image.replace(/<g id="state-.*?<\/g>/, '');
+          assert.ok(contrast(alone, mark, color) >= ratio, `${state} ${badge}`);
         }
   });
 

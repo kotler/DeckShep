@@ -8,10 +8,11 @@ preview artifacts use `-beta.N` release tags.
 ### Added
 
 - Mac profile: new key artwork with a **Theme** setting. **Quiet mark**, the default,
-  fills the selected key with its state's color. **Status band** puts the color in a band
-  at the bottom. Both show the logo, app, title and folder, mark the selected agent with a
-  larger dot and keep other agents' keys dark. Ready is now **Idle**, with a coffee cup.
-  **Working** is three moving dots. **Attention** names the agent it goes to. See
+  has a large logo behind the text and fills the selected key with its state's color.
+  **Status band** has the logo in the corner and the color in a band at the bottom. Both
+  show the app, title and folder, mark the selected agent with a larger dot and keep other
+  agents' keys dark. Ready is now **Idle**, with a coffee cup. **Working** is three moving
+  dots. **Attention** names the agent it goes to. See
   [Profiles](docs/PROFILES.md#choose-a-theme).
 - Mac profile: a microphone key in row 3. Hold it to talk, or tap it to start and stop
   dictation in Claude or ChatGPT. The words wait in the message box, unsent. It needs
