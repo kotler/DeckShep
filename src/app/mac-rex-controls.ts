@@ -7,6 +7,7 @@ import { modeOf } from '../domain/layout';
 import { sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot, PressContext } from '../domain/types';
 import { snapshot } from '../guards/context';
+import { together } from './mac-rex-reads';
 import { observeSettings, performRexKeyboard } from './rex-keyboard-settings';
 import {
   refreshRexClaudeMetadata,
@@ -20,6 +21,8 @@ export interface ControlDependencies {
   metadataFactory(bridge: Bridge): {
     refresh(agents: AgentSnapshot[], force: boolean): Promise<AgentSnapshot[]>;
   };
+  /** The live trial page names the check that refused a press. */
+  refused?(error: unknown): void;
 }
 
 const headings = { queue: 'Queue', interrupt: 'Interrupt' };
@@ -35,10 +38,24 @@ export function blockedKeys(reason: ControlBlocker) {
   );
 }
 
-// Claude enrichment can replace the raw Rex status and timestamp.
+// Rex can refresh a working Claude report mid-turn. The busy registration
+// in rexSettings.process changes when the next turn starts.
 function proof(a: AgentSnapshot, raw: AgentSnapshot) {
+  const fields = snapshot(a)!;
+  const claude = raw.app === 'claude-code';
+  if (claude) {
+    delete fields.statusAt;
+    delete fields.activityStatusAt;
+  }
   return createHash('sha256')
-    .update(JSON.stringify([snapshot(a), raw.state, raw.statusAt, raw.kind]))
+    .update(
+      JSON.stringify([
+        fields,
+        raw.state,
+        claude ? null : raw.statusAt,
+        raw.kind,
+      ]),
+    )
     .digest('base64url');
 }
 
@@ -64,7 +81,9 @@ function sameStatus(raw: AgentSnapshot, other?: AgentSnapshot) {
     raw.window === other?.window &&
     raw.cwd === other?.cwd &&
     raw.state === other?.state &&
-    raw.statusAt === other.statusAt &&
+    !!raw.statusAt &&
+    !!other.statusAt &&
+    (raw.app === 'claude-code' || raw.statusAt === other.statusAt) &&
     raw.kind === other.kind
   );
 }
@@ -99,21 +118,26 @@ export class MacRexControls {
     };
     const focus = this.#focus;
     const current = () => this.#focus === focus;
-    await refreshRexClaudeMetadata(source, current);
-    this.bridge.checkSource?.();
-    if (!current()) throw Error('Rex changed');
-    await this.#reader.refresh(source.agents, force);
+    const metadata = async () => {
+      await refreshRexClaudeMetadata(source, current);
+      this.bridge.checkSource?.();
+      if (!current()) throw Error('Rex changed');
+      await this.#reader.refresh(source.agents, force);
+    };
+    // Working settings read only the native process or busy registration.
+    const [, settings] = force
+      ? await together(metadata(), observeSettings(this.bridge, raw))
+      : [await metadata()];
     this.bridge.checkSource?.();
     if (!current()) throw Error('Rex changed');
     if (rexDisplayAgent(agent).state !== 'working' || agent.backgroundOnly)
       return;
-    // For Working, observeSettings checks only the native process.
-    agent.rexSettings = await observeSettings(this.bridge, raw);
+    agent.rexSettings = settings ?? (await observeSettings(this.bridge, raw));
     this.bridge.checkSource?.();
     return agent;
   }
 
-  /** Passive observations must never hold up navigation or outlive a press. */
+  /** Passive observations never hold up a press. Its snapshot ended them. */
   async observe(raw: AgentSnapshot, fresh = false) {
     if (!sameStatus(raw, this.#focus)) this.clear();
     if (!fresh && this.#pending) return;
@@ -188,35 +212,43 @@ export class MacRexControls {
     if (!live || !sameStatus(raw, live)) throw Error('Rex status changed');
     const agent = await this.#read(live, true);
     if (
-      !agent ||
+      !agent?.statusAt ||
+      !agent.rexSettings?.process ||
       this.#focus !== raw ||
       proof(agent, live) !== context.verificationKey
     )
       throw Error('Rex agent changed');
   }
 
-  async dispatch(press: PressContext) {
+  async dispatch(press: PressContext, observed: AgentSnapshot) {
     const { bridge } = this;
     if (press.action === 'interrupt' && !press.target?.chatId)
-      return performRexKeyboard(bridge, press);
+      return performRexKeyboard(
+        bridge,
+        press,
+        observed.app === 'claude-code' ? observed : undefined,
+      );
     const provider = this.deps.providers.find((p) =>
       p.matches(press.target ?? {}),
     );
     const backend = bridge.delivery?.backend;
     if (!provider || !backend) throw Error('Rex unavailable');
-    return bridge.withContext(press, () =>
-      provider.perform(press.action, {
-        press,
-        backend,
-        operations: {
-          execute: async (action) => {
-            if (action !== press.action) throw Error('Rex control changed');
-            if (action === 'queue') return bridge.submitRunning('queue');
-            if (action === 'interrupt') return bridge.interrupt();
-            throw Error('Unsupported Rex control');
+    return bridge.withContext(
+      press,
+      () =>
+        provider.perform(press.action, {
+          press,
+          backend,
+          operations: {
+            execute: async (action) => {
+              if (action !== press.action) throw Error('Rex control changed');
+              if (action === 'queue') return bridge.submitRunning('queue');
+              if (action === 'interrupt') return bridge.interrupt();
+              throw Error('Unsupported Rex control');
+            },
           },
-        },
-      }),
+        }),
+      observed,
     );
   }
 }

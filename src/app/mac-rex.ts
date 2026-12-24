@@ -1,6 +1,11 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { RexAction } from '../domain/chat-replies';
-import { navigationSnapshot, sameNavigationTarget } from '../domain/navigation';
+import {
+  navigationSnapshot,
+  sameNavigationTarget,
+  settledTitle,
+} from '../domain/navigation';
 import type { AgentSnapshot, Config, PressContext } from '../domain/types';
 import {
   selectionId,
@@ -10,6 +15,7 @@ import {
   type WindowRef,
 } from '../domain/window-roster';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import { sessionFocus } from '../terminals/rex/display-focus';
 import { attachBridge } from './bridge-runtime';
 import type { MacPanelPreferences } from './mac-inspector';
 import type { TerminalSource } from './mac-window-port';
@@ -21,11 +27,20 @@ import {
 } from './mac-rex-controls';
 import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
+import { MacRexReads, together } from './mac-rex-reads';
 
 const digest = (...fields: unknown[]) =>
   createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
 const paneId = (a: { session?: string; block?: string }) =>
   'rex/' + digest(a.session, a.block);
+
+function attachments(ids?: string[]): string[] {
+  return Array.isArray(ids) &&
+    ids.every((id) => typeof id === 'string' && id) &&
+    new Set(ids).size === ids.length
+    ? ids.toSorted()
+    : [];
+}
 
 function activity(a: AgentSnapshot): WindowActivity {
   const attentionId = a.statusAt ?? null;
@@ -106,24 +121,39 @@ export class MacRex implements TerminalSource {
         writes: 0,
         verified: -1,
       };
+      const client: string = bridge.lastClient.client_id;
+      const sessions = attachments(bridge.lastClient.session_ids);
+      if (!pane.session || !sessions.includes(pane.session))
+        throw Error('Rex session changed');
+      const session = pane.session;
+      const sameClient = (id: string, ids?: string[]) =>
+        id === client &&
+        JSON.stringify(attachments(ids)) === JSON.stringify(sessions);
       this.#press = request;
-      const client = bridge.lastClient.client_id;
-      bridge.verifyFocus = async (id, focused) => {
-        if (id !== client) throw Error('Rex client changed');
+      bridge.verifyFocus = async (id, focused, ids) => {
+        if (!sameClient(id, ids)) throw Error('Rex client changed');
         check();
         if (
           !sameNavigationTarget(pane, focused) ||
           focused.window !== pane.window ||
-          focused.cwd !== pane.cwd
+          focused.cwd !== pane.cwd ||
+          focused.state !== 'working' ||
+          !focused.statusAt ||
+          (pane.app === 'codex' &&
+            (focused.statusAt !== raw.statusAt || focused.kind !== raw.kind))
         )
           throw Error('Rex pane changed');
         await controls.verify(context);
-        if (
-          !(await this.front?.()) ||
-          !sameNavigationTarget(pane, await bridge.displayedAgent('confirm')) ||
-          bridge.lastClient.session_ids?.length !== 1
-        )
-          throw Error('Rex changed');
+        const [front, fresh, view] = await together(
+          this.front?.(),
+          bridge.client(),
+          bridge.run(['session', 'inspect', session, '--json']),
+        );
+        if (!front || !sameClient(fresh.client_id, fresh.session_ids))
+          throw Error('Rex client changed');
+        const focus = sessionFocus(session, view);
+        if (focus.window !== pane.window || focus.block !== pane.block)
+          throw Error('Rex pane changed');
         check();
         request.verified = request.writes;
       };
@@ -135,11 +165,19 @@ export class MacRex implements TerminalSource {
         bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
           sameNavigationTarget(a, pane) ? refreshed : a,
         );
-        await controls.dispatch(context);
+        await controls.dispatch(context, refreshed);
         bridge.checkSource?.();
         if (!request.writes) throw Error('No Rex input');
       } catch (error) {
         if (request.writes) return 'Check Rex';
+        this.dependencies.refused?.(error);
+        const { obstacle } = error as { obstacle?: string };
+        if (obstacle)
+          return obstacle === 'composer-text' || obstacle === 'no-composer'
+            ? 'Check input box'
+            : pane.app === 'codex'
+              ? 'Check Codex'
+              : 'Check Claude';
         throw error;
       } finally {
         bridge.verifyFocus = undefined;
@@ -154,6 +192,10 @@ export class MacRex implements TerminalSource {
     },
   };
   #panes = new Map<string, AgentSnapshot>();
+  readonly replacesReads = true;
+  /** Marks the calls of each snapshot and of the chat read it starts. */
+  readonly #reads = new AsyncLocalStorage<number>();
+  #latest = 0;
   #press?: {
     context: PressContext;
     check(): void;
@@ -218,16 +260,20 @@ export class MacRex implements TerminalSource {
   }
 
   #connect() {
-    const { visible, controls, claude } = this.#consent();
+    const { visible: copy, controls, claude } = this.#consent();
     const config: Config = {
       ...this.base,
       backend: 'rex',
       bringToFront: true,
-      allowClipboardFocus: visible,
+      allowClipboardFocus: copy,
       claude: { ...this.base.claude, enabled: claude },
       daemonControls: { enabled: false, permissionsEnabled: false },
     };
     const bridge = this.create(config);
+    const reads = new MacRexReads(bridge);
+    bridge.workingReads = reads;
+    const visible = bridge.readVisible;
+    bridge.readVisible = (client: string) => reads.copy(() => visible(client));
     if (controls)
       this.#controls = new MacRexControls(
         bridge,
@@ -236,6 +282,8 @@ export class MacRex implements TerminalSource {
       );
     const generation = this.epoch + 1;
     const current = () => {
+      if ((this.#reads.getStore() ?? this.#latest) !== this.#latest)
+        throw Error('Rex read replaced');
       if (
         !this.configure() ||
         bridge !== this.#bridge ||
@@ -289,7 +337,13 @@ export class MacRex implements TerminalSource {
     return bridge;
   }
 
-  async snapshot(
+  /** A press ends the background reads that started before it. */
+  snapshot(press?: GuardContext, target?: WindowRef) {
+    if (press) this.#latest++;
+    return this.#reads.run(this.#latest, () => this.#snapshot(press, target));
+  }
+
+  async #snapshot(
     press?: GuardContext,
     target?: WindowRef,
   ): Promise<WindowObservation> {
@@ -305,7 +359,12 @@ export class MacRex implements TerminalSource {
       const old = this.#panes.get(tile);
       if (!old) throw Error('Rex pane changed');
       const client = await bridge.client();
-      if (client.client_id !== bridge.lastClient.client_id)
+      if (
+        client.client_id !== bridge.lastClient.client_id ||
+        (press?.verificationKey &&
+          JSON.stringify(attachments(client.session_ids)) !==
+            JSON.stringify(attachments(bridge.lastClient.session_ids)))
+      )
         throw Error('Rex client changed');
       const fresh = await bridge.navigationPane(old);
       discovered = Array.from(this.#panes, ([id, a]) =>
@@ -321,17 +380,40 @@ export class MacRex implements TerminalSource {
       : undefined;
     bridge.checkSource?.();
     let active: string | null = null;
-    if (shown && (await this.front?.().catch(() => false))) {
+    let selected: string | null = null;
+    const sessions = attachments(bridge.lastClient.session_ids);
+    if (
+      shown &&
+      shown.session &&
+      sessions.includes(shown.session) &&
+      (await this.front?.().catch(() => false))
+    ) {
       bridge.checkSource?.();
-      const confirmed: AgentSnapshot | undefined = await bridge
-        .displayedAgent('confirm')
-        .catch(() => undefined);
-      bridge.checkSource?.();
-      if (sameNavigationTarget(shown, confirmed)) active = paneId(shown);
+      if (sessions.length > 1) selected = paneId(shown);
+      else {
+        if (
+          press?.verificationKey &&
+          (await bridge.readVisible(client)) !== shown.block
+        )
+          throw Error('Rex pane changed');
+        const confirmed: AgentSnapshot | undefined = await bridge
+          .displayedAgent('confirm')
+          .catch(() => undefined);
+        bridge.checkSource?.();
+        if (
+          sameNavigationTarget(shown, confirmed) &&
+          bridge.lastClient.session_ids?.length === 1
+        )
+          selected = active = paneId(shown);
+      }
     }
+    bridge.checkSource?.();
     const panes = new Map<string, AgentSnapshot>();
     const agents = discovered.map((raw): WindowAgent => {
-      const a = navigationSnapshot(raw);
+      const a = navigationSnapshot({
+        ...raw,
+        terminalTitle: settledTitle(raw.app, raw.terminalTitle),
+      });
       const id = paneId(a);
       if (
         panes.has(id) ||
@@ -357,15 +439,14 @@ export class MacRex implements TerminalSource {
         pressStamp: digest(
           this.epoch,
           client,
+          sessions,
           a.window,
-          a.chatName,
           shown && paneId(shown),
         ),
+        navigationStamp: a.chatName,
       };
     });
     this.#panes = panes;
-    const selected =
-      bridge.lastClient.session_ids?.length === 1 ? active : null;
     if (this.#active !== selected) this.#controls?.clear();
     this.#active = selected ?? undefined;
     const raw = selected ? panes.get(selected) : undefined;
@@ -388,6 +469,7 @@ export class MacRex implements TerminalSource {
       focusable: ids,
       live: ids,
       active,
+      shown: selected,
       // A listed pane without a process report has not closed. Its key stays
       // unavailable, and the native focus still needs complete proof.
       uncertain: new Set(bridge.unreported.map(paneId)),
