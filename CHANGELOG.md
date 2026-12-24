@@ -5,6 +5,8 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.5.0-beta.5] — 2026-12-23
+
 ### Added
 
 - Mac profile: row 3 can answer the chat with the dot. Claude gets **Approve**,

@@ -1,3 +1,29 @@
+## 1.5.0 beta 5 — answer desktop chats from the deck
+
+- The bottom row of the **Mac** profile now answers the chat with the white dot.
+  Claude chats get **Approve**, **Deny**, **Deny and stop** and up to four answer
+  options. Claude and ChatGPT chats get **Queue**, which sends your saved message
+  when the reply ends, and **Stop next step**.
+- **ChatGPT's approvals and questions** are still answered in ChatGPT, because it
+  hides them while a hook waits. The chat's key says **Approve** or **Asking**.
+- **Show status** now also turns on **Allow controls**, in one preview. You can turn
+  controls off on their own. DeckShep still changes neither app's settings until you
+  turn on **Show status**. See [how row 3 works](PROFILES.md#row-3-answer-a-desktop-chat).
+- Codex chats keep their keys while ChatGPT is open but its agent has shut down.
+  Fewer keys say **Focus unknown**, **Attention** moves on to the next chat, and a
+  request that ChatGPT reviews itself no longer says **Approve**.
+- **If you use beta 4 with Show status on:** turn on **Allow controls** yourself, and
+  for Codex trust the new entries with `/hooks` in the Codex CLI, then restart ChatGPT.
+- DeckShep's hook files have new names. Hooks you already set up keep working, for Rex
+  too, and get the new names when you turn them off and on.
+- **Before you downgrade:** once a **Queue message** is saved, beta 4 cannot read
+  DeckShep's saved settings. It starts from defaults with consent off, for Rex and
+  Herdr App too.
+- **Before you uninstall:** turn off **Show status** for each app, which also turns off
+  its controls. See [Uninstall](UNINSTALL.md).
+- The [release record](validation/2026-12-23-1.5.0-beta.5-release.md) lists what was
+  tested. Clean-Mac and Intel limits from beta 1 are unchanged.
+
 ## 1.5.0 beta 4 — Mac profile for desktop chats
 
 - Adds the **Mac** profile alongside Rex and Herdr App. It gives local coding
