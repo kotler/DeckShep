@@ -150,10 +150,10 @@ when **Allow visible-pane checks** is on.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
   With several sessions attached, the dot cannot follow Rex on its own.
-- The Rex signing team has yet to be verified. Until then the foreground
-  check stays off, even with visible-pane checks enabled. The dot stays on
-  the last known agent. Viewing a Rex pane cannot clear **Done** or remove a
-  waiting request from Attention.
+- The dot follows the selected Rex pane while Rex is in front, with visible-pane
+  checks on and one Rex session attached. DeckShep first verifies Rex's own code
+  signature. Otherwise the dot stays on the last known agent, and viewing a Rex
+  pane cannot clear **Done** or remove a waiting request from Attention.
   Next and Previous can continue from a requested pane without moving the dot.
 
 ### Show Herdr App agents on Mac

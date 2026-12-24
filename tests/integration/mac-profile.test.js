@@ -1682,7 +1682,7 @@ test('Mac Rex Previous and Next skip Deck only panes and keep the last proven do
   assert.equal(rex.writes.at(-2), 'focus b');
 });
 
-function rexPublisher(team) {
+function rexPublisher(signedBy = 'AG92C3PT77') {
   const { LaunchServices } = require('../../src/mac/system');
   const proof = {
     calls: [],
@@ -1695,7 +1695,7 @@ function rexPublisher(team) {
     if (file === '/usr/bin/codesign') {
       if (
         !args.includes(
-          '=anchor apple generic and identifier "com.superlogical.rex" and certificate leaf[subject.OU] = "TESTTEAM01"',
+          `=anchor apple generic and identifier "com.superlogical.rex" and certificate leaf[subject.OU] = "${signedBy}"`,
         ) ||
         !args.includes('--verify') ||
         args.at(-1) !== '/Applications/Rex.app'
@@ -1715,7 +1715,7 @@ function rexPublisher(team) {
       proof.pid +
       ' !'
     );
-  }, team);
+  });
   proof.front = () => system.rexInFront();
   return proof;
 }
@@ -1737,7 +1737,7 @@ async function observedRex(proof, visible = true, attached = ['s/1']) {
 }
 
 test('Mac Rex signed foreground requires two matching pane samples and fresh dwell', async () => {
-  const proof = rexPublisher('TESTTEAM01');
+  const proof = rexPublisher();
   const { rex, f, poll } = await observedRex(proof);
   assert.deepEqual(dots(f), [2]);
   assert.ok(f.text(9).length);
@@ -1778,22 +1778,15 @@ test('Mac Rex signed foreground requires two matching pane samples and fresh dwe
   assert.equal(rex.clipboard, 0);
 });
 
-test('Mac Rex never trusts an unset team, wrong signature, unknown bundle or disabled checks', async () => {
-  for (const scenario of ['unset', 'wrong', 'bundle', 'off']) {
-    const proof = rexPublisher(
-      scenario === 'unset'
-        ? undefined
-        : scenario === 'wrong'
-          ? 'OTHERTEAM1'
-          : 'TESTTEAM01',
-    );
+test('Mac Rex never trusts a foreign signature, unknown bundle or disabled checks', async () => {
+  for (const scenario of ['wrong', 'bundle', 'off']) {
+    const proof = rexPublisher(scenario === 'wrong' ? 'OTHERTEAM1' : undefined);
     if (scenario === 'bundle') proof.bundle = 'unknown';
     const { f, poll } = await observedRex(proof, scenario !== 'off');
     await poll(2500);
     assert.deepEqual(dots(f), [], scenario);
     assert.equal(f.text(2).at(-1), 'Done');
-    if (scenario === 'unset' || scenario === 'off')
-      assert.deepEqual(proof.calls, []);
+    if (scenario === 'off') assert.deepEqual(proof.calls, []);
     if (scenario === 'wrong')
       assert.ok(proof.calls.some(([file]) => file.endsWith('codesign')));
   }
@@ -1917,7 +1910,7 @@ test('Mac Rex refuses a status change during native focus preflight', async () =
 });
 
 test('Mac Rex never confirms a cached clipboard pane across attached sessions', async () => {
-  const proof = rexPublisher('TESTTEAM01');
+  const proof = rexPublisher();
   const { rex, f, poll } = await observedRex(proof, true, ['s/1', 's/2']);
   assert.equal(rex.clipboard, 1);
   assert.deepEqual(dots(f), []);
@@ -1947,7 +1940,7 @@ test('Mac Rex never confirms a cached clipboard pane across attached sessions', 
 });
 
 test('Mac Rex reading another tile cannot advance dwell on a cached finish', async () => {
-  const { rex, f, poll } = await observedRex(rexPublisher('TESTTEAM01'));
+  const { rex, f, poll } = await observedRex(rexPublisher());
   assert.deepEqual(dots(f), [2]);
   rex.reads.length = 0;
   await f.press(3, 2000);

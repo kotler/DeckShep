@@ -172,8 +172,8 @@ activation. Each write has its own Rex permit. A tile refreshes only its
 pane. Next, Previous and Attention refresh the roster. Other panes are cached
 during a tile read and cannot advance completion dwell.
 With visible checks enabled, matching pane observations must surround a
-verified foreground launch. The signing team is unset, so this check fails
-closed. A navigation request alone never moves the dot or clears Done.
+verified foreground launch: `src/mac/system.ts` holds Rex's bundle and signing
+team, and any other signature fails closed. A navigation request alone never moves the dot or clears Done.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
