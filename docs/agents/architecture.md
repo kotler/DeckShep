@@ -175,8 +175,13 @@ pane. Next, Previous and Attention refresh the roster. Other panes are cached
 during a tile read and cannot advance completion dwell.
 With visible checks on, `src/mac/system.ts` verifies Rex's bundle and signing
 team in front. With one session, matching pane observations around that check
-set `active`. With several, the clipboard observation sets only `shown`. It
-moves the dot and selects row three, but never acknowledges a reply or request.
+set `active`. With several, a remembered clipboard observation sets only
+`shown`. It moves the dot and selects row three, but proves nothing. `active`
+then needs a new copy with signed Rex in front before and after it.
+`mac-rex-sight.ts` asks for copies only while a pane with the focus of its
+session is finished or waiting. It stops after three copies over the dwell, and
+backs off after a copy that shows another pane. A press repeats the last
+`active` as cached, so it cannot advance the dwell.
 A navigation request alone never moves the dot or clears Done.
 
 The combined port routes row three to the chat owner. A missing terminal

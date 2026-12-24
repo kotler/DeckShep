@@ -13,7 +13,9 @@ requirements permit it. These local operations should not be described as never
 accessing prompt or terminal content.
 
 Optional Rex visible-pane checks temporarily use the clipboard and restore its
-formats. Status polling does not use clipboard focus. Optional Claude metadata
+formats. Status polling does not use clipboard focus, except in the Mac profile
+with several Rex sessions attached. There it makes a few copies to tell when you
+have seen a finished reply. Optional Claude metadata
 hooks and native controls require explicit setup. Fresh installs keep those
 integrations, clipboard checks, Herdr title matching, **Show chats** and
 **Show status** off.

@@ -136,6 +136,24 @@ class Bridge {
     if (!a) throw focusError('No selected agent');
     return a;
   }
+  /** Whether the agent has the focus of its own session, in view or not. */
+  sessionShows(a: AgentSnapshot) {
+    return !!this.sessionFocuses?.some(
+      (f) =>
+        f.session === a.session && f.window === a.window && f.block === a.block,
+    );
+  }
+  /** The agent in a new copy of the visible pane, never a remembered one. */
+  async copiedAgent(): Promise<AgentSnapshot | undefined> {
+    const { client_id: client } = this.lastClient;
+    const block: string = await this.readVisible(client);
+    this.checkSource?.();
+    this.displayFocus.observed(client, block);
+    const matches = (this.agents ?? []).filter(
+      (a: AgentSnapshot) => a.block === block,
+    );
+    return matches.length === 1 ? matches[0] : undefined;
+  }
   declare lastTarget: import('../domain/types').TargetRef | null | undefined;
   declare picker:
     | {

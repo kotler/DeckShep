@@ -28,6 +28,7 @@ import {
 import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
 import { MacRexReads, together } from './mac-rex-reads';
+import { MacRexSight } from './mac-rex-sight';
 
 const digest = (...fields: unknown[]) =>
   createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
@@ -70,6 +71,7 @@ export class MacRex implements TerminalSource {
   #bridge?: Bridge;
   #controls?: MacRexControls;
   #active?: string;
+  #sight = new MacRexSight();
   #changed = () => {};
   readonly replies: ReplyPort<RexAction> = {
     listen: (changed) => {
@@ -221,6 +223,7 @@ export class MacRex implements TerminalSource {
     this.#controls?.clear();
     this.#controls = undefined;
     this.#active = undefined;
+    this.#sight = new MacRexSight();
     if (this.#bridge) {
       const { config } = this.#bridge;
       config.allowClipboardFocus = false;
@@ -375,37 +378,59 @@ export class MacRex implements TerminalSource {
     bridge.checkSource?.();
     const client: unknown = bridge.lastClient?.client_id;
     if (typeof client !== 'string' || !client) throw Error('Rex unavailable');
-    const shown: AgentSnapshot | undefined = bridge.config.allowClipboardFocus
+    let shown: AgentSnapshot | undefined = bridge.config.allowClipboardFocus
       ? await bridge.displayedAgent(!!tile).catch(() => undefined)
       : undefined;
     bridge.checkSource?.();
     let active: string | null = null;
     let selected: string | null = null;
+    let repeated = false;
     const sessions = attachments(bridge.lastClient.session_ids);
-    if (
-      shown &&
-      shown.session &&
-      sessions.includes(shown.session) &&
-      (await this.front?.().catch(() => false))
-    ) {
-      bridge.checkSource?.();
-      if (sessions.length > 1) selected = paneId(shown);
-      else {
-        if (
-          press?.verificationKey &&
-          (await bridge.readVisible(client)) !== shown.block
-        )
-          throw Error('Rex pane changed');
-        const confirmed: AgentSnapshot | undefined = await bridge
-          .displayedAgent('confirm')
-          .catch(() => undefined);
+    const front =
+      bridge.config.allowClipboardFocus &&
+      sessions.length > 0 &&
+      (await this.front?.().catch(() => false));
+    bridge.checkSource?.();
+    const attached = (a?: AgentSnapshot) =>
+      !!a?.session && sessions.includes(a.session);
+    if (!front) this.#sight.away();
+    else if (sessions.length > 1) {
+      const inView = discovered.filter(
+        (a) =>
+          attached(a) && (tile ? paneId(a) === tile : bridge.sessionShows(a)),
+      );
+      let still = true;
+      // A pressed key looks again, even at a reply that was in view before.
+      if (tile && !press) this.#sight.again(inView);
+      if (!press && this.#sight.wants(discovered, inView, this.now())) {
+        const copied = await bridge.copiedAgent().catch(() => undefined);
+        still = !!(await this.front?.().catch(() => false));
         bridge.checkSource?.();
-        if (
-          sameNavigationTarget(shown, confirmed) &&
-          bridge.lastClient.session_ids?.length === 1
-        )
-          selected = active = paneId(shown);
+        if (copied) shown = copied;
+        if (this.#sight.saw(still ? copied : undefined, this.now()))
+          active = paneId(copied!);
       }
+      if (still && shown && attached(shown)) selected = paneId(shown);
+      // A press only repeats what its key showed. It proves nothing new.
+      if (press && shown && selected && this.#sight.views(shown)) {
+        active = selected;
+        repeated = true;
+      }
+    } else if (shown && attached(shown)) {
+      if (
+        press?.verificationKey &&
+        (await bridge.readVisible(client)) !== shown.block
+      )
+        throw Error('Rex pane changed');
+      const confirmed: AgentSnapshot | undefined = await bridge
+        .displayedAgent('confirm')
+        .catch(() => undefined);
+      bridge.checkSource?.();
+      if (
+        sameNavigationTarget(shown, confirmed) &&
+        bridge.lastClient.session_ids?.length === 1
+      )
+        selected = active = paneId(shown);
     }
     bridge.checkSource?.();
     const panes = new Map<string, AgentSnapshot>();
@@ -473,7 +498,11 @@ export class MacRex implements TerminalSource {
       // A listed pane without a process report has not closed. Its key stays
       // unavailable, and the native focus still needs complete proof.
       uncertain: new Set(bridge.unreported.map(paneId)),
-      cached: tile ? new Set([...ids].filter((id) => id !== tile)) : undefined,
+      cached: tile
+        ? new Set([...ids].filter((id) => id !== tile || repeated))
+        : repeated
+          ? new Set([active!])
+          : undefined,
       unmatched: 0,
     };
   }

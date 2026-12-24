@@ -2001,35 +2001,115 @@ test('Mac Rex refuses a status change during native focus preflight', async () =
   assert.deepEqual(f.text(2), ['Press', 'again']);
 });
 
-test('Mac Rex never confirms a cached clipboard pane across attached sessions', async () => {
+const twoSessions = ['s/1', 's/2'];
+
+test('A finished Rex reply clears once new copies prove its pane was in view, with two sessions', async () => {
+  const { rex, f, poll } = await observedRex(rexPublisher(), true, twoSessions);
+  assert.deepEqual(dots(f), [2]);
+  assert.equal(f.text(2).at(-1), 'Done', 'the first look is not the dwell');
+  await poll(2000);
+  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.deepEqual(f.text(9), []);
+  await poll(2000);
+  const copies = rex.clipboard;
+  assert.equal(copies, 4, 'one for the dot and three for the finish');
+  for (let i = 0; i < 20; i++) await poll(2000);
+  assert.equal(rex.clipboard, copies, 'a seen reply costs no more copies');
+  assert.deepEqual(dots(f), [2]);
+  // The next reply in the same pane has not been seen.
+  rex.statusAt = new Date(Date.now() + 1000).toISOString();
+  await poll();
+  assert.equal(f.text(2).at(-1), 'Done');
+  await poll(2000);
+  assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+test('A Rex reply stays Done while another session is in view, and copies stay few', async () => {
   const proof = rexPublisher();
-  const { rex, f, poll } = await observedRex(proof, true, ['s/1', 's/2']);
-  assert.equal(rex.clipboard, 1);
-  assert.deepEqual(dots(f), [2]);
-  for (const shown of Array(12).fill('b').concat('a')) {
-    rex.shown = shown;
+  const { rex, f, poll } = await observedRex(proof, true, twoSessions);
+  const before = rex.clipboard;
+  // Rex does not report this switch, so only a copy can tell.
+  rex.shown = 'b';
+  for (let i = 0; i < 300; i++) {
     await poll(2000);
-    assert.equal(rex.clipboard, 1);
-    assert.deepEqual(dots(f), [2]);
     assert.equal(f.text(2).at(-1), 'Done');
-    assert.equal(f.text(9)[0], 'Done');
   }
-  await f.press(3);
-  assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
-  assert.equal(
-    rex.clipboard,
-    3,
-    'one copy at tile preflight and one at postflight',
-  );
+  assert.deepEqual(dots(f), [3], 'the copy also corrects the dot');
+  assert.equal(f.text(9)[0], 'Done');
+  assert.equal(rex.clipboard - before, 7);
+  // Coming back to Rex looks again.
+  proof.bundle = 'another.app';
+  await poll(2000);
+  proof.bundle = 'com.superlogical.rex';
+  rex.shown = 'a';
+  await poll(2000);
+  await poll(2000);
   assert.deepEqual(dots(f), [2]);
-  const copies = [];
-  rex.onWrite = () => copies.push(rex.clipboard);
-  await f.press(9);
-  assert.deepEqual(
-    copies,
-    [3, 3, 3],
-    'ranked preflight performs no extra copy',
-  );
+  assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+test('A press repeats what the last copy showed, which never counts as a new look', async () => {
+  const { rex, f } = await observedRex(rexPublisher(), true, twoSessions);
+  assert.deepEqual(dots(f), [2]);
+  rex.shown = 'b';
+  await f.press(5, 2500);
+  assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
+  assert.equal(f.text(2).at(-1), 'Done');
+});
+
+test('Leaving Rex or its pane restarts the dwell of a finished reply', async () => {
+  for (const leave of ['app', 'session']) {
+    const proof = rexPublisher();
+    const { rex, f, poll } = await observedRex(proof, true, twoSessions);
+    if (leave === 'app') proof.bundle = 'another.app';
+    else rex.shown = 'b';
+    await poll(3000);
+    assert.equal(f.text(2).at(-1), 'Done', leave);
+    proof.bundle = 'com.superlogical.rex';
+    rex.shown = 'a';
+    await poll(4000);
+    assert.deepEqual(dots(f), [2], leave);
+    assert.equal(f.text(2).at(-1), 'Done', leave);
+    await poll(2000);
+    assert.equal(f.text(2).at(-1), 'Ready', leave);
+  }
+});
+
+test('A press on a finished Rex agent clears it after the dwell, with two sessions', async () => {
+  const { rex, f, poll } = await observedRex(rexPublisher(), true, twoSessions);
+  rex.shown = 'b';
+  await poll(2000);
+  assert.deepEqual(dots(f), [3]);
+  rex.onWrite = (command) => {
+    if (command === 'focus a') rex.shown = 'a';
+  };
+  await f.press(2);
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  assert.equal(f.text(2).at(-1), 'Requested');
+  await poll(1200);
+  assert.equal(f.text(2).at(-1), 'Done');
+  await poll(2000);
+  assert.deepEqual(dots(f), [2]);
+  assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+test('A Rex copy that fails, or a front app that changes with it, proves nothing', async () => {
+  for (const fault of ['copy', 'front']) {
+    const proof = rexPublisher();
+    const { rex, f, poll } = await observedRex(proof, true, twoSessions);
+    const bridge = rex.bridges.at(-1);
+    const visible = bridge.readVisible;
+    bridge.readVisible = async (id) => {
+      if (fault === 'copy') throw Error('Clipboard changed');
+      proof.bundle = 'another.app';
+      return visible(id);
+    };
+    for (let i = 0; i < 6; i++) {
+      proof.bundle = 'com.superlogical.rex';
+      await poll(2000);
+      assert.equal(f.text(2).at(-1), 'Done', fault);
+    }
+  }
 });
 
 test('Mac Rex reading another tile cannot advance dwell on a cached finish', async () => {
@@ -2266,19 +2346,19 @@ test('Mac Rex requires its own consent, an attached session and verified foregro
   }
 });
 
-test('Mac Rex follows reported focus but never acknowledges a waiting pane with two sessions', async () => {
-  const { rex, f, poll } = await observedRex(rexPublisher(), true, [
-    's/1',
-    's/2',
-  ]);
+test('Mac Rex follows reported focus, and a waiting pane leaves Attention once seen', async () => {
+  const proof = rexPublisher();
+  const { rex, f, poll } = await observedRex(proof, true, twoSessions);
   rex.shown = 'b';
   rex.focus = 'shell';
   rex.panes[1].state = 'blocked';
   await poll();
   assert.deepEqual(dots(f), [3]);
   await poll(3000);
-  assert.equal(rex.clipboard, 2);
-  assert.equal(f.text(9)[0], 'Waiting');
+  assert.equal(f.text(3).at(-1), 'Approve', 'the request itself stays');
+  proof.bundle = 'another.app';
+  await poll(2000);
+  assert.equal(f.text(9)[0], 'Done', 'not Waiting');
 });
 
 test('Next continues from the dot after it follows a pane switch with two sessions', async () => {
@@ -2342,7 +2422,7 @@ test('Mac Rex checks both attachments and the visible pane at every focus check'
           });
           assert.deepEqual(dots(f), [2]);
           assert.deepEqual(f.row(), workingRow);
-          assert.equal(r.clipboard, 1);
+          const copies = r.clipboard;
           r.panes.push({ ...r.panes[0], block: 'c' });
           const visible = bridge.readVisible;
           let calls = 0;
@@ -2357,7 +2437,7 @@ test('Mac Rex checks both attachments and the visible pane at every focus check'
           if (at) assert.ok(calls >= at, label);
           if (name === 'order') {
             assert.deepEqual(r.writes, [chords[provider][index]], label);
-            assert.equal(r.clipboard - 1, 2, label);
+            assert.equal(r.clipboard - copies, 2, label);
           } else assert.deepEqual(r.writes, [], label);
         }
     }

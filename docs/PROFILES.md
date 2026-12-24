@@ -152,8 +152,11 @@ when **Allow visible-pane checks** is on.
 - The dot follows the visible pane when checks are on and signed Rex is in
   front. With several sessions attached, a switch Rex does not report can
   leave the dot behind until a press. Press the agent's key first.
-  Viewing a pane clears **Done** or a waiting request from Attention only
-  when DeckShep confirms the pane with one session attached.
+  Viewing a pane for about two seconds clears **Done**, and takes a waiting
+  request out of Attention. With several sessions, DeckShep checks this with
+  about three extra copies of the pane ID. While another pane is in view it
+  makes up to seven, further and further apart. Press the agent's key, or leave
+  Rex and come back, to make it look again.
   Next and Previous can continue from a requested pane without moving the dot.
 
 ### Row 3 for Rex on Mac
