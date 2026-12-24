@@ -4,7 +4,7 @@ import { MacRex } from './mac-rex';
 import type { Bridge } from './session';
 import { MacHerdr } from './mac-herdr';
 import { MacWindowPort } from './mac-window-port';
-import type { WindowProvider } from '../domain/window-roster';
+import type { TerminalApp, WindowProvider } from '../domain/window-roster';
 import type { HostFrame } from './host-frame';
 import {
   macInspectorRequest,
@@ -29,6 +29,8 @@ interface MacSettingsPort {
 /** The real desktop apps. Only the plugin entry supplies them. */
 export interface MacDesktop {
   rexInFront?(): Promise<boolean>;
+  /** Proof that a terminal app is not running. A failed look is no proof. */
+  hasQuit?(app: TerminalApp): Promise<boolean>;
   peerInFront?(pid: number): Promise<boolean>;
   bringForward?(app: string): Promise<void>;
   source(settings: MacSettingsPort): WindowPort;
@@ -97,6 +99,7 @@ export class MacController {
       ],
       () => preferences().macGroupByApp,
       clock,
+      desktop.hasQuit,
     );
     this.#app = new WindowController(
       this.#port,

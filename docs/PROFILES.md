@@ -187,6 +187,9 @@ DeckShep looks for it again every 15 seconds.
   **Done** then shows **Idle** for as long as it stays open.
   **Group by app** groups both providers under Rex. Slow or offline panes
   keep their keys.
+  After you quit Rex, its keys say **Closed** until **Collapse**, even if its
+  background server keeps the agents running. If you open Rex again before that,
+  its agents get their keys back.
 - An agent key, Next, Previous or Attention
   can select the session and window, focus the pane and bring Rex forward.
   **Requested** means Rex accepted the commands. If a write fails or times out,
@@ -247,7 +250,8 @@ Mac never probes Herdr.
 - The logo identifies the provider. Status band also names the app, **Herdr**. In Quiet
   mark, an agent in a project folder can look like a desktop chat of the same provider.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
-  A closed pane leaves a gap until **Collapse**.
+  A closed pane leaves a gap until **Collapse**, and so does every agent after you
+  quit Herdr App.
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.
   Next, Previous and Attention skip these agents. Attention counts only agents
   it can visit. **Open Herdr App agents from the deck** lets an agent key, Next, Previous or
