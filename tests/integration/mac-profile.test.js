@@ -2296,6 +2296,42 @@ test('A press on a finished Rex agent clears it after the dwell, with two sessio
   assert.equal(f.text(2).at(-1), 'Ready');
 });
 
+test('Attention opens a finished Rex agent, which then stops showing Done', async () => {
+  for (const sessions of [['s/1'], twoSessions])
+    for (const from of ['another.app', 'com.superlogical.rex'])
+      for (const waited of [1, 300]) {
+        const label = `${sessions} ${from} ${waited}`;
+        const proof = rexPublisher();
+        const { rex, f, poll } = await observedRex(proof, true, sessions);
+        rex.panes[0].state = 'idle';
+        rex.panes[1].state = 'working';
+        await poll(2000);
+        await poll(2000);
+        proof.bundle = from;
+        rex.panes[1].state = 'done';
+        rex.statusAt = new Date(Date.now() + 1000).toISOString();
+        for (let i = 0; i < waited; i++) await poll(2000);
+        assert.equal(f.text(3).at(-1), 'Done', label);
+        assert.deepEqual(f.text(9), ['Done', '1 agent'], label);
+        rex.onWrite = (command) => {
+          if (command === 'focus b') rex.shown = 'b';
+          if (command === 'activate') proof.bundle = 'com.superlogical.rex';
+        };
+        await f.press(9);
+        assert.deepEqual(
+          rex.writes,
+          ['session.select', 'focus b', 'activate'],
+          label,
+        );
+        await poll(1200);
+        await poll(2000);
+        await poll(2000);
+        assert.equal(f.text(3).at(-1), 'Ready', label);
+        assert.deepEqual(dots(f), [3], label);
+        assert.deepEqual(f.text(9), [], label);
+      }
+});
+
 test('A Rex copy that fails, or a front app that changes with it, proves nothing', async () => {
   for (const fault of ['copy', 'front']) {
     const proof = rexPublisher();
