@@ -873,7 +873,9 @@ test('the browser deck does not count an ignored second click as a pass', async 
   const key = keys.findIndex(
     ({ lines, dot }) => lines.join(' ').includes('trial') && !dot,
   );
-  // The second click comes before the key accepts another press.
+  // The made-up clock must not run on between the clicks: on a slow computer
+  // the key would accept the second one.
+  f.paused = true;
   await page.send('press', key);
   await page.send('press', key);
   const text = await deck.stop();
