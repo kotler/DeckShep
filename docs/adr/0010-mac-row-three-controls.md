@@ -3,7 +3,9 @@
 Status: accepted, 2026-12-23. The microphone key [works on a deck](../validation/2026-12-23-mac-microphone-trial.md#the-key-itself-2026-12-23). The other keys
 were [tried](../validation/2026-12-23-mac-row-three-trial.md) in a browser first, then
 built and tried on a physical Stream Deck. This replaces "Navigation only" in
-[ADR 0009](0009-mac-profile.md); the rest of that record stands. The evidence is in
+[ADR 0009](0009-mac-profile.md); the rest of that record stands. The microphone key
+starts on for new users since [ADR 0013](0013-recommended-mac-settings.md), and still
+needs the macOS permission. The evidence is in
 the [controls plan](../plans/MAC-CONTROLS-PLAN.md).
 
 ## Context

@@ -45,8 +45,9 @@ only; it cannot convert old profile bytes or integration setup records.
 4. Install the new DeckShep installer and use its new Rex/Herdr profiles. Recreate
    customized keys using **DeckShep Key** rather than importing old action IDs.
    Review preferences and custom config manually, then explicitly enable each
-   desired integration and consent option. Fresh consent and Claude controls stay
-   off; no existing setup record is copied into the new plugin.
+   desired integration and consent option. Hooks, clipboard checks and Claude
+   controls start off. The Mac profile shows chats and agents for a new user
+   ([ADR 0013](adr/0013-recommended-mac-settings.md)). No existing setup record is copied into the new plugin.
 
 New Claude setup refuses a remaining old-preview hook or status-line command,
 so it cannot silently add a second registration. Exact removal using the original

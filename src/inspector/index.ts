@@ -39,17 +39,18 @@ const booleans: string[] = [
     'claudeEnabled',
     'herdrAppFocusRequestEnabled',
     'herdrAppReadbackEnabled',
-    'herdrAppInputEnabled',
     'macShowClaudeChats',
     'macShowCodexChats',
-    'macGroupByApp',
     'macShowRexAgents',
-    'macRexVisiblePane',
-    'macRexControls',
-    'macRexClaudeControls',
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
     'macDictation',
+  ],
+  /** One switch for the three saved settings that Rex row three needs. */
+  rexControls: string[] = [
+    'macRexVisiblePane',
+    'macRexControls',
+    'macRexClaudeControls',
   ],
   /** The buttons that preview and apply hook changes, by element prefix. */
   macHooks = [
@@ -58,18 +59,9 @@ const booleans: string[] = [
     { id: 'macClaudeControls', provider: 'claude', setting: 'Controls' },
     { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
   ],
-  /** The setup of the microphone key, one list per app. */
-  dictationSteps = [
-    {
-      id: 'macClaudeDictation',
-      provider: 'claude',
-      menu: 'Keep a dictation shortcut in Claude’s settings',
-    },
-    {
-      id: 'macCodexDictation',
-      provider: 'codex',
-      menu: 'Keep a Dictation shortcut in ChatGPT’s keyboard shortcuts',
-    },
+  dictationApps = [
+    { provider: 'claude', name: 'Claude' },
+    { provider: 'codex', name: 'ChatGPT' },
   ],
   macTexts: string[] = ['macQueueMessage', 'macHerdrAppHome'],
   promptNames: string[] = ['review', 'tests', 'continue'];
@@ -145,14 +137,83 @@ function send(event: any, payload: any, context: any = registration) {
 function query() {
   send('sendToPlugin', { kind: 'status' }, actionContext);
 }
+function check(id: string, on: boolean, busy: boolean) {
+  byId(id).disabled = busy;
+  if (document.activeElement === byId(id)) return;
+  if (byId(id).tagName === 'SDPI-CHECKBOX') (byId(id) as any).value = on;
+  else byId(id).checked = on;
+}
+function checked(id: string): boolean {
+  return byId(id).tagName === 'SDPI-CHECKBOX'
+    ? (byId(id) as any).value
+    : byId(id).checked;
+}
 function fillBooleans(busy: boolean) {
-  for (const key of booleans) {
-    byId(key).disabled = busy;
-    if (document.activeElement !== byId(key))
-      if (byId(key).tagName === 'SDPI-CHECKBOX')
-        (byId(key) as any).value = !!shared[key];
-      else byId(key).checked = !!shared[key];
+  for (const key of booleans) check(key, !!shared[key], busy);
+}
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
+/** One line for each app: what the deck shows, and what is on. */
+function fillApps(status: any) {
+  const { counts, running, showStatus, allowControls } = status;
+  for (const { id, provider, shown } of [
+    { id: 'macClaudeState', provider: 'claude', shown: 'macShowClaudeChats' },
+    { id: 'macCodexState', provider: 'codex', shown: 'macShowCodexChats' },
+  ]) {
+    const chats = !running.includes(provider)
+      ? 'Not open.'
+      : !shared[shown]
+        ? 'Open, with one key. Its chats are hidden.'
+        : counts[provider]
+          ? count(counts[provider], 'chat') + '.'
+          : 'No chats in the last 24 hours.';
+    const [on, answers] = [showStatus[provider], allowControls[provider]];
+    byId(id).textContent =
+      chats +
+      (on === answers
+        ? ` Status and controls are ${on ? 'on' : 'off'}.`
+        : on
+          ? ' Status is on, controls are off.'
+          : ' Controls are on, but they need status.');
   }
+  byId('macCodexTrust').hidden = !showStatus.codex || status.codexReports;
+  const on = rexControls.filter((key) => shared[key]).length;
+  check('macRexAll', on === 3, status.setupBusy || !shared.macShowRexAgents);
+  byId('macRexState').textContent = !shared.macShowRexAgents
+    ? 'Hidden. Turn on Show Rex agents under Advanced.'
+    : (counts.rex ? count(counts.rex, 'agent') + '.' : 'No agents found.') +
+      (on === 3
+        ? ' Controls are on.'
+        : on
+          ? ' Controls are partly on, from an earlier version.'
+          : ' Controls are off.');
+  byId('macHerdrState').textContent = !shared.macShowHerdrAgents
+    ? 'Hidden. Turn on Show Herdr App agents under Advanced.'
+    : (counts.herdr ? count(counts.herdr, 'agent') + '.' : 'No agents found.') +
+      (shared.macHerdrFocusRequestEnabled
+        ? ''
+        : ' Keys say Deck only until you allow opening them under Advanced.');
+}
+/** Only what is still missing before the microphone key works. */
+function fillDictation(dictation: any) {
+  let missing = false;
+  byId('macDictationState').textContent = !shared.macDictation
+    ? 'Off. Turn on Microphone key under Advanced.'
+    : dictationApps
+        .map(({ provider, name }) => {
+          const { shortcut, allowed } = dictation?.[provider] ?? {};
+          if (allowed === false) missing = true;
+          return allowed === undefined
+            ? `○ Open ${name}, so DeckShep can check it`
+            : !allowed
+              ? `○ Allow DeckShep Dictation to control ${name}`
+              : shortcut === 'unknown'
+                ? `○ DeckShep cannot read ${name}’s shortcuts`
+                : shortcut !== 'set'
+                  ? `○ Set a dictation shortcut in ${name}’s settings`
+                  : `✓ ${name} is ready`;
+        })
+        .join('\n');
+  byId('macDictationHelp').hidden = !missing;
 }
 /** The Mac profile has its own section, and none of the terminal settings. */
 function fillMac(status: any) {
@@ -165,47 +226,44 @@ function fillMac(status: any) {
     'promptShortcuts',
     'keySetup',
     'layoutNote',
+    'animationEnabled',
+    'refresh',
   ])
     byId(id).hidden = true;
   byId('macSetup').hidden = false;
   byId('profileName').textContent = 'Mac';
-  const running = (status.running as string[]).map((provider) =>
-    provider === 'claude' ? 'Claude' : 'ChatGPT',
-  );
-  byId('connection').textContent = running.length
-    ? running.join(' and ') + ' running'
-    : 'Open Claude or ChatGPT to see its chats';
+  byId('connection').textContent = '';
   byId('selection').textContent = '';
   byId('message').textContent = status.message;
+  byId('macRecommended').hidden = !status.openChoices;
+  fillApps(status);
+  fillDictation(status.dictation);
   for (const { id, provider, setting } of macHooks) {
     const controls = setting === 'Controls';
-    const showing = status.showStatus[provider] === true;
-    const on = controls ? status.allowControls[provider] === true : showing;
-    byId(id + 'State').textContent =
-      (controls ? 'Allow controls: ' : 'Show status: ') +
-      (on ? 'on' : 'off') +
-      (controls && on && !showing ? ', but it needs Show status' : '');
-    const change = `${setting.toLowerCase()} ${on ? 'off' : 'on'}`;
-    byId(id + 'Preview').textContent = 'Preview turning ' + change;
-    byId(id + 'Apply').textContent = 'Turn ' + change;
+    const on = (controls ? status.allowControls : status.showStatus)[provider];
+    byId(id + 'Preview').textContent =
+      `Turn ${on ? 'off' : 'on'} ${controls ? '' : 'status and '}controls`;
+    // Controls alone would do nothing.
+    byId(id + 'Preview').hidden =
+      controls && !on && !status.showStatus[provider];
+    if (controls)
+      byId(id + 'State').textContent =
+        `${provider === 'claude' ? 'Claude' : 'ChatGPT'} controls: ${on ? 'on' : 'off'}`;
   }
-  for (const { id, provider, menu } of dictationSteps) {
-    const { shortcut, allowed } = status.dictation?.[provider] ?? {};
-    byId(id).textContent = [
-      `${shared.macDictation ? '✓' : '○'} Turn on Allow the microphone key`,
-      allowed === undefined && shared.macDictation
-        ? '○ Open the app, so DeckShep can check it'
-        : `${allowed ? '✓' : '○'} Allow DeckShep Dictation to control the app`,
-      shortcut === 'unknown'
-        ? '○ DeckShep cannot read the app’s shortcuts'
-        : `${shortcut === 'set' ? '✓' : '○'} ${menu}`,
-    ].join('\n');
-  }
+  check('macAnimationEnabled', !!shared.animationEnabled, status.setupBusy);
   for (const key of macTexts) {
     byId(key).disabled = status.setupBusy;
     if (document.activeElement !== byId(key))
       byId(key).value = shared[key] || '';
   }
+}
+/** A prompt's text shows only on a key that sends it. */
+function fillPrompt() {
+  const action = String(keySettings.action || '');
+  byId('promptShortcuts').hidden =
+    !promptNames.includes(action) || lastStatus?.backend === 'herdr-app';
+  for (const name of promptNames)
+    byId(name + 'Prompt').hidden = name !== action;
 }
 function fill(status: any) {
   clearTimeout(refreshTimer);
@@ -220,8 +278,6 @@ function fill(status: any) {
   }
   const herdr: boolean = status.backend === 'herdr',
     app = status.backend === 'herdr-app';
-  byId('backend').value = status.backend || 'rex';
-  byId('backend').disabled = true;
   byId('profileName').textContent =
     status.profileName || (herdr ? 'Herdr' : 'Rex');
   byId('herdrConnection').hidden = !herdr;
@@ -229,7 +285,12 @@ function fill(status: any) {
   byId('rexSetup').hidden = herdr || app;
   byId('herdrAppSetup').hidden = !app;
   byId('providerSetup').hidden = app;
-  byId('promptShortcuts').hidden = app;
+  byId('footerCheck').hidden = herdr || app;
+  // Both are no longer offered, but whoever uses one can still change it.
+  byId('bringToFront').hidden = shared.bringToFront !== false;
+  byId('herdrAppCore').hidden =
+    !shared.herdrAppCoreSocketPath && !shared.herdrAppReadbackEnabled;
+  fillPrompt();
   byId('herdrSessionChoices').hidden = !herdr;
   for (const name of connectionFields) {
     byId(name).disabled = status.setupBusy;
@@ -268,7 +329,6 @@ function fill(status: any) {
   byId('herdrAppFocusRequestEnabled').disabled = !app || status.setupBusy;
   byId('herdrAppCoreSocketPath').disabled = !app || status.setupBusy;
   byId('herdrAppReadbackEnabled').disabled = !app || status.setupBusy;
-  byId('herdrAppInputEnabled').disabled = true;
   for (const option of Array.from(byId('action').options))
     option.disabled =
       app &&
@@ -297,15 +357,13 @@ function fill(status: any) {
 }
 function save(key: string) {
   if (!shared || filling) return;
-  const value: Record<string, any> = promptNames.includes(key)
-    ? { prompts: { [key]: byId(key).value } }
-    : {
-        [key]: booleans.includes(key)
-          ? byId(key).tagName === 'SDPI-CHECKBOX'
-            ? (byId(key) as any).value
-            : byId(key).checked
-          : byId(key).value,
-      };
+  store(
+    promptNames.includes(key)
+      ? { prompts: { [key]: byId(key).value } }
+      : { [key]: booleans.includes(key) ? checked(key) : byId(key).value },
+  );
+}
+function store(value: Record<string, unknown>) {
   try {
     const patch: Record<string, unknown> =
       lastStatus?.backend === 'herdr-app'
@@ -327,18 +385,34 @@ function save(key: string) {
     ).message;
   }
 }
+/** Runs when the user changes the element. */
+function changed(id: string, work: () => void) {
+  byId(id).addEventListener(
+    byId(id).tagName === 'SDPI-CHECKBOX' ? 'valuechange' : 'change',
+    () => {
+      if (shared && !filling) work();
+    },
+  );
+}
 for (const key of [
   ...booleans,
   ...promptNames,
   ...connectionFields,
   ...macTexts,
 ])
-  byId(key).addEventListener(
-    booleans.includes(key) && byId(key).tagName === 'SDPI-CHECKBOX'
-      ? 'valuechange'
-      : 'change',
-    () => save(key),
-  );
+  changed(key, () => save(key));
+changed('macRexAll', () => {
+  const on = checked('macRexAll');
+  // Filling the switch in is not a choice, so partly on stays as it is.
+  if (on !== rexControls.every((key) => shared[key]))
+    store(Object.fromEntries(rexControls.map((key) => [key, on])));
+});
+changed('macAnimationEnabled', () =>
+  store({ animationEnabled: checked('macAnimationEnabled') }),
+);
+byId('macUseRecommended').addEventListener('click', () =>
+  send('sendToPlugin', { kind: 'macRecommended' }, actionContext),
+);
 byId('refresh').addEventListener('click', () => {
   byId('message').textContent = 'Refreshing status…';
   clearTimeout(refreshTimer);
@@ -377,7 +451,7 @@ for (const { id, provider, setting } of macHooks)
         { kind: 'desktop' + setting + step, provider },
         actionContext,
       );
-      byId(id + 'Apply').disabled = true;
+      byId(id + 'Apply').hidden = true;
       byId(id + 'Diff').textContent = '';
     });
 for (const kind of ['dictationHelper', 'dictationSettings'])
@@ -396,13 +470,11 @@ byId('setup').addEventListener('click', function checkSelectedFooter() {
   byId('message').scrollIntoView({ block: 'nearest' });
   send('sendToPlugin', { kind: 'setupFooter' }, actionContext);
 });
-byId('action').addEventListener('change', () =>
-  send(
-    'setSettings',
-    { ...keySettings, action: byId('action').value },
-    actionContext,
-  ),
-);
+byId('action').addEventListener('change', () => {
+  keySettings = { ...keySettings, action: byId('action').value };
+  send('setSettings', keySettings, actionContext);
+  if (lastStatus && lastStatus.backend !== 'mac') fillPrompt();
+});
 // sdpi-components chains this callback and opens the single inspector socket.
 (window as any).connectElgatoStreamDeckSocket = (
   _port: string,
@@ -438,6 +510,9 @@ byId('action').addEventListener('change', () =>
           byId('checklist').textContent = payload.checks
             .map((c: any) => `${c.ok ? '✓' : '⚠'} ${c.reason}`)
             .join('\n');
+          const failed = payload.checks.filter((c: any) => !c.ok).length;
+          byId('checklistSummary').textContent =
+            'Troubleshooting' + (failed ? ` (${failed} to check)` : '');
           // Restore is offered only to setups that still have the wrapper.
           byId('claudeRestoreStatusLine').hidden = !payload.checks.some(
             (c: any) => c.id === 'legacyStatusLine',
@@ -459,7 +534,7 @@ byId('action').addEventListener('change', () =>
           const { id } = previewed;
           byId(id + 'Diff').textContent =
             'Before\n' + payload.before + '\nAfter\n' + payload.after;
-          byId(id + 'Apply').disabled = false;
+          byId(id + 'Apply').hidden = false;
         }
         if (payload?.kind === 'claudePreview') {
           byId('claudeDiff').textContent =

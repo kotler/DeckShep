@@ -33,7 +33,7 @@ produce that event. Select the agent on the deck; its setup status shows
 ### Desktop chat status
 
 `configure-codex.js --desktop --apply` registers the extra events that the Mac
-profile's **Show status** needs, and `--remove-desktop --apply` removes them.
+profile's status needs, and `--remove-desktop --apply` removes them.
 This consent is separate: it gives Rex no identity, and `--remove` leaves it on.
 Trust the new entries through `/hooks` in the Codex CLI, then restart ChatGPT.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) describes the design.
