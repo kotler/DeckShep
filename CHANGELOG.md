@@ -5,6 +5,15 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: with **Group by app** on, Rex opens to its sessions and Herdr App to its
+  spaces when there are several. **Back** goes one level up.
+- Mac profile: **Sort by** takes the place of **Collapse** while there are no gaps. Each
+  press sorts the agents once: by app, status, age or time in Done, and inside groups
+  also by project, session or space. See
+  [Profiles](docs/PROFILES.md#group-and-sort-agents-on-mac).
+
 ### Fixed
 
 - Mac profile: after you quit Rex or Herdr App, its keys say **Closed** instead of

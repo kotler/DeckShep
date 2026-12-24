@@ -146,8 +146,33 @@ How it behaves:
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. While controls
+- Row 2 works as in Rex, with [**Group by app**](#group-and-sort-agents-on-mac) in
+  column 4 and **Sort by** in column 3 while there is no gap to collapse. While controls
   are off, row 3 of a desktop chat has only the [microphone key](#the-microphone-key).
+
+### Group and sort agents on Mac
+
+**Group by app** gives each app one key with its count and most urgent status. Press it
+to see that app's agents. If your Rex agents are in several sessions, the **Rex** key
+lists the sessions first, and a session's key lists its agents. **Herdr** does the same
+with spaces. **Back** goes one level up and names the open group. A session or space
+without a name has a number, such as **Session 2**.
+
+When there are no gaps to close, the **Collapse** key becomes **Sort by** and names the
+order that a press applies. The next press applies the next order.
+
+- With all agents in one row: **App**, **Status**, **Age**, **Time in Done**.
+- With **Group by app** on: **Project**, **Session**, **Space**, **Status**, **Age**,
+  **Time in Done**. **Session** and **Space** appear only if there are several.
+
+**Status** starts with agents that wait for you, then errors, finished replies and working
+agents. **Age** starts with the agent that DeckShep has known longest, counted
+from when the profile started. **Time in Done** starts with the finished reply that has waited
+longest.
+
+Each press sorts once. Keys then stay in place, even if a status changes, until you press
+again. New agents join at the end. In the app list, the app keys stay where they are and
+the agents inside each app are sorted. The order is not kept when Stream Deck restarts.
 
 ### Choose a theme
 
@@ -185,7 +210,8 @@ DeckShep looks for it again every 15 seconds.
   refreshes its own pane. Next, Previous and Attention refresh the roster.
   Reports expire after 24 hours. An agent whose last one was **Idle** or
   **Done** then shows **Idle** for as long as it stays open.
-  **Group by app** groups both providers under Rex. Slow or offline panes
+  **Group by app** groups both providers under Rex, and by session if there are
+  several. Slow or offline panes
   keep their keys.
   After you quit Rex, its keys say **Closed** until **Collapse**, even if its
   background server keeps the agents running. If you open Rex again before that,
@@ -249,7 +275,8 @@ Mac never probes Herdr.
 
 - The logo identifies the provider. Status band also names the app, **Herdr**. In Quiet
   mark, an agent in a project folder can look like a desktop chat of the same provider.
-  **Group by app** keeps its agents together. An unavailable pane keeps its key.
+  **Group by app** keeps its agents together, by space if there are several. An
+  unavailable pane keeps its key.
   A closed pane leaves a gap until **Collapse**, and so does every agent after you
   quit Herdr App.
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.

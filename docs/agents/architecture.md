@@ -127,7 +127,12 @@ The Omarchy preview uses a shared controller (`src/app/window-controller.ts`) an
 roster (`src/domain/window-roster.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
 (Back) and `groupApps`. An agent in a terminal app sets `terminal`, and is then
-grouped and named by that app instead of its provider (ADR 0012). All are local.
+grouped and named by that app instead of its provider (ADR 0012). An agent with a
+`place` (a Rex session or Herdr space) gets a second level: `app:<app>` opens
+`place:<id>` keys when the app has several. `WindowRoster.nested` is set by that press
+only. A port with `sorts` (Mac) shows `sort:<order>` on the Collapse key while there are
+no gaps. `WindowRoster.sort` reorders the slots once, and its order is part of the press
+stamp (ADR 0011). All are local.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by

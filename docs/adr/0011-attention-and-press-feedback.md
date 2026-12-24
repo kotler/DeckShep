@@ -1,7 +1,8 @@
 # 0011 — Show which agent needs attention and acknowledge each press
 
 Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
-on the 15-key Stream Deck MK.2. This record changes no shipped behavior.
+on the 15-key Stream Deck MK.2. The Mac profile has its key themes, its named Attention
+destination and **Sort by**. The rest changes no shipped behavior.
 
 ## Decision
 
@@ -113,28 +114,36 @@ the two. Keep the project visible. A fitted label never establishes identity.
 
 Use **row two, column three** for both actions. When there are gaps to close,
 show **Collapse**. Otherwise, show **Sort by** with the next criterion on the
-second line. The first tap applies **Status** immediately and the key then
-offers **App** or **Age**. Each fresh tap applies the displayed choice. There
-is no menu, hold or double-tap delay.
+second line. A tap applies the displayed choice immediately and the key then
+offers the next one. There is no menu, hold or double-tap delay.
+
+On 2026-12-24 the owner added **Time in Done** for every view, and **Project**,
+**Session** and **Space** for agents grouped by app. The Mac profile has this key.
+The other profiles do not have it yet.
 
 | View | Successive taps when Collapse is absent |
 | --- | --- |
-| Ungrouped, grouped by Rex session or grouped by Herdr space | Status → App → Age → Status |
-| Grouped by app, both on the app list and inside an app | Status → Age → Status |
+| Ungrouped | App → Status → Age → Time in Done → App |
+| Grouped by app, on the app list and inside an app, session or space | Project → Session → Space → Status → Age → Time in Done → Project |
 
-On Mac and Omarchy, entering **Group by app** while the key offers **App**
-changes the label to **Sort by / Age**. Skip **App** throughout that mode.
-Leaving it restores the full cycle. Changing groups alone never sorts agents.
+Skip **App** while the row is grouped by app or has only one app. Offer
+**Session** only where Rex agents in view span several sessions, and **Space** the
+same way for Herdr. Leaving the group restores the full cycle. Changing groups alone
+never sorts agents. The key is blank when no two agents could change places.
 
-| Criterion | Proposed order |
+| Criterion | Order |
 | --- | --- |
 | Status | Waiting for an answer or approval first, then Error, unseen Done, Working, background, Ready and unknown. Include the selected agent. |
 | App | Alphabetical by displayed app name, keeping agents from the same app together. |
+| Project | Alphabetical by folder name. Agents without a known folder come last. |
+| Session, Space | Alphabetical by the name on its group key. |
 | Age | Oldest first, measured from when this roster first saw the agent. A status change never resets its age. |
+| Time in Done | Unseen Done first, the longest wait at the front. Rex and the desktop hooks report when a reply finished. Herdr does not, so its wait starts when DeckShep first sees it. |
 
 Sort once across all pages of the current agent list. Inside a group, sort
-only its agents. From a group overview, apply the sort within each group and
-keep the group keys in place. Preserve the previous order on ties. Later
+only its agents. From the app list, apply the sort within each app and
+keep the app keys in place. A list of sessions or spaces does reorder, because the
+owner asked to sort by them. Each key goes where its first agent lands. Preserve the previous order on ties. Later
 status changes update labels without moving agents. Keep the current page
 and the same selected agent, even if its key moves off-page. Recompute page
 labels and Attention's destination from the new order. Sorting cannot mark a

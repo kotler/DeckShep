@@ -66,6 +66,10 @@ trial needs the owner's authorization for live tests.
 
 - An agent has a provider, Claude or Codex, and may have a terminal app, Rex or Herdr.
   The logo shows the provider. **Group by app** and the key's second line use the app.
+- Inside **Group by app**, a Rex or Herdr App key opens its sessions or spaces when it has
+  several, and each of those opens its agents, as the owner asked on 2026-12-24. **Back**
+  goes one level up. An app with one session or space shows its agents at once. The
+  level is chosen on the press, so a new session never replaces the row by itself.
 - Each app is read on its own schedule, so that a slow or failed read in one cannot hold
   up or blank the others.
 - The Mac settings get their own switches for Rex and Herdr, all off at first. Consent
@@ -84,8 +88,8 @@ trial needs the owner's authorization for live tests.
 
 - Choices such as "Yes, and don't ask again" and questions with several answers are
   answered in Rex.
-- Grouping by Rex session, grouping by Herdr space and per-key overrides are not in the
-  Mac profile.
+- Per-key overrides are not in the Mac profile. Rex sessions and Herdr spaces are groups
+  inside their app only.
 - Until the trial passes, a Rex request can be answered from the deck only in the Rex
   profile.
 - New Mac settings follow the existing downgrade rule: an older DeckShep starts from
