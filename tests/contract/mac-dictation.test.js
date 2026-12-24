@@ -32,7 +32,7 @@ before(async () => {
   await Promise.all([
     compile('keeper', [
       'native/mac-dictation-keeper.swift',
-      'tests/fixtures/mac-dictation-keeper.swift',
+      'tests/fixtures/mac-dictation-replay.swift',
     ]),
     compile('helper', [
       'native/mac-dictation.swift',
