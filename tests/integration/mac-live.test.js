@@ -873,9 +873,12 @@ test('the browser deck does not count an ignored second click as a pass', async 
   const key = keys.findIndex(
     ({ lines, dot }) => lines.join(' ').includes('trial') && !dot,
   );
-  // The second click comes before the key accepts another press.
+  // The second click comes before the key accepts another press. The made-up
+  // clock would otherwise pass those 350 ms on a slow machine.
+  f.paused = true;
   await page.send('press', key);
   await page.send('press', key);
+  f.paused = false;
   const text = await deck.stop();
   assert.equal(f.opened.length, 1, text);
   assert.match(text, /pass {2}.*: \+\d+\.\d s, opened (Claude|ChatGPT) [AB]/);

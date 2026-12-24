@@ -1,5 +1,5 @@
 import type { WindowRef } from '../domain/window-roster';
-import { isReplyAction } from '../domain/chat-replies';
+import { isWindowReply } from '../domain/chat-replies';
 import type { DeliveryPermit, InputAction } from '../domain/backend';
 import type { PressContext, TargetRef, ControlId } from '../domain/types';
 
@@ -112,7 +112,7 @@ export class GuardPipeline {
         !(
           ['tile', 'attention', 'next', 'previous'].includes(context.action) ||
           (context.scope === 'mac' &&
-            isReplyAction(context.action) &&
+            isWindowReply(target.stableId, context.action) &&
             'conversation' in target &&
             !!context.verificationKey)
         ))
@@ -153,7 +153,7 @@ export class GuardPipeline {
       (!grant.context.target ||
         targetKey(grant.context.target) !== grant.target ||
         grant.context.action !== grant.action ||
-        (isReplyAction(grant.action)
+        (isWindowReply(target.stableId, grant.action)
           ? // A reply also names the one request or turn that its key showed.
             input.kind !== 'providerMutation' ||
             input.method !== grant.action ||

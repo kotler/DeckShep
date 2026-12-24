@@ -158,6 +158,13 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macShowCodexChats: false,
     macGroupByApp: false,
     macQueueMessage: '',
+    macHerdrAppHome: '',
+    macShowRexAgents: false,
+    macRexVisiblePane: false,
+    macRexControls: false,
+    macRexClaudeControls: false,
+    macShowHerdrAgents: false,
+    macHerdrFocusRequestEnabled: false,
     ...migrateV3(saved).profiles.mac,
   };
 }

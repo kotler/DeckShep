@@ -155,6 +155,12 @@ export class GuardedAppFocusSender {
   get generation(): number {
     return this.#generation;
   }
+  get peerPid() {
+    return this.#binding?.pid;
+  }
+  get peerApp() {
+    return this.#binding?.app();
+  }
   get peerKey(): string {
     return this.#binding?.key ?? '';
   }

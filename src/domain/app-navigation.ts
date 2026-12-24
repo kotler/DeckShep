@@ -96,7 +96,22 @@ export function appRoster(
   };
 }
 
+/** Mac ranks across apps. Bind the App portion of that ranking to the
+ * sender's final observation, including shells and the reported selection. */
+export function appViewKey(snapshot: AppSelectionSnapshot): string {
+  return JSON.stringify([
+    snapshot.endpointGeneration,
+    paneKey(snapshot.selected),
+    snapshot.panes.map((p) => [
+      paneKey(p.target),
+      p.reportedApp,
+      p.reportedStatus,
+      p.name,
+    ]),
+  ]);
+}
 export interface AppTargetConditions {
+  macView?: string;
   action: 'tile' | 'next' | 'previous' | 'attention' | 'calibration';
   provider: string | null;
   name: string;
@@ -113,6 +128,8 @@ export function matchesAppTarget(
   slotOrder?: readonly AppPaneRef[],
   viewed?: readonly string[],
 ): boolean {
+  if (c.macView !== undefined && c.macView !== appViewKey(snapshot))
+    return false;
   const targetKey = paneKey(target);
   const matches = snapshot.panes.filter((p) => paneKey(p.target) === targetKey);
   if (matches.length !== 1) return false;

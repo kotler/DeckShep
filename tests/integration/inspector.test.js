@@ -273,6 +273,43 @@ test('inspector', () => {
   });
   assert.equal(node('message').textContent, 'App status refreshed');
   assert.equal(timers.size, 0);
+  socket.onmessage({
+    data: JSON.stringify({
+      event: 'sendToPropertyInspector',
+      payload: {
+        kind: 'status',
+        profileScope: 'mac',
+        backend: 'mac',
+        running: [],
+        showStatus: {},
+        allowControls: {},
+        setupBusy: false,
+        preferences: {
+          macHerdrAppHome: '/sample/mac',
+          macShowHerdrAgents: true,
+        },
+      },
+    }),
+  });
+  for (const id of [
+    'macShowRexAgents',
+    'macRexVisiblePane',
+    'macRexControls',
+    'macRexClaudeControls',
+  ]) {
+    assert.equal(node(id).checked, false);
+    node(id).checked = true;
+    node(id).handlers.change();
+    assert.deepEqual(frames.at(-1).payload.preferences, { [id]: true });
+  }
+  assert.equal(node('macHerdrAppHome').value, '/sample/mac');
+  assert.equal(node('macShowHerdrAgents').checked, true);
+  assert.equal(node('macHerdrFocusRequestEnabled').checked, false);
+  node('macHerdrFocusRequestEnabled').checked = true;
+  node('macHerdrFocusRequestEnabled').handlers.change();
+  assert.deepEqual(frames.at(-1).payload.preferences, {
+    macHerdrFocusRequestEnabled: true,
+  });
   console.log(
     'PASS inspector registration context, status connection, explicit setup consent, shared preferences and action overrides',
   );

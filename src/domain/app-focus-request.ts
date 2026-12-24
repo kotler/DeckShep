@@ -51,6 +51,8 @@ export interface AppFocusLease {
 }
 /** Composition port shared by the real sender and isolated test backends. */
 export interface AppFocusPort {
+  readonly peerPid?: number;
+  readonly peerApp?: string;
   readonly generation: number;
   readonly peerKey: string;
   readonly recordKey: string;

@@ -1,5 +1,6 @@
 import type { Socket } from 'node:net';
 import { createHash } from 'node:crypto';
+import * as path from 'node:path';
 import type { AppFocusRecord } from '../../domain/app-focus-request';
 import { validate } from '../../schemas';
 import { inspectAppBuild, type PlistDecoder } from './build-files';
@@ -13,6 +14,10 @@ export type AppPeerProbe = (
   signal?: AbortSignal,
 ) => Promise<unknown>;
 export interface AppPeerBinding {
+  readonly pid: number;
+  /** The app bundle that holds the verified executable. A function, so that
+   * the path is never written out with the binding. */
+  app(): string;
   readonly key: string;
   readonly recordKey: string;
   assertUnchanged(): void;
@@ -172,6 +177,8 @@ export class AppPeerVerifier {
       } else if (matches.length !== 1) throw Error();
       this.#lastBuild = { file: before.executable, image: build };
       return Object.freeze({
+        pid: before.pid,
+        app: () => path.resolve(before.executable, '../../..'),
         key: createHash('sha256')
           .update(JSON.stringify([endpoint, before, recordKey]))
           .digest('hex'),

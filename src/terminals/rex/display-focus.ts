@@ -38,6 +38,10 @@ export class RexDisplayFocus {
     signature: string;
     block: string | null;
   };
+  /** A clipboard observation may outlive a switch between attached sessions. */
+  get usedClipboard() {
+    return this.previous !== undefined;
+  }
   observed(client: string, block: string) {
     if (this.previous?.client === client) this.previous.block = block;
   }
@@ -48,7 +52,7 @@ export class RexDisplayFocus {
     client: { client_id: string; session_ids?: string[] },
     sessions: SessionFocus[],
     agents: AgentSnapshot[],
-    visible: (id: string) => Promise<string>,
+    visible?: (id: string) => Promise<string>,
   ) {
     const attached = client.session_ids;
     const choices = Array.isArray(attached)
@@ -66,6 +70,8 @@ export class RexDisplayFocus {
           a.session === session && a.window === window && a.block === block,
       );
     }
+    // Confirmation accepts session inspection only, even if a copy is cached.
+    if (!visible) return;
     // Multiple attachments have independent active windows. Never choose the
     // first session. A change invalidates the last native display observation;
     // an unchanged poll (including after an unsuccessful copy) does no I/O.

@@ -33,14 +33,22 @@ function dimmedCursorSuffix(vt: string, text: string, cursor: RegExpExecArray) {
 }
 // Read each cursor and composer from the same Rex VT snapshot. Accept only
 // line-oriented frames with SGR styling and bounded horizontal spacing.
-function decodeSnapshot(vt: string) {
+export function decodeSnapshot(vt: string, height?: number) {
   const cursor = /\x1b\[(\d+);(\d+)H$/.exec(vt);
   if (!cursor || vt.length > 960000) return;
   const row = Number(cursor[1]),
     column = Number(cursor[2]);
-  const raw = vt.slice(0, cursor.index).replace(/\r\n/g, '\n');
-  const rows = raw.split('\n');
-  if (column !== 3 || row < 1 || row > rows.length) return;
+  let raw = vt.slice(0, cursor.index).replace(/\r\n/g, '\n');
+  let rows = raw.split('\n');
+  if (height !== undefined) {
+    // Only Mac passes a height, for a draft with the cursor in any column.
+    // The cursor counts from the top of the screen, so drop any scrollback.
+    if (!Number.isInteger(height) || height < 1 || row > height) return;
+    if (rows.length > height && rows.at(-1) === '') rows.pop();
+    rows = rows.slice(-height);
+    raw = rows.join('\n');
+  } else if (column !== 3) return;
+  if (column < 1 || row < 1 || row > rows.length) return;
   let remaining = 960000 - raw.length;
   const plain = raw
     // OSC 8 marks a hyperlink without moving the cursor. Keep its visible label.
@@ -86,8 +94,14 @@ export async function stableViewport(
     throw Error('Rex viewport unavailable');
   if (atomicComposer) {
     const snapshot = decodeSnapshot(before.content);
-    if (!snapshot)
-      throw Error('Check cursor; Codex native frame could not be verified');
+    if (!snapshot) {
+      // The cursor starts in column three and moves right with a draft.
+      const column = Number(/;(\d+)H$/.exec(before.content)?.[1]);
+      throw Object.assign(
+        Error('Check cursor; Codex native frame could not be verified'),
+        { obstacle: column > 3 ? 'composer-text' : 'no-composer' },
+      );
+    }
     return snapshot;
   }
   const cursor = /\x1b\[(\d+);(\d+)H$/.exec(before.content);

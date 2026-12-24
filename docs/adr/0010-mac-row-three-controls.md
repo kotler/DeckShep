@@ -263,7 +263,9 @@ the details. Leaving both apps blank was the alternative.
   hold fires once.
 - New settings follow the existing downgrade rule: an older DeckShep starts from
   defaults with consent off.
-- Rex and Herdr App agents keep their own controls when they join this profile.
+- Rex agents use this layout when they join the profile, and Herdr App agents have no row
+  three. [ADR 0012](0012-mac-profile-for-every-agent.md) replaced the first plan, in which
+  both kept their own controls.
 
 Reconsider Steer, Model, Effort, Permissions and Codex questions if a provider
 documents a route, or if the owner decides to accept Accessibility permission.

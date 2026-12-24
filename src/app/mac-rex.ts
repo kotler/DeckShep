@@ -1,0 +1,517 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
+import type { RexAction } from '../domain/chat-replies';
+import {
+  navigationSnapshot,
+  sameNavigationTarget,
+  settledTitle,
+} from '../domain/navigation';
+import type { AgentSnapshot, Config, PressContext } from '../domain/types';
+import {
+  selectionId,
+  type WindowActivity,
+  type WindowAgent,
+  type WindowObservation,
+  type WindowRef,
+} from '../domain/window-roster';
+import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import { sessionFocus } from '../terminals/rex/display-focus';
+import { attachBridge } from './bridge-runtime';
+import type { MacPanelPreferences } from './mac-inspector';
+import type { TerminalSource } from './mac-window-port';
+import {
+  MacRexControls,
+  blockedKeys,
+  permitsRexWrite,
+  type ControlDependencies,
+} from './mac-rex-controls';
+import type { ReplyPort } from './window-controller';
+import type { Bridge } from './session';
+import { MacRexReads, together } from './mac-rex-reads';
+
+const digest = (...fields: unknown[]) =>
+  createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
+const paneId = (a: { session?: string; block?: string }) =>
+  'rex/' + digest(a.session, a.block);
+
+function attachments(ids?: string[]): string[] {
+  return Array.isArray(ids) &&
+    ids.every((id) => typeof id === 'string' && id) &&
+    new Set(ids).size === ids.length
+    ? ids.toSorted()
+    : [];
+}
+
+function activity(a: AgentSnapshot): WindowActivity {
+  const attentionId = a.statusAt ?? null;
+  switch (a.state) {
+    case 'blocked':
+      return {
+        state: a.kind === 'permission' ? 'approval' : 'question',
+        attentionId,
+      };
+    case 'done':
+    case 'error':
+      return { state: a.state, attentionId };
+    case 'idle':
+    case 'working':
+    case 'unknown':
+      return {
+        state: a.state === 'idle' ? 'ready' : a.state,
+        attentionId: null,
+      };
+  }
+}
+
+/** One bridge per visible Mac source. The Rex profile never supplies its state. */
+export class MacRex implements TerminalSource {
+  readonly terminal = 'rex';
+  epoch = 0;
+  #bridge?: Bridge;
+  #controls?: MacRexControls;
+  #active?: string;
+  #changed = () => {};
+  readonly replies: ReplyPort<RexAction> = {
+    listen: (changed) => {
+      this.#changed = changed;
+    },
+    keys: (target, state, front) => {
+      const id = selectionId(target);
+      const raw = this.#panes.get(id);
+      if (
+        !front ||
+        id !== this.#active ||
+        state !== 'working' ||
+        raw?.state !== 'working' ||
+        !this.#controls
+      )
+        return [];
+      if (raw.app === 'claude-code' && !this.#bridge?.config.claude?.enabled)
+        return blockedKeys('claude-off');
+      return this.#controls.keys();
+    },
+    press: async (target, action, key, consume, press, check) => {
+      const bridge = this.#bridge,
+        controls = this.#controls;
+      if (
+        !bridge ||
+        !controls ||
+        this.busy ||
+        target.instance !== 'mac' ||
+        selectionId(target) !== this.#active ||
+        action !== press.action ||
+        key !== press.verificationKey
+      )
+        throw Error('Rex changed');
+      const raw = this.#panes.get(selectionId(target));
+      if (raw?.state !== 'working') throw Error('Pane changed');
+      const pane = controls.target(action, key);
+      const context: PressContext = {
+        ...press,
+        scope: 'rex',
+        target: pane,
+        generation: bridge.generation,
+        backendKey: bridge.backendKey,
+        verifyChat: true,
+      };
+      const request = {
+        context,
+        check,
+        consume,
+        writes: 0,
+        verified: -1,
+      };
+      const client: string = bridge.lastClient.client_id;
+      const sessions = attachments(bridge.lastClient.session_ids);
+      if (!pane.session || !sessions.includes(pane.session))
+        throw Error('Rex session changed');
+      const session = pane.session;
+      const sameClient = (id: string, ids?: string[]) =>
+        id === client &&
+        JSON.stringify(attachments(ids)) === JSON.stringify(sessions);
+      this.#press = request;
+      bridge.verifyFocus = async (id, focused, ids) => {
+        if (!sameClient(id, ids)) throw Error('Rex client changed');
+        check();
+        if (
+          !sameNavigationTarget(pane, focused) ||
+          focused.window !== pane.window ||
+          focused.cwd !== pane.cwd ||
+          focused.state !== 'working' ||
+          !focused.statusAt ||
+          (pane.app === 'codex' &&
+            (focused.statusAt !== raw.statusAt || focused.kind !== raw.kind))
+        )
+          throw Error('Rex pane changed');
+        await controls.verify(context);
+        const [front, fresh, view] = await together(
+          this.front?.(),
+          bridge.client(),
+          bridge.run(['session', 'inspect', session, '--json']),
+        );
+        if (!front || !sameClient(fresh.client_id, fresh.session_ids))
+          throw Error('Rex client changed');
+        const focus = sessionFocus(session, view);
+        if (focus.window !== pane.window || focus.block !== pane.block)
+          throw Error('Rex pane changed');
+        check();
+        request.verified = request.writes;
+      };
+      try {
+        check();
+        await controls.observe(raw, true);
+        check();
+        const refreshed = controls.target(action, key);
+        bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
+          sameNavigationTarget(a, pane) ? refreshed : a,
+        );
+        await controls.dispatch(context, refreshed);
+        bridge.checkSource?.();
+        if (!request.writes) throw Error('No Rex input');
+      } catch (error) {
+        if (request.writes) return 'Check Rex';
+        this.dependencies.refused?.(error);
+        const { obstacle } = error as { obstacle?: string };
+        if (obstacle)
+          return obstacle === 'composer-text' || obstacle === 'no-composer'
+            ? 'Check input box'
+            : pane.app === 'codex'
+              ? 'Check Codex'
+              : 'Check Claude';
+        throw error;
+      } finally {
+        bridge.verifyFocus = undefined;
+        if (this.#press === request) {
+          this.#press = undefined;
+          if (request.writes) {
+            controls.clear();
+            this.#changed();
+          }
+        }
+      }
+    },
+  };
+  #panes = new Map<string, AgentSnapshot>();
+  readonly replacesReads = true;
+  /** Marks the calls of each snapshot and of the chat read it starts. */
+  readonly #reads = new AsyncLocalStorage<number>();
+  #latest = 0;
+  #press?: {
+    context: PressContext;
+    check(): void;
+    consume(): void;
+    writes: number;
+    /** Navigation has no row-three focus proof. A control starts at -1. */
+    verified?: number;
+  };
+  get busy() {
+    return !!this.#press;
+  }
+  constructor(
+    private readonly base: Config,
+    private readonly create: (config: Config) => Bridge,
+    private readonly preferences: () => MacPanelPreferences,
+    private readonly now: () => number,
+    private readonly front: (() => Promise<boolean>) | undefined,
+    private readonly dependencies: ControlDependencies,
+  ) {}
+
+  retire() {
+    this.epoch++;
+    this.#controls?.clear();
+    this.#controls = undefined;
+    this.#active = undefined;
+    if (this.#bridge) {
+      const { config } = this.#bridge;
+      config.allowClipboardFocus = false;
+      if (config.claude) config.claude.enabled = false;
+    }
+    this.#bridge = undefined;
+    this.#press = undefined;
+    this.#panes.clear();
+  }
+
+  #consent() {
+    const p = this.preferences();
+    const controls = !!(
+      p.macShowRexAgents &&
+      p.macRexVisiblePane &&
+      p.macRexControls
+    );
+    return {
+      show: p.macShowRexAgents,
+      visible: p.macRexVisiblePane,
+      controls,
+      claude: controls && !!p.macRexClaudeControls,
+    };
+  }
+
+  configure() {
+    const { show, visible, controls, claude } = this.#consent();
+    if (
+      this.#bridge &&
+      (!show ||
+        this.#bridge.config.allowClipboardFocus !== visible ||
+        !!this.#controls !== controls ||
+        this.#bridge.config.claude?.enabled !== claude)
+    )
+      this.retire();
+    return show;
+  }
+
+  #connect() {
+    const { visible: copy, controls, claude } = this.#consent();
+    const config: Config = {
+      ...this.base,
+      backend: 'rex',
+      bringToFront: true,
+      allowClipboardFocus: copy,
+      claude: { ...this.base.claude, enabled: claude },
+      daemonControls: { enabled: false, permissionsEnabled: false },
+    };
+    const bridge = this.create(config);
+    const reads = new MacRexReads(bridge);
+    bridge.workingReads = reads;
+    const visible = bridge.readVisible;
+    bridge.readVisible = (client: string) => reads.copy(() => visible(client));
+    if (controls)
+      this.#controls = new MacRexControls(
+        bridge,
+        this.dependencies,
+        this.#changed,
+      );
+    const generation = this.epoch + 1;
+    const current = () => {
+      if ((this.#reads.getStore() ?? this.#latest) !== this.#latest)
+        throw Error('Rex read replaced');
+      if (
+        !this.configure() ||
+        bridge !== this.#bridge ||
+        bridge.generation !== generation
+      )
+        throw Error('Rex changed');
+    };
+    bridge.checkSource = current;
+    const guards = new GuardPipeline(() => {
+      current();
+      const press = this.#press;
+      if (!press) throw Error('No Rex press');
+      press.check();
+      return {
+        ...press.context,
+        visible: true,
+        generation: bridge.generation,
+        backendKey: bridge.backendKey,
+      };
+    }, this.now);
+    attachBridge(
+      bridge,
+      config,
+      generation,
+      guards,
+      () => this.#press?.context ?? null,
+      (target, input) => {
+        current();
+        if (!input) return;
+        const press = this.#press;
+        if (
+          !press ||
+          !sameNavigationTarget(target, press.context.target) ||
+          (press.verified !== undefined
+            ? press.verified !== press.writes ||
+              target?.window !== press.context.target?.window ||
+              target?.chatId !== press.context.target?.chatId ||
+              target?.nativeIdentity !== press.context.target?.nativeIdentity ||
+              !permitsRexWrite(press.context, input, press.writes)
+            : press.writes >= 3 ||
+              input.kind !== (press.writes ? 'focus' : 'selectWindow'))
+        )
+          throw Error('Rex target changed');
+        // One Mac permit covers the request. Each command has already consumed
+        // its own Rex permit and rechecked the live Mac key via the pipeline.
+        if (!press.writes) press.consume();
+        press.writes++;
+      },
+    );
+    this.#bridge = bridge;
+    return bridge;
+  }
+
+  /** A press ends the background reads that started before it. */
+  snapshot(press?: GuardContext, target?: WindowRef) {
+    if (press) this.#latest++;
+    return this.#reads.run(this.#latest, () => this.#snapshot(press, target));
+  }
+
+  async #snapshot(
+    press?: GuardContext,
+    target?: WindowRef,
+  ): Promise<WindowObservation> {
+    if (!this.configure() || this.busy) throw Error('Rex unavailable');
+    const bridge = this.#bridge ?? this.#connect();
+    // Tiles and row three have no cross-pane ranking to rebuild.
+    const tile =
+      target && (!press || press.action === 'tile' || press.verificationKey)
+        ? selectionId(target)
+        : undefined;
+    let discovered: AgentSnapshot[];
+    if (tile) {
+      const old = this.#panes.get(tile);
+      if (!old) throw Error('Rex pane changed');
+      const client = await bridge.client();
+      if (
+        client.client_id !== bridge.lastClient.client_id ||
+        (press?.verificationKey &&
+          JSON.stringify(attachments(client.session_ids)) !==
+            JSON.stringify(attachments(bridge.lastClient.session_ids)))
+      )
+        throw Error('Rex client changed');
+      const fresh = await bridge.navigationPane(old);
+      discovered = Array.from(this.#panes, ([id, a]) =>
+        id === tile ? fresh : a,
+      );
+      bridge.agents = discovered;
+    } else discovered = await bridge.discover({ allowMissingForeground: true });
+    bridge.checkSource?.();
+    const client: unknown = bridge.lastClient?.client_id;
+    if (typeof client !== 'string' || !client) throw Error('Rex unavailable');
+    const shown: AgentSnapshot | undefined = bridge.config.allowClipboardFocus
+      ? await bridge.displayedAgent(!!tile).catch(() => undefined)
+      : undefined;
+    bridge.checkSource?.();
+    let active: string | null = null;
+    let selected: string | null = null;
+    const sessions = attachments(bridge.lastClient.session_ids);
+    if (
+      shown &&
+      shown.session &&
+      sessions.includes(shown.session) &&
+      (await this.front?.().catch(() => false))
+    ) {
+      bridge.checkSource?.();
+      if (sessions.length > 1) selected = paneId(shown);
+      else {
+        if (
+          press?.verificationKey &&
+          (await bridge.readVisible(client)) !== shown.block
+        )
+          throw Error('Rex pane changed');
+        const confirmed: AgentSnapshot | undefined = await bridge
+          .displayedAgent('confirm')
+          .catch(() => undefined);
+        bridge.checkSource?.();
+        if (
+          sameNavigationTarget(shown, confirmed) &&
+          bridge.lastClient.session_ids?.length === 1
+        )
+          selected = active = paneId(shown);
+      }
+    }
+    bridge.checkSource?.();
+    const panes = new Map<string, AgentSnapshot>();
+    const agents = discovered.map((raw): WindowAgent => {
+      const a = navigationSnapshot({
+        ...raw,
+        terminalTitle: settledTitle(raw.app, raw.terminalTitle),
+      });
+      const id = paneId(a);
+      if (
+        panes.has(id) ||
+        !a.session ||
+        !a.block ||
+        !a.window ||
+        !a.name ||
+        !Number.isSafeInteger(a.pid) ||
+        a.pid <= 0 ||
+        (a.app !== 'codex' && a.app !== 'claude-code')
+      )
+        throw Error('Invalid Rex pane');
+      panes.set(id, a);
+      return {
+        ...activity(a),
+        provider: a.app === 'codex' ? 'codex' : 'claude',
+        terminal: this.terminal,
+        surface: 'chat',
+        members: [id],
+        id,
+        project: a.chatName!,
+        binding: digest(a.pid, a.app, a.name),
+        pressStamp: digest(
+          this.epoch,
+          client,
+          sessions,
+          a.window,
+          shown && paneId(shown),
+        ),
+        navigationStamp: a.chatName,
+      };
+    });
+    this.#panes = panes;
+    if (this.#active !== selected) this.#controls?.clear();
+    this.#active = selected ?? undefined;
+    const raw = selected ? panes.get(selected) : undefined;
+    if (
+      raw?.state === 'working' &&
+      raw.statusAt &&
+      (raw.app === 'codex'
+        ? bridge.config.controlVerified.codex
+        : bridge.config.claude?.enabled)
+    ) {
+      // The press forces its own read before dispatch.
+      if (!press?.verificationKey) void this.#controls?.observe(raw);
+    } else this.#controls?.clear();
+    const ids = new Set(panes.keys());
+    return {
+      instance: 'mac',
+      groupByApp: false,
+      agents,
+      windows: ids,
+      focusable: ids,
+      live: ids,
+      active,
+      shown: selected,
+      // A listed pane without a process report has not closed. Its key stays
+      // unavailable, and the native focus still needs complete proof.
+      uncertain: new Set(bridge.unreported.map(paneId)),
+      cached: tile ? new Set([...ids].filter((id) => id !== tile)) : undefined,
+      unmatched: 0,
+    };
+  }
+
+  async focus(
+    target: WindowRef,
+    beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
+  ) {
+    const bridge = this.#bridge;
+    const pane = this.#panes.get(selectionId(target));
+    if (
+      !bridge ||
+      !pane ||
+      this.busy ||
+      target.instance !== 'mac' ||
+      !['tile', 'next', 'previous', 'attention'].includes(press.action)
+    )
+      throw Error('Rex changed');
+    const context: PressContext = {
+      ...press,
+      scope: 'rex',
+      target: pane,
+      generation: bridge.generation,
+      backendKey: bridge.backendKey,
+    };
+    const request = { context, check, consume: beforeWrite, writes: 0 };
+    this.#press = request;
+    try {
+      check();
+      await bridge.focus(pane, bridge.lastClient.client_id);
+      bridge.checkSource?.();
+      check();
+      if (request.writes !== 3) throw Error('Focus unknown');
+      return 'requested' as const;
+    } finally {
+      if (this.#press === request) this.#press = undefined;
+    }
+  }
+}

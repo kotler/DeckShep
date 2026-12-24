@@ -192,6 +192,59 @@
     id="macCodexControlsDiff"
     style="white-space: pre-wrap; overflow-wrap: anywhere"
   ></pre>
+  <h2>Rex</h2>
+  <sdpi-checkbox
+    id="macShowRexAgents"
+    disabled
+    label="Show Rex agents"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macRexVisiblePane"
+    disabled
+    label="Allow visible-pane checks"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macRexControls"
+    disabled
+    label="Allow Rex controls"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macRexClaudeControls"
+    disabled
+    label="Allow Claude native controls in Rex"
+  ></sdpi-checkbox>
+  <p class="note">
+    Queue and Interrupt need Show Rex agents and Allow visible-pane checks. They
+    read the pane and provider metadata. Claude needs both control switches.
+  </p>
+  <p class="note">
+    Show Rex agents reads titles and status. Presses can select a pane and raise
+    Rex. Visible-pane checks let the dot follow Rex and may use the clipboard.
+  </p>
+  <h2>Herdr App</h2>
+  <label
+    >App home (Herdr's data folder, only if you moved it)<input
+      type="text"
+      id="macHerdrAppHome"
+      maxlength="1024"
+      placeholder="~/.config/herdr-app"
+      disabled
+  /></label>
+  <sdpi-checkbox
+    id="macShowHerdrAgents"
+    disabled
+    label="Show agents"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macHerdrFocusRequestEnabled"
+    disabled
+    label="Allow plain focus requests"
+  ></sdpi-checkbox>
+  <p class="note">
+    Show agents reads the local Herdr roster. Without focus permission, keys
+    show Deck only. A request also brings Herdr forward, but cannot confirm
+    keyboard focus. Row 3 stays blank.
+  </p>
   <h2>Queue message</h2>
   <label
     >Sent when the current reply ends<textarea

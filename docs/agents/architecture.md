@@ -122,8 +122,10 @@ from the flat layout.
 The Omarchy preview uses a shared controller (`src/app/window-controller.ts`) and
 roster (`src/domain/window-roster.ts`). Keep its row 2 and faces matched to Rex. Its
 `groupByApp` setting groups row 1 by provider: `app:<provider>` keys, `apps`
-(Back) and `groupApps`. All are local. Only `tile`, `next`, `previous` and
-`attention` may focus a window, which the guard pipeline enforces. The
+(Back) and `groupApps`. An agent in a terminal app sets `terminal`, and is then
+grouped and named by that app instead of its provider (ADR 0012). All are local.
+Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
+pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by
 `src/omarchy/discovery.ts`. Another platform supplies its own port and scope, and
 `windowScopes` in `src/guards/pipeline.ts` must list that scope before its keys
@@ -144,7 +146,67 @@ once the app is in front (`unconfirmed`). The dot then marks the chat last opene
 from the deck or sent a message (`used`). That is a guess: never use it to clear
 **Done**.
 
-Chat status comes from the provider hooks. Each provider has one installed
+For Mac rows 1–2, `src/app/mac-window-port.ts` combines that desktop source
+with independently scheduled terminal sources (ADR 0012). The desktop polls
+every 1.5 seconds, Herdr every 750 ms and Rex every two seconds while visible.
+When the last Mac key disappears, both terminal readers retire. Their slots
+stay unavailable until a fresh read. Each source publishes independently.
+Slow or failed reads retain unavailable slots through
+`uncertain`. A confirmed closure leaves a gap. A cached observation cannot
+advance the two-second dwell. A press refreshes only the target source and
+`WindowController` checks the displayed action against the combined roster.
+
+`src/app/mac-herdr.ts` owns a separate `HerdrAppSource` and `AppFocusAuthority`.
+Only the Mac profile's Show agents opt-in enables reads. An empty App home means
+Herdr's own default folder, resolved by `appSocket()`.
+The packaged peer verifier supplies the PID compared with the frontmost app.
+The dot follows the App's reported selection there. Acknowledgement alone never
+moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.
+Plain requests need separate consent. The sender checks the App view that
+produced the cross-app ranking and consumes the App lease and Mac permit at
+the same write. After the acknowledgement a second lease lets macOS open the
+verified peer's app bundle (ADR 0008, 2026-12-24). Herdr has no reply keys or provider capabilities.
+
+`src/app/mac-rex.ts` owns a separate bridge and guard pipeline. The shared
+`bridge-runtime.ts` attaches a DeliveryKernel to each bridge. Mac consumes its
+permit before session selection, then rechecks the key for pane focus and
+activation. Each write has its own Rex permit. A tile refreshes only its
+pane. Next, Previous and Attention refresh the roster. Other panes are cached
+during a tile read and cannot advance completion dwell.
+With visible checks on, `src/mac/system.ts` verifies Rex's bundle and signing
+team in front. With one session, matching pane observations around that check
+set `active`. With several, the clipboard observation sets only `shown`. It
+moves the dot and selects row three, but never acknowledges a reply or request.
+A navigation request alone never moves the dot or clears Done.
+
+The combined port routes row three to the chat owner. A missing terminal
+source leaves the row blank. Only a **Working** Rex agent with the dot can
+show **Queue** in column 2 and **Interrupt** in column 5. Both need **Show Rex
+agents**, **Allow visible-pane checks** and **Allow Rex controls**. Claude also
+needs **Allow Claude native controls in Rex**. Both control switches default
+to off.
+
+`mac-rex-controls.ts` reads provider metadata and process evidence separately
+from navigation. Queue needs a verified chat and turn. Interrupt can also use
+a verified visible turn. Each focus check verifies the raw status, provider
+identity, chat, turn and process before the composer check. Rex must be in
+front with the same visible pane. With several sessions, each check also
+verifies the client, attached sessions, active window and focused block.
+A press looks twice. The final look starts only after every read of the first
+has settled. It proves the client, sessions, visible pane, process, status,
+chat, turn and front app again before the write. Queue and Claude's Interrupt
+also check the message box again. `mac-rex-reads.ts` runs independent reads
+together, at most three Rex commands at a time. It takes the Codex chat ID,
+cursor and message from one screen capture. The Rex profile keeps its serial
+reads. One write consumes both the Mac and Rex permits. Navigation has a
+separate list of allowed writes.
+The row clears until the next ordinary poll and rearms after 350 ms.
+A press never waits for a background read of Rex. Its snapshot replaces older
+reads. `checkSource()` then stops them before their next command or shared
+write, and the port drops their results. Clipboard copies still take turns,
+because the helper refuses two at once.
+
+Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
 for the Mac profile's **Show status**. The hook entries call `src/mac/hook.ts`
 first. It records an event only when `workers.ts` proves that the nearest agent

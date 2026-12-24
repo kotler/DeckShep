@@ -1,4 +1,8 @@
-import { isReplyAction, type ReplyAction } from '../domain/chat-replies';
+import {
+  isWindowReply,
+  type RexAction,
+  type ReplyAction,
+} from '../domain/chat-replies';
 import type { TypedHostPort } from './host-frame';
 import { deliver } from './delivery';
 import { createPressGestures, type GestureKind } from './press-gesture';
@@ -15,6 +19,7 @@ import {
   selectionId,
   type WindowActivity,
   type WindowAgent,
+  type WindowApp,
   type WindowProvider,
   type WindowRef,
   type WindowObservation,
@@ -36,9 +41,9 @@ const CONTROL = '#233a50';
 const DIMMED = '#38414b';
 
 /** One row three key: what it answers, and how it looks. */
-export interface ReplyKey {
+export interface ReplyKey<A = ReplyAction> {
   /** Without an action the key is dimmed and does nothing. */
-  action?: ReplyAction;
+  action?: A;
   /** The one request or turn the key belongs to. */
   key: string;
   icon: string;
@@ -46,20 +51,22 @@ export interface ReplyKey {
   tone?: 'go' | 'stop' | 'plain';
 }
 /** Answers to a desktop chat, for platforms that support them. */
-export interface ReplyPort {
+export interface ReplyPort<A = ReplyAction> {
   /** Row three for the chat with the dot, by position. `front` means that the
    * chat is on screen in the app that is in front. */
   keys(
     chat: WindowRef,
     state: WindowActivity['state'],
     front: boolean,
-  ): (ReplyKey | undefined)[];
+  ): (ReplyKey<A> | undefined)[];
   /** Sends one answer. Returns what to show when it may not have arrived. */
   press(
     chat: WindowRef,
-    action: ReplyAction,
+    action: A,
     key: string,
     beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
   ): Promise<string | undefined>;
   /** Called when the keys or a chat's status changed between readings. */
   listen(changed: () => void): void;
@@ -73,8 +80,19 @@ const tones = {
 export interface WindowPort {
   readonly scope: WindowScope;
   snapshot(): Promise<WindowObservation>;
+  /** Independent observations and source-local press checks for a combined port. */
+  listen?(publish: (view: WindowObservation) => void): void;
+  readonly recheck?: (
+    target?: WindowRef,
+    press?: GuardContext,
+  ) => Promise<boolean>;
   toggleGroups(expected: boolean, check: () => void): void;
-  focus(target: WindowRef, beforeWrite: () => void): Promise<void>;
+  focus(
+    target: WindowRef,
+    beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
+  ): Promise<void | 'requested'>;
   readonly generation: number;
   readonly revision: number;
   /** Window IDs by the address in a focus event. Empty without such events. */
@@ -89,7 +107,7 @@ export interface WindowPort {
   /** A long chat title takes the app's line too: the logo names the app. */
   readonly longTitles?: boolean;
   /** Row three. Without it the row stays blank. */
-  readonly replies?: ReplyPort;
+  readonly replies?: ReplyPort<ReplyAction | RexAction>;
 }
 interface Intent {
   action: string;
@@ -132,9 +150,11 @@ const statusLabels: Record<WindowActivity['state'], string> = {
   approval: 'Approve',
   unknown: 'Unknown',
 };
-const providerNames: Record<WindowProvider, string> = {
+const appNames: Record<WindowApp, string> = {
   codex: 'Codex',
   claude: 'Claude',
+  rex: 'Rex',
+  herdr: 'Herdr',
 };
 const providerIcons: Record<WindowProvider, string> = {
   codex: 'codex',
@@ -154,10 +174,12 @@ function keyCaption(value: string, size = 22, bold = false): string {
     base.pop();
   return base.join('') + suffix;
 }
-const appName = (agent: WindowAgent) => providerNames[agent.provider] + ' app';
+/** A terminal app goes by its own name, a desktop app by its provider's. */
+const appName = (agent: WindowAgent) =>
+  agent.terminal ? appNames[agent.terminal] : appNames[agent.provider] + ' app';
 /** Title, folder and status, as on a Rex agent key. */
 function agentLines(agent: WindowAgent, caption: string): string[] {
-  const name = providerNames[agent.provider],
+  const name = appNames[agent.provider],
     app = appName(agent);
   const unknown = agent.surface === 'app' ? 'Window' : 'Focus only';
   const [title, detail] =
@@ -169,7 +191,7 @@ function agentLines(agent: WindowAgent, caption: string): string[] {
   return [
     keyCaption(title, 26, true),
     keyCaption(detail),
-    agent.surface && agent.state === 'unknown'
+    !agent.terminal && agent.surface && agent.state === 'unknown'
       ? unknown
       : statusLabels[agent.state],
   ];
@@ -189,6 +211,8 @@ export class WindowController {
   #online = false;
   #active: string | null = null;
   #jump?: Jump;
+  /** Continue stepping after a Rex request without treating it as a visit. */
+  #stepFrom?: string;
   /** The chat last asked of an app that never reports what it shows. */
   #requested?: { id: string; until: number };
   /** The agent the row last turned to, so later Page presses are kept. */
@@ -203,6 +227,13 @@ export class WindowController {
     private readonly now = () => performance.now(),
     private readonly animated = () => true,
   ) {
+    source.listen?.((next) => {
+      if (!this.visible) return;
+      this.#generation = source.generation;
+      this.observeWindows(next);
+      this.#online = true;
+      this.drawAll();
+    });
     source.replies?.listen(() => {
       this.drawAll();
       void this.refresh(true);
@@ -228,6 +259,7 @@ export class WindowController {
     this.#keys.delete(id);
     if (!this.visible) {
       this.#online = false;
+      this.#stepFrom = undefined;
       this.#completion.interruptDwell();
       if (this.#jump) this.#jump.interrupted = true;
     }
@@ -247,6 +279,7 @@ export class WindowController {
     } else if (jump?.sent && this.settling(jump, id)) {
       // Not a choice of the user's. The jump keeps waiting for its chat.
     } else if (jump) jump.interrupted = true;
+    if (id) this.#stepFrom = undefined;
     this.#active = id;
   }
   /** Apps that are read in turn may briefly name no app or chat on the way. */
@@ -260,6 +293,9 @@ export class WindowController {
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
+    // Next continues from the dot once it follows the user to another pane.
+    if (next.shown && next.shown !== this.roster.snapshot?.shown)
+      this.#stepFrom = undefined;
     if (
       this.#requested &&
       (this.now() > this.#requested.until ||
@@ -280,6 +316,7 @@ export class WindowController {
                   agent.binding,
                   agent.attentionId,
                 ]),
+                cached: next.cached?.has(agent.id),
                 selected:
                   agent.id === this.#requested?.id ||
                   (agent.surface === 'app'
@@ -308,12 +345,22 @@ export class WindowController {
       return agent;
     };
     const r = this.roster;
+    if (this.#stepFrom && !next.focusable.has(this.#stepFrom))
+      this.#stepFrom = undefined;
     const regrouped = r.snapshot?.groupByApp !== next.groupByApp;
     r.observe({
       ...next,
       agents: next.agents.map(displayed),
       appAlerts: next.appAlerts?.map(displayed),
     });
+    // Before the first foreground report, keep the initial dot across
+    // background pane changes. Only next.active supplies dwell evidence.
+    if (
+      !r.lastAgent &&
+      this.source.keepsDot &&
+      next.agents.some((a) => a.terminal)
+    )
+      r.lastAgent = this.dot?.id ?? null;
     // Like Rex: focusing an agent turns the row to it once.
     const focused = r.focused?.id ?? null;
     if (focused && (regrouped || focused !== this.#followed))
@@ -321,7 +368,7 @@ export class WindowController {
     this.#followed = focused;
     const live = new Set<string>([
       ...r.slots.map((slot) => slot.id),
-      ...r.providers,
+      ...r.apps,
     ]);
     for (const id of this.#phases.keys())
       if (!live.has(id)) this.#phases.delete(id);
@@ -365,7 +412,13 @@ export class WindowController {
     }
     this.drawAll();
   }
-  async refresh(fresh = false): Promise<boolean> {
+  async refresh(
+    fresh = false,
+    target?: WindowRef,
+    press?: GuardContext,
+  ): Promise<boolean> {
+    if ((target || press) && this.source.recheck)
+      return this.visible && this.source.recheck(target, press);
     if (this.#reading) {
       const previous = await this.#reading;
       if (!fresh) return previous;
@@ -420,9 +473,9 @@ export class WindowController {
   private tile(position: number) {
     const r = this.roster,
       index = r.page * 5 + position;
-    const provider = r.listing ? r.providers[index] : undefined;
+    const app = r.listing ? r.apps[index] : undefined;
     const slot = r.listing ? undefined : r.row[index];
-    const group = provider && r.group(provider);
+    const group = app && r.group(app);
     const agent = group ? group.shown : slot?.agent;
     if (!this.#online || !agent) {
       const present = group ?? slot;
@@ -446,34 +499,39 @@ export class WindowController {
       };
     }
     const title =
-      !group && this.source.longTitles && agent.surface === 'chat'
+      !group &&
+      this.source.longTitles &&
+      !agent.terminal &&
+      agent.surface === 'chat'
         ? this.chatLines(agent)
         : undefined;
     const face: Partial<KeySpec> = {
-      icon: providerIcons[agent.provider],
+      // A terminal app holds agents of both providers, so its key has no logo.
+      icon: group && agent.terminal ? 'blank' : providerIcons[agent.provider],
       lines: group
         ? [
-            providerNames[group.provider],
+            appNames[group.app],
             count(group.count, 'agent'),
             statusLabels[agent.state],
           ]
         : (title ?? agentLines(agent, r.caption(agent.id))),
+      modeCaption: !group && agent.requestDisabled ? 'Deck only' : undefined,
       longTitle: !!title && title[1] !== appName(agent),
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
-      pulse: this.pulse(group ? group.provider : agent.id, agent),
+      pulse: this.pulse(group ? group.app : agent.id, agent),
       badge: (
         group
           ? group.selected ||
-            (this.#active?.split('/')[0] ?? this.dot?.provider) ===
-              group.provider
+            (this.#active?.split('/')[0] ??
+              r.slots.find(({ id }) => id === this.dot?.id)?.app) === group.app
           : this.dot?.id === agent.id
       )
         ? 'selected'
         : '',
     };
     return group
-      ? { action: 'app:' + group.provider, face }
+      ? { action: 'app:' + group.app, face }
       : { action: 'tile', agent, face };
   }
   /** The chat's title over up to two lines, told apart from the other chats. */
@@ -537,12 +595,13 @@ export class WindowController {
     if (!this.#online) return blank;
     switch (name) {
       case 'next': {
-        const agent = r.step(1, this.#active);
+        const start = r.at(this.#stepFrom ?? null)?.id ?? this.#active;
+        const agent = r.step(1, start);
         return agent
           ? {
               action: 'next',
               agent,
-              hold: { action: 'previous', agent: r.step(-1, this.#active) },
+              hold: { action: 'previous', agent: r.step(-1, start) },
               face: { icon: 'next', lines: ['Next agent'] },
             }
           : blank;
@@ -562,9 +621,9 @@ export class WindowController {
         if (r.grouped && r.open)
           return {
             action: 'apps',
-            face: { icon: 'left', lines: ['Back', providerNames[r.open]] },
+            face: { icon: 'left', lines: ['Back', appNames[r.open]] },
           };
-        if (!r.grouped && r.providers.length < 2) return blank;
+        if (!r.grouped && r.apps.length < 2) return blank;
         return {
           action: 'groupApps',
           face: r.grouped
@@ -600,11 +659,14 @@ export class WindowController {
     const agent = this.roster.slots.find((slot) => slot.id === id)?.agent;
     const instance = this.roster.snapshot?.instance;
     const shown =
-      this.#online && instance && agent?.surface === 'chat'
+      this.#online &&
+      instance &&
+      agent?.surface === 'chat' &&
+      (!agent.terminal || agent.terminal === 'rex')
         ? this.source.replies?.keys(
             windowRef(instance, agent.id),
             agent.state,
-            this.#active === agent.id,
+            (this.roster.snapshot?.shown ?? this.#active) === agent.id,
           )[position - 10]
         : undefined;
     if (!shown) return { action: 'blank' };
@@ -639,7 +701,16 @@ export class WindowController {
       r.open,
       position,
       action,
-      [agent, hold?.agent].map((a) => a && [a.id, a.binding]),
+      [agent, hold?.agent].map(
+        (a) =>
+          a && [
+            a.id,
+            a.binding,
+            a.pressStamp,
+            a.requestDisabled,
+            shown.verificationKey ? null : a.navigationStamp,
+          ],
+      ),
       shown.context,
       // A reply names its own request, whose status can arrive after it.
       agent && !shown.verificationKey
@@ -792,7 +863,10 @@ export class WindowController {
         throw Error('Press changed');
     };
     check();
-    if (!(await this.refresh(true))) throw Error('Desktop unavailable');
+    if (target && this.roster.at(selectionId(target))?.requestDisabled)
+      return this.notice(key, 'Focus off');
+    if (!(await this.refresh(true, target ?? undefined, press)))
+      throw Error('Desktop unavailable');
     check();
     const r = this.roster;
     switch (press.action) {
@@ -809,31 +883,39 @@ export class WindowController {
         await this.refresh(true);
         return;
       case 'apps': {
-        const left = r.providers.findIndex((provider) => provider === r.open);
+        const left = r.apps.findIndex((app) => app === r.open);
         r.open = null;
         r.page = Math.floor(Math.max(0, left) / 5);
         return this.drawAll();
       }
-      case 'app:codex':
-      case 'app:claude':
-        r.open = press.action === 'app:codex' ? 'codex' : 'claude';
-        r.page = 0;
-        return this.drawAll();
+    }
+    const opened = r.apps.find((app) => press.action === 'app:' + app);
+    if (opened) {
+      r.open = opened;
+      r.page = 0;
+      return this.drawAll();
     }
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const { action, verificationKey } = press;
     const { replies } = this.source;
-    if (replies && verificationKey && isReplyAction(action)) {
+    if (replies && verificationKey && isWindowReply(target.stableId, action)) {
       const { generation } = this.source;
       const said = await deliver(guards, press, target, generation, (permit) =>
-        replies.press(target, action, verificationKey, () => {
-          check();
-          guards.consume(permit, target, this.source.generation, {
-            kind: 'providerMutation',
-            method: action,
-            verificationKey,
-          });
-        }),
+        replies.press(
+          target,
+          action,
+          verificationKey,
+          () => {
+            check();
+            guards.consume(permit, target, this.source.generation, {
+              kind: 'providerMutation',
+              method: action,
+              verificationKey,
+            });
+          },
+          press,
+          check,
+        ),
       );
       if (said) this.notice(key, said);
       return;
@@ -861,26 +943,46 @@ export class WindowController {
     const binding = target.conversation
       ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
       : undefined;
+    let requestOnly = false;
     try {
       if (jump.to !== this.#active || this.source.reopens) {
-        await deliver(guards, press, target, this.source.generation, (permit) =>
-          this.source.focus(target, () => {
-            check();
-            if (jump.interrupted || this.source.revision !== revision)
-              throw Error('Desktop changed');
-            guards.consume(permit, target, this.source.generation, {
-              kind: 'focus',
-              verificationKey: press.action,
-            });
-            jump.sent = true;
-          }),
+        const outcome = await deliver(
+          guards,
+          press,
+          target,
+          this.source.generation,
+          (permit) =>
+            this.source.focus(
+              target,
+              () => {
+                check();
+                if (jump.interrupted || this.source.revision !== revision)
+                  throw Error('Desktop changed');
+                guards.consume(permit, target, this.source.generation, {
+                  kind: 'focus',
+                  verificationKey: press.action,
+                });
+                jump.sent = true;
+              },
+              press,
+              check,
+            ),
         );
         if (!jump.sent) throw Error('Focus unknown');
+        if (outcome === 'requested') {
+          guards.postflight(press);
+          this.notice(key, 'Requested');
+          // Only a foreground observation can move the dot or clear Done.
+          requestOnly = true;
+        }
       }
-      let fresh = await this.refresh(true);
+      let fresh = await this.refresh(true, target);
+      // An unavailable observation cannot undo an acknowledged request.
+      if (requestOnly && !fresh) return;
       const { confirmWithin } = this.source;
       const deadline = performance.now() + (confirmWithin ?? 1000);
       while (
+        !requestOnly &&
         (target.conversation || confirmWithin) &&
         (fresh || confirmWithin) &&
         jump.sent &&
@@ -891,12 +993,12 @@ export class WindowController {
         performance.now() < deadline
       ) {
         await delay(60);
-        fresh = await this.refresh(true);
+        fresh = await this.refresh(true, target);
       }
       if (
         !fresh ||
-        !this.arrived(jump) ||
-        (jump.sent && !jump.observed) ||
+        (!requestOnly &&
+          (!this.arrived(jump) || (jump.sent && !jump.observed))) ||
         (target.conversation &&
           (!binding ||
             r.slots.find((slot) => slot.id === jump.to)?.agent?.binding !==
@@ -906,8 +1008,10 @@ export class WindowController {
         this.source.generation !== press.generation
       )
         throw Error('Focus unknown');
+      this.#stepFrom =
+        requestOnly && target.stableId === 'rex' ? jump.to : undefined;
       if (press.action === 'attention') r.lastAttention = jump.to;
-      if (press.action !== 'tile') {
+      if (press.action !== 'tile' && (!requestOnly || this.arrived(jump))) {
         const shown = r.slots.find(
           (slot) =>
             slot.id === jump.to ||
@@ -917,7 +1021,7 @@ export class WindowController {
         );
         if (shown) r.reveal(shown.id, true);
       }
-      if (requested)
+      if (requested && !requestOnly)
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };
     } catch {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');

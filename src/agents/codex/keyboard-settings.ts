@@ -121,29 +121,71 @@ function idle(view: View) {
     );
   return footerSettings(view);
 }
-/** Esc belongs to the foreground turn only at the live, unobstructed prompt. */
-export function hasInterruptHint(view: View) {
-  const row = (view.cursor?.row ?? 0) - 1;
-  const lines = view.text.split('\n');
-  if (
-    !view.cursor ||
-    view.cursor.column !== 3 ||
-    !/^› (?:Ask Codex to do anything)?\s*$/.test(lines[row] ?? '')
-  )
-    return false;
-  const below = prompt(view);
+// While a reply streams, Codex 0.180 moves its Esc hint from the activity
+// header to its own row under the prompt. The row is the last one. A status
+// line above it can wrap, and starts with the model. Labels Codex draws at the
+// right are listed in full, so a chat title or other text cannot pass.
+const streamHint =
+  /^ {2}(?:← for agents · )?esc to interrupt(?: +(?:Plan mode|IDE(?: context)?|⚠ \d+(?: warnings?)?(?: · f2(?: to view)?)?)(?: · (?:IDE(?: context)?|⚠ \d+(?: warnings?)?(?: · f2(?: to view)?)?))*)?$/;
+// Without a status line, Codex shows the remaining context on the hint row.
+const loneStreamHint =
+  /^ {2}(?:← for agents · )?esc to interrupt +(?:100|[1-9]?\d)% context left$/;
+function hasStreamHint({ gap, footer }: ReturnType<typeof prompt>) {
+  const last = (footer.at(-1) ?? '').trimEnd();
+  if (footer.length === 1) return gap && loneStreamHint.test(last);
+  return (
+    gap &&
+    footer.length > 1 &&
+    footer.length <= 4 &&
+    !!readModelField(footer[0]) &&
+    streamHint.test(last)
+  );
+}
+function workingFooter(below: ReturnType<typeof prompt>) {
   const queueHint =
     /^\s*(?:← for agents · )?tab to queue message(?:\s+(?:100|[1-9]?\d)% context left)?(?:\s+⚠ \d+ warnings? · f2 to view)?\s*$/i;
-  if (
-    !singleLine(below) &&
-    !(
-      below.gap &&
-      queueHint.test(below.footer.at(-1) || '') &&
+  const last = below.footer.at(-1) || '';
+  return (
+    singleLine(below) ||
+    // A long status line wraps above the hint row.
+    (below.gap &&
+      below.footer.length > 2 &&
+      below.footer.length <= 4 &&
+      !!readModelField(below.footer[0]) &&
+      last.includes('? for shortcuts') &&
+      nativeHintRow(last)) ||
+    (below.gap &&
+      queueHint.test(last) &&
       (below.footer.length === 1 ||
-        (below.footer.length === 2 && readModelField(below.footer[0])))
+        (below.footer.length === 2 && !!readModelField(below.footer[0]))))
+  );
+}
+function emptyPrompt(view: View) {
+  return (
+    view.cursor?.column === 3 &&
+    /^› (?:Ask Codex to do anything)?\s*$/.test(
+      view.text.split('\n')[view.cursor.row - 1] ?? '',
     )
-  )
-    return false;
+  );
+}
+/** Which part of the screen refused Interrupt. Never the screen text. */
+export function interruptObstacle(view: View) {
+  const line = view.text.split('\n')[(view.cursor?.row ?? 0) - 1] ?? '';
+  if (!/^› /.test(line)) return 'no-composer';
+  if (!emptyPrompt(view)) return 'composer-text';
+  const below = prompt(view);
+  return workingFooter(below) || hasStreamHint(below)
+    ? 'no-activity'
+    : 'unknown-footer';
+}
+/** Esc belongs to the foreground turn only at the live, unobstructed prompt. */
+export function hasInterruptHint(view: View) {
+  if (!view.cursor || !emptyPrompt(view)) return false;
+  const row = view.cursor.row - 1;
+  const lines = view.text.split('\n');
+  const below = prompt(view);
+  if (hasStreamHint(below)) return true;
+  if (!workingFooter(below)) return false;
   // History, command suggestions, and “Back to bottom · esc” can all sit
   // above the prompt. Only the adjacent native activity header owns Escape.
   let i = row - 1;

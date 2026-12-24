@@ -19,12 +19,13 @@ import {
   desktopStatusEnabled,
   settleDesktopTurn,
 } from '../mac/status';
-import { LaunchServices } from '../mac/system';
+import { bringForward, LaunchServices, peerInFront } from '../mac/system';
 import { pluginDirectory } from '../platform/paths';
 
 /** The Claude and ChatGPT apps on this Mac. Nothing is read until a Mac key
  * appears, and no chat or status without its own consent. */
 export function macDesktop(): MacDesktop {
+  const system = new LaunchServices();
   const claude = new IntegrationSetup();
   const codex = new CodexDesktopSetup();
   const status = (
@@ -58,10 +59,13 @@ export function macDesktop(): MacDesktop {
   };
   return {
     controls,
+    peerInFront,
+    bringForward,
+    rexInFront: () => system.rexInFront(),
     source: (settings) =>
       new MacSource(
         settings,
-        new LaunchServices(),
+        system,
         { claude: new ClaudeChats(), codex: new CodexChats() },
         new HookStatus(),
         Date.now,

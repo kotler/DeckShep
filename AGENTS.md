@@ -2,7 +2,7 @@
 
 DeckShep is a macOS Stream Deck MK.2 plugin (`com.kotl3r.deckshep`) for Codex CLI
 and Claude Code. Releases ship Rex controls, Herdr App navigation (ADR
-0008) and Mac navigation for desktop app chats (ADR 0009).
+0008) and the Mac profile for desktop chats and terminal agents (ADR 0012).
 Herdr TUI is source-only experimental; App agent input remains disabled. Keep
 deferred code and tests. The Omarchy preview uses its own OpenDeck bundle.
 Update these instructions when owner decisions change.
@@ -77,9 +77,15 @@ or hardware behavior.
   errors, then unseen finished replies. Row two matches the Rex order and look:
   Next, Page, Collapse, Group by app, Attention. Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
-- Mac profile (desktop app chats; row three answers through hooks only, on with the
-  opt-in **Show status**): ADR 0009, ADR 0010 and `docs/plans/MAC-PROFILE-PLAN.md`.
-  Its live check in `tests/live/README.md` uses the owner's signed-in apps, so only
+- Mac profile: ADR 0009, ADR 0010, ADR 0012 and `docs/plans/MAC-PROFILE-PLAN.md`.
+  Desktop replies use hooks only and require **Show status**. For Rex, only
+  Working has row three controls. With several attached sessions, the dot
+  selects row three but never clears Done or a waiting request.
+  Queue (column 2) and Interrupt (column 5) need **Show Rex agents**, **Allow
+  visible-pane checks** and **Allow Rex controls**. Claude also needs **Allow
+  Claude native controls in Rex**. Both control switches default to off.
+  Herdr App row three stays blank.
+  The Mac live check in `tests/live/README.md` uses the owner's signed-in apps, so only
   the owner runs it, with its own flag.
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.

@@ -74,6 +74,10 @@ export class DeliveryKernel {
       driver: BackendDriver,
       authority: DeliveryAuthority,
     ) => TerminalBackend,
+    private readonly beforeTransport?: (
+      target?: TargetRef,
+      input?: InputAction,
+    ) => void,
   ) {
     const driver: BackendDriver = {
       discover: () => session.discover(),
@@ -193,7 +197,10 @@ export class DeliveryKernel {
     };
     this.#operations.set(input, () => {
       beforeIO();
-      return operation(beforeIO);
+      return operation(() => {
+        beforeIO();
+        this.beforeTransport?.(target, input);
+      });
     });
     try {
       return await deliver(
@@ -223,7 +230,7 @@ export class DeliveryKernel {
     operation: (beforeIO: () => void) => Promise<unknown>,
     explicit?: TargetRef,
   ): Promise<unknown> {
-    if (isRexRead(args)) return operation(() => {});
+    if (isRexRead(args)) return operation(() => this.beforeTransport?.());
     if (args[0] === '-C' && args[2] === 'do' && args[3] === 'session.select')
       return this.deliver(
         this.target(undefined, undefined, explicit),

@@ -9,6 +9,10 @@ export const windowControls = [
   'attention',
 ] as const;
 export type WindowProvider = 'codex' | 'claude';
+/** A terminal app that runs agents of either provider. */
+export type TerminalApp = 'rex' | 'herdr';
+/** What the row groups by: a terminal app, or a provider's own agents. */
+export type WindowApp = WindowProvider | TerminalApp;
 export interface WindowRef {
   instance: string;
   stableId: string;
@@ -31,12 +35,23 @@ export type WindowActivity =
       state: 'done' | 'error' | 'question' | 'approval';
       attentionId: string | null;
     };
+export const appOf = ({
+  terminal,
+  provider,
+}: Pick<WindowAgent, 'terminal' | 'provider'>): WindowApp =>
+  terminal ?? provider;
 export const focusOnly = { state: 'unknown', attentionId: null } as const;
 export type WindowAgent = WindowActivity & {
   id: string;
   binding: string;
   members: string[];
   provider: WindowProvider;
+  /** Set when the agent runs in a terminal app rather than its provider's. */
+  terminal?: TerminalApp;
+  requestDisabled?: boolean;
+  pressStamp?: string;
+  /** Also checked before navigation, but not before a row three key. */
+  navigationStamp?: string;
   project: string;
   nickname?: string;
   surface?: 'app' | 'chat';
@@ -47,8 +62,12 @@ export interface WindowObservation {
   windows: Set<string>;
   focusable: Set<string>;
   active: string | null;
+  /** Moves the dot. Never proves that a reply was seen. */
+  shown?: string | null;
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
+  /** Reused observations do not advance a finished reply's dwell. */
+  cached?: Set<string>;
   /** Apps that do not report which of their chats is on screen. */
   unconfirmed?: Set<string>;
   /** The chat last used in such an app, which is probably the one shown. */
@@ -60,14 +79,14 @@ export interface WindowObservation {
 }
 interface Slot {
   id: string;
-  provider: WindowProvider;
+  app: WindowApp;
   members: string[];
   agent?: WindowAgent;
   gap: boolean;
 }
 /** One app key: its most urgent agent, how many are live, and the focus dot. */
 export interface AppGroup {
-  provider: WindowProvider;
+  app: WindowApp;
   shown?: WindowAgent;
   count: number;
   selected: boolean;
@@ -100,7 +119,7 @@ export class WindowRoster {
   page = 0;
   lastAttention: string | null = null;
   /** Grouped row only: the app whose agents show, or null for the app list. */
-  open: WindowProvider | null = null;
+  open: WindowApp | null = null;
   /** The agent window focused most recently; Next continues from it. */
   lastAgent: string | null = null;
   snapshot?: WindowObservation;
@@ -156,7 +175,7 @@ export class WindowRoster {
     for (const agent of byId.values()) {
       this.slots.push({
         id: agent.id,
-        provider: agent.provider,
+        app: appOf(agent),
         members: agent.members,
         agent,
         gap: false,
@@ -168,7 +187,7 @@ export class WindowRoster {
   private label(agent: WindowAgent): void {
     const base =
       agent.project || (agent.provider === 'codex' ? 'Codex' : 'Claude');
-    const group = JSON.stringify([agent.provider, base]);
+    const group = JSON.stringify([appOf(agent), base]);
     if (this.captions.get(agent.id)?.group === group) return;
     const number = (this.#numbers.get(group) ?? 0) + 1;
     this.#numbers.set(group, number);
@@ -191,33 +210,33 @@ export class WindowRoster {
   get listing(): boolean {
     return this.grouped && this.open === null;
   }
-  get providers(): WindowProvider[] {
-    return [...new Set(this.slots.map((slot) => slot.provider))];
+  get apps(): WindowApp[] {
+    return [...new Set(this.slots.map((slot) => slot.app))];
   }
   /** The agent slots row 1 pages through: all of them, or the open app's. */
   get row(): Slot[] {
     return this.grouped && this.open
-      ? this.slots.filter((slot) => slot.provider === this.open)
+      ? this.slots.filter((slot) => slot.app === this.open)
       : this.slots;
   }
   get pages(): number {
-    const { length } = this.listing ? this.providers : this.row;
+    const { length } = this.listing ? this.apps : this.row;
     return Math.max(1, Math.ceil(length / 5));
   }
   /** Keys with a live agent that the current page leaves out. */
   get offPage(): number {
     const live = this.listing
-      ? this.providers.map((provider) => this.group(provider).count > 0)
+      ? this.apps.map((app) => this.group(app).count > 0)
       : this.row.map((slot) => !!slot.agent);
     return live.filter(
       (present, index) => present && Math.floor(index / 5) !== this.page,
     ).length;
   }
-  group(provider: WindowProvider): AppGroup {
-    const slots = this.slots.filter((slot) => slot.provider === provider);
+  group(app: WindowApp): AppGroup {
+    const slots = this.slots.filter((slot) => slot.app === app);
     const agents = slots.flatMap((slot) => slot.agent ?? []);
     return {
-      provider,
+      app,
       shown: agents.toSorted((a, b) => URGENCY[a.state] - URGENCY[b.state])[0],
       count: agents.length,
       selected: agents.some((agent) =>
@@ -229,7 +248,10 @@ export class WindowRoster {
   /** The agent in front, or probably in front. Never proof that it was seen. */
   get focused(): WindowAgent | undefined {
     const { active = null, used } = this.snapshot ?? {};
-    return this.at(active) ?? this.at(used?.get(active ?? '') ?? null);
+    return (
+      this.at(this.snapshot?.shown ?? active) ??
+      this.at(used?.get(active ?? '') ?? null)
+    );
   }
   /** The agent whose window or chat has focus. */
   at(active: string | null): WindowAgent | undefined {
@@ -242,19 +264,24 @@ export class WindowRoster {
   reveal(id: string, open: boolean): void {
     const slot = this.slots.find((slot) => slot.id === id);
     if (!slot) return;
-    if (this.grouped && (open || this.open)) this.open = slot.provider;
+    if (this.grouped && (open || this.open)) this.open = slot.app;
     const index = this.listing
-      ? this.providers.indexOf(slot.provider)
+      ? this.apps.indexOf(slot.app)
       : this.row.indexOf(slot);
     this.page = Math.floor(index / 5);
   }
   /** The agent before or after the focused one, across every page and app. */
   step(delta: 1 | -1, active: string | null): WindowAgent | undefined {
+    const from = this.at(active)?.id ?? this.lastAgent;
+    // A Deck only pane can be the starting position, never the destination.
     const agents = this.slots.flatMap((slot) =>
-      slot.agent && this.snapshot?.focusable.has(slot.id) ? slot.agent : [],
+      slot.agent &&
+      (slot.id === from || !slot.agent.requestDisabled) &&
+      this.snapshot?.focusable.has(slot.id)
+        ? slot.agent
+        : [],
     );
     if (agents.length < 2) return;
-    const from = this.at(active)?.id ?? this.lastAgent;
     const index = agents.findIndex((agent) => agent.id === from);
     if (index < 0) return agents.at(delta > 0 ? 0 : -1);
     return agents[(index + delta + agents.length) % agents.length];
@@ -284,7 +311,7 @@ export class WindowRoster {
       ...(this.snapshot?.appAlerts ?? []),
     ];
     const entries = agents.map((agent) => {
-      if (!agent?.attentionId) return;
+      if (!agent?.attentionId || agent.requestDisabled) return;
       const waiting = agent.state === 'question' || agent.state === 'approval';
       return {
         agent,
