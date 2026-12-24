@@ -8,6 +8,7 @@ const {
   GuardedAppFocusSender,
 } = require('../../src/terminals/herdr-app/focus-sender');
 const { backendCapabilities } = require('../../src/domain/capabilities');
+const f = require('../fixtures/backends/herdr-app/index.cjs');
 
 test('guarded delivery writes one explicit pane request; acknowledgement never becomes completed or verified focus', async (t) => {
   const x = await senderFixture(t);
@@ -55,6 +56,27 @@ test('guarded delivery writes one explicit pane request; acknowledgement never b
     'verifier',
   ])
     assert.equal(x.sender[name], undefined);
+});
+test('a pane request goes through once under a Herdr notice, but not under anything else on top', async (t) => {
+  for (const [overlays, sent] of [
+    [['toast'], 1],
+    [['toast', 'private-dialog'], 0],
+    [[null], 0],
+  ]) {
+    let open = false;
+    const x = await senderFixture(t, {
+      respond: (socket, request) => {
+        if (!open || !request.status) return false;
+        socket.end(JSON.stringify({ ...f.status, overlays }) + '\n');
+        return true;
+      },
+    });
+    open = true;
+    const press = x.sender.deliver({ kind: 'requestFocus' }, x.permit());
+    if (sent) assert.equal((await press).status, 'requested');
+    else await assert.rejects(press, /App view unavailable/);
+    assert.equal(x.focusCalls().length, sent);
+  }
 });
 test('production records remain empty; no peer probe, connection or native mutation is available by default', async () => {
   let probes = 0;

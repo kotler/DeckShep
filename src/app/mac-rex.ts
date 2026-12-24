@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
+import type { RexAction } from '../domain/chat-replies';
 import { clean } from '../domain/labels';
 import { navigationSnapshot, sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot, Config, PressContext } from '../domain/types';
@@ -14,6 +15,13 @@ import { GuardPipeline, type GuardContext } from '../guards/pipeline';
 import { attachBridge } from './bridge-runtime';
 import type { MacPanelPreferences } from './mac-inspector';
 import type { TerminalSource } from './mac-window-port';
+import {
+  MacRexControls,
+  blockedKeys,
+  permitsRexWrite,
+  type ControlDependencies,
+} from './mac-rex-controls';
+import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
 
 const digest = (...fields: unknown[]) =>
@@ -47,12 +55,114 @@ export class MacRex implements TerminalSource {
   readonly terminal = 'rex';
   epoch = 0;
   #bridge?: Bridge;
+  #controls?: MacRexControls;
+  #active?: string;
+  #changed = () => {};
+  readonly replies: ReplyPort<RexAction> = {
+    listen: (changed) => {
+      this.#changed = changed;
+    },
+    keys: (target, state, front) => {
+      const id = selectionId(target);
+      const raw = this.#panes.get(id);
+      if (
+        !front ||
+        id !== this.#active ||
+        state !== 'working' ||
+        raw?.state !== 'working' ||
+        !this.#controls
+      )
+        return [];
+      if (raw.app === 'claude-code' && !this.#bridge?.config.claude?.enabled)
+        return blockedKeys('claude-off');
+      return this.#controls.keys();
+    },
+    press: async (target, action, key, consume, press, check) => {
+      const bridge = this.#bridge,
+        controls = this.#controls;
+      if (
+        !bridge ||
+        !controls ||
+        this.busy ||
+        target.instance !== 'mac' ||
+        selectionId(target) !== this.#active ||
+        action !== press.action ||
+        key !== press.verificationKey
+      )
+        throw Error('Rex changed');
+      const raw = this.#panes.get(selectionId(target));
+      if (raw?.state !== 'working') throw Error('Pane changed');
+      const pane = controls.target(action, key);
+      const context: PressContext = {
+        ...press,
+        scope: 'rex',
+        target: pane,
+        generation: bridge.generation,
+        backendKey: bridge.backendKey,
+        verifyChat: true,
+      };
+      const request = {
+        context,
+        check,
+        consume,
+        writes: 0,
+        verified: -1,
+      };
+      this.#press = request;
+      const client = bridge.lastClient.client_id;
+      bridge.verifyFocus = async (id, focused) => {
+        if (id !== client) throw Error('Rex client changed');
+        check();
+        if (
+          !sameNavigationTarget(pane, focused) ||
+          focused.window !== pane.window ||
+          focused.cwd !== pane.cwd
+        )
+          throw Error('Rex pane changed');
+        await controls.verify(context);
+        if (
+          !(await this.front?.()) ||
+          !sameNavigationTarget(pane, await bridge.displayedAgent('confirm')) ||
+          bridge.lastClient.session_ids?.length !== 1
+        )
+          throw Error('Rex changed');
+        check();
+        request.verified = request.writes;
+      };
+      try {
+        check();
+        await controls.observe(raw, true);
+        check();
+        const refreshed = controls.target(action, key);
+        bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
+          sameNavigationTarget(a, pane) ? refreshed : a,
+        );
+        await controls.dispatch(context);
+        bridge.checkSource?.();
+        if (!request.writes) throw Error('No Rex input');
+      } catch (error) {
+        if (request.writes) return 'Check Rex';
+        throw error;
+      } finally {
+        bridge.verifyFocus = undefined;
+        if (this.#press === request) {
+          this.#press = undefined;
+          if (request.writes) {
+            controls.clear();
+            this.#changed();
+          }
+        }
+      }
+    },
+  };
   #panes = new Map<string, AgentSnapshot>();
   #press?: {
     context: PressContext;
     check(): void;
     consume(): void;
     writes: number;
+    /** Navigation has no row-three focus proof. A control starts at -1. */
+    verified?: number;
   };
   get busy() {
     return !!this.#press;
@@ -62,38 +172,70 @@ export class MacRex implements TerminalSource {
     private readonly create: (config: Config) => Bridge,
     private readonly preferences: () => MacPanelPreferences,
     private readonly now: () => number,
-    private readonly front?: () => Promise<boolean>,
+    private readonly front: (() => Promise<boolean>) | undefined,
+    private readonly dependencies: ControlDependencies,
   ) {}
 
   retire() {
     this.epoch++;
-    if (this.#bridge) this.#bridge.config.allowClipboardFocus = false;
+    this.#controls?.clear();
+    this.#controls = undefined;
+    this.#active = undefined;
+    if (this.#bridge) {
+      const { config } = this.#bridge;
+      config.allowClipboardFocus = false;
+      if (config.claude) config.claude.enabled = false;
+    }
     this.#bridge = undefined;
     this.#press = undefined;
     this.#panes.clear();
   }
 
+  #consent() {
+    const p = this.preferences();
+    const controls = !!(
+      p.macShowRexAgents &&
+      p.macRexVisiblePane &&
+      p.macRexControls
+    );
+    return {
+      show: p.macShowRexAgents,
+      visible: p.macRexVisiblePane,
+      controls,
+      claude: controls && !!p.macRexClaudeControls,
+    };
+  }
+
   configure() {
-    const { macShowRexAgents, macRexVisiblePane } = this.preferences();
+    const { show, visible, controls, claude } = this.#consent();
     if (
       this.#bridge &&
-      (!macShowRexAgents ||
-        this.#bridge.config.allowClipboardFocus !== macRexVisiblePane)
+      (!show ||
+        this.#bridge.config.allowClipboardFocus !== visible ||
+        !!this.#controls !== controls ||
+        this.#bridge.config.claude?.enabled !== claude)
     )
       this.retire();
-    return macShowRexAgents;
+    return show;
   }
 
   #connect() {
+    const { visible, controls, claude } = this.#consent();
     const config: Config = {
       ...this.base,
       backend: 'rex',
       bringToFront: true,
-      allowClipboardFocus: this.preferences().macRexVisiblePane,
-      claude: { ...this.base.claude, enabled: false },
+      allowClipboardFocus: visible,
+      claude: { ...this.base.claude, enabled: claude },
       daemonControls: { enabled: false, permissionsEnabled: false },
     };
     const bridge = this.create(config);
+    if (controls)
+      this.#controls = new MacRexControls(
+        bridge,
+        this.dependencies,
+        this.#changed,
+      );
     const generation = this.epoch + 1;
     const current = () => {
       if (
@@ -129,8 +271,14 @@ export class MacRex implements TerminalSource {
         if (
           !press ||
           !sameNavigationTarget(target, press.context.target) ||
-          press.writes >= 3 ||
-          input.kind !== (press.writes ? 'focus' : 'selectWindow')
+          (press.verified !== undefined
+            ? press.verified !== press.writes ||
+              target?.window !== press.context.target?.window ||
+              target?.chatId !== press.context.target?.chatId ||
+              target?.nativeIdentity !== press.context.target?.nativeIdentity ||
+              !permitsRexWrite(press.context, input, press.writes)
+            : press.writes >= 3 ||
+              input.kind !== (press.writes ? 'focus' : 'selectWindow'))
         )
           throw Error('Rex target changed');
         // One Mac permit covers the request. Each command has already consumed
@@ -149,9 +297,9 @@ export class MacRex implements TerminalSource {
   ): Promise<WindowObservation> {
     if (!this.configure() || this.busy) throw Error('Rex unavailable');
     const bridge = this.#bridge ?? this.#connect();
-    // A tile and its postflight have no cross-pane ranking to rebuild.
+    // Tiles and row three have no cross-pane ranking to rebuild.
     const tile =
-      target && (!press || press.action === 'tile')
+      target && (!press || press.action === 'tile' || press.verificationKey)
         ? selectionId(target)
         : undefined;
     let discovered: AgentSnapshot[];
@@ -219,6 +367,21 @@ export class MacRex implements TerminalSource {
       };
     });
     this.#panes = panes;
+    const selected =
+      bridge.lastClient.session_ids?.length === 1 ? active : null;
+    if (this.#active !== selected) this.#controls?.clear();
+    this.#active = selected ?? undefined;
+    const raw = selected ? panes.get(selected) : undefined;
+    if (
+      raw?.state === 'working' &&
+      raw.statusAt &&
+      (raw.app === 'codex'
+        ? bridge.config.controlVerified.codex
+        : bridge.config.claude?.enabled)
+    ) {
+      // The press forces its own read before dispatch.
+      if (!press?.verificationKey) void this.#controls?.observe(raw);
+    } else this.#controls?.clear();
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',
@@ -244,7 +407,13 @@ export class MacRex implements TerminalSource {
   ) {
     const bridge = this.#bridge;
     const pane = this.#panes.get(selectionId(target));
-    if (!bridge || !pane || this.busy || target.instance !== 'mac')
+    if (
+      !bridge ||
+      !pane ||
+      this.busy ||
+      target.instance !== 'mac' ||
+      !['tile', 'next', 'previous', 'attention'].includes(press.action)
+    )
       throw Error('Rex changed');
     const context: PressContext = {
       ...press,

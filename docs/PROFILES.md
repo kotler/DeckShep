@@ -127,8 +127,8 @@ How it behaves:
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
-  **Allow controls** is off.
+- Row 2 works as in Rex, with **Group by app** in column 4. Desktop chats
+  leave row 3 blank while **Allow controls** is off.
 
 ### Choose a theme
 
@@ -146,7 +146,7 @@ press. **Signal** is the default.
 
 ### Show Rex agents on Mac
 
-Both Rex switches in the Mac key settings start off. They are independent of
+All Rex switches in the Mac key settings start off. They are independent of
 the Rex profile. With **Show Rex agents** off, Mac never contacts Rex, even
 when **Allow visible-pane checks** is on.
 
@@ -154,7 +154,7 @@ when **Allow visible-pane checks** is on.
   status every two seconds without provider hooks or daemons. A tile press
   refreshes its own pane. Next, Previous and Attention refresh the roster.
   **Group by app** groups both providers under Rex. Slow or offline panes
-  keep their keys. Row 3 has no Rex controls.
+  keep their keys.
 - With either visible-pane setting, an agent key, Next, Previous or Attention
   can select the session and window, focus the pane and bring Rex forward.
   **Requested** means Rex accepted the commands. If a write fails or times out,
@@ -164,18 +164,41 @@ when **Allow visible-pane checks** is on.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
   With several sessions attached, the dot cannot follow Rex on its own.
-- The Rex signing team has yet to be verified. Until then the foreground
-  check stays off, even with visible-pane checks enabled. The dot stays on
-  the last known agent. Viewing a Rex pane cannot clear **Done** or remove a
-  waiting request from Attention.
+- The dot follows the selected Rex pane while Rex is in front, with visible-pane
+  checks on and one Rex session attached. DeckShep first verifies Rex's own code
+  signature. Otherwise the dot stays on the last known agent, and viewing a Rex
+  pane cannot clear **Done** or remove a waiting request from Attention.
   Next and Previous can continue from a requested pane without moving the dot.
+
+### Row 3 for Rex on Mac
+
+Turn on **Show Rex agents**, **Allow visible-pane checks** and **Allow Rex
+controls** for Queue and Interrupt. Claude also needs **Allow Claude native
+controls in Rex**. Both control switches start off. DeckShep checks the visible
+pane, its process and provider records. It can query a running Codex daemon.
+
+Only the **Working** agent with the dot has keys. Rex must be in front with
+one attached session.
+
+- **Queue** in column 2 sends the text already typed in Rex. The second line
+  says **Typed in Rex**. Queue needs a verified chat and turn.
+- **Interrupt** in column 5 sends Escape. It can also work without hooks when
+  DeckShep verifies the running turn on screen.
+
+Dimmed keys explain why a control is unavailable and do nothing. All other
+positions and states are blank, including background terminals alone.
+Answer requests in Rex. **Check Rex** means the key may have worked.
+DeckShep never retries.
 
 ### Show Herdr App agents on Mac
 
-In the Mac key settings, enter the absolute **App home** for your local Herdr
-App instance and turn on **Show agents**. Mac checks the connected publisher
-before showing the roster. These settings start empty or off, independently of
-the Herdr App and Rex profiles. With **Show agents** off, Mac never probes Herdr.
+In the Mac key settings, turn on **Show agents**. Mac checks the connected
+publisher before showing the roster. These settings start empty or off,
+independently of the Herdr App and Rex profiles. With **Show agents** off, Mac
+never probes Herdr.
+
+**App home** is Herdr App's data folder, not the app. Leave it empty for the
+usual one, `~/.config/herdr-app`. If you moved it, enter the absolute path.
 
 - The logo identifies the provider. **Herdr** on the second line names the app.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
@@ -183,7 +206,8 @@ the Herdr App and Rex profiles. With **Show agents** off, Mac never probes Herdr
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.
   Next, Previous and Attention skip these agents. Attention counts only agents
   it can visit. Turn on **Allow plain focus requests** to let an agent key, Next, Previous or
-  Attention request a pane once. **Requested** means Herdr acknowledged it.
+  Attention request a pane once and then bring Herdr App forward.
+  **Requested** means Herdr acknowledged the pane and macOS was asked to show the app.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
 - The dot follows the pane Herdr reports selected while its verified process is

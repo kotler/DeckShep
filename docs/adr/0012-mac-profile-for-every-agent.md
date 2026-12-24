@@ -2,10 +2,10 @@
 
 Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
-Rex foreground tracking is implemented but stays disabled until the signing
-team is verified. Both terminals have a blank third row. Rex row three and
-the physical deck trial are pending. This replaces "Rex and Herdr App
-agents keep their own controls when they join this profile" in
+The dot follows Rex after signature verification. Rex row three is built for
+Working. Herdr row three stays blank. Rex answers, the microphone key, the live
+Rex trial and the physical deck trial are pending. This replaces "Rex and Herdr
+App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
 
 ## Decision
@@ -24,19 +24,24 @@ passed a trial on a physical deck. The owner then decides whether they stay.
 
 ### Row three for a Rex agent
 
-| State                | Column 1 | Column 2 | Column 3 | Column 4                   | Column 5       |
-| -------------------- | -------- | -------- | -------- | -------------------------- | -------------- |
-| Ready, Done, Error   | Model    | Effort   |          | Permissions, hold for Mode |                |
-| Working              |          | Queue    |          | Steer                      | Interrupt      |
-| Background terminals |          |          |          |                            | Stop terminals |
-| Approve              | Approve  | Deny     |          |                            | Deny and stop  |
-| Asking               | Option 1 | Option 2 | Option 3 | Option 4                   |                |
+| State              | Column 1 | Column 2 | Column 3   | Column 4 | Column 5      |
+| ------------------ | -------- | -------- | ---------- | -------- | ------------- |
+| Ready, Done, Error |          |          | Microphone |          |               |
+| Working            |          | Queue    | Microphone |          | Interrupt     |
+| Approve            | Approve  | Deny     |            |          | Deny and stop |
+| Asking             | Option 1 | Option 2 | Option 3   | Option 4 |               |
 
-- Column 3 stays free outside questions. ADR 0010 keeps it for the microphone key.
-- Column 1 is blank while an agent works, so that a late press can never become
-  **Approve**. **Steer** therefore moves to column 4.
-- Column 5 is blank for a ready agent, so that a late **Interrupt** cannot change a
-  setting. **Mode**, which only Codex has, becomes a hold on **Permissions**.
+The owner asked on 2026-12-24 for the same keys in the same positions as the desktop
+chats. This replaces the first version of this table, which also had **Model**,
+**Effort**, **Permissions** with a hold for **Mode**, **Steer** and **Stop terminals**.
+
+- The settings are rarely changed, and no desktop chat has them on the deck. All six
+  keys stay in the Rex profile. If that profile stops shipping, they leave the deck,
+  so that decision has to cover them.
+- The microphone key is ADR 0010's. It is not built, and its trial has to cover Rex
+  before it appears for a Rex agent.
+- **Interrupt** has the position of **Stop next step** but keeps its own name, because it
+  stops a Rex agent at once instead of before the next step.
 - **Queue** sends the text typed in Rex. In a desktop chat it sends the saved message.
   The key's second line says which.
 

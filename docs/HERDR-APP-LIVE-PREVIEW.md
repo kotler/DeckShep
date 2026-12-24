@@ -33,7 +33,7 @@ queried.
 ## Refusals and recovery
 
 Unknown/changed App builds, a replaced peer/socket, unsupported topology,
-overlays, revoked consent and stale presses refuse. The App
+overlays other than Herdr's own notice, revoked consent and stale presses refuse. The App
 home and socket must belong to the current user, with no symlinks in the path.
 When Herdr recreates a socket with mode `0755`, DeckShep accepts it inside a
 `0700` App home with no macOS ACL, provided the socket has a single link.

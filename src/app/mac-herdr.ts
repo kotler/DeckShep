@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import * as path from 'node:path';
 import {
   appProvider,
   appRoster,
@@ -24,6 +25,7 @@ import type { GuardContext } from '../guards/pipeline';
 import type { AppFocusBackendFactory } from './herdr-app-backend';
 import { HerdrAppSource, type AppSourceStamp } from './herdr-app-source';
 import type { MacPanelPreferences } from './mac-inspector';
+import { appSocket } from '../terminals/herdr-app/endpoint';
 import type { TerminalSource } from './mac-window-port';
 
 const opaque = (key: string) =>
@@ -60,6 +62,7 @@ export class MacHerdr implements TerminalSource {
     private readonly preferences: () => MacPanelPreferences,
     private readonly now: () => number,
     private readonly front?: (pid: number) => Promise<boolean>,
+    private readonly raise?: (app: string) => Promise<void>,
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -82,7 +85,7 @@ export class MacHerdr implements TerminalSource {
         bringToFront: false,
         claude: { ...base.claude, enabled: false },
         herdrApp: {
-          home: preferences().macHerdrAppHome,
+          home: this.#home(),
           focusRequestEnabled: preferences().macHerdrFocusRequestEnabled,
           coreSocketPath: '',
           readbackEnabled: false,
@@ -102,13 +105,17 @@ export class MacHerdr implements TerminalSource {
     this.#activity.clear();
   }
 
+  /** Without a saved folder, the one that Herdr App itself uses by default. */
+  #home() {
+    return this.preferences().macHerdrAppHome || path.dirname(appSocket());
+  }
+
   configure() {
-    const { macShowHerdrAgents, macHerdrAppHome, macHerdrFocusRequestEnabled } =
+    const { macShowHerdrAgents, macHerdrFocusRequestEnabled } =
       this.preferences();
-    const settings =
-      macShowHerdrAgents && macHerdrAppHome
-        ? JSON.stringify([macHerdrAppHome, macHerdrFocusRequestEnabled])
-        : '';
+    const settings = macShowHerdrAgents
+      ? JSON.stringify([this.#home(), macHerdrFocusRequestEnabled])
+      : '';
     if (settings !== this.#settings) {
       this.#settings = settings;
       this.retire();
@@ -243,8 +250,12 @@ export class MacHerdr implements TerminalSource {
         macView: appViewKey(snapshot),
       },
     };
+    let writes = 0;
     this.#request = {
-      consume: beforeWrite,
+      // One Mac permit covers the request. Each effect has its own App lease.
+      consume: () => {
+        if (!writes++) beforeWrite();
+      },
       current: () => {
         check();
         if (
@@ -271,6 +282,13 @@ export class MacHerdr implements TerminalSource {
         permit,
         AbortSignal.timeout(remaining),
       );
+      // Herdr accepted the pane. The same press may now show that same app.
+      const app = port.peerApp;
+      if (this.raise && app) {
+        const lease = this.#authority.begin(this.#authority.issue(context));
+        lease.consume(port.peerKey, port.recordKey, port.generation);
+        await this.raise(app);
+      }
       return 'requested' as const;
     } finally {
       this.#request = undefined;

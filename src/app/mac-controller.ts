@@ -27,6 +27,7 @@ interface MacSettingsPort {
 export interface MacDesktop {
   rexInFront?(): Promise<boolean>;
   peerInFront?(pid: number): Promise<boolean>;
+  bringForward?(app: string): Promise<void>;
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
@@ -34,6 +35,7 @@ export interface MacDesktop {
 interface Options {
   base: Config;
   rex(config: Config): Bridge;
+  controls: import('./mac-rex-controls').ControlDependencies;
   backend: AppFocusBackendFactory;
   desktop: MacDesktop;
   preferences(): Required<MacPanelPreferences>;
@@ -75,6 +77,7 @@ export class MacController {
           preferences,
           clock,
           desktop.rexInFront,
+          options.controls,
         ),
         new MacHerdr(
           options.base,
@@ -82,6 +85,7 @@ export class MacController {
           preferences,
           clock,
           desktop.peerInFront,
+          desktop.bringForward,
         ),
       ],
       () => preferences().macGroupByApp,

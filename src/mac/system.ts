@@ -1,10 +1,9 @@
 import type { WindowProvider } from '../domain/window-roster';
 import { exec } from '../platform/exec';
 
-// Set only after recording the Developer ID team and bundle identifier from
-// a verified, publisher-distributed Rex build on macOS.
-const REX_TEAM: string | undefined = undefined;
-const REX_BUNDLE = 'com.superlogical.rex';
+/** Read on 2026-12-24 from an installed Rex whose signature Apple's chain
+ * verifies: Developer ID Application: Superlogical, Inc. */
+const REX = { bundle: 'com.superlogical.rex', team: 'AG92C3PT77' };
 
 const APPS: Record<WindowProvider, { bundle: string; team: string }> = {
   claude: { bundle: 'com.anthropic.claudefordesktop', team: 'Q6L2SF6YDW' },
@@ -28,14 +27,9 @@ export interface MacSystem {
 /** Asks LaunchServices, which needs no privacy permission. */
 export class LaunchServices implements MacSystem {
   #signed = new Set<string>();
-  constructor(
-    private readonly run = exec,
-    private readonly rexTeam: string | undefined = REX_TEAM,
-  ) {}
+  constructor(private readonly run = exec) {}
 
   async rexInFront(): Promise<boolean> {
-    const team = this.rexTeam;
-    if (!team) return false;
     try {
       const front = await this.run('/usr/bin/lsappinfo', ['front']);
       const serial = /^ASN:(0x[0-9a-f]+-0x[0-9a-f]+):/.exec(front.trim())?.[1];
@@ -50,9 +44,9 @@ export class LaunchServices implements MacSystem {
       const app = parseLaunch(info, serial);
       return (
         !!app?.front &&
-        app.bundle === REX_BUNDLE &&
+        app.bundle === REX.bundle &&
         app.pid > 0 &&
-        (await this.signed(app, { bundle: REX_BUNDLE, team }))
+        (await this.signed(app, REX))
       );
     } catch {
       return false;
@@ -158,6 +152,14 @@ function parseApp(entry: string, front?: string): RunningApp | undefined {
   const { bundle, ...app } = launch;
   const provider = providers.find((p) => APPS[p].bundle === bundle);
   return provider && { ...app, provider };
+}
+
+/** Brings a running app forward by its verified path, never by its name. */
+export async function bringForward(app: string, run = exec): Promise<void> {
+  await run('/usr/bin/open', ['-a', app], {
+    timeout: 5000,
+    message: 'App did not open',
+  });
 }
 
 /** Only the process already verified on the App socket can own the dot. */

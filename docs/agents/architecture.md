@@ -161,13 +161,15 @@ advance the two-second dwell. A press refreshes only the target source and
 `WindowController` checks the displayed action against the combined roster.
 
 `src/app/mac-herdr.ts` owns a separate `HerdrAppSource` and `AppFocusAuthority`.
-Only the Mac profile's Show agents opt-in and absolute App home enable reads.
+Only the Mac profile's Show agents opt-in enables reads. An empty App home means
+Herdr's own default folder, resolved by `appSocket()`.
 The packaged peer verifier supplies the PID compared with the frontmost app.
 The dot follows the App's reported selection there. Acknowledgement alone never
 moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.
 Plain requests need separate consent. The sender checks the App view that
 produced the cross-app ranking and consumes the App lease and Mac permit at
-the same write. Herdr has no reply keys or provider capabilities.
+the same write. After the acknowledgement a second lease lets macOS open the
+verified peer's app bundle (ADR 0008, 2026-12-24). Herdr has no reply keys or provider capabilities.
 
 `src/app/mac-rex.ts` owns a separate bridge and guard pipeline. The shared
 `bridge-runtime.ts` attaches a DeliveryKernel to each bridge. Mac consumes its
@@ -176,8 +178,23 @@ activation. Each write has its own Rex permit. A tile refreshes only its
 pane. Next, Previous and Attention refresh the roster. Other panes are cached
 during a tile read and cannot advance completion dwell.
 With visible checks enabled, matching pane observations must surround a
-verified foreground launch. The signing team is unset, so this check fails
-closed. A navigation request alone never moves the dot or clears Done.
+verified foreground launch: `src/mac/system.ts` holds Rex's bundle and signing
+team, and any other signature fails closed. A navigation request alone never moves the dot or clears Done.
+
+The combined port routes row three to the chat owner. A missing terminal
+source leaves the row blank. Only a **Working** Rex agent with the dot can
+show **Queue** in column 2 and **Interrupt** in column 5. Both need **Show Rex
+agents**, **Allow visible-pane checks** and **Allow Rex controls**. Claude also
+needs **Allow Claude native controls in Rex**. Both control switches default
+to off.
+
+`mac-rex-controls.ts` reads provider metadata and process evidence separately
+from navigation. Queue needs a verified chat and turn. Interrupt can also use
+a verified visible turn. Each focus check verifies the raw status, provider
+identity, chat, turn and process before the composer check. Rex must be in
+front with the same pane and one attached session. One write consumes both
+the Mac and Rex permits. Navigation has a separate list of allowed writes.
+The row clears until the next ordinary poll and rearms after 350 ms.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
@@ -218,4 +235,4 @@ Read before changing an area: `docs/adr/*`, `docs/IDENTITY.md`,
 `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` (Claude provider capabilities),
 `docs/PROFILES.md`, and for Herdr App ADR 0004/0007/0008,
 `docs/plans/HERDR-APP-PLAN.md` and `tests/live/APP-CALIBRATION.md`. E2E details
-are in `tests/e2e/README.md`. `docs/plans/REFACTOR-PLAN.md` is historical.
+are in `tests/e2e/README.md`.

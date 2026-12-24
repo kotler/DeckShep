@@ -35,6 +35,7 @@
     "doctor": "node --require tsx/cjs src/plugin/doctor-entry.ts",
     "dev": "node scripts/dev.mjs",
     "test:bundled": "node scripts/test-bundled.mjs",
+    "test:omarchy:sandbox": "node --import tsx tests/live/omarchy-desktop.cjs sandbox",
     "test:live": "node --import tsx --test tests/live/*.test.js",
     "version:check": "node scripts/version.mjs --check",
     "version:sync": "node scripts/version.mjs",
