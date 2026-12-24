@@ -1,4 +1,8 @@
-import { isReplyAction, type ReplyAction } from '../domain/chat-replies';
+import {
+  isWindowReply,
+  type RexAction,
+  type ReplyAction,
+} from '../domain/chat-replies';
 import type { TypedHostPort } from './host-frame';
 import { deliver } from './delivery';
 import { createPressGestures, type GestureKind } from './press-gesture';
@@ -37,9 +41,9 @@ const CONTROL = '#233a50';
 const DIMMED = '#38414b';
 
 /** One row three key: what it answers, and how it looks. */
-export interface ReplyKey {
+export interface ReplyKey<A = ReplyAction> {
   /** Without an action the key is dimmed and does nothing. */
-  action?: ReplyAction;
+  action?: A;
   /** The one request or turn the key belongs to. */
   key: string;
   icon: string;
@@ -47,20 +51,22 @@ export interface ReplyKey {
   tone?: 'go' | 'stop' | 'plain';
 }
 /** Answers to a desktop chat, for platforms that support them. */
-export interface ReplyPort {
+export interface ReplyPort<A = ReplyAction> {
   /** Row three for the chat with the dot, by position. `front` means that the
    * chat is on screen in the app that is in front. */
   keys(
     chat: WindowRef,
     state: WindowActivity['state'],
     front: boolean,
-  ): (ReplyKey | undefined)[];
+  ): (ReplyKey<A> | undefined)[];
   /** Sends one answer. Returns what to show when it may not have arrived. */
   press(
     chat: WindowRef,
-    action: ReplyAction,
+    action: A,
     key: string,
     beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
   ): Promise<string | undefined>;
   /** Called when the keys or a chat's status changed between readings. */
   listen(changed: () => void): void;
@@ -101,7 +107,7 @@ export interface WindowPort {
   /** A long chat title takes the app's line too: the logo names the app. */
   readonly longTitles?: boolean;
   /** Row three. Without it the row stays blank. */
-  readonly replies?: ReplyPort;
+  readonly replies?: ReplyPort<ReplyAction | RexAction>;
 }
 interface Intent {
   action: string;
@@ -650,7 +656,10 @@ export class WindowController {
     const agent = this.roster.slots.find((slot) => slot.id === id)?.agent;
     const instance = this.roster.snapshot?.instance;
     const shown =
-      this.#online && instance && agent?.surface === 'chat' && !agent.terminal
+      this.#online &&
+      instance &&
+      agent?.surface === 'chat' &&
+      (!agent.terminal || agent.terminal === 'rex')
         ? this.source.replies?.keys(
             windowRef(instance, agent.id),
             agent.state,
@@ -879,17 +888,24 @@ export class WindowController {
     if (!target || !r.snapshot?.focusable.has(selectionId(target))) return;
     const { action, verificationKey } = press;
     const { replies } = this.source;
-    if (replies && verificationKey && isReplyAction(action)) {
+    if (replies && verificationKey && isWindowReply(target.stableId, action)) {
       const { generation } = this.source;
       const said = await deliver(guards, press, target, generation, (permit) =>
-        replies.press(target, action, verificationKey, () => {
-          check();
-          guards.consume(permit, target, this.source.generation, {
-            kind: 'providerMutation',
-            method: action,
-            verificationKey,
-          });
-        }),
+        replies.press(
+          target,
+          action,
+          verificationKey,
+          () => {
+            check();
+            guards.consume(permit, target, this.source.generation, {
+              kind: 'providerMutation',
+              method: action,
+              verificationKey,
+            });
+          },
+          press,
+          check,
+        ),
       );
       if (said) this.notice(key, said);
       return;

@@ -81,6 +81,8 @@ const macPreferences = z
       .optional(),
     macShowRexAgents: bool,
     macRexVisiblePane: bool,
+    macRexControls: bool,
+    macRexClaudeControls: bool,
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
     // One plain line, because it is sent as the user's own message.

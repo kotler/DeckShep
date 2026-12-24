@@ -297,6 +297,8 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macHerdrAppHome: '',
     macShowRexAgents: false,
     macRexVisiblePane: false,
+    macRexControls: false,
+    macRexClaudeControls: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
   });

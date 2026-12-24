@@ -2,10 +2,10 @@
 
 Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
-The dot follows Rex after its code signature is verified. That has not been
-tried with a live Rex yet. Both terminals have a blank third row. Rex row three and
-the physical deck trial are pending. This replaces "Rex and Herdr App
-agents keep their own controls when they join this profile" in
+The dot follows Rex after signature verification. Rex row three is built for
+Working. Herdr row three stays blank. Rex answers, the microphone key, the live
+Rex trial and the physical deck trial are pending. This replaces "Rex and Herdr
+App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
 
 ## Decision

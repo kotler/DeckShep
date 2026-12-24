@@ -203,6 +203,20 @@
     disabled
     label="Allow visible-pane checks"
   ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macRexControls"
+    disabled
+    label="Allow Rex controls"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macRexClaudeControls"
+    disabled
+    label="Allow Claude native controls in Rex"
+  ></sdpi-checkbox>
+  <p class="note">
+    Queue and Interrupt need Show Rex agents and Allow visible-pane checks. They
+    read the pane and provider metadata. Claude needs both control switches.
+  </p>
   <p class="note">
     Show Rex agents reads titles and status. Presses can select a pane and raise
     Rex. Visible-pane checks let the dot follow Rex and may use the clipboard.

@@ -286,6 +286,7 @@ function createApplication(dependencies: Record<string, any>) {
     const controller = new MacController({
       base,
       rex: backendFactory,
+      controls: { providers, metadataFactory },
       backend: dependencies.appFocusBackend || appFocusBackend,
       desktop,
       preferences: () => ({

@@ -177,6 +177,21 @@ With visible checks enabled, matching pane observations must surround a
 verified foreground launch: `src/mac/system.ts` holds Rex's bundle and signing
 team, and any other signature fails closed. A navigation request alone never moves the dot or clears Done.
 
+The combined port routes row three to the chat owner. A missing terminal
+source leaves the row blank. Only a **Working** Rex agent with the dot can
+show **Queue** in column 2 and **Interrupt** in column 5. Both need **Show Rex
+agents**, **Allow visible-pane checks** and **Allow Rex controls**. Claude also
+needs **Allow Claude native controls in Rex**. Both control switches default
+to off.
+
+`mac-rex-controls.ts` reads provider metadata and process evidence separately
+from navigation. Queue needs a verified chat and turn. Interrupt can also use
+a verified visible turn. Each focus check verifies the raw status, provider
+identity, chat, turn and process before the composer check. Rex must be in
+front with the same pane and one attached session. One write consumes both
+the Mac and Rex permits. Navigation has a separate list of allowed writes.
+The row clears until the next ordinary poll and rearms after 350 ms.
+
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
 for the Mac profile's **Show status**. The hook entries call `src/mac/hook.ts`

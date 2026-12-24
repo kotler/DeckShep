@@ -58,6 +58,11 @@ class Bridge {
   declare backendKey: string;
   /** A combined profile can retire a reader between two native calls. */
   declare checkSource?: () => void;
+  // Run extra source checks before the native composer digest.
+  declare verifyFocus?: (
+    client: string,
+    focused: AgentSnapshot,
+  ) => Promise<void>;
   declare config: import('../domain/types').Config;
   declare activate: any;
   declare readVisible: any;
@@ -477,6 +482,7 @@ class Bridge {
       throw focusError('Visible pane is closed or ambiguous');
     const a: any = await this.agent(matches[0], terminalOnly);
     if (!a) throw focusError('Visible pane is not a supported agent');
+    if (this.verifyFocus) await this.verifyFocus(c.client_id, a);
     if (this.actionContext) {
       require('../guards/context').assertContext(this.actionContext, a);
       if (this.actionContext.verifyChat) {
