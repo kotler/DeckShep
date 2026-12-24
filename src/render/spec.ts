@@ -37,6 +37,8 @@ export const themeNames = {
   quiet: 'Quiet mark',
 } as const;
 export type ThemeStyle = keyof typeof themeNames;
+/** Every style a profile can offer; Signal is the default. */
+export type KeyStyle = 'signal' | ThemeStyle;
 export const isTheme = (style: string | undefined): style is ThemeStyle =>
   style !== undefined && Object.hasOwn(themeNames, style);
 

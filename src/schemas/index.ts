@@ -74,6 +74,7 @@ const macPreferences = z
     macShowClaudeChats: bool,
     macShowCodexChats: bool,
     macGroupByApp: bool,
+    macTheme: z.enum(['signal', 'band', 'quiet']).optional(),
     macHerdrAppHome: z
       .string()
       .max(1024)

@@ -1155,3 +1155,109 @@ test('a Herdr press requires the displayed peer and generation before accepting 
   await assert.rejects(source.snapshot(press), /App changed/);
   assert.equal(h.reads, 2);
 });
+
+/** Two chats from each app, with folders, in one of the themes. */
+async function themed(macTheme, herdr) {
+  const f = await deck({ herdr });
+  f.chats.claude[0].folder = 'engine';
+  f.chats.claude[1].folder = 'Beta';
+  f.chats.codex[0].folder = 'site';
+  f.front = 'codex';
+  await f.save({ ...both, macTheme });
+  return f;
+}
+
+test('a theme is off until chosen, and only the three known names are saved', async () => {
+  const f = await themed(undefined);
+  const signal = [0, 1, 2, 9].map(f.svg);
+  await f.save({ macTheme: 'signal' });
+  assert.deepEqual([0, 1, 2, 9].map(f.svg), signal);
+  assert.match(
+    f.panel({ kind: 'preferences', preferences: { macTheme: 'neon' } }).message,
+    /not saved/,
+  );
+  await f.save({ macTheme: 'band' });
+  assert.match(f.svg(0), /state-band/);
+  await f.save({ macTheme: 'quiet' });
+  assert.match(f.svg(0), /agent-watermark/);
+  await f.save({ macTheme: 'signal' });
+  assert.deepEqual([0, 1, 2, 9].map(f.svg), signal);
+});
+
+test('Status band names the app and the folder, unless the folder is the title', async () => {
+  const f = await themed('band');
+  f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
+  await f.settle();
+  assert.deepEqual(f.text(0), ['Desktop', 'Alpha', 'engine', 'Working']);
+  assert.deepEqual(f.text(1).slice(0, 3), ['Desktop', 'Gamma', 'site']);
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.text(2).slice(0, 2), ['Desktop', 'Beta']);
+  assert.ok(!f.text(2).slice(2).includes('Beta'));
+  await f.save({ macGroupByApp: true });
+  assert.doesNotMatch(f.svg(0), /engine|Desktop/);
+});
+
+for (const macTheme of ['band', 'quiet']) {
+  test(`${macTheme}: a working chat keeps still, and Signal still pulses`, async () => {
+    const f = await themed(macTheme);
+    f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
+    await f.settle();
+    const frames = async () => {
+      const seen = new Set();
+      for (let n = 0; n < 6; n++) {
+        f.h.tick(250);
+        await f.settle();
+        seen.add(f.svg(0));
+      }
+      return seen.size;
+    };
+    assert.equal(await frames(), 1);
+    await f.save({ macTheme: 'signal' });
+    assert.ok((await frames()) > 1);
+  });
+
+  test(`${macTheme}: Herdr keys say Deck only, and a refused press says why`, async () => {
+    const herdr = terminalFixture(),
+      f = await themed(macTheme, herdr);
+    await f.save(showHerdr);
+    const herdrKey = [0, 1, 2, 3, 4].find((k) => f.text(k).includes('Delta'));
+    assert.ok(f.text(herdrKey).includes('Deck only'));
+    assert.ok(f.text(herdrKey).includes('Herdr'));
+    await f.press(herdrKey);
+    assert.deepEqual(f.text(herdrKey), ['Focus', 'off']);
+    assert.deepEqual(herdr.writes, []);
+    await f.save(allowHerdr);
+    assert.ok(!f.text(herdrKey).includes('Deck only'));
+  });
+
+  test(`${macTheme}: Attention names its target, or a place when names look alike`, async () => {
+    const f = await themed(macTheme);
+    f.reports.claude = [
+      { chat: 'local_b', activity: { state: 'approval', attentionId: 'b' } },
+    ];
+    await f.settle();
+    assert.deepEqual(f.text(9), ['Go to', 'Beta', 'Waiting', '1 total']);
+    const long = 'Rewrite the release notes for ';
+    f.chats.claude[0].label = long + 'Monday';
+    f.chats.claude[1].label = long + 'Friday';
+    await f.settle();
+    assert.equal(f.text(9)[1], 'Other agent');
+    await f.save({ macGroupByApp: true });
+    assert.equal(f.text(9)[1], 'Other group');
+    await f.save({ macGroupByApp: false });
+    await f.press(9);
+    assert.deepEqual(f.opened, ['claude://code/continue?session=local_b']);
+    assert.deepEqual(f.text(9), ['Waiting', 'In focus']);
+  });
+
+  test(`${macTheme}: a press refuses when the folder on the key has changed`, async () => {
+    const f = await themed(macTheme);
+    f.h.tick(400);
+    f.emit('keyDown', 0);
+    f.chats.claude[0].folder = 'other';
+    await f.h.controller('mac').keyUp('mac:0,0');
+    assert.deepEqual(f.opened, []);
+    await f.press(0);
+    assert.deepEqual(f.opened, ['claude://code/continue?session=local_a']);
+  });
+}

@@ -60,9 +60,9 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   the encoded image by spec. A tick that changes nothing builds and sends
   nothing. `src/render/signal.ts` draws the default style. `src/render/themes.ts`
   draws the two themes of ADR 0011, **Status band** (`band`) and **Quiet mark**
-  (`quiet`). No profile offers them yet. They ignore `pulse`, and Herdr App faces
-  keep Signal because the themes have no place for **Deck only**. A controller that
-  sets `app`, `project` or `attention` must put them in the press stamp too.
+  (`quiet`). Only the Mac profile offers them, as `macTheme`. They ignore `pulse`,
+  and the Herdr App profile's faces keep Signal. A controller that sets `app`,
+  `project` or `attention` must put them in the press stamp too.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).
 

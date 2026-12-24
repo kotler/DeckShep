@@ -5,6 +5,18 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: a **Theme** setting with **Status band** and **Quiet mark** beside
+  today's look, **Signal**, which stays the default. Status band names the app and
+  folder on each key. In both, **Attention** names the agent it goes to and keys do
+  not pulse. See [Profiles](docs/PROFILES.md#choose-a-theme).
+
+### Changed
+
+- Once a **Theme** is saved, beta 5 cannot read the saved settings. After a downgrade
+  it uses its defaults with consent off.
+
 ## [1.5.0-beta.5] — 2026-12-23
 
 ### Added

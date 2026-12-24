@@ -10,6 +10,7 @@ import {
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   WindowRoster,
+  appOf,
   windowControls,
   windowRef,
   selectionId,
@@ -24,7 +25,14 @@ import { textWidth } from '../render/metrics';
 import { titleLines } from '../render/title';
 import { createFrameCache } from '../render/frame';
 import { CompletionDisplay } from '../render/completion';
-import { attentionFaces, statusColors, type KeySpec } from '../render/spec';
+import {
+  attentionFaces,
+  isTheme,
+  statusColors,
+  type KeySpec,
+  type KeyStyle,
+} from '../render/spec';
+import { fitLine } from '../render/fit';
 const { svg, pulse } = require('../render/visuals');
 const { controlAccent } = require('../render/signal');
 
@@ -218,6 +226,7 @@ export class WindowController {
     private readonly host: TypedHostPort,
     private readonly now = () => performance.now(),
     private readonly animated = () => true,
+    private readonly style: () => KeyStyle = () => 'signal',
   ) {
     source.listen?.((next) => {
       if (!this.visible) return;
@@ -504,7 +513,8 @@ export class WindowController {
       longTitle: !!title && title[1] !== appName(agent),
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
-      pulse: this.pulse(group ? group.app : agent.id, agent),
+      pulse: this.themed ? 0 : this.pulse(group ? group.app : agent.id, agent),
+      ...(this.themed && !group ? this.place(agent) : {}),
       badge: (
         group
           ? group.selected ||
@@ -518,6 +528,36 @@ export class WindowController {
     return group
       ? { action: 'app:' + group.app, face }
       : { action: 'tile', agent, face };
+  }
+  private get themed(): boolean {
+    return isTheme(this.style());
+  }
+  /** A themed key's own lines: the app, and the folder unless it is the title. */
+  private place(agent: WindowAgent): Pick<KeySpec, 'app' | 'project'> {
+    const { folder = '', terminal } = agent;
+    return {
+      app: terminal ? appNames[terminal] : 'Desktop',
+      project: folder === this.name(agent) ? '' : folder,
+    };
+  }
+  private name(agent: WindowAgent): string {
+    return agent.surface === 'app'
+      ? agent.nickname || appName(agent)
+      : this.roster.caption(agent.id) || appName(agent);
+  }
+  /** Where Attention goes: a name no other key could be read as, or a place. */
+  private destination(agent: WindowAgent): string {
+    const r = this.roster;
+    const short = (a: WindowAgent) =>
+      fitLine(keyCaption(this.name(a), 20, true), 26, 120, true).text;
+    const name = short(agent);
+    const others = r.slots.flatMap((slot) =>
+      slot.agent && slot.id !== agent.id ? short(slot.agent) : [],
+    );
+    if (!others.includes(name)) return name;
+    if (r.grouped && r.open !== appOf(agent)) return 'Other group';
+    const page = Math.floor(r.row.findIndex(({ id }) => id === agent.id) / 5);
+    return page >= 0 && page !== r.page ? `Page ${page + 1}` : 'Other agent';
   }
   /** The chat's title over up to two lines, told apart from the other chats. */
   private chatLines(agent: WindowAgent): string[] {
@@ -629,6 +669,15 @@ export class WindowController {
               here ? 'In focus' : count(candidate.count, 'agent'),
             ],
             accent,
+            ...(this.themed && !here
+              ? {
+                  attention: {
+                    to: this.destination(agent),
+                    kind,
+                    total: candidate.count,
+                  },
+                }
+              : {}),
           },
           context: [kind, agent.attentionId],
         };
@@ -691,6 +740,10 @@ export class WindowController {
         ? [this.#active, agent.attentionId]
         : null,
       action === 'tile' ? face.lines : null,
+      // A theme shows these too, so a press on an older face must refuse.
+      face.app,
+      face.project,
+      face.attention?.to,
     ]);
     const now = this.now();
     const dim = face.dim ?? false;
@@ -702,7 +755,7 @@ export class WindowController {
       pulse: 0,
       badge: '',
       agent: isAgent,
-      style: 'signal',
+      style: this.style(),
       textOnly: false,
       accent: controlAccent(face.lines ? action : 'none', color),
       ...face,
@@ -714,6 +767,16 @@ export class WindowController {
     if (key.feedback && key.feedback.until > now) {
       spec.lines = key.feedback.text.split(' ');
       spec.longTitle = false;
+      // A theme's agent key has no free lines, so the message takes the key.
+      if (this.themed)
+        Object.assign(spec, {
+          agent: false,
+          icon: 'blank',
+          accent: attentionFaces.waiting.accent,
+          attention: undefined,
+          dim: false,
+          hold: false,
+        });
     }
     return {
       action,

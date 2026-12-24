@@ -130,6 +130,20 @@ How it behaves:
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
   **Allow controls** is off.
 
+### Choose a theme
+
+**Theme** in the Mac key settings changes how every Mac key looks. It changes no
+press. **Signal** is the default.
+
+- **Status band** puts the state in a colored band at the bottom. Above it are the
+  logo and app (**Desktop** or **Herdr**), the title, and the folder. The folder is
+  left out when it is the title or when the title needs two lines.
+- **Quiet mark** fills the key with the state's color over a fainter logo.
+- In both, **Attention** names the agent it goes to. If that name looks like another
+  one, it says **Other group**, the page or **Other agent** instead.
+- Both say **Approval** where Signal says **Approve** on an agent key, and neither
+  pulses.
+
 ### Show Herdr App agents on Mac
 
 In the Mac key settings, enter the absolute **App home** for your local Herdr

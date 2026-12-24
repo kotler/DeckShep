@@ -179,6 +179,7 @@ export class MacHerdr implements TerminalSource {
           // A rename invalidates a displayed destination, not a seen reply.
           pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
           project: pane.name || pane.folderName || destinationName(pane),
+          folder: pane.folderName,
           members: [id],
           requestDisabled,
         };

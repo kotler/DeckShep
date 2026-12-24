@@ -51,6 +51,8 @@ export type WindowAgent = WindowActivity & {
   requestDisabled?: boolean;
   pressStamp?: string;
   project: string;
+  /** The name of the agent's folder, when it is known apart from the title. */
+  folder?: string;
   nickname?: string;
   surface?: 'app' | 'chat';
 };

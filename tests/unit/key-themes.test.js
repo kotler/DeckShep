@@ -45,6 +45,9 @@ const faces = (style) => [
   ...['codex', 'claude-code', 'blank'].flatMap((icon) =>
     Object.keys(LIVE).map((state) => agent(style, state, { icon })),
   ),
+  ...Object.keys(LIVE).map((state) =>
+    agent(style, state, { app: 'Herdr', modeCaption: 'Deck only' }),
+  ),
   ...Object.keys(EMPTY).map((state) => slot(style, state)),
   ...['waiting', 'error', 'done'].map((kind) => attention(style, kind)),
   ...['#389ed7', '#28ad82', '#d34263', '#d19c30'].map((accent) =>
@@ -208,6 +211,23 @@ for (const style of THEMES) {
     assert.equal(image, svg({ ...spec, style: 'signal' }));
   });
 }
+
+test('themes say Deck only in full, clear of the dot', () => {
+  const extra = { app: 'Herdr', modeCaption: 'Deck only' };
+  // Band has one line for it, which the project otherwise takes.
+  assert.deepEqual(texts(agent('band', 'working', extra)), [
+    'Herdr',
+    'Build',
+    'Deck only',
+    'Working',
+  ]);
+  assert.deepEqual(texts(agent('quiet', 'working', extra)), [
+    'Build',
+    'Rex',
+    'Deck only',
+    'Working',
+  ]);
+});
 
 test('band: shows the app and the project, whole beside the dot', () => {
   for (const app of ['Rex', 'Herdr', 'Desktop'])

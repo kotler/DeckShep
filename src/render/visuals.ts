@@ -101,7 +101,7 @@ function svg({
     busyFrame === undefined
       ? ''
       : `<g id="busy-ring" transform="rotate(${busyFrame * 90} 123 19)" fill="none" stroke="white" stroke-width="3"><circle cx="123" cy="19" r="10" opacity=".3"/><path d="M123 9a10 10 0 0 1 10 10" stroke-linecap="round"/></g>`;
-  // The App's faces carry a mode caption that the themes have no place for.
+  // The Herdr App profile offers no themes, whatever style its config names.
   if (isTheme(style) && !appNavigation)
     return themeSvg(
       {
@@ -115,6 +115,7 @@ function svg({
         dim,
         hold,
         longTitle,
+        modeCaption,
         app,
         project,
         attention,

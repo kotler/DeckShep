@@ -28,8 +28,9 @@ when you choose removal or **Restore your original status line**.
 
 The Mac profile reads local records of the Claude and ChatGPT desktop apps only after
 you turn on **Show chats** for that app. It uses each chat's ID, title, folder, times,
-origin, archived flag and which chat is on screen. Titles appear on your keys, and
-none of these records is copied to disk. **Show status** stores session and chat IDs,
+origin, archived flag and which chat is on screen. Titles and
+folder names appear on your keys, and none of these records is copied to disk.
+**Show status** stores session and chat IDs,
 process identity, the reported state and hashed tool identifiers in the private plugin
 folder. It also turns on **Allow controls**, which you can turn off on its own and
 which adds a second hook that passes each prompt, tool call and request of that app to

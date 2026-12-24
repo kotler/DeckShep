@@ -85,6 +85,7 @@ export class MacController {
       },
       clock,
       () => preferences().animationEnabled,
+      () => preferences().macTheme,
     );
   }
   attach(context: string, payload: Attached): void {

@@ -187,7 +187,7 @@ function emptyFace(lines: string[], state: AgentFaceState): Face {
 }
 /** Agent keys keep the state's word and shape in one place in both themes. */
 function agentFace(spec: ThemeInput, marks: Marks): Face {
-  const { lines, style, longTitle, app, project } = spec;
+  const { lines, style, longTitle, modeCaption, app, project } = spec;
   const state = spec.state ?? 'unknown';
   const colors = palette[state];
   const [name, second, status] = lines;
@@ -213,6 +213,13 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
               width: 120,
               color: WHITE,
             })) +
+        text(modeCaption, {
+          x: 12,
+          y: 22,
+          size: MIN_TEXT,
+          width: 94,
+          color: WHITE,
+        }) +
         stateGlyph(state, 12, 104, WHITE, colors.surface) +
         text(word, {
           x: 40,
@@ -242,7 +249,8 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
         ? text(name, { ...title, x: 13, y: 57 }) +
           text(second, { ...title, x: 13, y: 82 })
         : text(name, { ...title, x: 13, y: 60, size: 26, width: 120 }) +
-          text(project ?? second, {
+          // That a press moves no focus matters more than the project.
+          text(modeCaption ?? project ?? second, {
             x: 13,
             y: 85,
             size: MIN_TEXT,

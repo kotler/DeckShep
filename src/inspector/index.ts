@@ -54,6 +54,7 @@ const booleans: string[] = [
     { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
   ],
   macTexts: string[] = ['macQueueMessage', 'macHerdrAppHome'],
+  macChoices: string[] = ['macTheme'],
   promptNames: string[] = ['review', 'tests', 'continue'];
 for (const action of [
   'collapse',
@@ -171,7 +172,7 @@ function fillMac(status: any) {
     byId(id + 'Preview').textContent = 'Preview turning ' + change;
     byId(id + 'Apply').textContent = 'Turn ' + change;
   }
-  for (const key of macTexts) {
+  for (const key of [...macTexts, ...macChoices]) {
     byId(key).disabled = status.setupBusy;
     if (document.activeElement !== byId(key))
       byId(key).value = shared[key] || '';
@@ -302,6 +303,7 @@ for (const key of [
   ...promptNames,
   ...connectionFields,
   ...macTexts,
+  ...macChoices,
 ])
   byId(key).addEventListener(
     booleans.includes(key) && byId(key).tagName === 'SDPI-CHECKBOX'
