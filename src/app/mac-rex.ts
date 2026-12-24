@@ -14,7 +14,6 @@ import {
   type WindowRef,
 } from '../domain/window-roster';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
-import type { InterruptObstacle } from '../agents/claude/interrupt-cue';
 import { sessionFocus } from '../terminals/rex/display-focus';
 import { attachBridge } from './bridge-runtime';
 import type { MacPanelPreferences } from './mac-inspector';
@@ -170,11 +169,14 @@ export class MacRex implements TerminalSource {
         if (!request.writes) throw Error('No Rex input');
       } catch (error) {
         if (request.writes) return 'Check Rex';
-        const { obstacle } = error as { obstacle?: InterruptObstacle };
+        this.dependencies.refused?.(error);
+        const { obstacle } = error as { obstacle?: string };
         if (obstacle)
-          return obstacle === 'unknown-footer' || obstacle === 'no-activity'
-            ? 'Check Claude'
-            : 'Check input box';
+          return obstacle === 'composer-text' || obstacle === 'no-composer'
+            ? 'Check input box'
+            : pane.app === 'codex'
+              ? 'Check Codex'
+              : 'Check Claude';
         throw error;
       } finally {
         bridge.verifyFocus = undefined;

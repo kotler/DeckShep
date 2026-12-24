@@ -4,6 +4,7 @@ import type { AgentSnapshot } from '../domain/types';
 import {
   cycleCodexSetting,
   hasInterruptHint,
+  interruptObstacle,
   streamingSurface,
   outputAdvanced,
   readCodexSettings,
@@ -254,7 +255,10 @@ export async function performRexKeyboard(
           if (hasInterruptHint(view)) view = await read();
           if (!hasInterruptHint(view)) {
             const before = streamingSurface(view);
-            if (!before) throw Error('No Esc hint in Codex');
+            if (!before)
+              throw Object.assign(Error('No Esc hint in Codex'), {
+                obstacle: interruptObstacle(view),
+              });
             // The CLI flushes chunks in bursts. A stationary sample is
             // inconclusive; an altered composer, footer or turn is a refusal.
             for (let sample = 0; sample < 4; sample++) {
@@ -263,12 +267,21 @@ export async function performRexKeyboard(
               if (hasInterruptHint(next)) break;
               const after = streamingSurface(next);
               if (!after || after.footer !== before.footer)
-                throw Error('Check composer; Codex prompt or footer changed');
+                throw Object.assign(
+                  Error('Check composer; Codex prompt or footer changed'),
+                  { obstacle: after ? 'moved' : interruptObstacle(next) },
+                );
               if (outputAdvanced(before, after)) break;
               if (before.output !== after.output)
-                throw Error('View redrawn; Codex reply overlap was lost');
+                throw Object.assign(
+                  Error('View redrawn; Codex reply overlap was lost'),
+                  { obstacle: 'moved' },
+                );
               if (sample === 3)
-                throw Error('Output paused; Codex reply stayed unchanged');
+                throw Object.assign(
+                  Error('Output paused; Codex reply stayed unchanged'),
+                  { obstacle: 'no-activity' },
+                );
             }
           }
           break;

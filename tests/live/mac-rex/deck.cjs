@@ -6,7 +6,10 @@ const { MacController } = require('../../../src/app/mac-controller');
 const { macPreferences } = require('../../../src/app/experimental-preferences');
 const { MacSource } = require('../../../src/mac/source');
 const { Bridge } = require('../../../src/app/session');
-const { sameNavigationTarget } = require('../../../src/domain/navigation');
+const {
+  sameNavigationTarget,
+  settledTitle,
+} = require('../../../src/domain/navigation');
 const { CodexProvider } = require('../../../src/agents/codex/provider');
 const { ClaudeProvider } = require('../../../src/agents/claude/provider');
 const {
@@ -24,6 +27,7 @@ const obstacles = {
   'composer-text': 'the message box is not empty',
   'unknown-footer': 'an unknown row under the message box',
   'no-activity': 'no spinner or interrupt hint',
+  moved: 'the reply was redrawn during the check',
 };
 
 function connect(config, wire, provider, log) {
@@ -73,7 +77,12 @@ function connect(config, wire, provider, log) {
     if (p && !p.writes) {
       // Fixed words for a key that changed under a press. Never the values.
       if (old.state !== fresh.state) p.change ??= 'the agent status changed';
-      else if (old.chatName !== fresh.chatName)
+      // Row three ignores titles. Codex's spinner alone is not a rename.
+      else if (
+        p.kind === 'Navigation' &&
+        settledTitle(old.app, old.chatName) !==
+          settledTitle(fresh.app, fresh.chatName)
+      )
         p.change ??= 'the chat title changed';
       if (
         old.pid !== fresh.pid ||
@@ -88,8 +97,16 @@ function connect(config, wire, provider, log) {
   };
   const displayed = bridge.displayedAgent.bind(bridge);
   bridge.displayedAgent = async (fresh) => {
+    const shown = provider.selected;
     provider.selected = undefined;
-    const agent = await displayed(fresh);
+    const control = [11, 14].includes(log.current()?.key);
+    const agent = await displayed(fresh).catch((error) => {
+      if (control && /No selected agent/.test(error?.message))
+        log.note('The Rex pane now showing is not a known agent');
+      throw error;
+    });
+    if (control && shown && !sameNavigationTarget(shown, agent))
+      log.note('Another Rex pane is showing');
     if (fresh === 'confirm' || bridge.lastClient.session_ids?.length > 1)
       provider.selected = agent;
     return agent;
@@ -179,6 +196,16 @@ function deck(mac, log, { now, stopped, connector }) {
         reader.refresh = (agents, force) =>
           three.metadata(agents, () => refresh(agents, force));
         return reader;
+      },
+      refused(error) {
+        const reason = obstacles[error?.obstacle];
+        if (reason)
+          log.note(
+            (provider.selected?.app === 'claude-code' ? 'Claude' : 'Codex') +
+              ' screen not recognised: ' +
+              reason,
+          );
+        log.observe(error);
       },
     },
     backend: wire.refuse,

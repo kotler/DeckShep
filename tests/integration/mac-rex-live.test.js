@@ -1168,11 +1168,15 @@ function moving(f, name, cost) {
       name === 'codex'
         ? [
             ...output,
-            '• Working (' + seconds + 's • esc to interrupt)',
+            ...(f.footer
+              ? []
+              : ['• Working (' + seconds + 's • esc to interrupt)']),
             '',
             '› ' + f.draft,
             '',
-            '  ' + (f.chat ?? uuid(3)) + ' · gpt-6.3-astra high · ' + frame,
+            ...(f.footer ?? [
+              '  ' + (f.chat ?? uuid(3)) + ' · gpt-6.3-astra high · ' + frame,
+            ]),
           ]
         : [
             ...output,
@@ -1458,6 +1462,98 @@ test('an animated Codex title keeps its key, and a rename still refuses it', asy
     );
     assert.equal(f.writes.length, rename ? 0 : 3);
     await f.finish();
+  }
+});
+
+// Codex 0.180 without a session ID, as captured in the third live trial.
+const streaming = [
+  '  GPT-6.3 Astra medium · ~/deckshep-rex-trial · Secret title',
+  '  ← for agents · esc to interrupt' +
+    ' '.repeat(40) +
+    '⚠ 1 warning · f2 to view',
+];
+async function unbound(t, cost, other) {
+  const f = moving(await fake(t, 'codex', 'none'), 'codex', cost);
+  Object.assign(f, { draft: '', footer: streaming });
+  if (other) f.panes.push({ ...f.pane, block: other, pid: pid + 9 });
+  f.attached.push('session:' + uuid(8));
+  await live(f);
+  await f.until((s) => s.keys[14].lines[0] === 'Interrupt');
+  return f;
+}
+
+test('Codex Interrupt is sent without a session ID while a reply streams', async (t) => {
+  for (const cost of [measured, slow]) {
+    const f = await unbound(t, cost);
+    f.name = 'Secret two';
+    const { text } = await f.press(14);
+    t.diagnostic(text.split('\n').slice(1, 3).join(' '));
+    assert.match(text, /Interrupt — sent/, text);
+    assert.deepEqual(f.writes, [[f.binary, ...flags, ...send('escape')]]);
+    assert.ok(Number(/To last write (\d+) ms/.exec(text)[1]) < 2000, text);
+    await f.finish();
+  }
+});
+
+test('an unbound Codex Interrupt names the check that refused it', async (t) => {
+  const cases = [
+    [
+      (f) => (f.draft = 'secret draft'),
+      /the message box is not empty/,
+      'Check input box',
+    ],
+    [
+      (f) => (f.footer = [streaming[0], '  esc to stop the secret']),
+      /an unknown row under the message box/,
+      'Check Codex',
+    ],
+    [
+      (f) => {
+        f.footer = [streaming[0], '  ← for agents · ? for shortcuts'];
+        f.repaint = true;
+        const { screen } = f;
+        f.screen = () => {
+          const view = screen();
+          return {
+            ...view,
+            text: view.text.replaceAll('line', 'line ' + f.calls.length),
+          };
+        };
+      },
+      /the reply was redrawn during the check/,
+      'Check Codex',
+    ],
+    [(f) => (f.pane.pid += 1), /Agent changed/, 'Press again'],
+    [(f) => (f.pane.state = 'done'), /Agent no longer working/, 'Press again'],
+    [
+      (f) => {
+        const other = { ...f.pane, block: 'block:' + uuid(7), pid: pid + 9 };
+        f.panes.push(other);
+        f.shown = other.block;
+      },
+      /The Rex pane now showing is not a known agent/,
+      'Press again',
+    ],
+  ];
+  const other = 'block:' + uuid(7);
+  cases.push([
+    (f) => (f.shown = other),
+    /Another Rex pane is showing/,
+    'Press again',
+    other,
+  ]);
+  for (const [change, reason, label, known] of cases) {
+    const f = await unbound(t, measured, known);
+    f.name = 'Secret two';
+    change(f);
+    const { text } = await f.press(14);
+    assert.match(text, /Interrupt — refused/, text);
+    assert.match(text, reason, text);
+    assert.doesNotMatch(text, /title/, text);
+    assert.deepEqual(f.writes, []);
+    assert.equal((await f.send('state')).keys[14].lines.join(' '), label, text);
+    f.stop.abort();
+    await f.ended;
   }
 });
 

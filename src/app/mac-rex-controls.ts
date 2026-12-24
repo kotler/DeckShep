@@ -21,6 +21,8 @@ export interface ControlDependencies {
   metadataFactory(bridge: Bridge): {
     refresh(agents: AgentSnapshot[], force: boolean): Promise<AgentSnapshot[]>;
   };
+  /** The live trial page names the check that refused a press. */
+  refused?(error: unknown): void;
 }
 
 const headings = { queue: 'Queue', interrupt: 'Interrupt' };

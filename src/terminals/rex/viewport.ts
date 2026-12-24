@@ -94,8 +94,14 @@ export async function stableViewport(
     throw Error('Rex viewport unavailable');
   if (atomicComposer) {
     const snapshot = decodeSnapshot(before.content);
-    if (!snapshot)
-      throw Error('Check cursor; Codex native frame could not be verified');
+    if (!snapshot) {
+      // The cursor starts in column three and moves right with a draft.
+      const column = Number(/;(\d+)H$/.exec(before.content)?.[1]);
+      throw Object.assign(
+        Error('Check cursor; Codex native frame could not be verified'),
+        { obstacle: column > 3 ? 'composer-text' : 'no-composer' },
+      );
+    }
     return snapshot;
   }
   const cursor = /\x1b\[(\d+);(\d+)H$/.exec(before.content);

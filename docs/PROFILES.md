@@ -169,7 +169,12 @@ at least one attached session.
 - **Queue** in column 2 sends the text already typed in Rex. The second line
   says **Typed in Rex**. Queue needs a verified chat and turn.
 - **Interrupt** in column 5 sends Escape. It can also work without hooks when
-  DeckShep verifies the running turn on screen.
+  DeckShep verifies the running turn on screen. That needs an empty message
+  box, and a Codex status line that is off or starts with the model.
+
+**Check input box** means DeckShep found a draft or no message box. **Check
+Codex** or **Check Claude** means it could not verify a running reply. None of
+these sends anything.
 
 Dimmed keys explain why a control is unavailable and do nothing. All other
 positions and states are blank, including background terminals alone.

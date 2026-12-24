@@ -32,6 +32,14 @@ register(
   'Only background terminals remain',
 );
 register('Claude screen not recognised', 'Check Claude activity');
+register(
+  'Message box not recognised',
+  'Native composer not visible',
+  'Native composer is ambiguous',
+  'Composer cursor unavailable',
+);
+register('Not a plain message', 'Steer/Queue requires plain message text');
+register('Pane not ready for a key', 'Check focused pane');
 register('Visible-pane checks off', 'Enable pane checks');
 register(
   'Agent changed',
@@ -55,12 +63,27 @@ register(
   'Codex identity changed; reselect',
   'Run metadata changed; press again',
   'Focus or process changed',
+  'Pane changed',
+  'Chat identity changed',
+  'Chat turn changed',
+  'Chat changed while reading',
+  'Rex changed',
+  'Rex session changed',
+  'Rex control changed',
 );
 register(
   'Provider record missing',
   'No footer ID',
   'Codex hook proof unavailable',
   'Chat metadata loading; try again',
+  'Chat not loaded',
+  'Current chat is not loaded in this daemon',
+  'Current chat is unavailable or busy',
+  'CLI daemon connection unavailable or ambiguous',
+  'Loaded metadata unavailable',
+  'Latest-turn metadata unavailable',
+  'Session footer unavailable; check Rex',
+  'Session-ID footer position not verified',
 );
 register(
   'Key too new or changed',
