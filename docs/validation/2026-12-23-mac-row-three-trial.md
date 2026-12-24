@@ -2,10 +2,10 @@
 
 The owner tried the keys proposed in
 [ADR 0010](../adr/0010-mac-row-three-controls.md) with the
-[trial script](../../tests/poc/mac-row-three/README.md), on macOS 27.3 with
+trial script that is not kept in the repository, on macOS 27.3 with
 signed-in Claude 19.56994.1 and ChatGPT 26.1218.51550. The keys ran on the live deck
-in a browser. **Row three on a physical Stream Deck was not tested**, and none of
-these keys are in the plugin.
+in a browser, before any of them were in the plugin. The keys that were then built are
+under [Physical deck](#physical-deck).
 
 The owner reported what the apps and keys showed. The trial recorded control
 names, outcomes and times. Most results come from a single run.
@@ -78,7 +78,6 @@ early. Installed hooks use Stream Deck's own Node 20, which was not timed.
 
 ## Not covered
 
-- Row three on a physical Stream Deck.
 - **Approve**, **Deny**, **Deny and stop** or an option pressed for ChatGPT.
 - Several requests at once, plan approvals, and questions with other shapes.
 - Holds longer than 30 seconds in Claude.
@@ -90,3 +89,21 @@ early. Installed hooks use Stream Deck's own Node 20, which was not timed.
 
 The trial hooks were turned off the same day. Both hook files were restored byte
 for byte.
+
+## Physical deck
+
+Later that day, the owner tried the finished keys on an MK.2 with the plugin built from
+this change and its Swift hook. Each result is from one run.
+
+| Key                       | Claude                                         | ChatGPT                                           |
+| ------------------------- | ---------------------------------------------- | ------------------------------------------------- |
+| **Approve**               | Passed: the command ran                        | Blank. Answer in the app.                         |
+| **Deny**                  | Passed: the command did not run                | Blank. Answer in the app.                         |
+| **Deny and stop**         | Passed on the live deck in a browser, not here | Blank. Answer in the app.                         |
+| **Option 1–4**            | Passed                                         | Blank. **Asking** cleared after the app's answer. |
+| **Queue**                 | Passed                                         | Passed                                            |
+| **Stop next step**        | Passed                                         | Passed                                            |
+
+Claude's **Allow controls** was turned on by itself. ChatGPT's came on with **Show
+status**. Turning controls off removed only their own hooks from both files. A Codex CLI
+chat that was already open kept listing them in `/hooks`.

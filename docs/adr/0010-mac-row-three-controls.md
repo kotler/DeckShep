@@ -1,9 +1,8 @@
 # 0010 — Row three controls for desktop chats, through hooks only
 
-Status: proposed, 2026-12-23. The [trial](../validation/2026-12-23-mac-row-three-trial.md)
-is done. Everything except the microphone key is built with option 1 of the
-[open decision](#open-decision), which the owner still has to confirm. No key has been
-tried on a physical deck. If accepted, it replaces "Navigation only" in
+Status: accepted, 2026-12-23, except the microphone key, which is not built. The keys
+were [tried](../validation/2026-12-23-mac-row-three-trial.md) in a browser first, then
+built and tried on a physical Stream Deck. This replaces "Navigation only" in
 [ADR 0009](0009-mac-profile.md); the rest of that record stands. The evidence is in
 the [controls plan](../plans/MAC-CONTROLS-PLAN.md).
 
@@ -24,9 +23,9 @@ Accessibility permission.
 
 **Codex and Claude share one layout**, as the owner asked on 2026-12-23. In the
 same state, a position does the same thing in both apps, even when DeckShep
-reaches it differently. A position never gets a second meaning for one app. If a
-control passes the trial in only one app, it does not ship until the owner decides
-whether to leave it blank in the other.
+reaches it differently. A position never gets a second meaning for one app. A
+control that works in only one app is blank in the other, as
+[approvals and questions](#approvals-and-questions-in-codex) are for Codex.
 
 ### Keys by state
 
@@ -45,9 +44,9 @@ works, so a late press meant for **Queue** can become **Deny** but never
 
 | Rex control                     | Mac profile, both apps | Claude                                                                                                  | Codex                                                                                                                                      |
 | ------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Confirm, Esc on an approval     | **Approve**, **Deny**  | `PermissionRequest` allows or denies one request                                                        | The same                                                                                                                                   |
-| Interrupt on an approval        | **Deny and stop**      | The denial's `interrupt` field                                                                          | A denial that asks Codex to stop, then **Stop next step** for the rest of the turn. Its `interrupt` field fails closed, so it is not used. |
-| Up, Down, Confirm on a question | **Option 1–4**         | `answers` for `AskUserQuestion`                                                                         | No documented answer. Holding `PreToolUse` hides the question, so this failed the trial.                                                   |
+| Confirm, Esc on an approval     | **Approve**, **Deny**  | `PermissionRequest` allows or denies one request | Blank. The request is hidden while a hook holds it. |
+| Interrupt on an approval        | **Deny and stop**      | The denial's `interrupt` field | Blank, for the same reason |
+| Up, Down, Confirm on a question | **Option 1–4**         | `answers` for `AskUserQuestion`                                                                         | No documented answer. Blank, and the chat's key says **Asking**.                                                   |
 | Queue                           | **Queue**              | A `Stop` hook continues the turn with a message                                                         | The same, documented as a new user prompt                                                                                                  |
 | Interrupt                       | **Stop next step**     | `PreToolUse` refuses the next tool and says why                                                         | The same                                                                                                                                   |
 | Steer                           | Left out               | Hooks add context, not a user message. Claude may treat instructions sent that way as prompt injection. | The same limit                                                                                                                             |
@@ -66,8 +65,7 @@ works, so a late press meant for **Queue** can become **Deny** but never
 - **Stop next step** says what it does. The current tool and any text being written
   still finish, and Codex tools that skip hooks, such as web search, are not
   stopped. The request ends with the turn.
-- **Deny and stop** can leave Codex writing a short closing reply, where Claude
-  stops at once. The key means the same in both.
+
 
 ### The microphone key
 
@@ -134,8 +132,7 @@ A control that fails in one app stays grey there, unless the owner decides other
    shows the request, its chat has the dot and the app is in front. The app must
    show the full request itself, because a key has 15 characters.
 2. **A person must be the reviewer.** Codex runs `PermissionRequest`
-   for requests it reviews automatically too. DeckShep holds a Codex request only
-   when the session record says `user`. A missing or unreadable value means no.
+   for requests it reviews automatically too. DeckShep holds no Codex request at all.
 3. **One press, one request.** A press is bound to the request on the key, armed
    after 350 ms, used once and never retried. An answer in the app, a new request
    or the end of the turn cancels it. A chat holds one request at a time, and any
@@ -200,8 +197,7 @@ Node once more before every tool call.
 
 ## Trial
 
-Each control was judged on its own in both apps, in a browser and not on a physical
-deck. The [trial record](../validation/2026-12-23-mac-row-three-trial.md) has the
+Before anything was built, each control was judged on its own in both apps, in a browser. The [trial record](../validation/2026-12-23-mac-row-three-trial.md) has the
 details.
 
 | Control                   | Ships only if                                                                                                                        | Claude                              | Codex                                    |
@@ -214,15 +210,14 @@ details.
 | Stop next step            | The next tool is refused and the agent stops instead of trying another way                                                           | Passed, status stuck on **Working** | Passed                                   |
 | All                       | With Stream Deck closed, no prompt or tool is noticeably slower                                                                      | 55 ms per event                     | 55 ms per event                          |
 
-### Open decision
+### Approvals and questions in Codex
 
-Codex failed the reading rule for approvals and questions, so the owner chooses for
-**Approve**, **Deny**, **Deny and stop** and the options:
-
-1. **Claude only**, with those positions blank for Codex. Recommended: the keys work
-   in Claude, and a blank position never does something different.
-2. **Neither app**, which keeps both rows identical and leaves **Queue** and **Stop
-   next step**.
+Codex failed the reading rule for both, because ChatGPT hides them while a hook waits.
+**Approve**, **Deny**, **Deny and stop** and the options are therefore for Claude only,
+and those positions are blank for Codex. The user answers in ChatGPT. The owner decided
+this for questions on 2026-12-23, after a trial that showed the question outside
+ChatGPT. The [plan](../plans/MAC-CONTROLS-PLAN.md#chatgpt-questions-stay-in-chatgpt) has
+the details. Leaving both apps blank was the alternative.
 
 ### As built
 
@@ -238,7 +233,7 @@ Codex failed the reading rule for approvals and questions, so the owner chooses 
 - The hook entry for Claude's `PermissionRequest` has a 40 second limit, longer than
   the 30 second hold.
 
-### Required before a key ships
+### What the keys had to meet
 
 - **Queue:** the chat stays on **Working** until the reply to the queued message is
   finished, in both apps.
@@ -246,19 +241,19 @@ Codex failed the reading rule for approvals and questions, so the owner chooses 
   turn-end event follows.
 - **Deny:** position 2 stays blank for a moment afterwards, so that a second press
   cannot become **Queue**.
-- **Codex requests** are not held at all if their keys are left out. A hold only
-  delays the app's own prompt.
+- **Codex requests** are not held at all. A hold only delays the app's own prompt.
 - **Claude requests** are held for 30 seconds. A longer hold needs its own test.
-- **The Swift hook** is timed in both apps with Stream Deck open and closed, and its
-  sender check is tested against a program that only pretends to be the hook. The
-  trial used a Node hook, so its results do not cover this.
-- **Each key** is tried on a physical Stream Deck.
+- **The Swift hook** has a sender check, tested against a program that only pretends to
+  be the hook. Run on its own, it took 3 ms with Stream Deck closed and 32 ms with it
+  open. It has not been timed inside the apps.
+- **Each key** is tried on a physical Stream Deck. All passed there except **Deny and
+  stop**, which was only tried in a browser.
 
 ## Consequences
 
 - The Mac profile can send input to an agent for the first time. The README,
   privacy, uninstall and setup docs must say so before release.
-- With the shared layout, a limit in one app can hold back a key in the other.
+- With the shared layout, a limit in one app leaves a blank position there.
 - Row three has fewer keys than in Rex and is blank for an idle chat.
 - While controls are on for an app, each of its tool calls starts one more short
   process.

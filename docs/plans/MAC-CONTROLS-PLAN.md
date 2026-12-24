@@ -1,11 +1,10 @@
 # Row three controls for desktop chats
 
-Status: investigation, 2026-12-23. The keys were
-[tried on live chats](../validation/2026-12-23-mac-row-three-trial.md) that day.
-Steps 1 to 5 below are built and
-passed automated tests, but were not yet tried in the apps with the Swift hook. The owner wants this settled before Rex and Herdr App join the Mac
-profile. The sections below describe what was known before the trial.
-[ADR 0010](../adr/0010-mac-row-three-controls.md) proposes the decision for each key.
+Status: steps 1 to 5 below are built, and were
+[tried in both apps](../validation/2026-12-23-mac-row-three-trial.md) on 2026-12-23. The
+microphone key is not. The owner wants this settled before Rex and Herdr App join the
+Mac profile. The sections before "Next steps" describe what was known before the trial.
+[ADR 0010](../adr/0010-mac-row-three-controls.md) records the decision for each key.
 
 Sources: the official docs, the app code of ChatGPT 26.1218.51550 and Claude
 19.56994.1 with Claude Code 2.1.355, the protocol of Codex CLI
@@ -39,8 +38,7 @@ so DeckShep cannot join that conversation.
 - **Automatic review.** AgentDeck reports that Codex sends `PermissionRequest`
   before it chooses a reviewer, so requests it reviews itself fire the hook too,
   and the payload does not say which. Not checked here. AgentDeck reads `approvals_reviewer` from the session record and
-  holds only when it is `user`. On this Mac, 3 of the 11 recent desktop turns that
-  could ask used automatic review.
+  holds only when it is `user`. 
 - **Queue for Codex.** `thread/queue/add` stores a message in
   `~/.codex/queue_1.sqlite`. ChatGPT handles `codex://threads/wake/<id>` by
   checking that queue and resuming the thread. Neither is in the public docs.
@@ -90,17 +88,14 @@ real Codex when it wrote its October notes. DeckShep's own trial has to show it.
 
 ## Next steps
 
-[ADR 0010](../adr/0010-mac-row-three-controls.md) holds the proposed keys, safety
-rules and trial results. ChatGPT hides approvals and questions while a hook waits, so
-steps 2 and 3 depend on the owner's
-[open decision](../adr/0010-mac-row-three-controls.md#open-decision). Suggested build
-order:
+[ADR 0010](../adr/0010-mac-row-three-controls.md) holds the keys, safety rules and trial
+results. The build order was:
 
 1. **The Swift hook** and its private socket, without any keys. Every control needs
    it.
-2. **Approve, Deny and Deny and stop**, for Claude only if the owner agrees. They help
-   most when a chat is blocked.
-3. **Options** for questions, on the same condition.
+2. **Approve, Deny and Deny and stop**, for Claude only. They help most when a chat is
+   blocked.
+3. **Options** for questions, also for Claude only.
 4. **Queue**, through the `Stop` hook in both apps, once **Done** no longer shows early.
 5. **Stop next step**, through `PreToolUse` in both apps, once a stopped Claude chat no
    longer stays on **Working**.
@@ -116,8 +111,7 @@ the user answers in ChatGPT.
 ChatGPT hides its question while a `PreToolUse` hook waits, so DeckShep would have to show
 it. A trial on the live deck did that and worked: ten of ten choices came back exactly,
 and every way of handing a question back left it in ChatGPT once. The owner does not want
-a separate window for questions, so it was not built. The trial's code is on the local
-branch `trial/codex-questions`.
+a separate window for questions, so it was not built.
 
 Once ChatGPT shows the question, no hook can answer it. `PostToolUse` could add the choice
 to the turn, but the question would stay open, and an answer in ChatGPT is not seen until
