@@ -99,8 +99,9 @@ results. The build order was:
 4. **Queue**, through the `Stop` hook in both apps, once **Done** no longer shows early.
 5. **Stop next step**, through `PreToolUse` in both apps, once a stopped Claude chat no
    longer stays on **Working**.
-6. **The microphone key**, after its own trial in both apps. It uses the app's dictation
-   shortcut and Accessibility permission, not the hook, so it can move earlier.
+6. **The microphone key**. Its [trial](../validation/2026-12-23-mac-microphone-trial.md)
+   passed in both apps. It uses the app's dictation shortcut and a macOS permission for
+   DeckShep's own helper app, not the hook.
    Its setup steps in the Stream Deck app and the README are part of the same change.
 
 ## ChatGPT questions stay in ChatGPT
