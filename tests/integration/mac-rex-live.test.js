@@ -11,6 +11,7 @@ const { report } = require('../live/mac-rex/report.cjs');
 const { foreground } = require('../live/mac-rex/front.cjs');
 const { transport } = require('../live/mac-rex/transport.cjs');
 const { records } = require('../live/mac-rex/records.cjs');
+const { row } = require('../live/mac-rex/row.cjs');
 const { RexTransport } = require('../../src/terminals/rex/transport');
 
 const {
@@ -844,6 +845,123 @@ test('missing Claude record leaves Queue blank, while Codex may use its footer',
     if (bound) assert.match((await f.press(11)).text, /Queue — sent/);
     const text = await f.finish();
     assert.ok(text.includes(s.trouble));
+  }
+});
+
+test('a blank row three names the condition that failed, on both outputs', async (t) => {
+  const cases = {
+    sessions: /Rex has 2 sessions attached\. Row three needs exactly one/,
+    pane: /Rex is not clearly showing a trial agent/,
+    front: /Rex did not count as in front/,
+    process: /The process check failed/,
+    slow: /Still reading the agent, at its chat record/,
+  };
+  for (const name of ['codex', 'claude'])
+    for (const [condition, message] of Object.entries(cases)) {
+      // A failed Claude process check has its own caption, so it is not blank.
+      if (name === 'claude' && ['process', 'slow'].includes(condition))
+        continue;
+      const f = await fake(
+        t,
+        name,
+        condition === 'process' ? 'footer' : 'hook',
+      );
+      const held = Promise.withResolvers();
+      if (condition === 'sessions') f.attached.push('session:' + uuid(8));
+      if (condition === 'pane') f.shown = 'block:' + uuid(9);
+      if (condition === 'front') f.front = 'com.apple.finder';
+      const request = f.connector;
+      if (condition === 'slow')
+        f.connector = (file) => ({
+          ...request(file),
+          connect: () => held.promise,
+        });
+      if (condition === 'process')
+        f.onCall = (file) => {
+          if (file.endsWith('deckshep-codex-hook-process'))
+            throw Error('raw error');
+        };
+      await live(f);
+      const s = await f.until((s) => message.test(s.trouble));
+      assert.deepEqual([s.keys[11].lines, s.keys[14].lines], [[], []]);
+      const press = await f.press(14);
+      assert.match(press.text, message);
+      assert.deepEqual(f.writes, []);
+      held.resolve();
+      assert.match(await f.finish(), message);
+    }
+});
+
+test('an unblocked row three gives no blank reason and records its reads', async (t) => {
+  for (const name of ['codex', 'claude']) {
+    const f = await live(await fake(t, name));
+    const s = await f.until(queue);
+    assert.doesNotMatch(s.trouble ?? '', /blank|attached/);
+    const text = await f.finish();
+    assert.match(text, /Row three — \d+ checks while an agent worked/);
+    assert.match(text, /[1-9]\d* agent reads, median \d+ ms/);
+    assert.doesNotMatch(text, /Row three was blank/);
+  }
+});
+
+test('the summary counts blank checks, and an unfinished read names a refreshed status', async () => {
+  const agents = [
+    { session: 's', block: 'b', pid: 5, app: 'codex', state: 'working' },
+  ];
+  const said = [];
+  const bridge = {
+    agents,
+    lastClient: { session_ids: ['s', 't'] },
+    config: { controlVerified: { codex: true } },
+    claude: { prune() {} },
+    displayedAgent: async () => agents[0],
+    discover: async () => agents,
+    inspectKeyboardProcess: async () => ({}),
+    inspectClaudeKeyboard: async () => ({}),
+  };
+  const three = row(() => 0);
+  three.connect(bridge);
+  for (const at of ['1', '1', '2', '3']) {
+    agents[0].statusAt = at;
+    await bridge.discover();
+    three.tally(true);
+  }
+  bridge.lastClient.session_ids.pop();
+  await bridge.displayedAgent();
+  three.front(true);
+  await bridge.displayedAgent('confirm');
+  bridge.claude.prune([{ ...agents[0] }]);
+  assert.equal(three.why(), 'Still reading the agent, at its Claude record');
+  agents[0].statusAt = '4';
+  assert.equal(
+    three.why(),
+    'Rex changed the status time before the read finished',
+  );
+  three.print(
+    (line) => said.push(line),
+    () => 'no samples',
+  );
+  assert.deepEqual(said, [
+    'Row three — 4 checks while an agent worked. The status time changed in 2 of 3 comparisons. 0 agent reads, no samples.',
+    'Row three was blank in 4 checks: Rex has 2 sessions attached. Row three needs exactly one, so it stays blank.',
+  ]);
+});
+
+test('a title or status that changes under a navigation press is named', async (t) => {
+  for (const change of ['title', 'status']) {
+    const f = await live(await fake(t));
+    await f.until(queue);
+    if (change === 'title') f.pane.title = 'Secret two';
+    else f.pane.state = 'done';
+    const { text } = await f.press(0);
+    assert.match(
+      text,
+      change === 'title'
+        ? /refused. Key changed during the check: the chat title changed/
+        : /refused. Key changed during the check: the agent status changed/,
+    );
+    assert.deepEqual(f.writes, []);
+    await f.finish();
   }
 });
 

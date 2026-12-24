@@ -158,7 +158,8 @@ mind stopping. The command refuses in CI. Default tests use a made-up Mac.
    or the session ID in its footer. It also checks the loaded chat and turn
    with the Codex daemon. Queue needs a verified working turn. Interrupt can
    sometimes work without a bound chat.
-2. Use one Rex app with one attached session. Create `~/deckshep-rex-trial`
+2. Use one Rex app with one attached session. With more, row three stays blank
+   and the page says so. Create `~/deckshep-rex-trial`
    as a directory you own. The directory itself cannot be a link. Start
    Codex or Claude there inside Rex. The foreground process must be in that
    exact folder. A link to it works. Subfolders do not.
@@ -197,6 +198,11 @@ grouping start off. It saves nothing and makes no daemon changes. It checks
 folders before reading pane details and checks the process again before each
 write. Navigation also rechecks the window. Each press can make just one
 selection, focus and activation in order, or send one allowed key sequence.
+
+If row three is blank while an agent works, the page and the terminal name the
+first condition that failed. The report at the end counts those checks. It also
+says how often Rex changed the status time of a working agent, and how long the
+agent reads took.
 
 ### Read the times
 

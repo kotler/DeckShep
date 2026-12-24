@@ -62,6 +62,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
     front: 'com.superlogical.rex',
     serial: 1,
     shown: block,
+    attached: [session],
     typed: 'secret text',
     errors: [],
     rpc: [],
@@ -95,13 +96,16 @@ async function fake(t, name = 'codex', binding = 'hook') {
         clients: [
           {
             client_id: client,
-            session_ids: [session],
+            session_ids: f.attached,
             connection_state: 'connected',
             info: { kind: 'app', platform: 'macos', name: 'Rex' },
           },
         ],
       };
-    if (args[0] === 'ls') return { sessions: [{ session_id: session }] };
+    if (args[0] === 'ls')
+      return { sessions: f.attached.map((id) => ({ session_id: id })) };
+    if (args[0] === 'session' && args[2] !== session)
+      return { active_window_id: null, windows: [] };
     if (args[0] === 'session')
       return {
         active_window_id: windowId,

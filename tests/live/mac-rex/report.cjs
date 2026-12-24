@@ -153,7 +153,9 @@ function report(now) {
         (p.blank
           ? 'Blank key'
           : p.changed && !p.observedError
-            ? 'Key too new or changed'
+            ? p.change
+              ? 'Key changed during the check: ' + p.change
+              : 'Key too new or changed'
             : 'Another check refused'));
     const details = Object.entries(labels).map(
       ([k, name]) => name + ' ' + ms(totals[k]),
@@ -217,4 +219,4 @@ function report(now) {
     run: (p, work) => storage.run(p, work),
   };
 }
-module.exports = { report };
+module.exports = { report, stats };

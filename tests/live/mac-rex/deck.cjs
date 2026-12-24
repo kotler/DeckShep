@@ -13,6 +13,7 @@ const { readFace } = require('../mac-desktop/deck.cjs');
 const { transport } = require('./transport.cjs');
 const { records } = require('./records.cjs');
 const { foreground } = require('./front.cjs');
+const { row } = require('./row.cjs');
 
 function connect(config, wire, provider, log) {
   const bridge = new Bridge(
@@ -48,6 +49,10 @@ function connect(config, wire, provider, log) {
     const fresh = await navigationPane(old);
     const p = log.current();
     if (p && !p.writes) {
+      // Fixed words for a key that changed under a press. Never the values.
+      if (old.state !== fresh.state) p.change ??= 'the agent status changed';
+      else if (old.chatName !== fresh.chatName)
+        p.change ??= 'the chat title changed';
       if (
         old.pid !== fresh.pid ||
         old.app !== fresh.app ||
@@ -128,6 +133,7 @@ function deck(mac, log, { now, stopped, connector }) {
     macRexClaudeControls: true,
   };
   const front = foreground(mac.run, log, now);
+  const three = row(now);
   const provider = records(mac, log, connector);
   const keys = [];
   let bridge;
@@ -137,10 +143,20 @@ function deck(mac, log, { now, stopped, connector }) {
     clock: now,
     preferences: () => settings,
     save: (patch) => Object.assign(settings, patch),
-    rex: (config) => (bridge = connect(config, wire, provider, log)),
+    rex(config) {
+      bridge = connect(config, wire, provider, log);
+      three.connect(bridge);
+      return bridge;
+    },
     controls: {
       providers: [new CodexProvider(), new ClaudeProvider()],
-      metadataFactory: provider.metadataFactory,
+      metadataFactory(b) {
+        const reader = provider.metadataFactory(b);
+        const refresh = reader.refresh.bind(reader);
+        reader.refresh = (agents, force) =>
+          three.metadata(agents, () => refresh(agents, force));
+        return reader;
+      },
     },
     backend: wire.refuse,
     desktop: {
@@ -149,7 +165,11 @@ function deck(mac, log, { now, stopped, connector }) {
           apps: async () => [],
           open: async () => wire.refuse(),
         }),
-      rexInFront: front.rexInFront,
+      async rexInFront() {
+        const result = await front.rexInFront();
+        three.front(result);
+        return result;
+      },
     },
     emit(event, context, { image }) {
       if (event !== 'setImage') return;
@@ -177,11 +197,16 @@ function deck(mac, log, { now, stopped, connector }) {
   }
   for (let i = 0; i < 15; i++) attach(i);
   const warning = installation(mac);
+  const blankRow = () => !keys[11].lines.length && !keys[14].lines.length;
   function guidance() {
     const tiles = keys.slice(0, 5);
     if (!bridge?.agents) return 'Waiting for Rex. Open it if it is closed.';
     if (!bridge.agents.length)
       return 'No trial agent yet. Start Codex or Claude inside Rex in ~/deckshep-rex-trial.';
+    // Say this before an agent works, so that nobody waits for a blank row.
+    if (three.sessions()) return three.sessions() + '.';
+    const reason = blankRow() && three.why();
+    if (reason) return 'Row three is blank. ' + reason + '.';
     const key = tiles.findIndex((k) => k.dot);
     const a = provider.observed;
     if (
@@ -213,7 +238,11 @@ function deck(mac, log, { now, stopped, connector }) {
     front,
     found: () => !!bridge?.agents?.length,
     animate: () => app.render(),
-    poll: () => app.refreshTerminals('rex'),
+    poll() {
+      three.tally(blankRow());
+      app.refreshTerminals('rex');
+    },
+    print: three.print,
     state: () => ({
       keys: keys.map(({ image, lines, dot, busy }) => ({
         image,
@@ -236,6 +265,8 @@ function deck(mac, log, { now, stopped, connector }) {
         !provider.observed.chatId
       )
         p.reason = 'Provider record missing';
+      if (blank && [11, 14].includes(key) && blankRow())
+        p.reason = three.why() || p.reason;
       log.run(p, () => app.keyDown(String(key)));
     },
     async up(cancel = false) {

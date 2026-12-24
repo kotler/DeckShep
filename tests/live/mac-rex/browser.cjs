@@ -2,7 +2,7 @@ const { serve } = require('../deck-page.cjs');
 const { Refusal } = require('../mac-desktop/machine.cjs');
 const { FRAME_MS } = require('../../../src/app/window-controller');
 const { deck } = require('./deck.cjs');
-const { report } = require('./report.cjs');
+const { report, stats } = require('./report.cjs');
 
 const about =
   'These keys can send your typed message or stop a real trial agent. This page substitutes a browser check while it has the keyboard just after Rex. A real deck does not need it.';
@@ -129,6 +129,7 @@ async function browser(
     await Promise.all([ending, page.close()]);
     say(now() >= end ? 'The time is up.' : 'Stopped.');
     log.print(say);
+    app.print(say, stats);
   }
 }
 module.exports = { browser };
