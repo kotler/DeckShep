@@ -173,9 +173,11 @@ permit before session selection, then rechecks the key for pane focus and
 activation. Each write has its own Rex permit. A tile refreshes only its
 pane. Next, Previous and Attention refresh the roster. Other panes are cached
 during a tile read and cannot advance completion dwell.
-With visible checks enabled, matching pane observations must surround a
-verified foreground launch: `src/mac/system.ts` holds Rex's bundle and signing
-team, and any other signature fails closed. A navigation request alone never moves the dot or clears Done.
+With visible checks on, `src/mac/system.ts` verifies Rex's bundle and signing
+team in front. With one session, matching pane observations around that check
+set `active`. With several, the clipboard observation sets only `shown`. It
+moves the dot and selects row three, but never acknowledges a reply or request.
+A navigation request alone never moves the dot or clears Done.
 
 The combined port routes row three to the chat owner. A missing terminal
 source leaves the row blank. Only a **Working** Rex agent with the dot can
@@ -188,7 +190,9 @@ to off.
 from navigation. Queue needs a verified chat and turn. Interrupt can also use
 a verified visible turn. Each focus check verifies the raw status, provider
 identity, chat, turn and process before the composer check. Rex must be in
-front with the same pane and one attached session. One write consumes both
+front with the same visible pane. With several sessions, each check also
+verifies the client, attached sessions, active window and focused block.
+One write consumes both
 the Mac and Rex permits. Navigation has a separate list of allowed writes.
 The row clears until the next ordinary poll and rearms after 350 ms.
 

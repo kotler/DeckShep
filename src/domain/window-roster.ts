@@ -60,6 +60,8 @@ export interface WindowObservation {
   windows: Set<string>;
   focusable: Set<string>;
   active: string | null;
+  /** Moves the dot. Never proves that a reply was seen. */
+  shown?: string | null;
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
   /** Reused observations do not advance a finished reply's dwell. */
@@ -244,7 +246,10 @@ export class WindowRoster {
   /** The agent in front, or probably in front. Never proof that it was seen. */
   get focused(): WindowAgent | undefined {
     const { active = null, used } = this.snapshot ?? {};
-    return this.at(active) ?? this.at(used?.get(active ?? '') ?? null);
+    return (
+      this.at(this.snapshot?.shown ?? active) ??
+      this.at(used?.get(active ?? '') ?? null)
+    );
   }
   /** The agent whose window or chat has focus. */
   at(active: string | null): WindowAgent | undefined {

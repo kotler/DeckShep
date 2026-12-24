@@ -139,6 +139,7 @@ export class MacWindowPort implements WindowPort {
       ...desktop,
       groupByApp: this.grouped(),
       active: current?.active ?? null,
+      shown: current?.shown,
       agents: all.flatMap((v) => v.agents),
       displayed: new Map(all.flatMap((v) => [...(v.displayed ?? [])])),
       windows: union('windows'),
@@ -177,7 +178,8 @@ export class MacWindowPort implements WindowPort {
           r.view = view;
           r.order = order;
           // A slow older foreground observation cannot steal the dot back.
-          if (view.active) this.#front = Math.max(this.#front, order);
+          if (view.active || view.shown)
+            this.#front = Math.max(this.#front, order);
           return true;
         },
         () => {

@@ -10,6 +10,7 @@ import {
   type WindowRef,
 } from '../domain/window-roster';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import { sessionFocus } from '../terminals/rex/display-focus';
 import { attachBridge } from './bridge-runtime';
 import type { MacPanelPreferences } from './mac-inspector';
 import type { TerminalSource } from './mac-window-port';
@@ -26,6 +27,14 @@ const digest = (...fields: unknown[]) =>
   createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
 const paneId = (a: { session?: string; block?: string }) =>
   'rex/' + digest(a.session, a.block);
+
+function attachments(ids?: string[]): string[] {
+  return Array.isArray(ids) &&
+    ids.every((id) => typeof id === 'string' && id) &&
+    new Set(ids).size === ids.length
+    ? ids.toSorted()
+    : [];
+}
 
 function activity(a: AgentSnapshot): WindowActivity {
   const attentionId = a.statusAt ?? null;
@@ -106,10 +115,17 @@ export class MacRex implements TerminalSource {
         writes: 0,
         verified: -1,
       };
+      const client: string = bridge.lastClient.client_id;
+      const sessions = attachments(bridge.lastClient.session_ids);
+      if (!pane.session || !sessions.includes(pane.session))
+        throw Error('Rex session changed');
+      const session = pane.session;
+      const sameClient = (id: string, ids?: string[]) =>
+        id === client &&
+        JSON.stringify(attachments(ids)) === JSON.stringify(sessions);
       this.#press = request;
-      const client = bridge.lastClient.client_id;
-      bridge.verifyFocus = async (id, focused) => {
-        if (id !== client) throw Error('Rex client changed');
+      bridge.verifyFocus = async (id, focused, ids) => {
+        if (!sameClient(id, ids)) throw Error('Rex client changed');
         check();
         if (
           !sameNavigationTarget(pane, focused) ||
@@ -118,12 +134,35 @@ export class MacRex implements TerminalSource {
         )
           throw Error('Rex pane changed');
         await controls.verify(context);
-        if (
-          !(await this.front?.()) ||
-          !sameNavigationTarget(pane, await bridge.displayedAgent('confirm')) ||
-          bridge.lastClient.session_ids?.length !== 1
-        )
-          throw Error('Rex changed');
+        if (!(await this.front?.())) throw Error('Rex changed');
+        if (sessions.length === 1) {
+          if (
+            !sameNavigationTarget(
+              pane,
+              await bridge.displayedAgent('confirm'),
+            ) ||
+            !sameClient(
+              bridge.lastClient.client_id,
+              bridge.lastClient.session_ids,
+            )
+          )
+            throw Error('Rex changed');
+        } else {
+          // focused() just copied the visible block. Server focus alone
+          // cannot distinguish between attached sessions.
+          const fresh = await bridge.client();
+          if (!sameClient(fresh.client_id, fresh.session_ids))
+            throw Error('Rex client changed');
+          const view = await bridge.run([
+            'session',
+            'inspect',
+            session,
+            '--json',
+          ]);
+          const focus = sessionFocus(session, view);
+          if (focus.window !== pane.window || focus.block !== pane.block)
+            throw Error('Rex pane changed');
+        }
         check();
         request.verified = request.writes;
       };
@@ -321,13 +360,27 @@ export class MacRex implements TerminalSource {
       : undefined;
     bridge.checkSource?.();
     let active: string | null = null;
-    if (shown && (await this.front?.().catch(() => false))) {
+    let selected: string | null = null;
+    const sessions = attachments(bridge.lastClient.session_ids);
+    if (
+      shown &&
+      shown.session &&
+      sessions.includes(shown.session) &&
+      (await this.front?.().catch(() => false))
+    ) {
       bridge.checkSource?.();
-      const confirmed: AgentSnapshot | undefined = await bridge
-        .displayedAgent('confirm')
-        .catch(() => undefined);
-      bridge.checkSource?.();
-      if (sameNavigationTarget(shown, confirmed)) active = paneId(shown);
+      if (sessions.length > 1) selected = paneId(shown);
+      else {
+        const confirmed: AgentSnapshot | undefined = await bridge
+          .displayedAgent('confirm')
+          .catch(() => undefined);
+        bridge.checkSource?.();
+        if (
+          sameNavigationTarget(shown, confirmed) &&
+          bridge.lastClient.session_ids?.length === 1
+        )
+          selected = active = paneId(shown);
+      }
     }
     const panes = new Map<string, AgentSnapshot>();
     const agents = discovered.map((raw): WindowAgent => {
@@ -357,6 +410,7 @@ export class MacRex implements TerminalSource {
         pressStamp: digest(
           this.epoch,
           client,
+          sessions,
           a.window,
           a.chatName,
           shown && paneId(shown),
@@ -364,8 +418,6 @@ export class MacRex implements TerminalSource {
       };
     });
     this.#panes = panes;
-    const selected =
-      bridge.lastClient.session_ids?.length === 1 ? active : null;
     if (this.#active !== selected) this.#controls?.clear();
     this.#active = selected ?? undefined;
     const raw = selected ? panes.get(selected) : undefined;
@@ -388,6 +440,7 @@ export class MacRex implements TerminalSource {
       focusable: ids,
       live: ids,
       active,
+      shown: selected,
       // A listed pane without a process report has not closed. Its key stays
       // unavailable, and the native focus still needs complete proof.
       uncertain: new Set(bridge.unreported.map(paneId)),

@@ -62,6 +62,7 @@ class Bridge {
   declare verifyFocus?: (
     client: string,
     focused: AgentSnapshot,
+    sessions?: string[],
   ) => Promise<void>;
   declare config: import('../domain/types').Config;
   declare activate: any;
@@ -482,7 +483,7 @@ class Bridge {
       throw focusError('Visible pane is closed or ambiguous');
     const a: any = await this.agent(matches[0], terminalOnly);
     if (!a) throw focusError('Visible pane is not a supported agent');
-    if (this.verifyFocus) await this.verifyFocus(c.client_id, a);
+    if (this.verifyFocus) await this.verifyFocus(c.client_id, a, c.session_ids);
     if (this.actionContext) {
       require('../guards/context').assertContext(this.actionContext, a);
       if (this.actionContext.verifyChat) {

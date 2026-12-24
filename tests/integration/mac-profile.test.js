@@ -1291,7 +1291,7 @@ function rexFixture() {
               clients: [
                 {
                   client_id: r.client,
-                  session_ids: r.attached,
+                  session_ids: r.attached?.slice(),
                   connection_state: 'connected',
                   info: {
                     kind: 'app',
@@ -1311,12 +1311,12 @@ function rexFixture() {
             };
           if (cmd === 'session')
             return {
-              active_window_id: r.attached && 'w',
+              active_window_id: r.attached && (r.window ?? 'w'),
               windows: [
                 {
                   focused_block_id: r.attached?.[1]
                     ? args[2] === 's/1'
-                      ? 'a'
+                      ? (r.focus ?? 'a')
                       : 'b'
                     : r.shown,
                   window_id: 'w',
@@ -1326,7 +1326,7 @@ function rexFixture() {
                         .filter(
                           ({ block }) =>
                             !r.attached?.[1] ||
-                            args[2] === (block === 'a' ? 's/1' : 's/2'),
+                            args[2] === (block === 'b' ? 's/2' : 's/1'),
                         )
                         .map(({ block }) => ({
                           creator_name: 'com.superlogical.terminal',
@@ -2004,13 +2004,14 @@ test('Mac Rex never confirms a cached clipboard pane across attached sessions', 
   const proof = rexPublisher();
   const { rex, f, poll } = await observedRex(proof, true, ['s/1', 's/2']);
   assert.equal(rex.clipboard, 1);
-  assert.deepEqual(dots(f), []);
-  for (const shown of ['a', 'b', 'a']) {
+  assert.deepEqual(dots(f), [2]);
+  for (const shown of Array(12).fill('b').concat('a')) {
     rex.shown = shown;
     await poll(2000);
     assert.equal(rex.clipboard, 1);
-    assert.deepEqual(dots(f), []);
+    assert.deepEqual(dots(f), [2]);
     assert.equal(f.text(2).at(-1), 'Done');
+    assert.equal(f.text(9)[0], 'Done');
   }
   await f.press(3);
   assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
@@ -2019,7 +2020,7 @@ test('Mac Rex never confirms a cached clipboard pane across attached sessions', 
     3,
     'one copy at tile preflight and one at postflight',
   );
-  assert.deepEqual(dots(f), []);
+  assert.deepEqual(dots(f), [2]);
   const copies = [];
   rex.onWrite = () => copies.push(rex.clipboard);
   await f.press(9);
@@ -2233,14 +2234,16 @@ test('Mac Rex consumes separate single-use permits and bounds runner reads per p
   }
 });
 
-test('Mac Rex requires its own consent, one attached session and verified foreground', async () => {
+test('Mac Rex requires its own consent, an attached session and verified foreground', async () => {
   for (const provider of providers) {
     for (const options of [
       ...['macRexControls', 'macRexVisiblePane', 'macShowRexAgents'].map(
         (name) => ({ preferences: { [name]: false } }),
       ),
       { team: 'OTHERTEAM1' },
-      { attached: ['s/1', 's/2'] },
+      { attached: ['s/1', 's/2'], team: 'OTHERTEAM1' },
+      { attached: [] },
+      { attached: null },
     ]) {
       const { r, f } = await rexRow(provider, options);
       const saved = f.settings();
@@ -2259,6 +2262,103 @@ test('Mac Rex requires its own consent, one attached session and verified foregr
       assert.deepEqual(r.writes, []);
     }
   }
+});
+
+test('Mac Rex follows reported focus but never acknowledges a waiting pane with two sessions', async () => {
+  const { rex, f, poll } = await observedRex(rexPublisher(), true, [
+    's/1',
+    's/2',
+  ]);
+  rex.shown = 'b';
+  rex.focus = 'shell';
+  rex.panes[1].state = 'blocked';
+  await poll();
+  assert.deepEqual(dots(f), [3]);
+  await poll(3000);
+  assert.equal(rex.clipboard, 2);
+  assert.equal(f.text(9)[0], 'Waiting');
+});
+
+test('Next continues from the dot after it follows a pane switch with two sessions', async () => {
+  const { rex, f, poll } = await observedRex(rexPublisher(), true, [
+    's/1',
+    's/2',
+  ]);
+  for (const block of ['c', 'd'])
+    rex.panes.push({ ...rex.panes[0], block, pid: 200 + block.charCodeAt(0) });
+  await poll();
+  rex.onWrite = (command) => {
+    if (command === 'focus b') rex.shown = 'b';
+  };
+  await f.press(5);
+  assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
+  await poll();
+  assert.deepEqual(dots(f), [3]);
+  rex.shown = rex.focus = 'c';
+  await poll();
+  assert.deepEqual(dots(f), [4]);
+  rex.writes.length = 0;
+  await f.press(5);
+  assert.deepEqual(rex.writes, ['session.select', 'focus d', 'activate']);
+});
+
+test('An older Rex read cannot move the dot or show controls over a newer desktop read', async () => {
+  const { r, f } = await rexRow('codex', { attached: ['s/1', 's/2'] });
+  const gate = Promise.withResolvers();
+  r.wait = gate.promise;
+  for (const [work, interval] of f.timers) if (interval === 2000) work();
+  f.front = 'claude';
+  await f.h.controller('mac').refresh();
+  gate.resolve();
+  await flush();
+  assert.deepEqual(dots(f), [0]);
+  assert.deepEqual(f.row(), blankRow);
+});
+
+test('Mac Rex checks both attachments and the visible pane at every focus check', async () => {
+  const changes = {
+    pane: (r) => (r.shown = 'c'),
+    session: (r) => (r.shown = 'b'),
+    window: (r) => (r.window = 'other'),
+    block: (r) => (r.focus = 'other'),
+    client: (r) => (r.client = 'other'),
+    attach: (r) => r.attached.push('s/3'),
+    detach: (r) => r.attached.pop(),
+    replace: (r) => (r.attached[1] = 's/3'),
+    missing: (r) => (r.attached = undefined),
+    empty: (r) => (r.attached = []),
+    foreground: (r) => (r.away = true),
+    order: (r) => r.attached.reverse(),
+  };
+  for (const provider of providers)
+    for (const [index, key] of [11, 14].entries()) {
+      const checks = provider === 'claude' ? 5 : 3;
+      for (let at = 0; at <= checks; at++)
+        for (const [name, change] of Object.entries(changes)) {
+          const { r, f, bridge } = await rexRow(provider, {
+            attached: ['s/1', 's/2'],
+          });
+          assert.deepEqual(dots(f), [2]);
+          assert.deepEqual(f.row(), workingRow);
+          assert.equal(r.clipboard, 1);
+          r.panes.push({ ...r.panes[0], block: 'c' });
+          const visible = bridge.readVisible;
+          let calls = 0;
+          bridge.readVisible = async (id) => {
+            if (++calls === at + 1 && at) change(r);
+            return visible(id);
+          };
+          if (!at) change(r);
+          const label = [provider, key, at, name].join(' ');
+          await f.press(key);
+          await flush();
+          if (at) assert.ok(calls >= at + 1, label);
+          if (name === 'order') {
+            assert.deepEqual(r.writes, [chords[provider][index]], label);
+            assert.equal(r.clipboard - 1, checks + 1, label);
+          } else assert.deepEqual(r.writes, [], label);
+        }
+    }
 });
 
 test('Mac Rex leaves bound Claude controls blank without native or hook proof', async () => {
