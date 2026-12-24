@@ -144,6 +144,69 @@ This does not cover USB, the LCD, Stream Deck itself, the installed bundle, or
 the **Collapse** press. Only `browser` covers **Attention**, **Next** and **Group
 by app**.
 
+## Omarchy plugin on a real Hyprland
+
+### Check key states in the sandbox
+
+```sh
+npm run test:omarchy:sandbox
+```
+
+This builds the Omarchy plugin and runs it in a private Hyprland with real Foot
+windows. A simulated OpenDeck presses the keys. Stand-in Codex and Claude agents
+report through the hooks that `deckshep.cjs enable` installs. Each check compares
+what a key shows, or which window Hyprland says is in front. It takes about 20
+seconds and exits with 0 only when nothing failed and nothing was left out.
+
+It needs no live authorization, because it uses only its own processes, home
+folder and sockets. Bubblewrap leaves out your home folder, session services and
+network, and passes only the GPU's render node, which cannot change a screen.
+
+- Install `bubblewrap`, `sway`, `hyprland`, `foot` and a C compiler. Sway is the
+  screen that the private Hyprland opens on. The command names what is missing.
+- Add `navigation`, `terminals` or `apps` after `--` to run one part.
+- `apps` needs the folders of `openai-codex-desktop` and `claude-desktop`. Foot
+  stands in for the apps themselves.
+- `known` marks a fault that is already recorded. A Codex terminal without the
+  shared daemon keeps **Approve** until the turn ends, because Codex does not say
+  which call a permission request belongs to.
+- CI does not run it, because its Ubuntu has no Hyprland. Run it before merging a
+  change to the Omarchy plugin or to the key controller it shares with the Mac
+  profile.
+
+It does not cover the real providers, the Codex daemon, individual chat keys,
+OpenDeck itself, USB or the LCD.
+
+### Press the keys against your own windows
+
+`browser` opens the built plugin as a page with your real windows on its keys. A
+person or an agent can press them. **It needs the owner's current authorization
+for each run.**
+
+```sh
+export ASW_LIVE=1 ASW_LIVE_AUTHORIZATION=signed-in-desktop-apps
+node --import tsx tests/live/omarchy-desktop.cjs browser
+```
+
+Open the printed `http://127.0.0.1:…` address on this computer. Click or hold a
+key, or call `deck.press(row, column)`, `deck.keys()` and `deck.presses()` in the page. Rows and
+columns start at 0.
+
+- A press moves the focus, or opens a chat if you turned chat keys on. Nothing is
+  typed, approved or answered, and nothing is installed.
+- **Group by app** is refused, because the plugin would save it in your settings.
+- It reads the status that your installed hooks report. While OpenDeck also runs,
+  each plugin sees the other as a second client of the shared Codex daemon, so a
+  Codex terminal may show **Unknown**. Close OpenDeck to avoid that.
+- The page shows your project names, as the deck does. The terminal prints only
+  key positions, times and the kind of window that came to the front.
+- `deck.press` waits until the key accepts a press. A click does not, and the
+  plugin ignores one within 350 ms of a change, as on a real deck.
+- It ends after 20 minutes or with Ctrl-C. `?` marks a press that did not bring
+  its agent's window to the front, or that the plugin refused.
+
+Finish with `unset ASW_LIVE ASW_LIVE_AUTHORIZATION`.
+
 ## TUI/provider calibration
 
 Run only with current explicit authorization for new disposable agents and model
