@@ -99,10 +99,13 @@ this change and its Swift hook. Each result is from one run.
 | ------------------------- | ---------------------------------------------- | ------------------------------------------------- |
 | **Approve**               | Passed: the command ran                        | Blank. Answer in the app.                         |
 | **Deny**                  | Passed: the command did not run                | Blank. Answer in the app.                         |
-| **Deny and stop**         | Passed on the live deck in a browser, not here | Blank. Answer in the app.                         |
+| **Deny and stop**         | Passed: Claude stopped and tried nothing else | Blank. Answer in the app.                         |
 | **Option 1–4**            | Passed                                         | Blank. **Asking** cleared after the app's answer. |
 | **Queue**                 | Passed                                         | Passed                                            |
 | **Stop next step**        | Passed                                         | Passed                                            |
+
+**Deny and stop** was tried last, in a separate run. The request closed, neither the
+command nor the fallback in the same message ran, and the chat went back to **Ready**.
 
 Claude's **Allow controls** was turned on by itself. ChatGPT's came on with **Show
 status**. Turning controls off removed only their own hooks from both files. A Codex CLI

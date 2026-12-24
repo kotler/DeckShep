@@ -9,7 +9,7 @@ DeckShep gives each Codex CLI or Claude Code session a key on your 15-key Stream
 | Platform | What you can do |
 | --- | --- |
 | **macOS · Rex** | Focus panes, [group agents by Rex session](docs/PROFILES.md#group-agents-by-rex-session), and control the selected agent. Both Rex 1.0 and Rex Beta work. Connect only one at a time. |
-| **macOS · [Claude and ChatGPT apps](#open-desktop-chats-on-your-mac)** | New in beta 4. Open local coding chats and see which ones need you. The bottom row stays blank. |
+| **macOS · [Claude and ChatGPT apps](#open-desktop-chats-on-your-mac)** | Open local coding chats and see which ones need you. New in beta 5: the bottom row answers the selected chat. |
 | **macOS · [Herdr App](docs/HERDR-APP.md)** | Browse agents, [group them by space](docs/PROFILES.md#group-agents-by-herdr-space), and use Next, Page, Collapse and Attention. Selection stays on the deck until you enable **Allow plain focus requests**. The bottom row stays blank. |
 | **Linux · [Omarchy preview](#omarchy-preview-on-linux)** | Use OpenDeck on Hyprland to focus terminal agents, desktop windows and individual local chats. Build the separate Linux plugin from source. |
 
@@ -23,9 +23,9 @@ You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream D
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.5.0 beta 4 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.4/deckshep-1.5.0-beta.4-macos.zip).
+1. [Download DeckShep 1.5.0 beta 5 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.5.0-beta.5/deckshep-1.5.0-beta.5-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
-3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose Rex for agent controls. For navigation only, choose **Mac** for [desktop chats](#open-desktop-chats-on-your-mac), or Herdr App and follow its [setup guide](docs/HERDR-APP.md).
+3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose Rex for agent controls. Choose **Mac** for [desktop chats](#open-desktop-chats-on-your-mac). For navigation only, choose Herdr App and follow its [setup guide](docs/HERDR-APP.md).
 
 <details>
 <summary>Install from a source checkout</summary>
@@ -59,18 +59,21 @@ You can select agents and change ready-state settings without hooks. Claude can 
 
 ### Open desktop chats on your Mac
 
-The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It never sends input to an agent, so you answer and approve in the app.
+The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the one with the white dot.
 
 1. Choose the **Mac** profile and open Claude, ChatGPT or both. Each running app gets one key.
 2. Select a key in the Stream Deck editor and turn on **Show chats** for an app. Each chat active in the last 24 hours gets its own key.
-3. To see which chats are working, asking, waiting for approval or done, preview the hook changes under **Show status**, then click **Turn status on**.
+3. To see which chats are working, asking, waiting for approval or done, preview the hook changes under **Show status**, then click **Turn status on**. This also turns on **Allow controls** for the bottom row, which you can turn off on its own.
 4. For Codex status, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
+5. To use **Queue**, write a **Queue message** in the same settings.
 
 Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
-**Next beta:** row three can answer the chat with the dot. **Allow controls** turns on with **Show status**, and you can turn it off on its own. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options, and both apps get **Queue** and **Stop next step**. It isn’t in beta 4. See [how row three works](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+The bottom row answers the chat with the white dot. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends your saved message when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
-After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. If you downgrade, they start from defaults with every permission off.
+**Upgrading from beta 4?** If **Show status** is already on, turn on **Allow controls** yourself. For Codex, trust the new entries with `/hooks` again.
+
+After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. Once you save a **Queue message**, beta 4 can’t either. If you downgrade, they start from defaults with every permission off.
 
 ## Using the deck in Rex
 

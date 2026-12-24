@@ -1,7 +1,8 @@
 # Rex, Herdr App and Mac profiles
 
 DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
-MK.2. Mac is new in 1.5.0-beta.4.
+MK.2. Mac arrived in 1.5.0-beta.4, and its row 3 controls in
+1.5.0-beta.5.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -162,7 +163,8 @@ controls** yourself: DeckShep never adds hooks without a preview.
   never sends one twice.
 
 Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the
-saved settings: after a downgrade it uses its defaults with consent off.
+saved settings. Once you save a **Queue message**, beta 4 cannot either. After a
+downgrade they use their defaults with consent off.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
 
 ## Key map (Stream Deck MK.2, 5×3)

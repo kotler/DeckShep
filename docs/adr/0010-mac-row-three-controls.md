@@ -246,8 +246,7 @@ the details. Leaving both apps blank was the alternative.
 - **The Swift hook** has a sender check, tested against a program that only pretends to
   be the hook. Run on its own, it took 3 ms with Stream Deck closed and 32 ms with it
   open. It has not been timed inside the apps.
-- **Each key** is tried on a physical Stream Deck. All passed there except **Deny and
-  stop**, which was only tried in a browser.
+- **Each key** is tried on a physical Stream Deck. All passed.
 
 ## Consequences
 
