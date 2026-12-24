@@ -77,14 +77,16 @@ or hardware behavior.
   errors, then unseen finished replies. Row two matches the Rex order and look:
   Next, Page, Collapse, Group by app, Attention. Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
-- Mac profile: ADR 0009, ADR 0010, ADR 0012 and `docs/plans/MAC-PROFILE-PLAN.md`.
+- Mac profile: ADR 0009, 0010, 0012, 0013 and `docs/plans/MAC-PROFILE-PLAN.md`.
   Desktop replies use hooks only and require **Show status**. For Rex, only
   Working has row three controls. With several attached sessions, only new
   copies of the visible pane may clear Done or a waiting request, and
   `src/app/mac-rex-sight.ts` limits how many are made.
-  Queue (column 2) and Interrupt (column 5) need **Show Rex agents**, **Allow
-  visible-pane checks** and **Allow Rex controls**. Claude also needs **Allow
-  Claude native controls in Rex**. Both control switches default to off.
+  Queue (column 2) and Interrupt (column 5) need **Show Rex agents** and **Allow
+  Rex controls**. That switch writes three saved settings, all off at first.
+  ADR 0013: only a new user (no saved settings at all) starts with chats, agents,
+  opening Herdr agents and the microphone key on. The choices are saved. An absent
+  setting still means off, and an upgrade turns nothing on.
   Herdr App row three stays blank.
   The Mac live check in `tests/live/README.md` uses the owner's signed-in apps, so only
   the owner runs it, with its own flag.

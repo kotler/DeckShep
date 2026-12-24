@@ -18,9 +18,9 @@ This revokes the private Codex setup epoch before removing only DeckShep's exact
 hook commands. Other Codex hooks and config.toml remain unchanged. Keep the
 private backups. The inspector's Claude removal flow does not remove Codex hooks.
 
-If you turned on **Show status** in the Mac profile, turn it off for each app
-before deleting the plugin. The steps above leave it on. Open a Mac key's setup
-panel, preview the change and click **Turn status off**, or run:
+If you turned on status and controls in the Mac profile, turn them off for each app
+before deleting the plugin. The steps above leave them on. Open a Mac key's settings,
+click **Turn off status and controls**, check the change and click **Apply**, or run:
 
 ```sh
 node <installed-plugin>/configure-claude.js --remove-desktop --apply
@@ -32,6 +32,10 @@ After them, use **Preview turning controls off** and **Turn controls off** for e
 app in the same panel. If the plugin is already gone, remove the entries whose command
 ends a path with `deckshep-mac-control-hook` from `~/.claude/settings.json` and
 `~/.codex/hooks.json`.
+
+If you allowed the microphone key, remove **DeckShep Dictation** from **System & App
+Protection Override** in macOS's **Privacy & Security** settings (**Accessibility** before
+macOS 27). Deleting the plugin leaves that entry behind.
 
 Then remove DeckShep from Stream Deck and delete its profiles if wanted.
 The App peer helper is inside DeckShep's plugin folder and is removed with it;

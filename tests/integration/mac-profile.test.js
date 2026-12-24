@@ -2,11 +2,12 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { harness } = require('../helpers/plugin-harness');
 const { MacControls } = require('../../src/mac/controls');
+const { MacDictation } = require('../../src/mac/dictation');
 const { MacSource } = require('../../src/mac/source');
 
 const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
 /** The plugin with the Mac profile over made-up apps. Nothing real is read. */
-async function deck({ appear = true, herdr, rex } = {}) {
+async function deck({ appear = true, herdr, rex, microphone } = {}) {
   const now = 1.8e12;
   const f = {
     opened: [],
@@ -17,6 +18,7 @@ async function deck({ appear = true, herdr, rex } = {}) {
     shown: { claude: 'local_a', codex: uuid(1) },
     reports: {},
   };
+  f.commands = [];
   const chats = {
     claude: [
       { id: 'local_a', label: 'Alpha', activeAt: now - 1 },
@@ -106,7 +108,28 @@ async function deck({ appear = true, herdr, rex } = {}) {
           },
           settle: () => {},
         }),
+        microphone &&
+          new MacDictation(
+            {
+              enabled: () => settings.read().dictation,
+              shortcut: () => ({ key: 'D', modifiers: 'command' }),
+              open: async (events) => {
+                f.helper = events;
+                for (const app of ['claude', 'codex'])
+                  events.phase(app, 'ready');
+                return {
+                  send: (command) => f.commands.push(command),
+                  close: () => events.closed(),
+                };
+              },
+            },
+            () => now,
+          ),
       )),
+    dictation: {
+      openSettings: async () => f.opened.push('settings'),
+      showHelper: async () => f.opened.push('helper'),
+    },
     setup: { claude: setup('claude'), codex: setup('codex') },
   };
   /** Turns both apps' status and controls on, with the chats shown. */
@@ -159,6 +182,18 @@ async function deck({ appear = true, herdr, rex } = {}) {
     c.keyDown(context(k));
     await c.keyUp(context(k));
   };
+  /** Holds a key down, and returns what lets it go. */
+  f.hold = async (k, age = 400) => {
+    h.tick(age);
+    const c = h.controller('mac');
+    c.keyDown(context(k));
+    for (let n = 0; n < 20; n++) await new Promise((r) => setImmediate(r));
+    return async (ms) => {
+      h.tick(ms);
+      await c.keyUp(context(k));
+    };
+  };
+  f.leave = (k) => h.controller('mac').detach(context(k));
   f.emit = (event, k = 0, payload) =>
     h.socket.emit(
       'message',
@@ -256,6 +291,88 @@ test('Show chats works per app from the panel, and is saved', async () => {
   const reads = f.lists.claude;
   await f.settle();
   assert.equal(f.lists.claude, reads);
+});
+
+/** What Stream Deck returns when the plugin asks for its saved settings. */
+const load = async (f, settings) => {
+  f.emit('didReceiveGlobalSettings', 0, { settings });
+  await flush();
+  await f.settle();
+};
+const recommended = {
+  macShowClaudeChats: true,
+  macShowCodexChats: true,
+  macShowRexAgents: true,
+  macShowHerdrAgents: true,
+  macHerdrFocusRequestEnabled: true,
+  macDictation: true,
+};
+
+test('a new user sees every agent at once, and nothing that needs a click is on', async () => {
+  const rex = rexFixture();
+  const f = await deck({ rex, microphone: true });
+  assert.deepEqual(f.lists, { claude: 0, codex: 0 }, 'nothing before the load');
+  assert.equal(f.helper, undefined);
+  assert.equal(rex.bridges.length, 1, 'only the separate Rex profile');
+  await load(f, {});
+  const { macQueueMessage, ...choices } = f.settings().profiles.mac;
+  assert.deepEqual(choices, recommended);
+  assert.match(macQueueMessage, /^Continue the current agreed task/);
+  assert.ok(f.lists.claude > 0 && f.lists.codex > 0);
+  assert.ok(f.helper);
+  const names = Array.from({ length: 5 }, (_, k) => f.text(k)[0]);
+  for (const name of ['Alpha', 'Beta', 'Gamma', 'North', 'South'])
+    assert.ok(names.includes(name), name);
+  const { config } = rex.bridges.at(-1);
+  assert.equal(config.allowClipboardFocus, false);
+  assert.equal(config.claude.enabled, false);
+  const status = f.panel({});
+  assert.deepEqual(status.counts, { claude: 2, codex: 1, rex: 2, herdr: 0 });
+  assert.equal(status.openChoices, 0);
+  assert.deepEqual(status.showStatus, { claude: false, codex: false });
+  assert.deepEqual(status.allowControls, { claude: false, codex: false });
+  assert.deepEqual(f.setups, [], 'no hook was touched');
+  // The Rex profile's own consent is not part of it.
+  assert.deepEqual(f.settings().profiles.rex, {});
+});
+
+test('an upgrade or unreadable settings turn nothing on', async () => {
+  const { migrateV3 } = require('../../src/app/experimental-preferences');
+  for (const settings of [
+    { version: 1, preferences: { animationEnabled: false } },
+    { preferences: {} },
+    migrateV3(undefined),
+    { version: -1 },
+    { version: 3, revision: 9, profiles: { mac: { macFuture: true } } },
+  ]) {
+    const next = await deck({ microphone: true });
+    await load(next, settings);
+    assert.deepEqual(next.lists, { claude: 0, codex: 0 });
+    assert.equal(next.helper, undefined);
+    assert.equal(next.panel({}).openChoices, 6);
+    assert.equal(next.settings()?.profiles.mac, undefined);
+  }
+});
+
+test('Use recommended settings keeps every choice that was made', async () => {
+  const f = await deck();
+  await f.save({ macShowCodexChats: false, macQueueMessage: '' });
+  assert.equal(f.panel({}).openChoices, 5);
+  const status = f.panel({ kind: 'macRecommended' });
+  await f.settle();
+  assert.equal(status.openChoices, 0);
+  assert.deepEqual(f.settings().profiles.mac, {
+    ...recommended,
+    macShowCodexChats: false,
+    macQueueMessage: '',
+  });
+  assert.equal(f.lists.codex, 0);
+  assert.ok(f.lists.claude > 0);
+  // Stream Deck returns them to a restarted plugin, which changes nothing.
+  const next = await deck();
+  await load(next, f.settings());
+  assert.equal(next.lists.codex, 0);
+  assert.equal(next.panel({}).openChoices, 0);
 });
 
 test('a changed choice shows on the keys at once', async () => {
@@ -421,17 +538,26 @@ test('a long chat title takes two lines, and chats without a status say so', asy
 test('Allow controls needs Show status, a preview, and its own choice', async () => {
   const f = await deck();
   const ask = (kind, provider = 'claude') => f.panel({ kind, provider });
-  assert.match(ask('desktopControlsPreview').message, /Show status for Claude/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Turn on status for Claude/,
+  );
   assert.deepEqual(f.setups, []);
   f.enabled.claude = true;
-  assert.match(ask('desktopControlsPreview').message, /Turn controls on/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Apply to turn controls on/,
+  );
   assert.deepEqual(f.setups, [['claude', 'controls', true]]);
   const on = ask('desktopControlsApply');
   assert.deepEqual(on.allowControls, { claude: true, codex: false });
   assert.ok(on.message.length <= 160);
   // It can be turned off after Show status, which it is then no use without.
   f.enabled.claude = false;
-  assert.match(ask('desktopControlsPreview').message, /Turn controls off/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Apply to turn controls off/,
+  );
   assert.equal(ask('desktopControlsApply').allowControls.claude, false);
   f.enabled.codex = true;
   assert.match(ask('desktopControlsApply', 'codex').message, /\/hooks/);
@@ -2122,6 +2248,229 @@ test('Mac Rex reading another tile cannot advance dwell on a cached finish', asy
   assert.equal(f.text(2).at(-1), 'Done');
   await poll();
   assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+/** The Mac profile with the microphone key allowed and Claude in front. */
+async function microphone(options) {
+  const f = await deck({ microphone: true, ...options });
+  f.front = 'claude';
+  await f.save({ ...both, macDictation: true });
+  await f.settle();
+  return f;
+}
+const MIC = 12;
+const START = 'start claude 1 D command 1800000000000';
+
+test('the microphone key is off until it is turned on in the panel', async () => {
+  const f = await deck({ microphone: true });
+  f.front = 'claude';
+  await f.save(both);
+  assert.equal(f.row()[2], 'Allow access');
+  await f.press(MIC);
+  assert.equal(f.row()[2], 'See key setup');
+  assert.equal(f.helper, undefined, 'the helper was not opened');
+  let status = f.panel({});
+  assert.equal(status.preferences.macDictation, false);
+  assert.deepEqual(status.dictation.claude, { shortcut: 'set' });
+  await f.save({ macDictation: true });
+  f.h.tick(1300);
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+  f.helper.phase('claude', 'noAccess');
+  assert.equal(f.row()[2], 'Allow access');
+  status = f.panel({ kind: 'dictationSettings' });
+  assert.equal(status.dictation.claude.allowed, false);
+  f.panel({ kind: 'dictationHelper' });
+  assert.deepEqual(f.opened, ['settings', 'helper']);
+});
+
+test('a tap listens until the next tap, and a hold until it is let go', async () => {
+  const f = await microphone();
+  await f.press(MIC);
+  assert.deepEqual(f.commands, [START]);
+  assert.equal(f.row()[2], 'Starting');
+  f.helper.phase('claude', 'listening');
+  assert.equal(f.row()[2], 'Listening');
+  await f.press(MIC, 1);
+  assert.deepEqual(f.commands.splice(0), [START, 'retry claude']);
+  f.helper.phase('claude', 'stopping');
+  assert.equal(f.row()[2], 'Finishing');
+  f.helper.phase('claude', 'ready');
+
+  const letGo = await f.hold(MIC);
+  assert.deepEqual(f.commands, [START]);
+  f.helper.phase('claude', 'listening');
+  await letGo(450);
+  assert.equal(f.commands.at(-1), 'stop claude');
+});
+
+test('a press that is stale, too early or let go before it began starts nothing', async () => {
+  const f = await microphone();
+  f.helper.phase('claude', 'micInUse');
+  f.helper.phase('claude', 'ready');
+  await f.press(MIC, 100);
+  assert.deepEqual(f.commands, [], 'the key had only just changed');
+  f.h.tick(1300);
+  // The hold ends while the press still waits for its reading.
+  f.h.tick(400);
+  const c = f.h.controller('mac');
+  c.keyDown('mac:2,2');
+  f.h.tick(500);
+  await c.keyUp('mac:2,2');
+  assert.deepEqual(f.commands, []);
+  // The user leaves the app after the key was drawn.
+  f.h.tick(1300);
+  f.front = null;
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
+});
+
+test('the microphone key is dim behind another app and blank on a request', async () => {
+  const f = await microphone();
+  f.front = null;
+  await f.settle();
+  assert.equal(f.row()[2], 'Chat not ready');
+  f.front = 'claude';
+  await f.allow();
+  await f.save({ macDictation: true });
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+  f.hook('SessionStart');
+  f.hook('PermissionRequest');
+  await f.settle();
+  assert.deepEqual(f.row().slice(0, 3), ['Approve', 'Deny', '']);
+});
+
+test('a key that listens can always be stopped, even during a request', async () => {
+  const f = await microphone();
+  await f.allow();
+  await f.save({ macDictation: true });
+  await f.press(MIC);
+  f.helper.phase('claude', 'listening');
+  f.hook('SessionStart');
+  f.hook('PermissionRequest');
+  await f.settle();
+  assert.equal(f.row()[2], 'Listening');
+  // At once: neither the arming delay nor another press holds it up.
+  await f.press(MIC, 0);
+  assert.equal(f.commands.at(-1), 'retry claude');
+});
+
+test('opening another chat, losing the key or leaving the profile stops it', async () => {
+  for (const act of [
+    (f) => f.press(1),
+    async (f) => {
+      f.shown.claude = 'local_b';
+      await f.settle();
+    },
+    (f) => f.leave(MIC),
+    (f) => {
+      for (let k = 0; k < 15; k++) f.leave(k);
+    },
+    (f) => f.save({ macDictation: false }),
+  ]) {
+    const f = await microphone();
+    let closed = 0;
+    const { closed: ended } = f.helper;
+    f.helper.closed = () => {
+      closed++;
+      ended();
+    };
+    await f.press(MIC);
+    f.helper.phase('claude', 'listening');
+    await act(f);
+    assert.ok(closed || f.commands.includes('stop claude'), String(act));
+  }
+});
+
+test('the key needs the chat with the dot, unless ChatGPT does not name one', async () => {
+  const f = await microphone();
+  f.shown.claude = null;
+  await f.settle();
+  assert.equal(f.row()[2], 'Chat not ready');
+  f.front = 'codex';
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+  f.shown.codex = null;
+  await f.settle();
+  assert.equal(f.row()[2], 'Chat not ready', 'a chat without a key is open');
+  f.shown.codex = undefined;
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+});
+
+test('a second press or a lost key cancels a start that still waits', async () => {
+  for (const cancel of [
+    (c) => {
+      void c.keyUp('mac:2,2');
+      c.keyDown('mac:2,2');
+    },
+    (c) => c.detach('mac:2,2'),
+  ]) {
+    const f = await microphone();
+    f.h.tick(400);
+    const c = f.h.controller('mac');
+    c.keyDown('mac:2,2');
+    cancel(c);
+    await f.settle();
+    await c.keyUp('mac:2,2');
+    assert.deepEqual(f.commands, [], String(cancel));
+  }
+});
+
+test('a start uses its permit, and a refused permit starts nothing', async (t) => {
+  const { GuardPipeline } = require('../../src/guards/pipeline');
+  const { consume } = GuardPipeline.prototype;
+  const uses = t.mock.method(GuardPipeline.prototype, 'consume', consume);
+  const f = await microphone();
+  await f.press(MIC);
+  assert.deepEqual(f.commands.splice(0), [START]);
+  assert.equal(uses.mock.callCount(), 1);
+  assert.equal(uses.mock.calls[0].arguments[3].method, 'dictate');
+  f.helper.phase('claude', 'ready');
+  uses.mock.mockImplementation(() => {
+    throw Error('permit expired');
+  });
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
+});
+
+test('an agent in a terminal app gets no microphone key', async () => {
+  const f = await deck({ herdr: terminalFixture(), microphone: true });
+  await f.save({ ...showHerdr, macDictation: true });
+  await f.settle();
+  assert.deepEqual(dots(f), [2]);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+});
+
+test('the helper closes with the last key, and a chat opens only after the stop', async () => {
+  const f = await microphone();
+  let closed = 0;
+  const { closed: ended } = f.helper;
+  f.helper.closed = () => {
+    closed++;
+    ended();
+  };
+  await f.press(MIC);
+  f.helper.phase('claude', 'listening');
+  f.stuck = true; // The app never says that it shows the other chat.
+  await f.press(1);
+  assert.equal(f.commands.at(-1), 'stop claude');
+  for (let k = 0; k < 14; k++) f.leave(k);
+  assert.equal(closed, 0);
+  f.leave(14);
+  assert.equal(closed, 1);
+});
+
+test('the last check comes just before the start', async () => {
+  const f = await microphone();
+  const { start } = MacDictation.prototype;
+  f.source.dictation.start = function (provider, chat, talk, beforeWrite) {
+    f.h.tick(2001); // The press goes stale on the way.
+    return start.call(this, provider, chat, talk, beforeWrite);
+  };
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
 });
 
 const controlsOn = {

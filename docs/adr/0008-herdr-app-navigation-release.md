@@ -1,7 +1,9 @@
 # 0008 — Herdr App navigation release
 
 Status: accepted scope, 2026-11-15. Release preparation is authorized; publishing
-and exact-version launch approval remain owner actions.
+and exact-version launch approval remain owner actions. In the Mac profile, opening
+agents starts on for new users since [ADR 0013](0013-recommended-mac-settings.md). The
+Herdr App profile keeps its own consent, off.
 
 ## Decision
 

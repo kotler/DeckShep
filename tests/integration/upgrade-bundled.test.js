@@ -43,6 +43,9 @@ test(
       path.join(source, 'bin/deckshep-mac-control-hook'),
       'fixture helper',
     );
+    const app = path.join(source, 'bin/DeckShep Dictation.app/Contents/MacOS');
+    fs.mkdirSync(app, { recursive: true });
+    fs.writeFileSync(path.join(app, 'deckshep-dictation'), 'fixture helper');
     await bundle(
       path.resolve('src/plugin/configure-entry.ts'),
       path.join(source, 'configure-claude.js'),

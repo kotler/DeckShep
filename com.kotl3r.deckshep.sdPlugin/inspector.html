@@ -25,6 +25,14 @@
     font-size: 14px;
     margin: 18px 0 8px;
   }
+  h3 {
+    font-size: 13px;
+    margin: 14px 0 4px;
+  }
+  .wrap {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
   h2:first-child {
     margin-top: 0;
   }
@@ -78,6 +86,22 @@
   #message {
     color: #f1d39a;
     min-height: 20px;
+    /* Seen from every button on the page. */
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #2d2d2d;
+  }
+  #message:empty {
+    min-height: 0;
+  }
+  sdpi-button + sdpi-button {
+    display: block;
+    margin-top: 6px;
+  }
+  #macAdvanced sdpi-checkbox {
+    /* One on each line, and only as wide as its label. */
+    display: table;
   }
   #connection {
     color: #eee;
@@ -99,155 +123,70 @@
 <p id="selection"></p>
 <p id="message" role="status" aria-live="polite"></p>
 <button id="refresh" type="button">Refresh status</button>
-<div id="checklistSetup">
-  <h2>Setup checklist</h2>
-  <pre id="checklist" role="status">Checking local setup…</pre>
-  <div id="herdrSessionChoices">
-    <sdpi-item label="Herdr sessions"
-      ><select id="sessions"></select
-    ></sdpi-item>
-    <sdpi-button id="useSession">Use this session</sdpi-button>
-  </div>
-</div>
 <div id="macSetup" hidden>
+  <div id="macRecommended" hidden>
+    <p>
+      Show every chat and agent on this Mac, open Herdr App agents from the deck
+      and allow the microphone key. Anything you turned off stays off.
+    </p>
+    <sdpi-button id="macUseRecommended">Use recommended settings</sdpi-button>
+  </div>
+  <h2>Your apps</h2>
   <p class="note">
-    <strong>Show chats</strong> reads each chat’s title, folder, times, archived
-    flag and whether it is on screen from this Mac, and saves none of them.
-    Without it, the app has one key. <strong>Show status</strong> adds DeckShep
-    to the app’s hooks, so keys can show Working, Asking, Approve and Done. It
-    never stores what you or the agent wrote. It also turns on
-    <strong>Allow controls</strong>, whose own hooks let row three answer the
-    chat with the dot, such as approving a request in Claude. You can turn that
-    off on its own.
+    Status and controls add DeckShep to the app’s hooks. Keys then show Working,
+    Asking, Approve and Done, and row three answers the chat with the dot. You
+    see the exact change first.
   </p>
-  <h2>Claude</h2>
-  <sdpi-checkbox
-    id="macShowClaudeChats"
-    disabled
-    label="Show chats"
-  ></sdpi-checkbox>
-  <p id="macClaudeStatusState"></p>
-  <p class="note">
-    Status needs Claude Code 2.1.335 or later to clear a denied request.
-  </p>
+  <h3>Claude</h3>
+  <p id="macClaudeState"></p>
   <sdpi-button id="macClaudeStatusPreview"
-    >Preview turning status on</sdpi-button
+    >Turn on status and controls</sdpi-button
   >
-  <sdpi-button id="macClaudeStatusApply" disabled>Turn status on</sdpi-button>
-  <sdpi-button id="macClaudeStatusUndo">Undo last change</sdpi-button>
-  <pre
-    id="macClaudeStatusDiff"
-    style="white-space: pre-wrap; overflow-wrap: anywhere"
-  ></pre>
-  <p id="macClaudeControlsState"></p>
-  <p class="note">
-    Claude waits up to 30 seconds for <strong>Approve</strong>,
-    <strong>Deny</strong>, <strong>Deny and stop</strong> or an option. You can
-    always answer in Claude instead.
-  </p>
-  <sdpi-button id="macClaudeControlsPreview"
-    >Preview turning controls on</sdpi-button
-  >
-  <sdpi-button id="macClaudeControlsApply" disabled
-    >Turn controls on</sdpi-button
-  >
-  <pre
-    id="macClaudeControlsDiff"
-    style="white-space: pre-wrap; overflow-wrap: anywhere"
-  ></pre>
-  <h2>ChatGPT and Codex</h2>
-  <sdpi-checkbox
-    id="macShowCodexChats"
-    disabled
-    label="Show chats"
-  ></sdpi-checkbox>
-  <p id="macCodexStatusState"></p>
-  <p class="note">
-    After you apply this, run <code>/hooks</code> in the Codex CLI and trust the
-    DeckShep entries. That command does not work in the ChatGPT app. Then
-    restart ChatGPT. Without the Codex CLI, status may not be available.
+  <pre id="macClaudeStatusDiff" class="wrap"></pre>
+  <sdpi-button id="macClaudeStatusApply" hidden>Apply</sdpi-button>
+  <h3>ChatGPT and Codex</h3>
+  <p id="macCodexState"></p>
+  <p class="note" id="macCodexTrust" hidden>
+    One step left: run <code>/hooks</code> in the Codex CLI, trust the DeckShep
+    entries and restart ChatGPT. The command does not work in the ChatGPT app.
   </p>
   <sdpi-button id="macCodexStatusPreview"
-    >Preview turning status on</sdpi-button
+    >Turn on status and controls</sdpi-button
   >
-  <sdpi-button id="macCodexStatusApply" disabled>Turn status on</sdpi-button>
-  <sdpi-button id="macCodexStatusUndo">Undo last change</sdpi-button>
-  <pre
-    id="macCodexStatusDiff"
-    style="white-space: pre-wrap; overflow-wrap: anywhere"
-  ></pre>
-  <p id="macCodexControlsState"></p>
-  <p class="note">
-    ChatGPT gets <strong>Queue</strong> and <strong>Stop next step</strong>.
-    Answer its approvals and questions in the app. If you turn controls on
-    later, trust the new entries with <code>/hooks</code> again.
-  </p>
-  <sdpi-button id="macCodexControlsPreview"
-    >Preview turning controls on</sdpi-button
-  >
-  <sdpi-button id="macCodexControlsApply" disabled
-    >Turn controls on</sdpi-button
-  >
-  <pre
-    id="macCodexControlsDiff"
-    style="white-space: pre-wrap; overflow-wrap: anywhere"
-  ></pre>
-  <h2>Rex</h2>
+  <pre id="macCodexStatusDiff" class="wrap"></pre>
+  <sdpi-button id="macCodexStatusApply" hidden>Apply</sdpi-button>
+  <h3>Rex</h3>
+  <p id="macRexState"></p>
   <sdpi-checkbox
-    id="macShowRexAgents"
-    disabled
-    label="Show Rex agents"
-  ></sdpi-checkbox>
-  <sdpi-checkbox
-    id="macRexVisiblePane"
-    disabled
-    label="Allow visible-pane checks"
-  ></sdpi-checkbox>
-  <sdpi-checkbox
-    id="macRexControls"
+    id="macRexAll"
     disabled
     label="Allow Rex controls"
   ></sdpi-checkbox>
-  <sdpi-checkbox
-    id="macRexClaudeControls"
-    disabled
-    label="Allow Claude native controls in Rex"
-  ></sdpi-checkbox>
   <p class="note">
-    Queue and Interrupt need Show Rex agents and Allow visible-pane checks. They
-    read the pane and provider metadata. Claude needs both control switches.
+    Queue and Interrupt for Codex and Claude agents. DeckShep checks the visible
+    pane first, which can briefly use the clipboard, and then sends keys to it.
   </p>
-  <p class="note">
-    Show Rex agents reads titles and status. Presses can select a pane and raise
-    Rex. Visible-pane checks let the dot follow Rex and may use the clipboard.
-  </p>
-  <h2>Herdr App</h2>
-  <label
-    >App home (Herdr's data folder, only if you moved it)<input
-      type="text"
-      id="macHerdrAppHome"
-      maxlength="1024"
-      placeholder="~/.config/herdr-app"
-      disabled
-  /></label>
-  <sdpi-checkbox
-    id="macShowHerdrAgents"
-    disabled
-    label="Show agents"
-  ></sdpi-checkbox>
-  <sdpi-checkbox
-    id="macHerdrFocusRequestEnabled"
-    disabled
-    label="Allow plain focus requests"
-  ></sdpi-checkbox>
-  <p class="note">
-    Show agents reads the local Herdr roster. Without focus permission, keys
-    show Deck only. A request also brings Herdr forward, but cannot confirm
-    keyboard focus. Row 3 stays blank.
-  </p>
+  <h3>Herdr App</h3>
+  <p id="macHerdrState"></p>
+  <h2>Microphone key</h2>
+  <pre id="macDictationState" class="wrap"></pre>
+  <div id="macDictationHelp" hidden>
+    <p class="note">
+      In macOS settings, click <strong>+</strong> and add
+      <strong>DeckShep Dictation</strong>, not Stream Deck. Under
+      <strong>Choose Apps</strong>, pick only Claude and ChatGPT. The page is
+      <strong>System &amp; App Protection Override</strong> under
+      <strong>Privacy &amp; Security</strong>, or
+      <strong>Accessibility</strong> before macOS 27.
+    </p>
+    <sdpi-button id="dictationHelper"
+      >Show DeckShep Dictation in Finder</sdpi-button
+    >
+    <sdpi-button id="dictationSettings">Open macOS settings</sdpi-button>
+  </div>
   <h2>Queue message</h2>
   <label
-    >Sent when the current reply ends<textarea
+    >Sent to a desktop chat when its reply ends<textarea
       id="macQueueMessage"
       maxlength="4000"
       rows="3"
@@ -255,25 +194,79 @@
     ></textarea>
   </label>
   <p class="note">
-    One line. <strong>Queue</strong> holds this message for the chat with the
-    dot, and a second press removes it. It is saved in Stream Deck’s settings.
+    One line. Press <strong>Queue</strong> again to take it back. In Rex, Queue
+    sends the text you typed there.
   </p>
-  <h2>Layout</h2>
-  <sdpi-checkbox
-    id="macGroupByApp"
-    disabled
-    label="Group chats by app"
-  ></sdpi-checkbox>
+  <details id="macAdvanced">
+    <summary>Advanced</summary>
+    <p class="note">
+      Chats and agents are read on this Mac. Their titles, folders and times are
+      not saved.
+    </p>
+    <sdpi-checkbox
+      id="macShowClaudeChats"
+      disabled
+      label="Show Claude chats"
+    ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="macShowCodexChats"
+      disabled
+      label="Show ChatGPT chats"
+    ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="macShowRexAgents"
+      disabled
+      label="Show Rex agents"
+    ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="macShowHerdrAgents"
+      disabled
+      label="Show Herdr App agents"
+    ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="macHerdrFocusRequestEnabled"
+      disabled
+      label="Open Herdr App agents from the deck"
+    ></sdpi-checkbox>
+    <label
+      >Herdr App’s data folder, only if you moved it<input
+        type="text"
+        id="macHerdrAppHome"
+        maxlength="1024"
+        placeholder="~/.config/herdr-app"
+        disabled
+    /></label>
+    <sdpi-checkbox
+      id="macDictation"
+      disabled
+      label="Microphone key"
+    ></sdpi-checkbox>
+    <p class="note">
+      DeckShep only presses the app’s dictation shortcut. Your words stay in the
+      app’s message box, unsent.
+    </p>
+    <sdpi-checkbox
+      id="macAnimationEnabled"
+      disabled
+      label="Animate working and waiting keys"
+    ></sdpi-checkbox>
+    <p id="macClaudeControlsState"></p>
+    <sdpi-button id="macClaudeControlsPreview">Turn on controls</sdpi-button>
+    <pre id="macClaudeControlsDiff" class="wrap"></pre>
+    <sdpi-button id="macClaudeControlsApply" hidden>Apply</sdpi-button>
+    <sdpi-button id="macClaudeStatusUndo"
+      >Undo last Claude hook change</sdpi-button
+    >
+    <p id="macCodexControlsState"></p>
+    <sdpi-button id="macCodexControlsPreview">Turn on controls</sdpi-button>
+    <pre id="macCodexControlsDiff" class="wrap"></pre>
+    <sdpi-button id="macCodexControlsApply" hidden>Apply</sdpi-button>
+    <sdpi-button id="macCodexStatusUndo"
+      >Undo last Codex hook change</sdpi-button
+    >
+  </details>
 </div>
 <div id="terminalSetup">
-  <h2>Setup and preferences</h2>
-  <label
-    >Controller for this profile<select id="backend" disabled>
-      <option value="rex">Rex</option>
-      <option value="herdr">Herdr (experimental)</option>
-      <option value="herdr-app">Herdr App (preview)</option>
-    </select></label
-  >
   <label id="herdrConnection"
     >Herdr session socket<input
       id="herdrSocketPath"
@@ -282,6 +275,12 @@
       placeholder="~/.config/herdr/herdr.sock"
   /></label>
   <div id="herdrHelp">
+    <div id="herdrSessionChoices">
+      <sdpi-item label="Herdr sessions"
+        ><select id="sessions"></select
+      ></sdpi-item>
+      <sdpi-button id="useSession">Use this session</sdpi-button>
+    </div>
     <sdpi-checkbox
       id="herdrTitleIdentity"
       disabled
@@ -313,23 +312,20 @@
       disabled
       label="Allow plain focus requests"
     ></sdpi-checkbox>
-    <label
-      >herdr-core socket<input
-        id="herdrAppCoreSocketPath"
-        type="text"
-        maxlength="1024"
-        placeholder="Absolute path to the core's hc socket"
-    /></label>
-    <sdpi-checkbox
-      id="herdrAppReadbackEnabled"
-      disabled
-      label="Show Core terminal count in setup"
-    ></sdpi-checkbox>
-    <sdpi-checkbox
-      id="herdrAppInputEnabled"
-      disabled
-      label="Provider controls (inactive)"
-    ></sdpi-checkbox>
+    <div id="herdrAppCore">
+      <label
+        >herdr-core socket<input
+          id="herdrAppCoreSocketPath"
+          type="text"
+          maxlength="1024"
+          placeholder="Absolute path to the core's hc socket"
+      /></label>
+      <sdpi-checkbox
+        id="herdrAppReadbackEnabled"
+        disabled
+        label="Show Core terminal count in setup"
+      ></sdpi-checkbox>
+    </div>
     <p class="note">
       Agent keys, Next and Attention select an agent on the deck. A verified
       Herdr signature and focus consent also allow one pane focus request. The
@@ -360,11 +356,6 @@
     and Mode use the focused native UI; they do not need a thread ID. Other
     thread-bound actions require a verified Codex hook binding or the session ID
     in your own footer.
-  </p>
-  <button id="setup" type="button" disabled>Check selected Codex agent</button>
-  <p class="note">
-    The check only reads the pane and Codex. DeckShep never changes your status
-    line or sends input.
   </p>
   <sdpi-checkbox
     id="bringToFront"
@@ -407,19 +398,19 @@
   disabled
   label="Animate working and waiting status"
 ></sdpi-checkbox>
-<details id="promptShortcuts">
-  <summary>Prompt shortcuts</summary>
+<details id="promptShortcuts" open hidden>
+  <summary>This key’s prompt</summary>
   <p>
     These append text in Rex. Send checks the same chat, input and turn before
     submitting. After editing or submitting manually, use the Rex keyboard.
   </p>
-  <label
+  <label id="reviewPrompt"
     >Review<textarea id="review" maxlength="4000" rows="3" disabled></textarea>
   </label>
-  <label
+  <label id="testsPrompt"
     >Tests<textarea id="tests" maxlength="4000" rows="3" disabled></textarea>
   </label>
-  <label
+  <label id="continuePrompt"
     >Continue<textarea
       id="continue"
       maxlength="4000"
@@ -442,6 +433,19 @@
       <option value="">Position default</option>
     </select></label
   >
+</details>
+<details id="checklistSetup">
+  <summary id="checklistSummary">Troubleshooting</summary>
+  <pre id="checklist" class="wrap" role="status">Checking local setup…</pre>
+  <div id="footerCheck">
+    <button id="setup" type="button" disabled>
+      Check selected Codex agent
+    </button>
+    <p class="note">
+      The check only reads the pane and Codex. DeckShep never changes your
+      status line or sends input.
+    </p>
+  </div>
 </details>
 <p class="note" id="layoutNote">
   Next agent, Page, Collapse and Attention appear when available. Row 3 follows

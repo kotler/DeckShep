@@ -59,7 +59,7 @@ Select the intended Rex or Herdr profile. In a key’s settings, explicitly enab
 ### Desktop chat status
 
 `configure-claude.js --desktop --apply` registers the events that the Mac
-profile's **Show status** needs, and `--remove-desktop --apply` removes them.
+profile's status needs, and `--remove-desktop --apply` removes them.
 This consent is separate: it enables no Rex control, and `--remove` leaves it on.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) describes the design.
 

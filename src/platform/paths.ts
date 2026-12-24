@@ -60,6 +60,8 @@ const defaults: PathProbe = {
       .filter(Boolean),
 };
 
+/** Rex is not on this Mac, as opposed to a search that failed. */
+export const REX_MISSING = 'Rex not found; set its binary path';
 /** Explicit override, unique Spotlight match, then known Beta/release locations. */
 export async function discoverRex(
   override?: string,
@@ -96,5 +98,5 @@ export async function discoverRex(
       if (valid(binary)) return installation(binary);
     }
   }
-  throw Error('Rex not found; set its binary path');
+  throw Error(REX_MISSING);
 }

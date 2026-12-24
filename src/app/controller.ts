@@ -36,6 +36,8 @@ const { CompletionDisplay } = require('../render/completion');
 const {
   preferenceCodec,
   macPreferences,
+  openMacChoices,
+  acceptMacChoices,
 } = require('./experimental-preferences');
 import { MacController, type MacDesktop } from './mac-controller';
 const { HerdrAppPreview } = require('./herdr-app-preview');
@@ -299,6 +301,14 @@ function createApplication(dependencies: Record<string, any>) {
         saved = preferences.update(saved, 'mac', patch);
         persist();
         applyAllSettings();
+      },
+      choices: {
+        open: () => Object.keys(openMacChoices(saved)).length,
+        accept: () => {
+          saved = acceptMacChoices(saved);
+          persist();
+          applyAllSettings();
+        },
       },
       emit,
       clock: focusClock,
@@ -1672,7 +1682,10 @@ function createApplication(dependencies: Record<string, any>) {
             incoming.revision < saved.revision
           )
             return;
-          saved = incoming;
+          // DeckShep saves its settings when it first starts, so only a new user
+          // has none. An upgrade never turns anything on (docs/IDENTITY.md).
+          const newUser = !Object.keys(input).length;
+          saved = mac && newUser ? acceptMacChoices(incoming) : incoming;
           storeError = '';
           if ([2, 3].includes(input.version)) loadedV2 = true;
           else persist();

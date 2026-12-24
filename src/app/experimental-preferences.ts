@@ -151,7 +151,39 @@ function update(saved: unknown, scope: string, input: unknown): PreferencesV3 {
   previous.revision++;
   return migrateV3(previous);
 }
-/** Consent to list chats stays off until it is saved as on. */
+/** What a new user starts with (ADR 0013). Hooks, the clipboard and Rex input are
+ * not here: each needs its own click in the panel. */
+const recommendedMac = {
+  macShowClaudeChats: true,
+  macShowCodexChats: true,
+  macShowRexAgents: true,
+  macShowHerdrAgents: true,
+  macHerdrFocusRequestEnabled: true,
+  macDictation: true,
+} satisfies MacPreferences;
+const QUEUE_MESSAGE =
+  'Continue the current agreed task from where you left off, respecting existing constraints.';
+/** The recommended choices that nobody has made yet. A saved choice, on or off,
+ * is never in it. */
+export function openMacChoices(saved: unknown): MacPreferences {
+  const chosen = migrateV3(saved).profiles.mac ?? {};
+  return Object.fromEntries(
+    Object.entries(recommendedMac).filter(
+      ([key]) => !Object.hasOwn(chosen, key),
+    ),
+  );
+}
+/** Saves them as explicit choices, so that an absent one always means off. */
+export function acceptMacChoices(saved: unknown): PreferencesV3 {
+  const chosen = migrateV3(saved).profiles.mac ?? {};
+  return update(saved, 'mac', {
+    macQueueMessage: QUEUE_MESSAGE,
+    ...chosen,
+    ...openMacChoices(saved),
+  });
+}
+/** Consent stays off until it is saved as on. Nothing here is a default for a new
+ * user: settings that have not arrived, or cannot be read, must also mean off. */
 export function macPreferences(saved: unknown): Required<MacPreferences> {
   return {
     macShowClaudeChats: false,
@@ -165,6 +197,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macRexClaudeControls: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
+    macDictation: false,
     ...migrateV3(saved).profiles.mac,
   };
 }

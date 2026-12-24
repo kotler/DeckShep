@@ -12,6 +12,9 @@ import { CodexChats } from '../mac/codex-chats';
 import { nativeSenderCheck } from '../mac/control-sender';
 import { controlSocketFile, openControlSocket } from '../mac/control-socket';
 import { MacControls } from '../mac/controls';
+import { MacDictation } from '../mac/dictation';
+import { dictationApp, openDictation } from '../mac/dictation-helper';
+import { dictationShortcut } from '../mac/dictation-shortcut';
 import { MacSource } from '../mac/source';
 import {
   HookStatus,
@@ -20,6 +23,7 @@ import {
   settleDesktopTurn,
 } from '../mac/status';
 import { bringForward, LaunchServices, peerInFront } from '../mac/system';
+import { exec } from '../platform/exec';
 import { pluginDirectory } from '../platform/paths';
 
 /** The Claude and ChatGPT apps on this Mac. Nothing is read until a Mac key
@@ -81,7 +85,19 @@ export function macDesktop(): MacDesktop {
             }),
           settle: settleDesktopTurn,
         }),
+        new MacDictation({
+          enabled: () => settings.read().dictation,
+          shortcut: dictationShortcut,
+          open: openDictation,
+        }),
       ),
+    dictation: {
+      openSettings: () =>
+        exec('/usr/bin/open', [
+          'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
+        ]),
+      showHelper: () => exec('/usr/bin/open', ['-R', dictationApp]),
+    },
     setup: {
       claude: status('claude', {
         preview: (enable) => claude.preview(false, false, enable),

@@ -1,8 +1,8 @@
 # Row three controls for desktop chats
 
-Status: steps 1 to 5 below are built, and were
-[tried in both apps](../validation/2026-12-23-mac-row-three-trial.md) on 2026-12-23. The
-microphone key is not. The owner wants this settled before Rex and Herdr App join the
+Status: steps 1 to 6 below are built and were tried in both apps, the first five on
+[2026-12-23](../validation/2026-12-23-mac-row-three-trial.md) and the microphone key
+until [2026-12-24](../validation/2026-12-23-mac-microphone-trial.md). The owner wants this settled before Rex and Herdr App join the
 Mac profile. The sections before "Next steps" describe what was known before the trial.
 [ADR 0010](../adr/0010-mac-row-three-controls.md) records the decision for each key.
 
@@ -99,8 +99,9 @@ results. The build order was:
 4. **Queue**, through the `Stop` hook in both apps, once **Done** no longer shows early.
 5. **Stop next step**, through `PreToolUse` in both apps, once a stopped Claude chat no
    longer stays on **Working**.
-6. **The microphone key**, after its own trial in both apps. It uses the app's dictation
-   shortcut and Accessibility permission, not the hook, so it can move earlier.
+6. **The microphone key**. Its [trial](../validation/2026-12-23-mac-microphone-trial.md)
+   passed in both apps. It uses the app's dictation shortcut and a macOS permission for
+   DeckShep's own helper app, not the hook.
    Its setup steps in the Stream Deck app and the README are part of the same change.
 
 ## ChatGPT questions stay in ChatGPT

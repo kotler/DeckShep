@@ -113,6 +113,7 @@ export function installLocal({
     'bin/herdr-app-peer',
     'bin/deckshep-codex-hook-process',
     'bin/deckshep-mac-control-hook',
+    'bin/DeckShep Dictation.app/Contents/MacOS/deckshep-dictation',
     'bin/plugin.js',
     'deckshep-claude-hook.js',
     'claude-hook.js',

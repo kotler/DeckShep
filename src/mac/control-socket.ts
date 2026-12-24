@@ -61,6 +61,20 @@ export async function openControlSocket(
   file: string,
   ports: ControlPorts,
 ): Promise<ControlSocket> {
+  const open = new Set<Socket>();
+  return listenPrivately(file, (socket) => {
+    if (open.size >= MAX_CONNECTIONS) return void socket.destroy();
+    open.add(socket);
+    socket.on('close', () => open.delete(socket));
+    receive(socket, ports);
+  });
+}
+/** A socket in a folder that only this user can open. Closing it ends every
+ * connection. */
+export async function listenPrivately(
+  file: string,
+  connected: (socket: Socket) => void,
+): Promise<ControlSocket> {
   if (Buffer.byteLength(file) > MAX_PATH)
     throw Error('Control socket path too long');
   const directory = path.dirname(file);
@@ -69,10 +83,9 @@ export async function openControlSocket(
   await removeStale(file);
   const open = new Set<Socket>();
   const server = net.createServer((socket) => {
-    if (open.size >= MAX_CONNECTIONS) return void socket.destroy();
     open.add(socket);
     socket.on('close', () => open.delete(socket));
-    receive(socket, ports);
+    connected(socket);
   });
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
