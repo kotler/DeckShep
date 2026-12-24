@@ -5,9 +5,9 @@ import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 
 /**
  * The two themes of ADR 0011. Both are still: they ignore `pulse`. They share
- * every key except an agent's. The selected agent's key is lit in its state's
- * colour: all of it in Quiet mark, its top and its band in Status band. Every other
- * agent's key is dark.
+ * every key except an agent's. The selected agent's key has a ribbon behind the
+ * provider's mark, and is lit in its state's colour: all of it in Quiet mark, its band
+ * in Status band. Every other agent's key is dark.
  */
 export type ThemeInput = Pick<KeySpec, 'icon' | 'lines'> &
   Partial<Omit<KeySpec, 'style'>> & { style: ThemeStyle };
@@ -139,7 +139,9 @@ function stateShape(state: AgentFaceState, color: string, inner: string) {
     case 'ready':
       return `<circle cx="12" cy="12" r="10" fill="${color}"/>`;
     case 'working':
-      return `<path d="M5 2.5 22 12 5 21.5Z" fill="${color}" stroke="${color}" stroke-width="2" stroke-linejoin="round"/>`;
+      return [3.6, 12, 20.4]
+        .map((x) => `<circle cx="${x}" cy="12" r="3.6" fill="${color}"/>`)
+        .join('');
     case 'background':
       return `<circle cx="12" cy="12" r="9.5" ${ring}/><path d="M12 2.5a9.5 9.5 0 0 0 0 19Z" fill="${color}"/>`;
     case 'question':
@@ -223,9 +225,12 @@ const pending = (
   color: string,
 ) =>
   `<g id="busy-ring" transform="rotate(${turn * 90} ${x} ${y})" fill="none" stroke="${color}" stroke-width="3"><circle cx="${x}" cy="${y}" r="${r}" opacity=".3"/><path d="M${x} ${y - r}a${r} ${r} 0 0 1 ${r} ${r}" stroke-linecap="round"/></g>`;
-/** The lit part of the selected agent's key. No state's shape looks like it. */
-const selectedFill = (color: string, height = 140) =>
-  `<rect id="selected-agent" x="2" y="2" width="140" height="${height}" fill="${color}"/>`;
+/**
+ * The selected agent's ribbon, 23 by 24 pixels. It takes no room from the text, and no
+ * state's shape looks like it.
+ */
+const ribbon = (low = 48) =>
+  `<path id="selected-agent" d="M7 2H53V${low}L30 ${low - 6} 7 ${low}Z" fill="${WHITE}"/>`;
 /** States that need nothing from the user. Their text is quieter. */
 const calm: AgentFaceState[] = ['ready', 'working', 'background', 'unknown'];
 /**
@@ -242,7 +247,13 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
   const banded = style === 'band';
   const selected = spec.badge === 'selected';
   const quiet = !selected && calm.includes(state);
-  const surface = banded ? '#0b1017' : colors.dark;
+  const surface = selected
+    ? banded
+      ? '#1f2c3d'
+      : colors.lit
+    : banded
+      ? '#0b1017'
+      : colors.dark;
   const band = selected ? colors.lit : banded ? colors.band : surface;
   const heading = quiet ? '#aebccd' : WHITE;
   const main = quiet ? '#c9d4e2' : WHITE;
@@ -251,13 +262,13 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
   return {
     surface: fill(surface),
     clipped:
-      (selected ? selectedFill(colors.lit, banded ? 44 : 140) : '') +
+      (selected ? ribbon() : '') +
       (banded
         ? `<rect id="state-band" x="2" y="97" width="140" height="45" fill="${band}"/>`
         : ''),
     body:
       (mark
-        ? `<g id="agent-mark-${spec.icon}" transform="translate(13 7) scale(1.416667)">${mark.replaceAll('fill="white"', `fill="${heading}"`)}</g>`
+        ? `<g id="agent-mark-${spec.icon}" transform="translate(13 7) scale(1.416667)">${mark.replaceAll('fill="white"', `fill="${selected ? colors.lit : heading}"`)}</g>`
         : '') +
       // "Desktop" just fits beside the mark.
       `<g id="agent-app">${text(app, { x: 59, y: 31, size: MIN_TEXT, width: 76, color: heading })}</g>` +
@@ -284,7 +295,7 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
       }) +
       (spec.busyFrame === undefined
         ? ''
-        : pending(30, 24, 20, spec.busyFrame, heading)),
+        : pending(30, 24, 20, spec.busyFrame, selected ? colors.lit : heading)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */
@@ -333,10 +344,10 @@ function attentionFace({
 function controlFace(spec: ThemeInput): Face {
   const captions = wrapCaptions(spec.lines);
   if (!captions.length) return { surface: fill('#10151e'), body: '' };
-  // A message in the selected agent's place keeps its key lit.
+  // A message in the selected agent's place keeps its ribbon and colour.
   const lit = spec.badge === 'selected' && palette[spec.state ?? 'unknown'].lit;
   const tone = lit
-    ? { ...plain, accent: WHITE, detail: WHITE }
+    ? { ...plain, top: lit, low: lit, accent: WHITE, detail: WHITE }
     : spec.dim
       ? dimmed
       : (spec.accent && tones[spec.accent]) || plain;
@@ -348,7 +359,7 @@ function controlFace(spec: ThemeInput): Face {
   return {
     surface: fill(tone.top, tone.low),
     clipped:
-      (lit ? selectedFill(lit) : '') +
+      (lit ? ribbon(40) : '') +
       (spec.hold
         ? `<g id="hold-hint"><path d="M122 2H142V22Z" fill="${tone.accent}"/></g>`
         : ''),

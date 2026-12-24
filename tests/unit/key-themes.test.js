@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { Resvg } = require('@resvg/resvg-js');
 const { svg } = require('../../src/render/visuals');
+const { textWidth } = require('../../src/render/metrics');
 const { themeNames } = require('../../src/render/spec');
 
 const THEMES = Object.keys(themeNames);
@@ -65,12 +66,23 @@ const faces = (style) => [
 const pixels = (image) =>
   new Resvg(image, {
     fitTo: { mode: 'width', value: 72 },
-    // Reading the system's fonts is slow, so only do it for text.
-    font: {
-      loadSystemFonts: image.includes('<text'),
-      defaultFontFamily: 'Arial',
-    },
+    // Reading the system's fonts for each image takes minutes on a Mac.
+    font: { loadSystemFonts: false },
   }).render().pixels;
+/** The box around a line's capitals. It covers what the letters would. */
+function textBox(element) {
+  const value = (name) => new RegExp(` ${name}="([^"]*)"`).exec(element)[1];
+  const [x, y, size] = ['x', 'y', 'font-size'].map((name) =>
+    Number(value(name)),
+  );
+  const width = textWidth(
+    Array.from(/>([^<]*)</.exec(element)[1]),
+    size,
+    value('font-weight') === 'bold',
+  );
+  const left = value('text-anchor') === 'middle' ? x - width / 2 : x;
+  return `<rect x="${left}" y="${y - size * 0.72}" width="${width}" height="${size * 0.72}"/>`;
+}
 const linear = (v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const luminance = (r, g, b) =>
   0.2126 * linear(r / 255) +
@@ -80,8 +92,9 @@ const ofHex = (hex) =>
   luminance(...[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)));
 /** The lowest contrast between an element's colour and what lies behind it. */
 function contrast(image, element, color) {
+  const drawn = element.startsWith('<text') ? textBox(element) : element;
   const mask = pixels(
-    image.slice(0, image.indexOf('>') + 1) + element + '</svg>',
+    image.slice(0, image.indexOf('>') + 1) + drawn + '</svg>',
   );
   const behind = pixels(
     image.replace(element, '').replace(/<text\b[^>]*>[^<]*<\/text>/g, ''),
@@ -105,7 +118,7 @@ for (const style of THEMES) {
         /<text\b[^>]*fill="(#[0-9a-f]{6})"[^>]*>[^<]*<\/text>/g,
       )) {
         const found = contrast(image, element, color);
-        // Without a usable font nothing is drawn, which would prove nothing.
+        // An empty box would prove nothing.
         assert.ok(Number.isFinite(found), `nothing drawn for ${element}`);
         assert.ok(found >= 4.5, `${found.toFixed(2)} for ${element}`);
         checked++;
@@ -264,7 +277,7 @@ for (const style of THEMES) {
         }
   });
 
-  test(`${style}: only the selected key is lit, in its state's colour`, () => {
+  test(`${style}: the selected key has a ribbon and is lit in its state's colour`, () => {
     const bare = (image) => image.replace(/<text\b[^>]*>[^<]*<\/text>/g, '');
     for (const state of Object.keys(LIVE)) {
       const plain = agent(style, state, { badge: '' });
@@ -274,29 +287,20 @@ for (const style of THEMES) {
       let changed = 0;
       for (let i = 0; i < a.length; i += 4) {
         const [x, y] = [a, b].map((p) => luminance(p[i], p[i + 1], p[i + 2]));
-        if ((y + 0.05) / (x + 0.05) >= 3) changed++;
+        if ((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) >= 3) changed++;
       }
-      // The top of the key in Status band, and nearly all of it in Quiet mark.
+      // At least the ribbon in Status band, and nearly the whole key in Quiet mark.
       const share = changed / (72 * 72);
-      assert.ok(share > (style === 'quiet' ? 0.6 : 0.2), `${state} ${share}`);
-      // Nothing is white but the marks and the text.
-      const [lit] = /<rect id="selected-agent"[^>]*>/.exec(selected);
-      const color = /fill="(#[0-9a-f]{6})"/.exec(lit)[1];
-      assert.ok(ofHex(color) < 0.2, `${state} ${color}`);
-      if (style === 'band')
-        assert.match(
-          selected,
-          new RegExp(`<rect id="state-band"[^>]*fill="${color}"`),
-        );
+      assert.ok(share > (style === 'quiet' ? 0.6 : 0.08), `${state} ${share}`);
     }
-    // A group of both providers has no mark, but is still lit.
+    // A group of both providers has no mark, but still has the ribbon.
     assert.match(
       agent(style, 'working', { icon: 'blank' }),
-      /<rect id="selected-agent"/,
+      /<path id="selected-agent"/,
     );
   });
 
-  test(`${style}: a message on the selected key keeps it lit`, () => {
+  test(`${style}: a message on the selected key keeps its ribbon and colour`, () => {
     const message = control(style, {
       icon: 'blank',
       lines: ['See', 'key', 'setup'],
@@ -304,9 +308,8 @@ for (const style of THEMES) {
       badge: 'selected',
       busyFrame: 1,
     });
-    const lit = (image) =>
-      /id="selected-agent".*?fill="([^"]*)"/.exec(image)[1];
-    assert.equal(lit(message), lit(agent(style, 'working')));
+    assert.match(message, /<path id="selected-agent"/);
+    assert.match(message, /<stop stop-color="#1a72cc"/);
     assert.match(message, /id="busy-ring"/);
     assert.doesNotMatch(control(style, {}), /selected-agent/);
   });
