@@ -57,6 +57,12 @@ between switching sessions and answering a request.
   colored band at the bottom against a quieter three-line face with an 8%
   provider mark and 12% dark overlay. Keep photos and wallpaper out of the
   text field. Reserve the white dot for selection.
+  **Offer both faces as themes** beside Signal, as the owner decided on 2026-12-23:
+  the band as **Status band**, the three-line face as **Quiet mark**. The merged Mac
+  profile also has to name the app, so Status band's top line is the provider's mark
+  and the app: **Rex**, **Herdr** or **Desktop**. The project keeps its own line,
+  except under a title that needs two. Quiet mark names the app and has no room for
+  the project.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
   Keep the hold corner visible. Leave unavailable slots blank.

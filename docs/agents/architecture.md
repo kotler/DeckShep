@@ -58,7 +58,11 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends
-  nothing. `src/render/signal.ts` draws the default style.
+  nothing. `src/render/signal.ts` draws the default style. `src/render/themes.ts`
+  draws the two themes of ADR 0011, **Status band** (`band`) and **Quiet mark**
+  (`quiet`). No profile offers them yet. They ignore `pulse`, and Herdr App faces
+  keep Signal because the themes have no place for **Deck only**. A controller that
+  sets `app`, `project` or `attention` must put them in the press stamp too.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).
 
