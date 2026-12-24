@@ -2,7 +2,8 @@
 
 Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
 on the 15-key Stream Deck MK.2. The Mac profile has its key themes, its named Attention
-destination and **Sort by**. The rest changes no shipped behavior.
+destination, **Sort by** and [press feedback](#how-a-key-responds). The rest changes no
+shipped behavior.
 
 ## Decision
 
@@ -213,6 +214,22 @@ A focus change at 205 ms generated both a ring and a plain result in the same
 millisecond. Coalesce those updates. Bind every delayed draw to the current
 appearance, generation, target and press. Recompose from the latest valid face
 so an old callback cannot erase a newer request, refusal or selection.
+
+The Mac profile has this feedback since 2026-12-24, in both themes:
+
+- The edge is white and shows until the result, or until the arc takes its place. Each
+  later mark replaces the one before.
+- The arc stands still. It needs no animation and looks the same with motion off.
+- **Checking** and **Pending** take the key's top line, so the title, status and dot stay.
+  **Checking** means that DeckShep reads and has sent nothing yet. **Pending** means that
+  the app has the request, or that the press waits behind another one.
+- The mark belongs to the face that was pressed. As soon as the key means something else,
+  its agent's state changes or the dot arrives, the mark goes. So the result comes in one
+  image without it. An app that comes forward before its chat does not end the mark.
+- A press that is refused still shows its reason. There was no host alert to keep.
+
+Rex, Herdr App and Omarchy keep the turning ring. The Mac profile does not yet page before
+its reading ends.
 
 Keep three delays separate.
 

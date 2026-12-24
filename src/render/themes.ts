@@ -288,25 +288,22 @@ function emptyFace(lines: string[], state: AgentFaceState): Face {
       text(second, { ...line, y: 112 }),
   };
 }
-/** A ring with a turning arc, for a press that is still under way. */
-const pending = (
-  x: number,
-  y: number,
-  r: number,
-  turn: number,
-  color: string,
-) =>
-  `<g id="busy-ring" transform="rotate(${turn * 90} ${x} ${y})" fill="none" stroke="${color}" stroke-width="3"><circle cx="${x}" cy="${y}" r="${r}" opacity=".3"/><path d="M${x} ${y - r}a${r} ${r} 0 0 1 ${r} ${r}" stroke-linecap="round"/></g>`;
+/** A key that was just pressed has this edge, inside its own. */
+const EDGE = `<rect id="press-edge" x="5" y="5" width="134" height="134" rx="12" fill="none" stroke="${WHITE}" stroke-width="6"/>`;
+/** An open arc, for a press that still waits. It stands still, so it promises nothing. */
+const arc = (x: number, y: number, r: number, color: string) =>
+  `<path id="press-arc" d="M${x} ${y - r}a${r} ${r} 0 1 1 ${-r} ${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/>`;
+/** What a press waits for, once it has waited for long. */
+const waitsFor = ({ press }: ThemeInput) =>
+  press === 'Checking' || press === 'Pending' ? press : undefined;
 /**
  * The selected agent's dot, 10 pixels wide. The deck rounds a key's corner more than the
  * artwork does, so the dot is 4 pixels from each edge. No text reaches it.
  */
 const DOT = `<circle id="selected-agent" cx="124" cy="20" r="10" fill="${WHITE}"/>`;
-/** A key's busy ring in the top corner. It goes around the dot. */
-const cornerRing = (selected: boolean, turn: number, color: string) =>
-  selected
-    ? pending(124, 20, 14, turn, color)
-    : pending(123, 19, 10, turn, color);
+/** The arc in the top corner. It goes around the dot. */
+const cornerArc = (selected: boolean) =>
+  selected ? arc(124, 20, 14, WHITE) : arc(121, 23, 10, WHITE);
 /**
  * The middle of each mark's ink on its 24-unit grid. Claude's rays are longer to the
  * left and the bottom, so centering its outline would put its hub off center.
@@ -353,6 +350,9 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
   const main = quiet ? '#c9d4e2' : WHITE;
   // Quiet mark names the project at the top, or the app when there is no project to name.
   const heading = banded ? app : app && (project || app);
+  // The wait takes the top line, so that the title, state and dot stay.
+  const wait = waitsFor(spec);
+  const markless = banded && !wait;
   // That a press moves no focus matters more than the project.
   const below = modeCaption ?? (banded || !app ? (project ?? second) : '');
   const mark = Object.hasOwn(marks, spec.icon) ? marks[spec.icon] : '';
@@ -369,9 +369,9 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
         : logo(backdrop(spec.icon), selected ? colors.litMark : colors.mark)) +
       (selected ? DOT : ''),
     body:
-      (banded ? logo('translate(6 15) scale(1.333333)', WHITE) : '') +
+      (markless ? logo('translate(6 15) scale(1.333333)', WHITE) : '') +
       // "Desktop" just fits between Status band's logo and the dot, with its end below it.
-      `<g id="agent-app">${text(heading, { x: banded ? 41 : 13, y: banded ? 40 : 31, size: banded ? MIN_TEXT : 22, width: banded ? 75 : 95, color: soft })}</g>` +
+      `<g id="agent-app">${text(wait ?? heading, { x: markless ? 41 : 13, y: banded ? 40 : 31, size: markless ? MIN_TEXT : 22, width: markless ? 75 : 95, color: wait ? WHITE : soft })}</g>` +
       (longTitle
         ? text(name, { ...title, y: 69 }) + text(second, { ...title, y: 91 })
         : text(name, { ...title, y: below ? 71 : 77, size: 26, width: 120 }) +
@@ -400,19 +400,19 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
         color: selected || banded ? main : colors.glyph,
         bold: true,
       }) +
-      (spec.busyFrame === undefined
+      // Status band has the app's name in the corner, and the arc goes around its mark.
+      (spec.press !== 'waiting'
         ? ''
         : banded
-          ? pending(22, 31, 18, spec.busyFrame, soft)
-          : cornerRing(selected, spec.busyFrame, soft)),
+          ? arc(22, 31, 17, WHITE)
+          : cornerArc(selected)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */
-function attentionFace({
-  to,
-  kind,
-  total,
-}: NonNullable<KeySpec['attention']>): Face {
+function attentionFace(
+  { to, kind, total }: NonNullable<KeySpec['attention']>,
+  wait?: string,
+): Face {
   const { word, tone, state } = attentionTones[kind];
   const color = tone.accent;
   const reason = state
@@ -421,8 +421,17 @@ function attentionFace({
   return {
     surface: fill(tone.top, tone.low),
     body:
-      at(12, 9, 1.15, GO_TO, strokes(color, 2.8)) +
-      text('Go to', { x: 46, y: 31, size: 21, width: 84, color, bold: true }) +
+      (wait
+        ? text(wait, { x: 13, y: 31, size: 21, width: 118, color, bold: true })
+        : at(12, 9, 1.15, GO_TO, strokes(color, 2.8)) +
+          text('Go to', {
+            x: 46,
+            y: 31,
+            size: 21,
+            width: 84,
+            color,
+            bold: true,
+          })) +
       text(to, {
         x: 13,
         y: 60,
@@ -465,23 +474,32 @@ function controlFace(spec: ThemeInput): Face {
     : (ownGlyphs[spec.icon] ?? glyphs[spec.icon]);
   const three = captions.length === 3;
   const ys = three ? [62, 86, 109] : [79, 107];
+  const wait = waitsFor(spec);
   return {
     surface: fill(tone.top, tone.low),
     clipped:
       (lit ? DOT : '') +
-      (spec.hold
+      (spec.hold && spec.press !== 'waiting'
         ? `<g id="hold-hint"><path d="M122 2H142V22Z" fill="${tone.accent}"/></g>`
         : ''),
     body:
-      (glyph
-        ? at(
-            three ? 13 : 14,
-            three ? 8 : 13,
-            three ? 1.15 : 1.7,
-            glyph,
-            strokes(tone.accent, 2.2),
-          )
-        : '') +
+      (wait
+        ? text(wait, {
+            x: 13,
+            y: three ? 31 : 40,
+            size: 22,
+            width: 105,
+            color: WHITE,
+          })
+        : glyph
+          ? at(
+              three ? 13 : 14,
+              three ? 8 : 13,
+              three ? 1.15 : 1.7,
+              glyph,
+              strokes(tone.accent, 2.2),
+            )
+          : '') +
       captions
         .map(({ text: caption, lead }, i) =>
           text(caption, {
@@ -499,18 +517,16 @@ function controlFace(spec: ThemeInput): Face {
 }
 /** One key in a theme. */
 export function themeSvg(spec: ThemeInput, marks: Marks): string {
-  const { busyFrame } = spec;
+  const { press } = spec;
   const slot = spec.agent && spec.icon !== 'empty';
   const face = slot
     ? agentFace(spec, marks)
     : spec.agent
       ? emptyFace(spec.lines, spec.state ?? 'empty')
       : spec.attention
-        ? attentionFace(spec.attention)
+        ? attentionFace(spec.attention, waitsFor(spec))
         : controlFace(spec);
-  const ring =
-    slot || busyFrame === undefined
-      ? ''
-      : cornerRing(spec.badge === 'selected', busyFrame, WHITE);
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${ring}</svg>`;
+  const mark =
+    slot || press !== 'waiting' ? '' : cornerArc(spec.badge === 'selected');
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${press === 'received' ? EDGE : ''}</svg>`;
 }

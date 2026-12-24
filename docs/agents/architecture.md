@@ -136,6 +136,10 @@ carries the saved choice. Row 3 is blank while `WindowRoster.listing` is true, e
 a microphone key that can stop (ADR 0010). A port with `sorts` (Mac) shows
 `sort:<order>` on the Collapse key while there are no gaps. `WindowRoster.sort` reorders
 the slots once, and its order is part of the press stamp (ADR 0011). All are local.
+In a theme, `Key.receipt` marks a press (ADR 0011). It adds `KeySpec.press` to the face that
+is already on the key, so it cannot change a target, a stamp or the arming time. A face with
+another `subject` drops it: another meaning, a newer state or the dot. The app in front is
+not part of the subject, because it can change before the agent itself shows. Signal keeps `busyFrame`.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by

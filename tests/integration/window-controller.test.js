@@ -4,8 +4,9 @@ const { WindowController } = require('../../src/app/window-controller');
 const { GuardPipeline } = require('../../src/guards/pipeline');
 
 /** A platform with named apps and chats, and no window addresses to report. */
-function deck(scope, terminals = []) {
+function deck(scope, terminals = [], style = 'signal') {
   const calls = [],
+    images = [],
     frames = new Map();
   let clock = 0;
   const chat = (provider, name, terminal) => ({
@@ -66,14 +67,16 @@ function deck(scope, terminals = []) {
     source,
     {
       deliver(frame) {
-        if (frame.event === 'setImage')
-          frames.set(
-            frame.context,
-            Buffer.from(frame.payload.image.split(',')[1], 'base64').toString(),
-          );
+        if (frame.event !== 'setImage') return;
+        const [, data] = frame.payload.image.split(',');
+        const image = Buffer.from(data, 'base64').toString();
+        frames.set(frame.context, image);
+        images.push([frame.context, image]);
       },
     },
     () => clock,
+    () => true,
+    () => style,
   );
   for (let k = 0; k < 10; k++) app.appear('k' + k, k);
   const tap = async (k) => {
@@ -82,7 +85,7 @@ function deck(scope, terminals = []) {
     await app.keyUp('k' + k);
   };
   const wait = (ms = 351) => (clock += ms);
-  return { app, agents, calls, frames, source, tap, wait };
+  return { app, agents, calls, frames, images, source, tap, wait };
 }
 
 test('chats from two apps share one row on a desktop without window addresses', async () => {
@@ -477,4 +480,241 @@ test('a window press belongs to the scope that showed it', () => {
     () => guards.issue({ ...context, backendKey: 'rex' }, target, 1),
     /Controller changed/,
   );
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+/** What a themed key says about its press. */
+const mark = (image) =>
+  /press-edge/.test(image)
+    ? 'edge'
+    : /press-arc/.test(image)
+      ? 'arc'
+      : (/>(Checking|Pending)</.exec(image)?.[1] ?? '');
+/** A themed deck whose timers run on the same clock as its presses. */
+async function timed(t, terminals = []) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const f = deck('mac', terminals, 'quiet');
+  await f.app.refresh();
+  f.wait();
+  f.images.length = 0;
+  /** Waits for a promise that the test settles. */
+  const hold = (name) => {
+    const original = f.source[name];
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    f.source[name] = async (...args) => {
+      await gate;
+      return original(...args);
+    };
+    return () => {
+      f.source[name] = original;
+      release();
+    };
+  };
+  const pass = (ms) => {
+    f.wait(ms);
+    t.mock.timers.tick(ms);
+  };
+  const sent = (key) =>
+    f.images.filter(([id]) => id === 'k' + key).map(([, image]) => mark(image));
+  return { ...f, hold, pass, sent, mark: (k) => mark(f.frames.get('k' + k)) };
+}
+
+test('a press is marked at once, then waits with an arc and with words', async (t) => {
+  const f = await timed(t);
+  const plain = f.frames.get('k1');
+  const read = f.hold('snapshot');
+  f.app.keyDown('k1');
+  // Synchronously, so no reading or animation can hold it up.
+  assert.deepEqual(f.sent(1), ['edge']);
+  assert.equal(
+    f.frames.get('k1').replace(/<rect id="press-edge"[^>]*>/, ''),
+    plain,
+    'the title, state and dot stay',
+  );
+  const done = f.app.keyUp('k1');
+  await flush();
+  f.pass(199);
+  f.app.animate();
+  assert.equal(f.mark(1), 'edge');
+  f.pass(2);
+  assert.equal(f.mark(1), 'arc');
+  // A second press of the same key does nothing and does not start the wait again.
+  f.app.keyDown('k1');
+  void f.app.keyUp('k1');
+  f.pass(798);
+  f.app.animate();
+  assert.equal(f.mark(1), 'arc');
+  f.pass(2);
+  assert.equal(f.mark(1), 'Checking', 'nothing was sent yet');
+  const { focus } = f.source;
+  let arrive;
+  f.source.focus = async (target, check) => {
+    check();
+    await new Promise((resolve) => (arrive = resolve));
+    return focus(target, () => {});
+  };
+  read();
+  while (!arrive) await flush();
+  assert.equal(f.mark(1), 'Pending', 'the app was asked');
+  assert.deepEqual(f.calls, []);
+  arrive();
+  await done;
+  assert.deepEqual(f.calls, ['claude-app/two']);
+  // Each mark is one image, and the image with the dot has no mark.
+  assert.deepEqual(f.sent(1), ['edge', 'arc', 'Checking', 'Pending', '']);
+  assert.match(f.frames.get('k1'), /selected-agent/);
+  const { length } = f.images;
+  f.pass(5000);
+  assert.equal(f.images.length, length, 'no timer is left');
+});
+
+test('an app that comes forward before its chat keeps the mark until the dot', async (t) => {
+  const f = await timed(t);
+  f.source.confirmWithin = 60_000;
+  f.source.focus = async (target, check) => {
+    check();
+    f.source.active = target.stableId; // Its window, before the chat.
+  };
+  f.app.keyDown('k1');
+  const done = f.app.keyUp('k1');
+  for (let n = 0; n < 5; n++) await flush();
+  f.pass(300);
+  await f.app.refresh(true);
+  assert.equal(f.mark(1), 'arc');
+  f.pass(800);
+  await f.app.refresh(true);
+  assert.equal(f.mark(1), 'Pending');
+  f.source.active = 'claude-app/two';
+  await f.app.refresh(true);
+  assert.match(f.frames.get('k1'), /selected-agent/);
+  assert.equal(f.mark(1), '');
+  let finished = false;
+  void done.then(() => (finished = true));
+  while (!finished) {
+    f.pass(60);
+    await flush();
+  }
+  assert.deepEqual(f.sent(1), ['edge', 'arc', 'Pending', '']);
+});
+
+test('the dot of a Rex agent arrives in one image, without the mark', async (t) => {
+  const f = await timed(t, inTerminals);
+  // Like Rex, whose agents can be pressed from any view.
+  for (const agent of f.agents) if (agent.terminal) agent.viewStamp = 'view';
+  await f.app.refresh();
+  f.wait();
+  f.images.length = 0;
+  f.app.keyDown('k3');
+  await f.app.keyUp('k3');
+  assert.deepEqual(f.calls, ['rex/four']);
+  assert.deepEqual(f.sent(3), ['edge', '']);
+  assert.match(f.frames.get('k3'), /selected-agent/);
+});
+
+test('a quick press sends its mark and its result, and nothing between', async (t) => {
+  const f = await timed(t);
+  await f.tap(8);
+  assert.deepEqual(f.sent(8), ['edge', '']);
+  shows(f, 8, 'Show all', 'agents');
+  f.images.length = 0;
+  await f.tap(0);
+  shows(f, 5, 'Back', 'Claude');
+  assert.deepEqual(f.sent(0), ['edge', '']);
+});
+
+test('a key with a hold is marked while it is held, and waits from its release', async (t) => {
+  const f = await timed(t);
+  const read = f.hold('snapshot');
+  f.app.keyDown('k5');
+  f.pass(449);
+  assert.equal(f.mark(5), 'edge');
+  const done = f.app.keyUp('k5');
+  f.pass(199);
+  assert.equal(f.mark(5), 'edge');
+  f.pass(2);
+  assert.equal(f.mark(5), 'arc');
+  read();
+  await done;
+  assert.equal(f.calls.length, 1);
+  assert.deepEqual(f.sent(5), ['edge', 'arc', '']);
+});
+
+test('a refusal replaces the mark', async (t) => {
+  const f = await timed(t);
+  const read = f.hold('snapshot');
+  f.app.keyDown('k1');
+  const done = f.app.keyUp('k1');
+  await flush();
+  f.pass(2001);
+  assert.equal(f.mark(1), 'Checking');
+  read();
+  await done;
+  shows(f, 1, 'Press', 'again');
+  assert.equal(f.mark(1), '');
+  assert.deepEqual(f.calls, []);
+});
+
+test('a newer state or another agent drops the mark for good', async (t) => {
+  for (const change of [
+    (f) => Object.assign(f.agents[1], { state: 'question', attentionId: 'q' }),
+    (f) => f.agents.splice(1, 1),
+  ]) {
+    const f = await timed(t);
+    f.source.focus = async () => {
+      change(f);
+      await f.app.refresh(true);
+      assert.equal(f.mark(1), '');
+      f.images.length = 0;
+      f.pass(1500);
+      assert.deepEqual(f.sent(1), [], 'an old timer cannot mark the new face');
+      throw Error('Focus refused');
+    };
+    f.app.keyDown('k1');
+    assert.equal(f.mark(1), 'edge');
+    await f.app.keyUp('k1');
+    shows(f, 1, 'Press', 'again');
+    t.mock.timers.reset();
+  }
+});
+
+test('a press that waits for another one is marked, and says Pending', async (t) => {
+  const f = await timed(t);
+  const read = f.hold('snapshot');
+  f.app.keyDown('k0');
+  void f.app.keyUp('k0');
+  await flush();
+  f.app.keyDown('k8');
+  const done = f.app.keyUp('k8');
+  assert.deepEqual([f.mark(0), f.mark(8)], ['edge', 'edge']);
+  f.pass(1001);
+  assert.deepEqual([f.mark(0), f.mark(8)], ['Checking', 'Pending']);
+  read();
+  await done;
+  assert.deepEqual([f.mark(0), f.mark(8)], ['', '']);
+});
+
+test('a key that leaves the deck takes its mark along', async (t) => {
+  const f = await timed(t);
+  const read = f.hold('snapshot');
+  f.app.keyDown('k1');
+  const done = f.app.keyUp('k1');
+  f.app.disappear('k1');
+  f.app.appear('k1', 1);
+  f.images.length = 0;
+  f.pass(1500);
+  assert.deepEqual(f.sent(1), []);
+  read();
+  await done;
+  assert.equal(f.mark(1), '');
+  assert.deepEqual(f.calls, []);
+});
+
+test('Omarchy keeps its own ring', async () => {
+  const f = deck('omarchy');
+  await f.app.refresh();
+  f.wait();
+  f.app.keyDown('k1');
+  assert.equal(mark(f.frames.get('k1')), '');
+  await f.app.keyUp('k1');
 });

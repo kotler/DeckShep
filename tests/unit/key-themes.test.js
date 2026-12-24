@@ -16,6 +16,7 @@ const LIVE = {
   error: 'Error',
   unknown: 'Unknown',
 };
+const MARKS = ['received', 'waiting', 'Checking', 'Pending'];
 const EMPTY = { closed: 'Closed', empty: 'No agent', offline: 'Offline' };
 const agent = (style, state, extra = {}) =>
   svg({
@@ -58,6 +59,23 @@ const faces = (style) => [
   ...['#389ed7', '#28ad82', '#d34263', '#d19c30'].map((accent) =>
     control(style, { accent, hold: true }),
   ),
+  ...MARKS.flatMap((press) => [
+    ...Object.keys(LIVE).flatMap((state) => [
+      agent(style, state, { press }),
+      agent(style, state, { press, badge: '', icon: 'claude-code' }),
+    ]),
+    ...['waiting', 'error', 'done'].map((kind) =>
+      svg({
+        style,
+        icon: 'attention',
+        lines: ['Waiting', '3 agents'],
+        attention: { to: 'Deploy', kind, total: 3 },
+        press,
+      }),
+    ),
+    control(style, { press, accent: '#389ed7', hold: true }),
+    control(style, { press, lines: ['Stop', 'next', 'step'] }),
+  ]),
   control(style, { dim: true, lines: ['Queue', 'No message'] }),
   control(style, { icon: 'interrupt', lines: ['Page', '1/2', '2 off-page'] }),
 ];
@@ -204,7 +222,6 @@ for (const style of THEMES) {
     assert.match(agent(style, 'ready'), /id="selected-agent"/);
     assert.doesNotMatch(agent(style, 'ready', { badge: '' }), /selected-agent/);
     assert.match(control(style, { hold: true }), /id="hold-hint"/);
-    assert.match(control(style, { busyFrame: 1 }), /id="busy-ring"/);
     assert.deepEqual(texts(control(style, { lines: [], icon: 'blank' })), []);
     assert.doesNotMatch(control(style, { lines: [] }), /control-rail/);
   });
@@ -372,12 +389,35 @@ for (const style of THEMES) {
       lines: ['See', 'key', 'setup'],
       state: 'working',
       badge: 'selected',
-      busyFrame: 1,
+      press: 'waiting',
     });
     assert.match(message, /<circle id="selected-agent"/);
     assert.match(message, /<stop stop-color="#1a72cc"/);
-    assert.match(message, /id="busy-ring"/);
+    assert.match(message, /id="press-arc"/);
     assert.doesNotMatch(control(style, {}), /selected-agent/);
+  });
+
+  test(`${style}: a press marks its key and keeps the title, state and dot`, () => {
+    const plain = agent(style, 'done');
+    const [top, ...kept] = texts(plain);
+    const marks = /<(rect|path) id="press-(edge|arc)"[^>]*>/g;
+    for (const press of ['received', 'waiting']) {
+      const image = agent(style, 'done', { press });
+      assert.equal(image.match(marks).length, 1, press);
+      assert.equal(image.replace(marks, ''), plain, press);
+    }
+    for (const press of ['Checking', 'Pending']) {
+      const image = agent(style, 'done', { press });
+      assert.notEqual(top, press);
+      assert.deepEqual(texts(image), [press, ...kept]);
+      assert.match(image, /<circle id="selected-agent"/);
+      assert.doesNotMatch(image, marks);
+      const key = control(style, { press, hold: true });
+      assert.deepEqual(texts(key), [press, 'Model', 'gpt-6.3']);
+    }
+    // The arc takes the corner of the hold mark, and nothing turns.
+    const waiting = control(style, { press: 'waiting', hold: true });
+    assert.doesNotMatch(waiting, /hold-hint|rotate/);
   });
 
   test(`${style}: only the dots of a working agent move`, () => {

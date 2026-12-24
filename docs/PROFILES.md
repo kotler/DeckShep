@@ -179,6 +179,18 @@ Each press sorts once. Keys then stay in place, even if a status changes, until 
 again. New agents join at the end. In the app list, the app keys stay where they are and
 the agents inside each app are sorted. The order is not kept when Stream Deck restarts.
 
+### What a press shows on Mac
+
+| When | The key shows |
+| --- | --- |
+| At once | A white edge: DeckShep has your press. |
+| After 200 ms | A small open arc: the result is still to come. |
+| After one second | **Checking** while DeckShep reads the apps and has sent nothing yet, or **Pending** while it waits for an app or for another key's press. |
+
+For **Next agent**, the time counts from when you let go or the hold begins. The mark goes
+when the result arrives. Pressing the same key again before that does nothing. If DeckShep
+refuses the press, the key says why, such as **Press again**.
+
 ### Choose a theme
 
 **Theme** in the Mac key settings changes how every Mac key looks. It changes no
