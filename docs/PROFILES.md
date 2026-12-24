@@ -189,14 +189,20 @@ DeckShep looks for it again every 15 seconds.
   **Requested** means Rex accepted the commands. If a write fails or times out,
   the key says **Focus unknown**. Earlier steps may have taken effect. DeckShep
   stops there and never retries.
-- **Allow Rex controls** also checks for a changed pane before a press.
+- **Allow Rex controls** also checks for a changed pane before a press. After a
+  change, Next, Previous, Attention and row three say **Press again**. An agent's
+  own key always opens that agent, so it works on the first press.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
 - The dot follows the visible pane when checks are on and signed Rex is in
   front. With several sessions attached, a switch Rex does not report can
   leave it behind until a press. Press the agent's key first.
-  Viewing a pane clears **Done** or a waiting request from Attention only
-  when DeckShep confirms the pane with one session attached.
+  Viewing a pane for about two seconds clears **Done**, and takes a waiting
+  request out of Attention. With several sessions, DeckShep checks this with
+  two or three extra copies of the pane ID. While another pane is in view it
+  makes up to seven, further and further apart. Press the agent's key, or leave
+  Rex and come back, to make it look again. If you copy something in the same
+  split second, the clipboard can go back to what it held before.
   Next and Previous can continue from a requested pane without moving the dot.
 
 ### Row 3 for Rex on Mac

@@ -12,6 +12,8 @@ export interface TerminalSource {
   terminal: TerminalApp;
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   readonly busy: boolean;
+  /** Asks for one read before the next timer. */
+  due?(): boolean;
   readonly epoch: number;
   /** A press's snapshot ends this source's older reads, so it need not wait. */
   readonly replacesReads?: true;
@@ -141,8 +143,9 @@ export class MacWindowPort implements WindowPort {
     const views = [this.#desktop, ...this.#sources.values()];
     const current = views.find((r) => r.order === this.#front)?.view;
     const all = views.flatMap((r) => r.view ?? []);
-    const union = (key: 'windows' | 'focusable' | 'live' | 'uncertain') =>
-      new Set(all.flatMap((v) => [...(v[key] ?? [])]));
+    const union = (
+      key: 'windows' | 'focusable' | 'live' | 'uncertain' | 'seen',
+    ) => new Set(all.flatMap((v) => [...(v[key] ?? [])]));
     return {
       ...desktop,
       groupByApp: this.grouped(),
@@ -154,6 +157,7 @@ export class MacWindowPort implements WindowPort {
       focusable: union('focusable'),
       live: union('live'),
       uncertain: union('uncertain'),
+      seen: union('seen'),
       // Another source's poll cannot prove two seconds of uninterrupted viewing.
       cached: new Set(
         views.flatMap((r) => [
@@ -201,6 +205,11 @@ export class MacWindowPort implements WindowPort {
       });
     r.pending = r.latest = reading;
     return reading;
+  }
+
+  pollDue() {
+    for (const [source, { pending }] of this.#sources)
+      if (!pending && source.due?.()) this.pollTerminals(source.terminal);
   }
 
   pollTerminals(terminal?: TerminalApp) {

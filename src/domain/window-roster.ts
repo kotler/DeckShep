@@ -50,6 +50,8 @@ export type WindowAgent = WindowActivity & {
   terminal?: TerminalApp;
   requestDisabled?: boolean;
   pressStamp?: string;
+  /** The pane in view. The agent's own key works from any pane, so it skips it. */
+  viewStamp?: string;
   /** Also checked before navigation, but not before a row three key. */
   navigationStamp?: string;
   project: string;
@@ -64,6 +66,8 @@ export interface WindowObservation {
   windows: Set<string>;
   focusable: Set<string>;
   active: string | null;
+  /** Agents whose present reply or request the source itself proved seen. */
+  seen?: ReadonlySet<string>;
   /** Moves the dot. Never proves that a reply was seen. */
   shown?: string | null;
   displayed?: Map<string, string>;

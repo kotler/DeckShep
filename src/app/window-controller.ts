@@ -386,6 +386,7 @@ export class WindowController {
                   agent.attentionId,
                 ]),
                 cached: next.cached?.has(agent.id),
+                seen: next.seen?.has(agent.id),
                 selected:
                   agent.id === this.#requested?.id ||
                   (agent.surface === 'app'
@@ -851,6 +852,7 @@ export class WindowController {
     const { action, agent, hold, face = {} } = shown;
     const target = (agent?: WindowAgent) =>
       agent && r.snapshot ? windowRef(r.snapshot.instance, agent.id) : null;
+    const anyView = action === 'tile' && !!agent?.viewStamp;
     const stamp = JSON.stringify([
       this.#online,
       this.#generation,
@@ -865,6 +867,7 @@ export class WindowController {
             a.id,
             a.binding,
             a.pressStamp,
+            anyView ? null : a.viewStamp,
             a.requestDisabled,
             shown.verificationKey ? null : a.navigationStamp,
           ],
@@ -872,7 +875,7 @@ export class WindowController {
       shown.context,
       // A reply names its own request, whose status can arrive after it.
       agent && !shown.verificationKey
-        ? [this.#active, agent.attentionId]
+        ? [anyView ? null : this.#active, agent.attentionId]
         : null,
       action === 'tile' ? face.lines : null,
       // A theme shows these too, so a press on an older face must refuse.

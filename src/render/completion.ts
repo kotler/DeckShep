@@ -6,6 +6,8 @@ interface FinishedTurn {
   statusAt?: string;
   selected: boolean;
   cached?: boolean;
+  /** Proven by the source, which measures the dwell itself. */
+  seen?: boolean;
 }
 class CompletionDisplay {
   private readonly entries = new Map<
@@ -44,13 +46,14 @@ class CompletionDisplay {
     presentKeys?: ReadonlySet<string>,
   ) {
     const live = new Set<string>();
-    for (const { key, statusAt, selected, cached } of turns) {
+    for (const { key, statusAt, selected, cached, seen } of turns) {
       live.add(key);
       let entry = this.entries.get(key);
       if (!entry || entry.statusAt !== statusAt) {
         entry = { statusAt, since: null, acknowledged: false };
         this.entries.set(key, entry);
       }
+      if (seen) entry.acknowledged = true;
       if (!entry.acknowledged) {
         if (selected && cached) continue;
         if (selected) {
