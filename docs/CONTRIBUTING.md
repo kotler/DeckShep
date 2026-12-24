@@ -29,8 +29,8 @@ plugin or authorize live testing. Coverage must stay at or above 80%
 on both macOS and Linux; only the owner changes that limit.
 The Linux CI job must pass before merging. The macOS jobs only warn on a pull
 request, but the release workflow stops on any macOS test failure.
-Read [AGENTS.md](AGENTS.md) for standing safety requirements and
-[the architecture reference](docs/agents/architecture.md) for module and key behavior.
+Read [AGENTS.md](../AGENTS.md) for standing safety requirements and
+[the architecture reference](agents/architecture.md) for module and key behavior.
 Use Conventional Commits, separate logic, moves, formatting and documentation,
 and describe behavior changes, validation, golden changes and open questions.
 
@@ -77,7 +77,7 @@ failure reports/diffs for seven days. Reports contain synthetic fixture activity
 An Ubuntu 24.04 trial passed both runs, but all six PNGs differed from macOS;
 CI retains macOS 15. The harness itself requires only Node/Rollup, not Swift.
 Native provider/focus/clipboard behavior and physical deck scaling still need
-their separate validation. See [the harness guide](tests/e2e/README.md).
+their separate validation. See [the harness guide](../tests/e2e/README.md).
 
 ## Safety boundaries
 
@@ -87,12 +87,12 @@ the affected control. Mutating requests must never retry after uncertainty.
 Do not change plugin/action UUIDs, profile/page/key identities, settings v2/v1
 migration, config semantics or stable Claude helper paths as routine cleanup.
 Fresh clipboard checks, Herdr title identity and Claude hooks/controls stay off.
-The owner-approved prelaunch IDs are documented in [IDENTITY.md](docs/IDENTITY.md);
+The owner-approved prelaunch IDs are documented in [IDENTITY.md](IDENTITY.md);
 old preview profiles require recreation and exact hook removal before new setup.
 Herdr App ships navigation only in 1.5.0. Its separate plain-focus request
 contract verifies the connected publisher and command, with default-off consent.
 Provider input capabilities remain empty and the default third row stays blank.
-See [ADR 0008](docs/adr/0008-herdr-app-navigation-release.md).
+See [ADR 0008](adr/0008-herdr-app-navigation-release.md).
 
 Default tests use temporary homes, sockets and test-owned processes only. Never
 attach to, start, stop, restart or send input to a developer's existing Rex,
@@ -146,9 +146,9 @@ small and include the exact application/provider versions and evidence scope.
 
 ## Licensing and branding
 
-Contributions are provided under [Apache-2.0](LICENSE). Keep notices and
+Contributions are provided under [Apache-2.0](../LICENSE). Keep notices and
 third-party attribution intact. The DeckShep name and key-and-crook artwork are
-reserved; renamed forks must replace them as described in [TRADEMARKS.md](TRADEMARKS.md).
+reserved; renamed forks must replace them as described in [TRADEMARKS.md](../TRADEMARKS.md).
 Provider marks remain their owners' trademarks with permission pending.
 Publishing, merging, releases and Marketplace submission remain maintainer actions.
 

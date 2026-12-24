@@ -4,7 +4,7 @@ The primary hazard is delivering input to the wrong pane or agent. Report a
 suspected guard bypass through [GitHub private vulnerability reporting](https://github.com/kotler/DeckShep/security/advisories/new).
 The route was enabled and verified through GitHub’s API on November 15, 2026.
 Never file exploit details in a public Issue. If the private route becomes
-unavailable, follow [SUPPORT.md](docs/SUPPORT.md) and wait for a maintainer’s
+unavailable, follow [SUPPORT.md](SUPPORT.md) and wait for a maintainer’s
 private reporting route before sharing exploit details.
 
 Include the affected DeckShep/upstream versions, the guard involved and a minimal

@@ -58,7 +58,8 @@ in title/foreground/server generation, or a new binding invalidate old presses.
 Hook-reported chat references and human chat names are not independent authority.
 
 Local API and physical results, including the shared-daemon hook investigation,
-are retained in [the November 6 validation record](validation/2026-11-06-herdr.md).
+are retained in [the November 6 validation record](validation/2026-11-06-herdr.md)
+and [the November 7 calibration](validation/2026-11-07-refactor-live.md).
 Remaining release gates are in [the beta checklist](BETA-CHECKLIST.md). Reconnect,
 multiple attached clients, physical overflow/Collapse and outer-terminal
 presentation still need validation. Draft-submission parity requires a trustworthy

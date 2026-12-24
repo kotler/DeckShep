@@ -88,4 +88,4 @@ Distinguish fixture, direct CLI shortcut, production action and physical MK.2 ev
 
 At this checkpoint, `npm run release:check` reported three pending items for 1.4.0: owner-reviewed launch validation, a verified public Issues channel, and a verified active support email. Attach privacy-safe evidence for each, update the [readiness record](../../release/readiness.json), and rerun the check. Review provider mark permissions, Marketplace eligibility and distribution materials separately with the owner. Record remaining limitations in the release notes before seeking publication approval. [Release readiness](../RELEASE-READINESS.md) · [Marketplace preparation](../MARKETPLACE.md)
 
-Update dated evidence as checks finish and keep the checklist in sync. The [control reliability plan](CONTROL-RELIABILITY-PLAN.md) explains design alternatives; the [foundation plan](REFACTOR-PLAN.md) and its [implementation checkpoint](IMPLEMENTATION-STATUS.md) explain how the current structure came about.
+Update dated evidence as checks finish and keep the checklist in sync. The [control reliability plan](CONTROL-RELIABILITY-PLAN.md) explains design alternatives.
