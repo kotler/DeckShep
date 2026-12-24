@@ -201,6 +201,10 @@ cursor and message from one screen capture. The Rex profile keeps its serial
 reads. One write consumes both the Mac and Rex permits. Navigation has a
 separate list of allowed writes.
 The row clears until the next ordinary poll and rearms after 350 ms.
+A press never waits for a background read of Rex. Its snapshot replaces older
+reads. `checkSource()` then stops them before their next command or shared
+write, and the port drops their results. Clipboard copies still take turns,
+because the helper refuses two at once.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`

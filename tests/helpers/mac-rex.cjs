@@ -109,7 +109,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
         })),
       };
     if (args[0] === 'session' && args[2] !== session)
-      return { active_window_id: null, windows: [] };
+      return f.other ?? { active_window_id: null, windows: [] };
     if (args[0] === 'session')
       return {
         active_window_id: windowId,
@@ -186,7 +186,16 @@ async function fake(t, name = 'codex', binding = 'hook') {
   }
   // Let all runnable promise continuations start work before advancing time.
   const pending = [];
+  let resume;
+  /** Hold the clock while a real message reaches the page. */
+  f.pause = () => (resume ??= () => {});
+  f.resume = () => {
+    const go = resume;
+    resume = undefined;
+    go?.();
+  };
   function advance() {
+    if (resume) return void (resume = advance);
     pending.sort((a, b) => a.end - b.end);
     f.clock = Math.max(f.clock, pending[0].end);
     while (pending[0]?.end <= f.clock) pending.shift().resolve();
@@ -206,7 +215,8 @@ async function fake(t, name = 'codex', binding = 'hook') {
     try {
       f.onStart?.(label);
       await delay(cost);
-      const result = await work();
+      let result = await work();
+      if (f.hold) result = await f.hold(label, result);
       f.onEnd?.(label);
       return result;
     } finally {
@@ -223,12 +233,18 @@ async function fake(t, name = 'codex', binding = 'hook') {
           : args[3]
         : path.basename(file);
     if (label === 'send-key') f.atWrite.push(f.running);
+    // Like the real helper's lock.
+    if (label === 'visible-pane' && f.copying)
+      f.errors.push('Two clipboard copies at once');
+    if (label === 'visible-pane') f.copying = true;
     return timed(
       label,
       f.cost?.(file, args) ?? 2,
       () => answer(file, args, options),
       file === binary,
-    );
+    ).finally(() => {
+      if (label === 'visible-pane') f.copying = false;
+    });
   };
   const answer = async (file, args, options) => {
     await f.onCall?.(file, args);

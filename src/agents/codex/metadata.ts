@@ -289,6 +289,8 @@ class AgentMetadata {
           reviewer: any;
           runId: any;
         } = await this.read(candidate);
+        // A newer Mac press owns the cache once it has replaced this read.
+        this.b.checkSource?.();
         if (this.b.backend !== 'herdr' && value.chatId) {
           value.codexBindingEpoch =
             cached?.value.chatId === value.chatId
@@ -304,6 +306,7 @@ class AgentMetadata {
         this.missing.delete(id);
         agent.footerMissing = false;
       } catch (error: unknown) {
+        this.b.checkSource?.();
         if (candidate.codexHookNotice)
           this.notices.set(id, candidate.codexHookNotice);
         else this.notices.delete(id);

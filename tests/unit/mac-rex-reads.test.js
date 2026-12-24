@@ -70,3 +70,31 @@ test('Mac reads the ID and composer from a single cursor-bound VT reply', async 
     await assert.rejects(bridge.workingReads.composer(agent));
   }
 });
+
+test('clipboard copies take turns, and a replaced one never starts', async () => {
+  const { MacRexReads } = require('../../src/app/mac-rex-reads');
+  let replaced = false;
+  const reads = new MacRexReads({
+    checkSource() {
+      if (replaced) throw Error('Rex read replaced');
+    },
+  });
+  const first = Promise.withResolvers();
+  const seen = [];
+  const copy = (name, wait) =>
+    reads.copy(async () => {
+      seen.push(name);
+      return wait;
+    });
+  const one = copy('one', first.promise);
+  const two = copy('two');
+  await new Promise(setImmediate);
+  assert.deepEqual(seen, ['one']);
+  replaced = true;
+  first.reject(Error('raw error'));
+  await assert.rejects(one, /raw error/);
+  await assert.rejects(two, /replaced/);
+  replaced = false;
+  await copy('three');
+  assert.deepEqual(seen, ['one', 'three']);
+});

@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import type { RexAction } from '../domain/chat-replies';
 import {
@@ -191,6 +192,10 @@ export class MacRex implements TerminalSource {
     },
   };
   #panes = new Map<string, AgentSnapshot>();
+  readonly replacesReads = true;
+  /** Marks the calls of each snapshot and of the chat read it starts. */
+  readonly #reads = new AsyncLocalStorage<number>();
+  #latest = 0;
   #press?: {
     context: PressContext;
     check(): void;
@@ -255,17 +260,20 @@ export class MacRex implements TerminalSource {
   }
 
   #connect() {
-    const { visible, controls, claude } = this.#consent();
+    const { visible: copy, controls, claude } = this.#consent();
     const config: Config = {
       ...this.base,
       backend: 'rex',
       bringToFront: true,
-      allowClipboardFocus: visible,
+      allowClipboardFocus: copy,
       claude: { ...this.base.claude, enabled: claude },
       daemonControls: { enabled: false, permissionsEnabled: false },
     };
     const bridge = this.create(config);
-    bridge.workingReads = new MacRexReads(bridge);
+    const reads = new MacRexReads(bridge);
+    bridge.workingReads = reads;
+    const visible = bridge.readVisible;
+    bridge.readVisible = (client: string) => reads.copy(() => visible(client));
     if (controls)
       this.#controls = new MacRexControls(
         bridge,
@@ -274,6 +282,8 @@ export class MacRex implements TerminalSource {
       );
     const generation = this.epoch + 1;
     const current = () => {
+      if ((this.#reads.getStore() ?? this.#latest) !== this.#latest)
+        throw Error('Rex read replaced');
       if (
         !this.configure() ||
         bridge !== this.#bridge ||
@@ -327,7 +337,13 @@ export class MacRex implements TerminalSource {
     return bridge;
   }
 
-  async snapshot(
+  /** A press ends the background reads that started before it. */
+  snapshot(press?: GuardContext, target?: WindowRef) {
+    if (press) this.#latest++;
+    return this.#reads.run(this.#latest, () => this.#snapshot(press, target));
+  }
+
+  async #snapshot(
     press?: GuardContext,
     target?: WindowRef,
   ): Promise<WindowObservation> {
@@ -391,6 +407,7 @@ export class MacRex implements TerminalSource {
           selected = active = paneId(shown);
       }
     }
+    bridge.checkSource?.();
     const panes = new Map<string, AgentSnapshot>();
     const agents = discovered.map((raw): WindowAgent => {
       const a = navigationSnapshot({

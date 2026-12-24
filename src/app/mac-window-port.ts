@@ -13,6 +13,8 @@ export interface TerminalSource {
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   readonly busy: boolean;
   readonly epoch: number;
+  /** A press's snapshot ends this source's older reads, so it need not wait. */
+  readonly replacesReads?: true;
   /** Retire the old endpoint immediately when consent or home changes. */
   configure(): boolean;
   retire(): void;
@@ -32,6 +34,8 @@ interface Reading {
   epoch?: number;
   view?: WindowObservation;
   pending?: Promise<boolean>;
+  /** Only the newest read may publish. */
+  latest?: Promise<boolean>;
   started?: number;
   order?: number;
 }
@@ -50,7 +54,8 @@ function unavailable(view?: WindowObservation): WindowObservation {
   };
 }
 
-/** Each reader publishes independently. A press waits for its own reader only. */
+/** Each reader publishes independently. A press replaces its own reader's
+ * background read where it can, and otherwise waits for it. */
 export class MacWindowPort implements WindowPort {
   readonly scope = 'mac';
   readonly keepsDot = true;
@@ -165,15 +170,16 @@ export class MacWindowPort implements WindowPort {
     press?: GuardContext,
     target?: WindowRef,
   ) {
-    if (r.pending) return r.pending;
+    if (r.pending && !(press && source?.replacesReads)) return r.pending;
     r.started = this.now();
     const order = ++this.#sequence;
     const work = source
       ? source.snapshot(press, target)
       : this.desktop.snapshot();
-    r.pending = work
+    const reading: Promise<boolean> = work
       .then(
         (view) => {
+          if (r.latest !== reading) return false;
           if (source && this.#sources.get(source) !== r) return false;
           r.view = view;
           r.order = order;
@@ -183,14 +189,15 @@ export class MacWindowPort implements WindowPort {
           return true;
         },
         () => {
-          r.view = unavailable(r.view);
+          if (r.latest === reading) r.view = unavailable(r.view);
           return false;
         },
       )
       .finally(() => {
-        r.pending = undefined;
+        if (r.latest === reading) r.pending = undefined;
       });
-    return r.pending;
+    r.pending = r.latest = reading;
+    return reading;
   }
 
   pollTerminals(terminal?: TerminalApp) {
@@ -216,8 +223,9 @@ export class MacWindowPort implements WindowPort {
     }
     for (const [source, reading] of scheduled) {
       if (source.busy || reading.pending) continue;
-      void this.#read(reading, source).then(() => {
-        if (this.#sources.get(source) === reading)
+      const read = this.#read(reading, source);
+      void read.then(() => {
+        if (this.#sources.get(source) === reading && reading.latest === read)
           this.#publish?.(this.#combined(reading));
       });
     }
@@ -247,7 +255,7 @@ export class MacWindowPort implements WindowPort {
     const deadline = (press?.pressedAt ?? this.now()) + 2000;
     const read = async () => {
       // A passive observation is never the press's fresh evidence.
-      while (r.pending) await r.pending;
+      while (r.pending && !(press && owner?.replacesReads)) await r.pending;
       if (this.now() > deadline || (owner && this.#sources.get(owner) !== r))
         return false;
       const ok = await this.#read(r, owner, press, target);

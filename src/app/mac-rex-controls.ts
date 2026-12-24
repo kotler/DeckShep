@@ -93,7 +93,6 @@ export class MacRexControls {
   #focus?: AgentSnapshot;
   #shown?: AgentSnapshot;
   #pending = false;
-  readonly #passive = new Set<Promise<unknown>>();
   constructor(
     private readonly bridge: Bridge,
     private readonly deps: ControlDependencies,
@@ -138,7 +137,7 @@ export class MacRexControls {
     return agent;
   }
 
-  /** Passive observations must never hold up navigation or outlive a press. */
+  /** Passive observations never hold up a press. Its snapshot ended them. */
   async observe(raw: AgentSnapshot, fresh = false) {
     if (!sameStatus(raw, this.#focus)) this.clear();
     if (!fresh && this.#pending) return;
@@ -146,15 +145,7 @@ export class MacRexControls {
     const focus = { ...raw };
     this.#focus = focus;
     try {
-      // A passive read can still be updating the same metadata cache.
-      if (fresh && this.#passive.size) {
-        await Promise.allSettled(this.#passive);
-        this.bridge.checkSource?.();
-        if (this.#focus !== focus) throw Error('Rex changed');
-      }
-      const reading = this.#read(focus, fresh);
-      if (!fresh) this.#passive.add(reading);
-      const agent = await reading.finally(() => this.#passive.delete(reading));
+      const agent = await this.#read(focus, fresh);
       if (this.#focus !== focus) throw Error('Rex changed');
       this.#shown = agent;
       this.changed();

@@ -1398,6 +1398,55 @@ for (const row of working) {
   );
 }
 
+/** Start background checks by hand, and press at an exact moment in one. */
+function background(t, f) {
+  const { setInterval } = globalThis;
+  t.mock.method(globalThis, 'setInterval', (work, ms, ...rest) => {
+    if (ms !== 2000) return setInterval(work, ms, ...rest);
+    f.poll = work;
+    return setInterval(() => {}, 1e6);
+  });
+  // A chat record is reused for four seconds of the ordinary clock.
+  const { now } = Date;
+  let aged = 0;
+  t.mock.method(Date, 'now', () => now() + aged);
+  f.age = () => {
+    f.clock += 400;
+    aged += 5000;
+  };
+  /** How long one whole background check takes, with its chat read. */
+  f.settle = async () => {
+    f.age();
+    const began = f.clock;
+    f.poll();
+    for (let quiet = 0; quiet < 20; quiet++) {
+      await flush();
+      if (f.running) quiet = 0;
+    }
+    return f.clock - began;
+  };
+  f.pressDuring = async (key, offset) => {
+    f.age();
+    const began = f.clock,
+      reached = Promise.withResolvers();
+    const { onStart } = f;
+    f.onStart = (event) => {
+      onStart?.(event);
+      if (f.clock - began < offset) return;
+      f.onStart = onStart;
+      f.pause();
+      reached.resolve();
+    };
+    f.poll();
+    await reached.promise;
+    const pressed = f.send('press', key);
+    // Its reply shows that the page has handled the key-down before it.
+    await f.send('state');
+    f.resume();
+    return (await pressed).presses.at(-1);
+  };
+}
+
 test('Mac bounds parallel session inspections and drains failures before dispatch returns', async (t) => {
   const { MacRexControls } = require('../../src/app/mac-rex-controls');
   const dispatch = MacRexControls.prototype.dispatch;
@@ -1587,4 +1636,146 @@ test('an Interrupt refused by the Claude screen names the failed check', async (
     );
     await f.finish();
   }
+});
+
+// Six panes that are not trial agents and three that are, as in the fourth
+// live trial. A background check reads them one after another.
+async function crowded(t, [name, key, , binding], rex = 30) {
+  const unbound = binding === 'unbound';
+  const f = moving(await fake(t, name, unbound ? 'none' : binding), name, {
+    ...measured,
+    rex,
+  });
+  if (unbound) Object.assign(f, { draft: '', footer: streaming });
+  f.attached.push('session:' + uuid(8));
+  for (let n = 1; n < 9; n++)
+    f.panes.push({
+      ...f.pane,
+      block: 'block:' + uuid(n).replace(/^adde/, 'adfe'),
+      pid: pid + n,
+      ...(n < 7 && { cwd: os.tmpdir() }),
+    });
+  background(t, f);
+  await live(f);
+  await f.until((s) =>
+    key ? s.keys[14].lines[0] === 'Interrupt' : s.keys[0].dot,
+  );
+  f.whole = await f.settle();
+  return f;
+}
+const presses = [
+  ...working,
+  ['codex', 14, 'Interrupt', 'unbound', ['escape']],
+  ['codex', 0, 'Agent key 1', 'footer'],
+];
+const lastWrite = (text) => Number(/To last write (\d+) ms/.exec(text)?.[1]);
+
+for (const row of presses) {
+  const [name, key, label, binding] = row;
+  test(`${name} ${label} (${binding}) never waits for a background check`, async (t) => {
+    const times = [];
+    for (const part of [undefined, 0, 0.25, 0.5, 0.7, 0.8, 0.9, 0.97]) {
+      const f = await crowded(t, row);
+      assert.ok(f.whole > 600, String(f.whole));
+      const { text } =
+        part === undefined
+          ? await f.press(key)
+          : await f.pressDuring(key, f.whole * part);
+      assert.match(text, new RegExp('^' + label + ' — sent'), text);
+      assert.equal(f.writes.length, key ? 1 : 3);
+      times.push(lastWrite(text));
+      await f.finish();
+    }
+    t.diagnostic(times.join(' '));
+    const [alone, ...during] = times;
+    assert.ok(alone <= 1250, String(alone));
+    for (const time of during) assert.ok(time - alone <= 20, times.join(' '));
+  });
+}
+
+test('a background result that arrives late never changes a key or a press', async (t) => {
+  for (const step of [
+    'client',
+    'session',
+    'process',
+    'title',
+    'lsappinfo',
+    'format',
+    'thread/read',
+    'thread/turns/list',
+  ])
+    for (const when of ['during', 'after']) {
+      const f = await crowded(t, working[1]);
+      const caught = Promise.withResolvers(),
+        late = Promise.withResolvers();
+      f.hold = async (label, answer) => {
+        if (
+          label !== step ||
+          (step === 'lsappinfo' && !/bundleID/.test(answer))
+        )
+          return answer;
+        f.hold = undefined;
+        caught.resolve();
+        await late.promise;
+        return JSON.parse(
+          JSON.stringify(answer)
+            .replaceAll(uuid(2), uuid(9))
+            .replaceAll(client, 'hidden-old')
+            .replaceAll('Secret', 'Secret old')
+            .replaceAll('com.superlogical.rex', 'other.app')
+            .replaceAll('inProgress', 'completed'),
+        );
+      };
+      f.age();
+      f.poll();
+      await caught.promise;
+      let started = 0;
+      if (when === 'during')
+        f.onStart = () => {
+          if (++started === 4) late.resolve();
+        };
+      const pressed = f.send('press', 14);
+      const { text } = (await pressed).presses.at(-1);
+      assert.match(text, /Interrupt — sent/, step + ' ' + when + ' ' + text);
+      const faces = async () =>
+        (await f.send('state')).keys.map((k) => [k.lines, k.dot]);
+      const before = await faces();
+      late.resolve();
+      for (let i = 0; i < 20; i++) await flush();
+      assert.deepEqual(await faces(), before, step + ' ' + when);
+      // The next ordinary check still brings the row back.
+      f.age();
+      f.poll();
+      await f.until((s) => s.keys[14].lines[0] === 'Interrupt');
+      await f.finish();
+    }
+});
+
+test('a press waits its turn for the clipboard while a background check copies', async (t) => {
+  const f = await crowded(t, working[1]);
+  // Another session changed, so the next check must copy again.
+  f.other = {
+    active_window_id: 'hidden-other',
+    windows: [
+      { window_id: 'hidden-other', focused_block_id: null, layers: [] },
+    ],
+  };
+  // A slow copy, so that the press reaches its own while this one runs.
+  const { cost } = f;
+  f.cost = (file) => (file.endsWith('visible-pane') ? 300 : cost(file));
+  f.age();
+  const copying = Promise.withResolvers();
+  let copies = 0;
+  f.onStart = (event) => {
+    if (event === 'visible-pane' && ++copies === 1) copying.resolve(f.pause());
+  };
+  f.poll();
+  await copying.promise;
+  const pressed = f.send('press', 14);
+  await f.send('state');
+  f.resume();
+  const { text } = (await pressed).presses.at(-1);
+  assert.match(text, /Interrupt — sent/, text);
+  assert.ok(copies > 1);
+  await f.finish();
 });

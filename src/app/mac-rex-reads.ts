@@ -14,6 +14,17 @@ export class MacRexReads {
   #running = 0;
   #waiting: (() => void)[] = [];
   readonly together = together;
+  #copying: Promise<unknown> = Promise.resolve();
+
+  /** The clipboard helper refuses a second copy while one is running. */
+  copy<T>(read: () => Promise<T>): Promise<T> {
+    const next = this.#copying.then(() => {
+      this.bridge.checkSource?.();
+      return read();
+    });
+    this.#copying = next.catch(() => {});
+    return next;
+  }
 
   constructor(private readonly bridge: Bridge) {}
 

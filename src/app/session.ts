@@ -132,6 +132,7 @@ class Bridge {
       this.agents || [],
       fresh === 'confirm' ? undefined : this.readVisible,
     );
+    this.checkSource?.();
     if (!a) throw focusError('No selected agent');
     return a;
   }
@@ -425,6 +426,7 @@ class Bridge {
         }
       }
     }
+    this.checkSource?.();
     for (const a of agents)
       if (
         !this.slots.some(

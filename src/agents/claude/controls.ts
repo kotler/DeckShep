@@ -532,6 +532,7 @@ class ClaudeControls {
           : 'Wait for fresh Claude status line';
       }
       const base: string = [root, controlsFresh].join('|');
+      this.b.checkSource?.();
       let binding: any = previous;
       if (!binding || binding.base !== base) {
         binding = {
