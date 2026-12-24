@@ -202,6 +202,8 @@ function mac({ hooks = true } = {}) {
         .join('');
     }
     if (name === 'sqlite3') {
+      if (f.closed && !args.at(-2).endsWith('?immutable=1'))
+        throw Error('Codex chats unavailable');
       if (/state_\d/.test(args.at(-2))) return JSON.stringify(f.threads);
       return JSON.stringify(f.saved === undefined ? [] : [{ route: f.saved }]);
     }
@@ -456,6 +458,14 @@ test('jump opens only the trial chats, and times each one', async () => {
       ([file]) => !/claude-code-sessions|global-state/.test(file),
     );
   assert.deepEqual(ours(contents()), ours(before));
+});
+
+test('jump finds the trial chats after Codex has closed its records', async () => {
+  const f = mac({ hooks: false });
+  f.closed = true;
+  const text = await f.run('jump', 'codex');
+  assert.equal(f.code, 0, text);
+  assert.equal(f.opened.length, 3);
 });
 
 test('jump keeps a key for trial chats that were last used long ago', async () => {
