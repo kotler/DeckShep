@@ -104,18 +104,26 @@ export class ControlSetup {
   enabled(): boolean {
     return this.installed() === this.command;
   }
-  preview(enable: boolean): { before: string; after: string } {
-    const { settings, hook } = this.paths;
-    if (enable && !fs.lstatSync(hook).isFile())
+  private plan(settings: Settings, enable: boolean): Settings {
+    if (enable && !fs.lstatSync(this.paths.hook).isFile())
       throw Error('Control hook unavailable');
+    return controlPlan(this.provider, settings, {
+      add: enable ? this.command : undefined,
+      remove: [this.command, this.installed() ?? this.command],
+    });
+  }
+  /** What the change makes of settings that are not written yet. */
+  over(settings: string, enable: boolean): string {
+    const parsed = parse('registry', settings) as Settings;
+    return JSON.stringify(this.plan(parsed, enable), null, 2);
+  }
+  preview(enable: boolean): { before: string; after: string } {
+    const { settings } = this.paths;
     const original = content(settings);
     const before = (
       original === null ? {} : parse('registry', original)
     ) as Settings;
-    const after = controlPlan(this.provider, before, {
-      add: enable ? this.command : undefined,
-      remove: [this.command, this.installed() ?? this.command],
-    });
+    const after = this.plan(before, enable);
     this.#pending = { original, enable, after };
     return {
       before: JSON.stringify(before, null, 2),

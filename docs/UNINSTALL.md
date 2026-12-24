@@ -27,10 +27,11 @@ node <installed-plugin>/configure-claude.js --remove-desktop --apply
 node <installed-plugin>/configure-codex.js --remove-desktop --apply
 ```
 
-If you turned on **Allow controls**, turn it off for each app in the same panel, with
-**Preview turning controls off** and **Turn controls off**. There is no command for
-it. If the plugin is already gone, remove the entries whose command ends a path with
-`deckshep-mac-control-hook` from `~/.claude/settings.json` and `~/.codex/hooks.json`.
+**Turn status off** also turns off **Allow controls**, but these commands do not.
+After them, use **Preview turning controls off** and **Turn controls off** for each
+app in the same panel. If the plugin is already gone, remove the entries whose command
+ends a path with `deckshep-mac-control-hook` from `~/.claude/settings.json` and
+`~/.codex/hooks.json`.
 
 Then remove DeckShep from Stream Deck and delete its profiles if wanted.
 The App peer helper is inside DeckShep's plugin folder and is removed with it;

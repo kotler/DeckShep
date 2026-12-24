@@ -7,11 +7,13 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Mac profile: row 3 can answer the chat with the dot, after you turn on **Allow
-  controls** for its app. Claude gets **Approve**, **Deny**, **Deny and stop** and
-  up to four options for a question. Claude and ChatGPT both get **Queue**, which
-  sends a saved message when the reply ends, and **Stop next step**. It is off by
-  default. See [Profiles](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+- Mac profile: row 3 can answer the chat with the dot. Claude gets **Approve**,
+  **Deny**, **Deny and stop** and up to four options for a question. Claude and
+  ChatGPT both get **Queue**, which sends a saved message when the reply ends, and
+  **Stop next step**. Turning on **Show status** now also turns on **Allow controls**,
+  in one preview. You can turn controls off on their own. If **Show status** is
+  already on, turn on **Allow controls** yourself. See
+  [Profiles](docs/PROFILES.md#row-3-answer-a-desktop-chat).
 
 ### Changed
 

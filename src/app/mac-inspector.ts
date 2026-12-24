@@ -5,7 +5,8 @@ export type MacPanelPreferences = ReturnType<typeof macPreferences> & {
   animationEnabled?: boolean;
 };
 
-/** Desktop chat status for one provider: its hooks, and what they stored. */
+/** Desktop chat status for one provider: its hooks, and what they stored. The
+ * plugin's turns row three on and off with it. */
 export interface DesktopStatusSetup {
   enabled(): boolean;
   preview(enable: boolean): { before: string; after: string };
@@ -22,7 +23,8 @@ export interface DesktopControlSetup {
 }
 const names = { claude: 'Claude', codex: 'Codex' };
 const applied: Record<WindowProvider, string> = {
-  claude: 'Claude status is on. Chats update from their next message.',
+  claude:
+    'Claude status and controls are on. Chats update from their next message.',
   codex:
     'Codex hooks added. Trust them with /hooks in the Codex CLI, not the app, then restart ChatGPT.',
 };
@@ -113,7 +115,7 @@ export function macInspectorRequest(
           ...target.preview(!target.enabled()),
         });
         return status(
-          `Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
+          `This also turns controls ${before ? 'off' : 'on'}. Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
         );
       case 'desktopStatusApply':
         target.apply();
@@ -130,8 +132,15 @@ export function macInspectorRequest(
     // The last change to undo may have been to the Rex controls.
     if (now === before)
       return status(name + ' hooks updated; status is unchanged');
-    if (now) return status(applied[provider]);
-    return status(name + ' status is off. Its stored statuses were removed.');
+    if (now)
+      return status(
+        controls[provider].enabled() || provider === 'codex'
+          ? applied[provider]
+          : 'Claude status is on. Its controls are off.',
+      );
+    return status(
+      name + ' status and controls are off. Stored statuses were removed.',
+    );
   } catch {
     status(name + ' hooks changed or unavailable; preview again');
   }

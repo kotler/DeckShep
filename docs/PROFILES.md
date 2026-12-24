@@ -103,9 +103,9 @@ apps their own keys. To set it up:
 3. For **Show status**, preview the hook changes, then click **Turn status on**.
    For Codex, also trust the new hooks with `/hooks` in the Codex CLI and restart
    ChatGPT. `/hooks` does not work in the app.
-4. For the keys in row 3, turn on **Allow controls** in the same way, and write a
-   **Queue message** if you want to use **Queue**. Codex asks you to trust these
-   hooks too.
+   This also turns on **Allow controls**, for the keys in row 3. You can turn that off
+   on its own.
+4. Write a **Queue message** if you want to use **Queue**.
 
 How it behaves:
 
@@ -126,13 +126,15 @@ How it behaves:
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank until
-  you turn on **Allow controls**.
+- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
+  **Allow controls** is off.
 
 ### Row 3: answer a desktop chat
 
-Row 3 acts on the chat with the dot. **Allow controls** is separate for each app,
-off by default, and needs **Show status**.
+Row 3 acts on the chat with the dot. **Allow controls** is separate for each app. It
+turns on and off with **Show status**, which it needs, and you can turn it off on its
+own. If you turned on **Show status** in an earlier version, turn on **Allow
+controls** yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
@@ -145,8 +147,9 @@ off by default, and needs **Show status**.
   answer in Claude instead, and after 30 seconds only Claude can.
 - **Approve** allows that one request. It never adds a rule or changes the mode.
   Claude's plans, and questions with several answers, are answered in Claude.
-- ChatGPT hides a request while DeckShep holds it, so its approvals and questions
-  are answered in ChatGPT.
+- ChatGPT hides a request while DeckShep holds it, so its approvals and questions are
+  answered in ChatGPT. The chat's key says **Asking** or **Approve**, and a press
+  opens it.
 - **Queue** holds your saved message until the reply ends, then sends it once. Press
   it again to remove the message. Stopping the chat, a failed reply or restarting
   Stream Deck also removes it.

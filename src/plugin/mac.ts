@@ -4,6 +4,7 @@ import { CodexDesktopSetup } from '../app/codex-setup';
 import type { MacDesktop } from '../app/mac-controller';
 import { ControlSetup } from '../app/control-setup';
 import type { DesktopStatusSetup } from '../app/mac-inspector';
+import { statusWithControls } from '../app/status-with-controls';
 import { IntegrationSetup, setupPaths } from '../app/setup';
 import type { WindowProvider } from '../domain/window-roster';
 import { ClaudeChats } from '../mac/claude-chats';
@@ -29,11 +30,15 @@ export function macDesktop(): MacDesktop {
   const status = (
     provider: WindowProvider,
     setup: Pick<DesktopStatusSetup, 'preview' | 'apply' | 'undo'>,
-  ): DesktopStatusSetup => ({
-    ...setup,
-    enabled: () => desktopStatusEnabled(provider),
-    clear: () => clearDesktopStatus(provider),
-  });
+  ): DesktopStatusSetup =>
+    statusWithControls(
+      {
+        ...setup,
+        enabled: () => desktopStatusEnabled(provider),
+        clear: () => clearDesktopStatus(provider),
+      },
+      controls[provider],
+    );
   const allowed = (provider: WindowProvider, settings: string) =>
     new ControlSetup(provider, {
       settings,

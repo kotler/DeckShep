@@ -26,18 +26,18 @@ Claude Code or Codex status line. The Codex footer check only reads the pane, an
 the only status-line write is restoring your recorded original for older setups,
 when you choose removal or **Restore your original status line**.
 
-The Mac profile reads local records of the Claude and ChatGPT desktop apps only
-after you turn on **Show chats** for that app. It uses each chat's ID, title,
-folder, times, origin, archived flag and which chat is on screen. Titles appear
-on your keys, and none of these records is copied to disk. **Show status** stores
-session and chat IDs, process identity, the reported state and hashed tool
-identifiers in the private plugin folder. **Allow controls** adds a second hook that
-passes each prompt, tool call and request of that app to the running plugin over a
-private socket on this Mac. DeckShep keeps a request in memory only while Claude
-waits for your answer, and never logs or stores it. Your **Queue message** is saved
-in Stream Deck's settings. A copy of the app's hook file from before each change is
-kept in the private plugin folder. DeckShep never asks for macOS
-Accessibility permission.
+The Mac profile reads local records of the Claude and ChatGPT desktop apps only after
+you turn on **Show chats** for that app. It uses each chat's ID, title, folder, times,
+origin, archived flag and which chat is on screen. Titles appear on your keys, and
+none of these records is copied to disk. **Show status** stores session and chat IDs,
+process identity, the reported state and hashed tool identifiers in the private plugin
+folder. It also turns on **Allow controls**, which you can turn off on its own and
+which adds a second hook that passes each prompt, tool call and request of that app to
+the running plugin over a private socket on this Mac. DeckShep keeps a request in
+memory only while Claude waits for your answer, and never logs or stores it. Your
+**Queue message** is saved in Stream Deck's settings. A copy of the app's hook file
+from before each change is kept in the private plugin folder. DeckShep never asks for
+macOS Accessibility permission.
 
 Preferences, custom configuration, integration setup records and upgrade backups
 stay on the Mac. Draft validation retains hashes and identity in memory. Public
