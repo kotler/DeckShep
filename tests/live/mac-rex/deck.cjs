@@ -1,0 +1,258 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { parse } = require('../../../src/schemas');
+const { pluginDirectory } = require('../../../src/platform/paths');
+const { MacController } = require('../../../src/app/mac-controller');
+const { macPreferences } = require('../../../src/app/experimental-preferences');
+const { MacSource } = require('../../../src/mac/source');
+const { Bridge } = require('../../../src/app/session');
+const { sameNavigationTarget } = require('../../../src/domain/navigation');
+const { CodexProvider } = require('../../../src/agents/codex/provider');
+const { ClaudeProvider } = require('../../../src/agents/claude/provider');
+const { readFace } = require('../mac-desktop/deck.cjs');
+const { transport } = require('./transport.cjs');
+const { records } = require('./records.cjs');
+const { foreground } = require('./front.cjs');
+
+function connect(config, wire, provider, log) {
+  const bridge = new Bridge(
+    config,
+    undefined,
+    wire.refuse,
+    wire.visible,
+    provider.footer,
+  );
+  bridge.setTransport(wire.command, false);
+  // The constructor's injected activate runs *after* beforeIO. Pass the
+  // kernel's callback to RexTransport instead, so it follows the trial read.
+  bridge.activate = () =>
+    bridge.delivery.activation(bridge.lastTarget, wire.activate);
+  bridge.deliverMutation = async () => wire.refuse();
+  provider.install(bridge);
+  const focus = bridge.focus.bind(bridge);
+  bridge.focus = (target, client) => {
+    wire.navigate(target, client);
+    return focus(target, client);
+  };
+  // Unbound Interrupt uses focused() without withContext. In either case
+  // take the first verified pane, never the arguments of a later write.
+  const focused = bridge.focused.bind(bridge);
+  bridge.focused = async (...args) => {
+    const agent = await focused(...args);
+    const p = log.current();
+    if (p && [11, 14].includes(p.key)) p.target ??= { ...agent };
+    return agent;
+  };
+  const navigationPane = bridge.navigationPane.bind(bridge);
+  bridge.navigationPane = async (old) => {
+    const fresh = await navigationPane(old);
+    const p = log.current();
+    if (p && !p.writes) {
+      if (
+        old.pid !== fresh.pid ||
+        old.app !== fresh.app ||
+        old.name !== fresh.name
+      )
+        log.note('Agent changed');
+      else if ([11, 14].includes(p.key) && fresh.state !== 'working')
+        log.note('Agent no longer working');
+    }
+    return fresh;
+  };
+  const displayed = bridge.displayedAgent.bind(bridge);
+  bridge.displayedAgent = async (fresh) => {
+    provider.selected = undefined;
+    const agent = await displayed(fresh);
+    if (fresh === 'confirm') provider.selected = agent;
+    return agent;
+  };
+  const discover = bridge.discover.bind(bridge);
+  bridge.discover = (...args) => {
+    const p = log.current();
+    // The controller itself schedules a passive refresh after row three.
+    if (p && (p.writes || ![5, 9].includes(p.key)))
+      return log.run(undefined, () => discover(...args));
+    return discover(...args);
+  };
+  for (const name of [
+    'focus',
+    'focused',
+    'withContext',
+    'run',
+    'activate',
+    'navigationPane',
+  ]) {
+    const original = bridge[name].bind(bridge);
+    bridge[name] = async (...args) => {
+      try {
+        return await original(...args);
+      } catch (error) {
+        log.observe(error);
+        throw error;
+      }
+    };
+  }
+  return bridge;
+}
+
+function installation(mac) {
+  if (!fs.existsSync(path.join(mac.plugin, 'manifest.json')))
+    return 'DeckShep is not installed. Install a Mac profile build for its records and helpers.';
+  const missing = ['visible-pane', 'deckshep-codex-hook-process'].filter(
+    (name) => {
+      try {
+        const file = path.join(mac.plugin, 'bin', name);
+        fs.accessSync(file, fs.constants.X_OK);
+        return !fs.statSync(file).isFile();
+      } catch {
+        return true;
+      }
+    },
+  );
+  return missing.length
+    ? 'Missing helper: ' + missing.join(', ') + '. Reinstall DeckShep.'
+    : '';
+}
+
+function deck(mac, log, { now, stopped, connector }) {
+  const base = parse(
+    'config',
+    fs.readFileSync(path.join(pluginDirectory, 'config.json')),
+  );
+  const settings = {
+    ...macPreferences({}),
+    animationEnabled: base.animation?.enabled !== false,
+    macShowRexAgents: true,
+    macRexVisiblePane: true,
+    macRexControls: true,
+    macRexClaudeControls: true,
+  };
+  const front = foreground(mac.run, log, now);
+  const provider = records(mac, log, connector);
+  const keys = [];
+  let bridge;
+  const wire = transport(mac, () => bridge.config, log, stopped, now);
+  const app = new MacController({
+    base,
+    clock: now,
+    preferences: () => settings,
+    save: (patch) => Object.assign(settings, patch),
+    rex: (config) => (bridge = connect(config, wire, provider, log)),
+    controls: {
+      providers: [new CodexProvider(), new ClaudeProvider()],
+      metadataFactory: provider.metadataFactory,
+    },
+    backend: wire.refuse,
+    desktop: {
+      source: (settings) =>
+        new MacSource(settings, {
+          apps: async () => [],
+          open: async () => wire.refuse(),
+        }),
+      rexInFront: front.rexInFront,
+    },
+    emit(event, context, { image }) {
+      if (event !== 'setImage') return;
+      const key = Number(context);
+      const face = readFace(
+        Buffer.from(image.split(',')[1], 'base64').toString(),
+      );
+      keys[key] = { image, ...face };
+      const p = log.current();
+      if (
+        p?.key === key &&
+        ['Press again', 'Focus unknown', 'Check Rex'].includes(
+          face.lines.join(' '),
+        )
+      ) {
+        if (p.writes) p.failed = true;
+        p.changed = face.lines.join(' ') === 'Press again';
+      }
+    },
+  });
+  function attach(key) {
+    app.attach(String(key), {
+      coordinates: { row: Math.floor(key / 5), column: key % 5 },
+    });
+  }
+  for (let i = 0; i < 15; i++) attach(i);
+  const warning = installation(mac);
+  function guidance() {
+    const tiles = keys.slice(0, 5);
+    if (!bridge?.agents) return 'Waiting for Rex. Open it if it is closed.';
+    if (!bridge.agents.length)
+      return 'No trial agent yet. Start Codex or Claude inside Rex in ~/deckshep-rex-trial.';
+    const key = tiles.findIndex((k) => k.dot);
+    const a = provider.observed;
+    if (
+      !sameNavigationTarget(provider.selected, a) ||
+      key < 0 ||
+      !tiles[key].lines.includes('Working')
+    )
+      return '';
+    const codex = tiles[key].app === 'codex';
+    if (codex !== (a.app === 'codex')) return '';
+    const name = (codex ? 'Codex' : 'Claude') + ' on key ' + (key + 1);
+    if (!a.chatId) {
+      const hint = codex
+        ? ' has no verified chat. Check the daemon and hook record or show the session ID in the footer.'
+        : ' has no verified provider record. Check the Claude hooks.';
+      return name + hint + (keys[11].lines.length ? '' : ' Queue stays blank.');
+    }
+    if (!a.runId || (!codex && !a.claudeControlsEnabled))
+      return (
+        name + ' has no verified working turn for Queue. Queue stays blank.'
+      );
+    if (codex && !a.codexHookEpoch)
+      return (
+        name + ' uses the footer session ID without a verified hook record.'
+      );
+    return '';
+  }
+  return {
+    front,
+    found: () => !!bridge?.agents?.length,
+    animate: () => app.render(),
+    poll: () => app.refreshTerminals('rex'),
+    state: () => ({
+      keys: keys.map(({ image, lines, dot, busy }) => ({
+        image,
+        lines,
+        dot,
+        busy,
+      })),
+      presses: log.presses,
+      trouble: [warning, guidance()].filter(Boolean).join(' ') || undefined,
+    }),
+    down(key) {
+      const { app: agent, lines } = keys[key];
+      const blank =
+        key < 5 ? !agent : !lines.length || lines.includes('In focus');
+      const p = log.begin(key, blank);
+      if (
+        blank &&
+        key === 11 &&
+        sameNavigationTarget(provider.selected, provider.observed) &&
+        !provider.observed.chatId
+      )
+        p.reason = 'Provider record missing';
+      log.run(p, () => app.keyDown(String(key)));
+    },
+    async up(cancel = false) {
+      const p = log.active;
+      p.held = now() - p.down;
+      const context = String(p.key);
+      if (cancel) {
+        p.cancelled = true;
+        p.reason = 'Stopped';
+        app.detach(context);
+      }
+      // Even after detach, keyUp returns the controller's queue. A tap
+      // may already be running from down, or a hold from its own timer.
+      await log.run(p, () => app.keyUp(context));
+      log.end(p);
+      if (cancel && !stopped()) attach(p.key);
+    },
+  };
+}
+module.exports = { deck };

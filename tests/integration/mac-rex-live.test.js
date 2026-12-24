@@ -1,0 +1,891 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { once } = require('node:events');
+const { setImmediate: flush } = require('node:timers/promises');
+const { WebSocket } = require('ws');
+const { main } = require('../live/mac-rex.cjs');
+const { report } = require('../live/mac-rex/report.cjs');
+const { foreground } = require('../live/mac-rex/front.cjs');
+const { transport } = require('../live/mac-rex/transport.cjs');
+const { records } = require('../live/mac-rex/records.cjs');
+const { RexTransport } = require('../../src/terminals/rex/transport');
+
+const {
+  fake,
+  uuid,
+  session,
+  block,
+  client,
+  windowId,
+  pid,
+} = require('../helpers/mac-rex.cjs');
+
+const env = {
+  ASW_LIVE: '1',
+  ASW_LIVE_REX: '1',
+  ASW_LIVE_AUTHORIZATION: 'rex-trial-agents',
+};
+const flags = ['--autostart=false', '--timeout', '2s'];
+const route = ['-s', session, '-b', block];
+const select = [
+  '-C',
+  client,
+  'do',
+  'session.select',
+  'session_id=' + session,
+  'window_id=' + windowId,
+];
+const focus = ['focus', '-s', session, block];
+const send = (...chord) => ['send-key', ...route, ...chord];
+const PRIVATE =
+  /secret|hidden-|adde000|814973|mac-rex-|\/Library|\/Users|\/private\/|raw error/i;
+function contents(home) {
+  return fs
+    .readdirSync(home, { recursive: true, withFileTypes: true })
+    .map((e) => {
+      const file = path.join(e.parentPath, e.name);
+      return [
+        file,
+        fs.lstatSync(file).mtimeMs,
+        e.isFile() ? fs.readFileSync(file, 'utf8') : null,
+      ];
+    });
+}
+async function live(f) {
+  const before = contents(f.home);
+  const ready = Promise.withResolvers();
+  f.ended = main(['browser'], {
+    ...f,
+    env,
+    signal: f.stop.signal,
+    say: (line) => {
+      f.output.push(line);
+      const url = /http:\S+/.exec(line)?.[0];
+      if (url) ready.resolve(url);
+    },
+  });
+  const origin = await Promise.race([ready.promise, f.ended]);
+  assert.equal(typeof origin, 'string', f.output.join());
+  const ws = new WebSocket(origin.replace('http', 'ws') + '/control', {
+    origin,
+  });
+  const closed = once(ws, 'close');
+  const replies = new Map();
+  let sequence = 0;
+  ws.on('message', (raw) => {
+    const message = JSON.parse(raw);
+    const { id, state } = message;
+    const safe = {
+      ...message,
+      state: {
+        ...state,
+        keys: state.keys.map(({ image, lines, ...rest }) => rest),
+      },
+    };
+    assert.doesNotMatch(JSON.stringify(safe), PRIVATE);
+    replies.get(id)?.resolve(state);
+    replies.delete(id);
+  });
+  await once(ws, 'open');
+  f.send = (method, key) => {
+    const id = ++sequence;
+    const reply = Promise.withResolvers();
+    replies.set(id, reply);
+    ws.send(JSON.stringify({ id, method, key }));
+    return reply.promise;
+  };
+  f.until = async (condition) => {
+    for (let i = 0; i < 60; i++) {
+      const state = await f.send('state');
+      if (condition(state)) return state;
+      if (i === 59)
+        assert.fail(
+          JSON.stringify([
+            state.trouble,
+            state.keys.map((k) => k.lines),
+            state.presses,
+          ]),
+        );
+    }
+  };
+  f.press = async (key) => {
+    f.clock += 400;
+    return (await f.send('press', key)).presses.at(-1);
+  };
+  f.finish = async () => {
+    f.stop.abort();
+    assert.equal(await f.ended, 0);
+    await closed;
+    const text = f.output.join('\n');
+    assert.doesNotMatch(text, PRIVATE);
+    assert.deepEqual(f.errors, []);
+    assert.deepEqual(contents(f.home), before);
+    return text;
+  };
+  return f;
+}
+const queue = (s) => s.keys[11].lines[0] === 'Queue';
+
+for (const name of ['codex', 'claude']) {
+  test(
+    name +
+      ' navigation, Queue and Interrupt use the installed records and the native commands',
+    async (t) => {
+      const f = await live(await fake(t, name));
+      const first = await f.until(queue);
+      const state = require('../../src/agents/claude/state');
+      const readRecord = state.readRecord;
+      t.mock.method(state, 'readRecord', (...args) => {
+        f.clock += 1;
+        return readRecord(...args);
+      });
+      assert.equal(first.keys.length, 15);
+      assert.equal(first.keys[0].dot, true);
+      assert.equal(first.keys[0].lines[0], 'Secret');
+      assert.equal(first.keys[14].lines[0], 'Interrupt');
+      assert.equal(first.trouble, undefined);
+      const nav = await f.press(0);
+      assert.match(nav.text, /Agent key 1 — sent.*\n.*first write/);
+      await f.until(queue);
+      f.front = 'com.apple.Safari';
+      await f.send('focus');
+      const q = await f.press(11);
+      assert.match(q.text, /Queue — sent/);
+      assert.match(q.text, /does not prove the agent acted/);
+      for (const kind of [
+        'provider records',
+        'process checks',
+        'session and pane reads',
+        'message box reads',
+        'clipboard checks',
+        'front check',
+        'added by this page',
+      ])
+        assert.match(q.text, new RegExp(kind + ' [1-9]'));
+      await f.until(queue);
+      const interrupt = await f.press(14);
+      assert.match(interrupt.text, /Interrupt — sent/);
+      assert.deepEqual(f.writes, [
+        [f.binary, ...flags, ...select],
+        [f.binary, ...flags, ...focus],
+        ['/usr/bin/open', '-a', f.application],
+        [
+          f.binary,
+          ...flags,
+          ...send(...(name === 'claude' ? ['ctrl+x', 'enter'] : ['tab'])),
+        ],
+        [f.binary, ...flags, ...send('escape')],
+      ]);
+      const text = await f.finish();
+      assert.ok(text.includes(q.text));
+      for (const kind of ['Navigation', 'Queue', 'Interrupt'])
+        assert.ok(
+          text.includes(kind + ' — 1 press, 1 reached a write, median'),
+        );
+    },
+  );
+}
+
+test('consent, test home and a real owned trial directory are required before discovery', async (t) => {
+  const f = await fake(t);
+  const refuse = async (extra, pattern) => {
+    const said = [];
+    assert.equal(
+      await main(['browser'], {
+        ...f,
+        env,
+        ...extra,
+        say: (s) => said.push(s),
+      }),
+      1,
+    );
+    assert.match(said.join(), pattern);
+    assert.doesNotMatch(said.join(), PRIVATE);
+  };
+  for (const key of Object.keys(env))
+    await refuse({ env: { ...env, [key]: undefined } }, /ASW_LIVE_REX/);
+  await refuse({ env: { ...env, CI: '' } }, /CI/);
+  await refuse({ home: os.userInfo().homedir }, /temporary/);
+  const dir = f.pane.cwd;
+  fs.rmdirSync(dir);
+  await refuse({}, /own/);
+  fs.symlinkSync(f.home, dir);
+  await refuse({}, /link/);
+  assert.deepEqual(f.calls, []);
+  await refuse(
+    { home: path.join(f.home, 'secret') },
+    /^Stopped by an unexpected error\.$/,
+  );
+});
+
+test('only an exact real cwd gets a key or a title, status or text read', async (t) => {
+  const f = await fake(t);
+  const dir = f.pane.cwd;
+  const other = dir + '-2',
+    alias = path.join(f.home, 'alias'),
+    away = path.join(f.home, 'away');
+  for (const folder of [other, dir + 'more', dir + '/x']) fs.mkdirSync(folder);
+  fs.symlinkSync(dir, alias);
+  fs.symlinkSync(other, away);
+  f.pane.cwd = alias;
+  f.pathless = true;
+  for (const [i, cwd] of [
+    other,
+    dir + 'more',
+    dir + '/x',
+    away,
+    undefined,
+    dir + '-missing',
+  ].entries())
+    f.panes.push({
+      ...f.pane,
+      cwd,
+      block: 'block:' + uuid(i + 3),
+      title: 'Other',
+    });
+  await live(f);
+  const s = await f.until((s) => s.keys[0].dot);
+  assert.deepEqual(
+    s.keys.slice(1, 5).map((k) => k.lines),
+    Array(4).fill(['No agent']),
+  );
+  const calls = f.calls.filter((c) => c[4] === 'block');
+  assert.equal(new Set(calls.map((c) => c[9])).size, 7);
+  assert.ok(calls.every((c) => c[9] === block || c[10] === 'process'));
+  assert.ok(f.calls.some((c) => c[0] === '/bin/ps'));
+  assert.match((await f.press(1)).text, /Blank key/);
+  await f.finish();
+});
+
+function direct(f) {
+  const log = report(f.now);
+  const wire = transport(
+    f,
+    () => ({ bringToFront: true }),
+    log,
+    () => f.stop.signal.aborted,
+    f.now,
+  );
+  const command = (args) => wire.command(args, undefined, () => {});
+  return {
+    log,
+    wire,
+    command,
+    press(key, fn) {
+      const p = log.begin(key, false);
+      return log.run(p, async () => {
+        if (key === 11 || key === 14) p.target = { ...f.pane };
+        else if (p.kind === 'Navigation') wire.navigate(f.pane, client);
+        try {
+          return await fn(p);
+        } finally {
+          log.end(p);
+        }
+      });
+    },
+  };
+}
+
+test('block reads need current trial proof and lose it on a change', async (t) => {
+  const f = await fake(t);
+  const { command } = direct(f);
+  const call = (method) => command(['block', 'call', ...route, method]);
+  for (const method of ['title', 'size', 'modes', 'program_status', 'send'])
+    await assert.rejects(call(method));
+  assert.equal(f.calls.length, 0);
+  await call('process');
+  await call('title');
+  // One proof covers the reads that follow it, without a command of its own.
+  assert.equal(f.calls.filter((c) => c.at(-1) === 'process').length, 1);
+  f.pane.cwd = f.home;
+  f.clock += 1001;
+  await assert.rejects(call('title'));
+  await assert.rejects(call('title'));
+  assert.deepEqual(await call('process'), { foreground: null });
+  const before = f.calls.length;
+  await assert.rejects(call('program_status'));
+  await assert.rejects(command(['block', 'call', ...route, 'format', 'bad']));
+  assert.equal(f.calls.length, before);
+  assert.equal(f.calls.filter((c) => c.at(-1) === 'title').length, 1);
+});
+
+test('the write gate alone checks fresh cwd for select, focus, open and both controls', async (t) => {
+  const f = await fake(t);
+  const cwd = f.pane.cwd;
+  const { command, wire, press } = direct(f);
+  const nav = [
+    () => command(select),
+    () => command(focus),
+    () => wire.activate(() => {}),
+  ];
+  for (const [key, index] of [
+    [0, 0],
+    [5, 1],
+    [9, 2],
+    [11, 0],
+    [14, 0],
+  ]) {
+    await press(key, async () => {
+      for (const next of nav.slice(0, index)) await next();
+      // No reading() or discovery in this test. Every write must stand alone.
+      f.pane.cwd = f.home;
+      const before = f.writes.length;
+      const attempt =
+        key === 11
+          ? () => command(send('tab'))
+          : key === 14
+            ? () => command(send('escape'))
+            : nav[index];
+      await assert.rejects(attempt(), /Trial check/);
+      assert.equal(f.writes.length, before);
+      assert.equal(f.calls.at(-1).at(-1), 'process');
+      f.pane.cwd = cwd;
+    });
+  }
+  f.windowId = 'other';
+  await press(0, () => assert.rejects(command(select)));
+  assert.equal(f.writes.length, 3);
+  await press(14, async () => {
+    fs.rmdirSync(cwd);
+    fs.symlinkSync(f.home, cwd);
+    await assert.rejects(command(send('escape')));
+  });
+  assert.equal(f.writes.length, 3);
+});
+
+test('only one ordered target and the exact chord for the provider can write', async (t) => {
+  const f = await fake(t);
+  const { wire, command, press } = direct(f);
+  const tab = send('tab'),
+    escape = send('escape');
+  await assert.rejects(command(tab));
+  for (const key of [6, 7, 8, 10, 12, 13])
+    await press(key, async () => {
+      await assert.rejects(command(escape));
+      assert.throws(() => wire.navigate(f.pane, client));
+    });
+  await press(11, async () => {
+    for (const args of [
+      select,
+      focus,
+      ['send', ...route],
+      ['zoom', '-s', session, block],
+      escape,
+      send('ctrl+x', 'enter'),
+      send('tab', 'enter'),
+      send('enter'),
+      ['send-key', '-s', session, '-b', 'other', 'tab'],
+    ])
+      await assert.rejects(command(args));
+    await assert.rejects(wire.command(tab, 'secret', () => {}));
+    await command(tab);
+    await assert.rejects(command(tab));
+  });
+  f.pane.name = 'claude';
+  f.pane.app = 'claude-code';
+  await press(11, () => assert.rejects(command(tab)));
+  await press(14, () => assert.rejects(command(send('ctrl+x', 'enter'))));
+  await press(0, async () => {
+    await assert.rejects(wire.activate(() => {}));
+    for (const args of [
+      focus,
+      tab,
+      [...select.slice(0, 5), 'window_id=other'],
+      ['-C', 'another', ...select.slice(2)],
+    ])
+      await assert.rejects(command(args));
+    await command(select);
+    await assert.rejects(command(select));
+    await assert.rejects(wire.activate(() => {}));
+    await assert.rejects(command([...focus.slice(0, 3), 'other']));
+    await command(focus);
+    await wire.activate(() => {});
+    await assert.rejects(command(select));
+    assert.throws(() => wire.navigate(f.pane, client));
+  });
+  assert.equal(f.writes.length, 4);
+});
+
+test('the last synchronous gate consumes one exact grant after beforeIO', async (t) => {
+  const f = await fake(t);
+  const original = RexTransport.prototype.command;
+  let replay,
+    checked = false,
+    corrupt = false;
+  t.mock.method(RexTransport.prototype, 'command', function (args, ...rest) {
+    if (args[0] === 'send-key') {
+      const execute = this.ports.execute;
+      this.ports.execute = (file, argv, opts) => {
+        this.ports.execute = execute;
+        if (corrupt) argv[0] = '--autostart=true';
+        const result = execute(file, argv, opts);
+        replay = () => execute(file, argv, opts);
+        assert.throws(replay, /Trial check/);
+        checked = true;
+        return result;
+      };
+    }
+    return original.call(this, args, ...rest);
+  });
+  const { press, wire, command } = direct(f);
+  await press(14, () => command(send('escape')));
+  assert.equal(checked, true);
+  assert.throws(replay);
+  corrupt = true;
+  await press(14, () => assert.rejects(command(send('escape'))));
+  corrupt = false;
+  await press(14, () =>
+    assert.rejects(
+      wire.command(send('escape'), undefined, () => {
+        assert.equal(f.calls.at(-1).at(-1), 'process');
+        f.stop.abort();
+      }),
+    ),
+  );
+  assert.equal(f.writes.length, 1);
+});
+
+test('a pending press cannot lend its authority to passive work or a later press', async (t) => {
+  const f = await fake(t);
+  const { log, press, command } = direct(f);
+  const wait = Promise.withResolvers();
+  let later;
+  await press(14, async () => {
+    later = wait.promise.then(() => command(send('escape')));
+    await log.run(undefined, () => assert.rejects(command(send('escape'))));
+  });
+  await press(14, async () => {
+    wait.resolve();
+    await assert.rejects(later);
+  });
+  assert.deepEqual(f.writes, []);
+});
+
+test('neither a bridge mutation nor a daemon write reaches the Mac', async (t) => {
+  const f = await fake(t);
+  const { Bridge } = require('../../src/app/session');
+  const original = Bridge.prototype.setTransport;
+  let bridge;
+  t.mock.method(Bridge.prototype, 'setTransport', function (...args) {
+    bridge = this;
+    return original.apply(this, args);
+  });
+  await live(f);
+  await f.until(queue);
+  let reached = false;
+  await assert.rejects(
+    bridge.deliverMutation(f.pane, 'turn/interrupt', () => {
+      reached = true;
+    }),
+  );
+  assert.equal(reached, false);
+  const reader = records(f, report(f.now), f.connector).metadataFactory(bridge);
+  const rpc = await reader.connect(await reader.socketFor(pid));
+  const n = f.rpc.length;
+  for (const method of [
+    'turn/interrupt',
+    'thread/settings/update',
+    'thread/resume',
+    'thread/read',
+    'unknown',
+  ])
+    await assert.rejects(rpc.request(method, {}));
+  assert.equal(f.rpc.length, n);
+  rpc.close();
+  await f.finish();
+});
+
+test('only the same browser launch after signed Rex counts until the last page blurs', async (t) => {
+  const f = await fake(t);
+  const log = report(f.now);
+  const front = foreground(f.run, log, f.now);
+  const check = async (expected) =>
+    assert.equal(await front.rexInFront(), expected);
+  const rex = f.front,
+    browser = 'com.google.Chrome';
+  f.front = browser;
+  front.page(1, true);
+  await check(false);
+  front.page(1, false);
+  f.front = rex;
+  f.unsigned = true;
+  await check(false);
+  f.unsigned = false;
+  await check(true);
+  f.clock += 1501;
+  f.front = browser;
+  front.page(1, true);
+  await check(false);
+  front.page(1, false);
+  f.front = rex;
+  await front.sample();
+  f.front = browser;
+  front.page(1, true);
+  front.page(2, true);
+  f.clock += 5000;
+  await check(true);
+  front.page(1, false);
+  await check(true);
+  f.front = 'another.app';
+  await check(false);
+  f.front = browser;
+  f.serial++;
+  await check(false);
+  f.serial--;
+  f.badInfo = true;
+  await check(false);
+  f.badInfo = false;
+  const p = log.begin(0, false);
+  await log.run(p, async () => {
+    await check(true);
+    log.write();
+    await check(false);
+    f.front = rex;
+    await check(true);
+  });
+  log.end(p);
+  f.front = browser;
+  front.page(2, false);
+  await check(false);
+  front.page(2, true);
+  await check(false);
+});
+
+test('browser focus and blur on the socket gate the real Queue press', async (t) => {
+  const f = await live(await fake(t));
+  await f.until(queue);
+  f.front = 'com.apple.Safari';
+  await f.send('focus');
+  await f.send('blur');
+  assert.match((await f.press(11)).text, /refused. Not in front/);
+  assert.deepEqual(f.writes, []);
+  await f.finish();
+});
+
+test('press timing freezes at a late acknowledgement and raw failures stay private', async (t) => {
+  for (const failure of ['timeout', 'unknown', null]) {
+    const f = await live(await fake(t));
+    await f.until(queue);
+    let at;
+    f.onWrite = (options) => {
+      at = f.clock - 2;
+      f.clock += 2400;
+      if (failure) {
+        options.onFailure({ kind: failure });
+        throw Error('raw error ' + f.home);
+      }
+    };
+    const start = f.clock + 400;
+    const result = await f.press(11);
+    assert.equal(result.writeMs, at - start);
+    assert.match(
+      result.text,
+      failure === 'timeout'
+        ? /uncertain. Rex timed out/
+        : failure
+          ? /uncertain. Another check refused/
+          : /sent/,
+    );
+    assert.equal(f.writes.length, 1);
+    await f.finish();
+  }
+});
+
+test('the two second guard includes the last trial read and reports the measured delay', async (t) => {
+  const f = await live(await fake(t));
+  await f.until(queue);
+  const native = RexTransport.prototype.command;
+  let delayed = false;
+  t.mock.method(RexTransport.prototype, 'command', function (args, ...rest) {
+    if (args[0] === 'send-key') {
+      f.clock += 2001;
+      delayed = true;
+    }
+    return native.call(this, args, ...rest);
+  });
+  const result = await f.press(11);
+  assert.ok(delayed);
+  assert.match(result.text, /refused.*2 second limit at 2\d{3} ms/);
+  assert.equal(f.writes.length, 0);
+  await f.finish();
+});
+
+test('early, empty, edited and repeated Queue presses give fixed reasons', async (t) => {
+  for (const condition of ['early', 'empty', 'edited', 'repeated']) {
+    const f = await live(await fake(t));
+    await f.until(queue);
+    if (condition === 'early') {
+      const result = (await f.send('press', 11)).presses[0];
+      assert.match(result.text, /Key too new or changed/);
+    } else {
+      if (condition === 'empty') f.typed = '';
+      if (condition === 'edited') {
+        let count = 0;
+        f.onCall = (file, args) => {
+          if (
+            args[9] === 'format' &&
+            JSON.parse(args[10]).format === 'text' &&
+            ++count === 2
+          )
+            f.typed = 'changed';
+        };
+      }
+      if (condition === 'repeated') {
+        await f.press(11);
+        await f.until(queue);
+      }
+      assert.match(
+        (await f.press(11)).text,
+        condition === 'empty'
+          ? /Message box empty/
+          : condition === 'edited'
+            ? /Message box changed/
+            : /Already submitted/,
+      );
+    }
+    assert.equal(f.writes.length, condition === 'repeated' ? 1 : 0);
+    await f.finish();
+  }
+});
+
+test('overlapping reads count once, passive work is excluded and summaries use only writes', async () => {
+  let clock = 0;
+  const log = report(() => clock);
+  for (const delay of [5, 9, 0]) {
+    const p = log.begin(14, false);
+    p.held = 4;
+    await log.run(p, async () => {
+      clock += 4;
+      const gate = Promise.withResolvers();
+      const reading = log.step('provider', async () => {
+        clock += 2;
+        await log.step('process', () => gate.promise, true);
+      });
+      clock += 2;
+      await log.run(undefined, () =>
+        log.step(
+          'panes',
+          () => {
+            clock += 1;
+          },
+          true,
+        ),
+      );
+      gate.resolve();
+      await reading;
+      if (delay) {
+        log.step(
+          'added',
+          () => {
+            clock += delay;
+          },
+          true,
+        );
+        log.write();
+        p.acknowledged++;
+      }
+      clock += 100;
+    });
+    log.end(p);
+  }
+  const lines = [];
+  log.print((s) => lines.push(s));
+  assert.match(
+    lines[0],
+    /To last write 14 ms, held 4 ms, without page additions 9 ms/,
+  );
+  assert.match(lines[0], /1 Rex command, median 3 ms, slowest 3 ms/);
+  assert.match(
+    lines[0],
+    /pane reads 0 ms, process checks 3 ms, provider records 2 ms/,
+  );
+  assert.match(lines[0], /added by this page 5 ms, waiting and other 4 ms/);
+  assert.match(lines[2], /To end 109 ms/);
+  assert.match(
+    lines.at(-1),
+    /3 presses, 2 reached a write, median 16 ms, slowest 18 ms/,
+  );
+});
+
+test('time limit, idle Ctrl-C and Ctrl-C with Next down close the page without a tap', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  for (const mode of ['limit', 'idle', 'down']) {
+    const f = await live(await fake(t));
+    await f.until(queue);
+    if (mode === 'limit') {
+      f.clock += 20 * 60 * 1000;
+      t.mock.timers.tick(250);
+      await f.ended;
+    }
+    if (mode === 'down') {
+      f.clock += 400;
+      await f.send('down', 5);
+      const n = f.calls.length;
+      t.mock.timers.tick(2000);
+      await flush();
+      assert.equal(f.calls.length, n);
+    }
+    const text = await f.finish();
+    assert.match(
+      text,
+      mode === 'limit'
+        ? /time is up/
+        : mode === 'down'
+          ? /Next — refused. Stopped/
+          : /Stopped/,
+    );
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test('the page waits for a trial agent and counts its time from the first one', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const minutes = (n) => n * 60 * 1000;
+  for (const arrives of [true, false]) {
+    const f = await fake(t);
+    f.panes = [];
+    await live(f);
+    await f.until((s) => /No trial agent yet/.test(s.trouble));
+    f.clock += minutes(30);
+    t.mock.timers.tick(250);
+    assert.match((await f.send('state')).trouble, /No trial agent yet/);
+    if (arrives) {
+      f.panes = [f.pane];
+      t.mock.timers.tick(2000);
+      await f.until(queue);
+      f.clock += minutes(19);
+      t.mock.timers.tick(250);
+      assert.ok(queue(await f.send('state')));
+      f.clock += minutes(1);
+    } else f.clock += minutes(30);
+    t.mock.timers.tick(250);
+    await f.ended;
+    assert.match(await f.finish(), /time is up/);
+    assert.deepEqual(f.writes, []);
+  }
+});
+
+test('Ctrl-C waits for a pending selection and refuses its later focus and activation', async (t) => {
+  for (const method of ['down', 'press']) {
+    const f = await live(await fake(t));
+    await f.until(queue);
+    const started = Promise.withResolvers(),
+      reply = Promise.withResolvers();
+    f.onWrite = () => {
+      started.resolve();
+      return reply.promise;
+    };
+    f.clock += 400;
+    void f.send(method, 0);
+    await started.promise;
+    f.stop.abort();
+    let ended = false;
+    void f.ended.then(() => {
+      ended = true;
+    });
+    await flush();
+    assert.equal(ended, false);
+    reply.resolve();
+    assert.match(await f.finish(), /Agent key 1 — uncertain. Stopped/);
+    assert.deepEqual(f.writes, [[f.binary, ...flags, ...select]]);
+  }
+});
+
+test('missing installation, helpers or trial agents are explained on both outputs', async (t) => {
+  for (const issue of ['plugin', 'helper', 'agent']) {
+    const f = await fake(t);
+    if (issue === 'plugin') fs.rmSync(f.plugin, { recursive: true });
+    if (issue === 'helper')
+      fs.unlinkSync(path.join(f.plugin, 'bin/visible-pane'));
+    if (issue === 'agent') f.panes = [];
+    const message =
+      issue === 'plugin'
+        ? /DeckShep is not installed/
+        : issue === 'helper'
+          ? /Missing helper.*visible-pane/
+          : /Start Codex or Claude inside Rex/;
+    await live(f);
+    assert.match((await f.send('state')).trouble, message);
+    assert.match(await f.finish(), message);
+  }
+});
+
+test('missing Claude record leaves Queue blank, while Codex may use its footer', async (t) => {
+  for (const [name, binding] of [
+    ['claude', 'none'],
+    ['codex', 'footer'],
+    ['codex', 'none'],
+  ]) {
+    const f = await fake(t, name, binding);
+    if (name === 'codex' && binding === 'none') {
+      // End the real footer reader's retry budget on its first stable frame.
+      const wall = Date.now();
+      let elapsed = 0;
+      t.mock.method(Date, 'now', () => wall + elapsed);
+      f.onCall = (_, args) => {
+        if (args[9] === 'format') elapsed += 4100;
+      };
+    }
+    await live(f);
+    const bound = binding === 'footer';
+    const s = await f.until((s) => s.keys[14].lines[0] === 'Interrupt');
+    assert.equal(queue(s), bound);
+    assert.match(
+      s.trouble,
+      new RegExp((name === 'claude' ? 'Claude' : 'Codex') + ' on key 1'),
+    );
+    assert.match(
+      s.trouble,
+      bound ? /uses the footer session ID/ : /Queue stays blank/,
+    );
+    if (bound) assert.match((await f.press(11)).text, /Queue — sent/);
+    const text = await f.finish();
+    assert.ok(text.includes(s.trouble));
+  }
+});
+
+test('Next, its hold and Attention each target one trial pane through the page', async (t) => {
+  const f = await fake(t);
+  const second = 'block:' + uuid(7),
+    last = 'block:' + uuid(8);
+  f.panes.push(
+    { ...f.pane, block: second, state: 'error' },
+    { ...f.pane, block: last, state: 'idle' },
+  );
+  const { HOLD_MS } = require('../../src/app/press-gesture');
+  const { AsyncLocalStorage } = require('node:async_hooks');
+  const schedule = global.setTimeout;
+  let fire;
+  t.mock.method(global, 'setTimeout', (fn, ms, ...args) => {
+    if (ms !== HOLD_MS) return schedule(fn, ms, ...args);
+    // Fake timers have to preserve the scheduling press, as Node does.
+    fire = AsyncLocalStorage.bind(fn);
+    return {};
+  });
+  f.onWrite = () => {
+    const argv = f.writes.at(-1);
+    if (argv[4] === 'focus') f.shown = argv.at(-1);
+  };
+  await live(f);
+  await f.until(queue);
+  assert.match((await f.press(5)).text, /Next — sent/);
+  assert.equal(f.shown, second);
+  f.clock += 400;
+  const down = f.clock;
+  await f.send('down', 5);
+  f.clock += HOLD_MS;
+  fire();
+  const result = await f.send('up', 5);
+  assert.ok(
+    result.presses.at(-1).text.includes('held ' + (f.clock - down) + ' ms'),
+  );
+  assert.equal(f.shown, block);
+  await f.until(queue);
+  assert.match((await f.press(9)).text, /Attention — sent/);
+  assert.equal(f.shown, second);
+  assert.equal(f.writes.length, 9);
+  await f.finish();
+});

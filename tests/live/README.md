@@ -144,6 +144,84 @@ This does not cover USB, the LCD, Stream Deck itself, the installed bundle, or
 the **Collapse** press. Only `browser` covers **Attention**, **Next** and **Group
 by app**.
 
+## Try Rex Queue and Interrupt in the browser
+
+**Only the owner runs this, with current authorization.** Queue submits what
+is typed in Rex. Interrupt can stop a real turn. Use only agents you do not
+mind stopping. The command refuses in CI. Default tests use a made-up Mac.
+
+### Prepare
+
+1. Install a DeckShep build with the Mac profile for the helpers and provider
+   records. For Claude Queue, set up [Claude hooks](../../docs/CLAUDE.md).
+   Codex can identify its chat through [Codex hooks](../../docs/CODEX-HOOKS.md)
+   or the session ID in its footer. It also checks the loaded chat and turn
+   with the Codex daemon. Queue needs a verified working turn. Interrupt can
+   sometimes work without a bound chat.
+2. Use one Rex app with one attached session. Create `~/deckshep-rex-trial`
+   as a directory you own. The directory itself cannot be a link. Start
+   Codex or Claude there inside Rex. The foreground process must be in that
+   exact folder. A link to it works. Subfolders do not.
+3. Keep Rex and the browser visible side by side. From the repository root,
+   run the following in a separate terminal.
+
+```sh
+export ASW_LIVE=1 ASW_LIVE_REX=1 ASW_LIVE_AUTHORIZATION=rex-trial-agents
+node --import tsx tests/live/mac-rex.cjs browser
+unset ASW_LIVE ASW_LIVE_REX ASW_LIVE_AUTHORIZATION
+```
+
+Open the printed loopback address on this Mac. Anyone with access to this
+page can press its keys. The deck shows Rex titles. Keep the page private.
+You can start the agents while it runs: it waits and says so. It ends 20 minutes
+after it finds the first one, after one hour, or with Ctrl-C. Let a press finish
+before trying another. A stop cancels a held key and prevents further writes.
+
+- Press an agent, **Next agent** (hold for Previous) or **Attention** to
+  select a pane and bring Rex forward.
+- While the selected agent says **Working**, type a plain message in Rex
+  without submitting it. Try **Queue** in row three, column two. To stop a
+  turn, press **Interrupt** in column five.
+- A click gives the browser the keyboard. Bring Rex in front for a moment
+  first. The page samples signed Rex about twice a second. If it saw Rex in
+  the last 1.5 seconds before the page gained focus, it can count that browser
+  launch as Rex while the page keeps focus. Use Safari, Chrome (including Beta
+  or Canary), Firefox, Edge, Brave or Arc. After a switch away, bring Rex in
+  front again. After a selection starts, only Rex itself counts. A real deck
+  needs no substitution.
+
+This runs the Mac controller from the checkout with the shipped config. It
+turns on Rex agents, visible-pane checks (which can use the clipboard), Rex
+controls and Claude native controls in memory. Desktop chats, Herdr and
+grouping start off. It saves nothing and makes no daemon changes. It checks
+folders before reading pane details and checks the process again before each
+write. Navigation also rechecks the window. Each press can make just one
+selection, focus and activation in order, or send one allowed key sequence.
+
+### Read the times
+
+The page lists each press. The terminal repeats the list at the end and gives
+counts, median and slowest times by kind for presses that reached a write.
+Times start at key-down and end when the last write starts, or when a press
+without a write ends. Navigation also shows the first write. A tap can start
+before release, so the hold time can be longer than the time to write.
+
+The Rex command count, median, slowest command and step totals stop at the
+same point. The count leaves out the page's own commands. **Added by this page** includes extra trial checks and the browser
+substitution. Subtracting them estimates the time without those additions.
+**Waiting and other** includes time spent waiting for a hold. The plugin's
+**two-second limit** uses actual elapsed time, including the extra checks.
+If that limit stops a press, the reason gives the measured time.
+
+- **sent** means the writes were acknowledged and the press completed.
+  It cannot prove the agent acted.
+- **refused** means no write started.
+- **uncertain** means a write started and a later step failed or timed out.
+  Check Rex before doing anything else. The page never retries a write.
+
+This cannot test Stream Deck's Node runtime or scheduling, hardware, the real
+front check on a physical press or the installed bundle as a whole.
+
 ## Omarchy plugin on a real Hyprland
 
 ### Check key states in the sandbox
