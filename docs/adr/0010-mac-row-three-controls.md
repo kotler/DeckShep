@@ -1,6 +1,6 @@
 # 0010 — Row three controls for desktop chats, through hooks only
 
-Status: accepted, 2026-12-23. The microphone key is built but not yet tried on a deck. The other keys
+Status: accepted, 2026-12-23. The microphone key works on a deck, except that its two minute limit and the stop on a chat change are [still open](../validation/2026-12-23-mac-microphone-trial.md#the-key-itself-2026-12-23). The other keys
 were [tried](../validation/2026-12-23-mac-row-three-trial.md) in a browser first, then
 built and tried on a physical Stream Deck. This replaces "Navigation only" in
 [ADR 0009](0009-mac-profile.md); the rest of that record stands. The evidence is in

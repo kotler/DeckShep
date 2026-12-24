@@ -70,3 +70,23 @@ Claude needed one stop fewer because releasing its held shortcut ends dictation.
   was only seen to exit when its connection closed, with no dictation running.
 - When the app has finished writing the text. Only the microphone is visible.
 - Time limits other than 20 seconds.
+
+## The key itself, 2026-12-23
+
+The owner then tried the key of DeckShep's own Mac profile, built from `9b5e64e`, on the
+same Mac and deck. It always uses a tap to start and a tap to stop, also for a hold. The
+times come from macOS's microphone indicator, matched with the app in front.
+
+| Check                             | Result                                                                    |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| Start and stop in Claude          | Worked. The microphone was on within 0.5 seconds of the press             |
+| Start and stop in ChatGPT         | Worked, the same                                                          |
+| Text stays unsent                 | Yes, reported by the owner                                                |
+| Leaving the app stops it          | Three times, about 0.1 seconds after the other app came to the front      |
+| Opening another chat from the deck | The owner reported that it worked. The log shows no such run, so it is open |
+| Two minute limit                  | Not reached, so it is open                                                |
+| Plugin and helper                 | No crash. The helper used about 0.4% of one core while nothing listened   |
+
+- Claude turned the microphone off by itself after 60.1 seconds. DeckShep has no limit
+  that ends listening then, so it is probably Claude's own. That was not confirmed.
+- The log cannot tell a hold from two taps, because both send the same commands.
