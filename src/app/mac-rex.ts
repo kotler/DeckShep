@@ -340,6 +340,11 @@ export class MacRex implements TerminalSource {
     return bridge;
   }
 
+  /** A look at a finished reply can be due before the next timer. */
+  due() {
+    return this.#sight.due(this.now());
+  }
+
   /** A press ends the background reads that started before it. */
   snapshot(press?: GuardContext, target?: WindowRef) {
     if (press) this.#latest++;
@@ -393,13 +398,13 @@ export class MacRex implements TerminalSource {
     const attached = (a?: AgentSnapshot) =>
       !!a?.session && sessions.includes(a.session);
     if (!front) this.#sight.away();
-    else if (sessions.length > 1) {
+    if (tile && !press) this.#sight.again(this.now());
+    if (front && sessions.length > 1) {
       const inView = discovered.filter(
         (a) =>
           attached(a) && (tile ? paneId(a) === tile : bridge.sessionShows(a)),
       );
       let still = true;
-      if (tile && !press) this.#sight.again();
       if (!press && this.#sight.wants(discovered, inView, this.now())) {
         const copied = await bridge.copiedAgent().catch(() => undefined);
         still = !!(await this.front?.().catch(() => false));
@@ -408,7 +413,7 @@ export class MacRex implements TerminalSource {
         this.#sight.saw(still ? copied : undefined, this.now());
       }
       if (still && shown && attached(shown)) selected = paneId(shown);
-    } else if (shown && attached(shown)) {
+    } else if (front && shown && attached(shown)) {
       if (
         press?.verificationKey &&
         (await bridge.readVisible(client)) !== shown.block

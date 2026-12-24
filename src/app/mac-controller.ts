@@ -129,6 +129,7 @@ export class MacController {
   }
   render(): void {
     this.#app.animate();
+    if (this.#app.visible) this.#port.pollDue();
   }
   refreshTerminals(terminal?: 'herdr' | 'rex'): void {
     if (this.#app.visible) this.#port.pollTerminals(terminal);

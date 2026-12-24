@@ -2,6 +2,8 @@ import type { AgentSnapshot } from '../domain/types';
 
 const DWELL = 2000;
 const MISSES = 7;
+/** Time for macOS to bring Rex forward after a press. */
+const ARRIVAL = 400;
 /** Copies in hand, and how long until another one is allowed. */
 const COPIES = 12;
 const REFILL = 20_000;
@@ -21,6 +23,7 @@ export class MacRexSight {
   #copies = COPIES;
   #refilled = 0;
   #view?: { key: string; since: number };
+  #due = Infinity;
 
   #key(a: AgentSnapshot) {
     return JSON.stringify([a.session, a.block, a.pid, a.state, a.statusAt]);
@@ -30,12 +33,21 @@ export class MacRexSight {
   away() {
     this.#waiting.clear();
     this.#view = undefined;
+    this.#due = Infinity;
   }
 
   /** A press asks for a new look now, whatever came before. */
-  again() {
+  again(now: number) {
+    this.#due = now + ARRIVAL;
     this.#waiting.clear();
     this.#copies = Math.min(COPIES, this.#copies + 3);
+  }
+
+  /** Whether to read before the next timer. Each due time counts once. */
+  due(now: number) {
+    if (now < this.#due) return false;
+    this.#due = Infinity;
+    return true;
   }
 
   /** Whether this state of the agent was in view for the whole dwell. */
@@ -59,6 +71,7 @@ export class MacRexSight {
       this.#misses = this.#next = 0;
     this.#waiting = waiting;
     if (!waiting.size) this.#view = undefined;
+    const held = this.#view && waiting.has(this.#view.key) && this.#view;
     const earned = Math.floor((now - this.#refilled) / REFILL);
     if (earned > 0) {
       this.#copies = Math.min(COPIES, this.#copies + earned);
@@ -68,10 +81,11 @@ export class MacRexSight {
       !waiting.size ||
       !this.#copies ||
       this.#misses >= MISSES ||
-      now < this.#next
+      now < (held ? held.since + DWELL : this.#next)
     )
       return false;
     this.#copies--;
+    this.#due = Infinity;
     return true;
   }
 
@@ -85,6 +99,7 @@ export class MacRexSight {
     }
     this.#misses = 0;
     if (this.#view?.key !== key) this.#view = { key, since: now };
-    else if (now - this.#view.since >= DWELL) this.#seen.add(key);
+    if (now - this.#view.since >= DWELL) this.#seen.add(key);
+    else this.#due = this.#view.since + DWELL;
   }
 }

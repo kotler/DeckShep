@@ -12,6 +12,8 @@ export interface TerminalSource {
   terminal: TerminalApp;
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   readonly busy: boolean;
+  /** Asks for one read before the next timer. */
+  due?(): boolean;
   readonly epoch: number;
   /** A press's snapshot ends this source's older reads, so it need not wait. */
   readonly replacesReads?: true;
@@ -203,6 +205,11 @@ export class MacWindowPort implements WindowPort {
       });
     r.pending = r.latest = reading;
     return reading;
+  }
+
+  pollDue() {
+    for (const [source, { pending }] of this.#sources)
+      if (!pending && source.due?.()) this.pollTerminals(source.terminal);
   }
 
   pollTerminals(terminal?: TerminalApp) {

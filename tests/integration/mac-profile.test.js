@@ -2332,6 +2332,44 @@ test('Attention opens a finished Rex agent, which then stops showing Done', asyn
       }
 });
 
+test('Done clears within three seconds of a press, whenever the Rex timer runs', async () => {
+  for (const offset of [0, 700, 1500, 1900]) {
+    const proof = rexPublisher();
+    const { rex, f } = await observedRex(proof, true, twoSessions);
+    const run = async (ms) => {
+      for (const [work, interval] of f.timers) if (interval === ms) work();
+      await flush();
+    };
+    rex.panes[0].state = 'idle';
+    rex.panes[1].state = 'done';
+    proof.bundle = 'another.app';
+    f.h.tick(2000);
+    await run(2000);
+    assert.equal(f.text(3).at(-1), 'Done');
+    rex.onWrite = (command) => {
+      if (command === 'focus b') rex.shown = 'b';
+    };
+    const before = rex.clipboard;
+    await f.press(9);
+    let clearedAt;
+    for (let ms = 50; ms <= 6000; ms += 50) {
+      f.h.tick(50);
+      if (ms === 300) proof.bundle = 'com.superlogical.rex';
+      if (ms % 2000 === offset) await run(2000);
+      if (ms % 250 === 0) await run(250);
+      if (f.text(3).at(-1) === 'Ready') clearedAt ??= ms;
+    }
+    assert.ok(clearedAt >= 2300 && clearedAt <= 3000, `${offset} ${clearedAt}`);
+    assert.ok(rex.clipboard - before <= 3, `${offset} ${rex.clipboard}`);
+    const reads = rex.reads.length;
+    for (let i = 0; i < 8; i++) {
+      f.h.tick(240);
+      await run(250);
+    }
+    assert.equal(rex.reads.length, reads, 'frames alone read nothing');
+  }
+});
+
 test('A Rex copy that fails, or a front app that changes with it, proves nothing', async () => {
   for (const fault of ['copy', 'front']) {
     const proof = rexPublisher();
