@@ -27,13 +27,21 @@ are trials. Each can be dropped independently.
 The December 22–23 studies of agent workflows, key artwork, motion, frame
 rates and responsiveness exposed three problems. The
 [Rex fixture](../../tests/helpers/plugin-harness.js) reproduced the
-navigation and timing findings on `2810acd` with a synthetic clock.
+navigation and timing findings on `2810acd` with a synthetic clock. A second run
+on `8243c2d` gave the same destinations, visits, 750 press times, contrast, label
+and image request counts. The delayed discovery, focus change and polling cases
+were not run again, but the Rex controller, key faces and renderer are unchanged.
 
 | Question | What we observed | Design consequence |
 | --- | --- | --- |
 | Where will I go? | Five different off-page destinations produced identical images on all 15 keys. With three waiting agents, six presses visited Cache and Index alternately and never reached Deploy. | Name the destination and rotate visits among equally urgent agents. |
 | Did my press register? | In 750 deliberately delayed trials, the first busy image took 200–449 ms for a direct press, 310–559 ms for a 110 ms tap on Next, and 650–899 ms for a hold. A blocked discovery delayed a direct response to 800 ms in another trial. | Send press feedback independently of discovery and animation ticks. |
-| Can I read the result? | In 72-pixel mockups the lowest sampled contrast on Done rose from 2.24∶1 at peak pulse to 5.05∶1 with a subdued mark and no pulse. Prefix truncation left only 22 distinct labels for 28 synthetic titles. | Keep the name field still and check for collisions after fitting. |
+| Can I read the result? | In 72-pixel mockups the lowest sampled contrast on Done rose from 2.24∶1 at peak pulse to 5.05∶1 with a subdued mark, a dark overlay and no pulse. Prefix truncation left only 22 distinct labels for 28 synthetic titles. | Keep the name field still and check for collisions after fitting. |
+
+The Mac profile and Omarchy already solve part of this. Their
+[shared roster](../../src/domain/window-roster.ts) rotates Attention among equally
+urgent agents, and Mac chat titles that would look the same
+[show where they differ](../../src/render/title.ts). Rex and Herdr App do neither.
 
 [Autonomous Harness Pro](https://www.autonomous.ai/meet-harness-pro) surfaces
 pending decisions. [Work Louder’s Claude integration](https://github.com/worklouder/claude-plugin#controls)
@@ -60,7 +68,9 @@ Pair every state with text and a shape. Try a slate disc for **Ready**, a blue
 triangle for **Working**, a half disc for **Bg task**, a drawn question mark for
 **Asking**, a warning triangle for **Approval**, a green check for **Done** and
 a cross for **Error**. Preserve distinct unknown, closed, empty and offline
-faces. Reserve action verbs for controls that can perform them.
+faces. Reserve action verbs for controls that can perform them. Agent keys say
+**Approve** today, the same word as the Mac key that approves a request, so
+change the status to **Approval**.
 
 Check at 72 × 72 pixels, including grayscale, glare, host overrides and a finger
 over the center. Keep lettering at least 20 units on the 144-unit canvas.
@@ -72,7 +82,8 @@ at whole words and inspector messages within 160.
 
 Preserve established aliases and short names. When labels collide, fit the
 distinguishing suffix on the newcomer first, ellipsize by grapheme cluster and
-check again. Keep the project visible. A fitted label never establishes identity.
+check again. Mac chat titles change every colliding label at once, so compare
+the two. Keep the project visible. A fitted label never establishes identity.
 
 ## Sort by shares the Collapse key
 
@@ -128,7 +139,8 @@ people mistake it for the number of approvals.
 2. Within the highest available priority, start after its last confirmed
    Attention visit and wrap in stable slot order. From Build, three unchanged
    waits must yield **Cache → Index → Deploy** in three successful presses,
-   including across groups and banks.
+   including across groups and banks. Start from the rule in the shared roster,
+   which keeps one last visit across all priorities.
 3. Advance only when Rex reports the captured destination selected. Keep this
    history in memory for the live roster. Invalidate it on replacement or
    reconnect. Reconcile closures, grouping, sorting and Collapse by identity.
@@ -265,10 +277,24 @@ without an exit sequence or replay.
 Start with Rex. [Herdr App](0008-herdr-app-navigation-release.md) retains its
 reported dot, **Deck only** when consent is off, existing holds and blank
 default third row. Acknowledgement alone proves no focus. The
-[Mac profile](0009-mac-profile.md) remains navigation only. Its inferred dot
-cannot prove that a reply was seen. Preserve [Omarchy](../OMARCHY.md) window
+[Mac profile](0009-mac-profile.md) keeps its own dot and completion rules. When
+its dot falls back to the chat last opened or messaged, that guess cannot prove
+that a reply was seen. Preserve [Omarchy](../OMARCHY.md) window
 identity, group order and completion rules in its separate bundle. No change
 to installed identities, consent defaults, provider capabilities or packaging.
+
+Row three of the Mac profile can now answer the chat with the dot, as
+[ADR 0010](0010-mac-row-three-controls.md) decides. If this proposal reaches that
+profile, keep these rules:
+
+- Keep the shared layout and its blank positions. Dim only a key that ADR 0010
+  shows without an action, such as **Queue** with no saved message.
+- A press mark, sort or animation never moves the dot, changes which request or
+  turn a key answers, or keeps a key after its request has ended.
+- **Approve** and **Deny** answer a request there, as **Confirm** does in Rex.
+  Attention still only opens the chat.
+- When an answer may not have arrived, keep **Check the app**. Never show it as
+  sent.
 
 1. **Prove correctness first.** Exercise 199/200/201 ms, 449/450 ms gestures,
    349/350 ms arming and 2,000/2,001 ms queue age with a fake clock. Cover slow
