@@ -28,7 +28,6 @@ import type { MacPanelPreferences } from './mac-inspector';
 import { appSocket } from '../terminals/herdr-app/endpoint';
 import type { TerminalSource } from './mac-window-port';
 
-type Activity = WindowActivity & { doneAt?: number };
 const opaque = (key: string) =>
   createHash('sha256').update(key).digest('base64url');
 const states = new Map<string, WindowActivity['state']>([
@@ -53,7 +52,10 @@ export class MacHerdr implements TerminalSource {
   }
   #stamp?: AppSourceStamp;
   #panes = new Map<string, AppPaneStatus>();
-  #activity = new Map<string, Activity>();
+  #activity = new Map<string, WindowActivity>();
+  /** When each finished reply was first seen, as Herdr gives no time. Outlives
+   * `retire`, because a look at another profile does not restart the wait. */
+  #finished = new Map<string, number>();
   #sequence = 0;
   #request?: { current(): AppFocusState; consume(): void };
 
@@ -125,18 +127,14 @@ export class MacHerdr implements TerminalSource {
     return !!settings;
   }
 
-  #status(id: string, pane: AppPaneStatus): Activity {
+  #status(id: string, pane: AppPaneStatus): WindowActivity {
     const state =
       states.get(pane.reportedStatus?.toLowerCase() ?? '') ?? 'unknown';
     const last = this.#activity.get(id);
     if (last?.state === state) return last;
-    if (state !== 'question' && state !== 'done' && state !== 'error')
-      return { state, attentionId: null };
-    const attentionId = String(++this.#sequence);
-    // Herdr gives no time, so a reply counts from when it was first seen here.
-    return state === 'done'
-      ? { state, attentionId, doneAt: this.wallClock() }
-      : { state, attentionId };
+    return state === 'question' || state === 'done' || state === 'error'
+      ? { state, attentionId: String(++this.#sequence) }
+      : { state, attentionId: null };
   }
 
   async snapshot(press?: GuardContext): Promise<WindowObservation> {
@@ -168,7 +166,8 @@ export class MacHerdr implements TerminalSource {
       throw Error('App changed');
     this.#stamp = stamp;
     const panes = new Map<string, AppPaneStatus>();
-    const activity = new Map<string, Activity>();
+    const activity = new Map<string, WindowActivity>();
+    const finished = new Map<string, number>();
     const selected = paneKey(snapshot.selected);
     const requestDisabled = !this.preferences().macHerdrFocusRequestEnabled;
     let shown: string | undefined;
@@ -180,10 +179,16 @@ export class MacHerdr implements TerminalSource {
         panes.set(id, pane);
         const status = this.#status(id, pane);
         activity.set(id, status);
+        const doneAt =
+          status.state === 'done'
+            ? (this.#finished.get(id) ?? this.wallClock())
+            : undefined;
+        if (doneAt !== undefined) finished.set(id, doneAt);
         const provider =
           appProvider(pane.reportedApp) === 'codex' ? 'codex' : 'claude';
         return {
           ...status,
+          doneAt,
           provider,
           id,
           terminal: this.terminal,
@@ -204,6 +209,7 @@ export class MacHerdr implements TerminalSource {
     );
     this.#panes = panes;
     this.#activity = activity;
+    this.#finished = finished;
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',

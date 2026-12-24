@@ -204,7 +204,8 @@ export class MacRex implements TerminalSource {
     },
   };
   #panes = new Map<string, AgentSnapshot>();
-  /** When each finished reply arrived. */
+  /** When each finished reply arrived. Outlives `retire`, because a look at
+   * another profile does not restart the wait. */
   #finished = new Map<string, { statusAt: string; at: number }>();
   readonly replacesReads = true;
   /** Marks the calls of each snapshot and of the chat read it starts. */
@@ -244,7 +245,6 @@ export class MacRex implements TerminalSource {
     this.#bridge = undefined;
     this.#press = undefined;
     this.#panes.clear();
-    this.#finished.clear();
   }
 
   #consent() {
@@ -446,6 +446,7 @@ export class MacRex implements TerminalSource {
     }
     bridge.checkSource?.();
     const panes = new Map<string, AgentSnapshot>();
+    const replies = new Map<string, { statusAt: string; at: number }>();
     const agents = discovered.map((raw): WindowAgent => {
       const a = navigationSnapshot({
         ...raw,
@@ -472,8 +473,7 @@ export class MacRex implements TerminalSource {
           : known?.statusAt === statusAt
             ? known
             : { statusAt, at: finishedAt(statusAt) };
-      if (finished) this.#finished.set(id, finished);
-      else this.#finished.delete(id);
+      if (finished) replies.set(id, finished);
       return {
         ...activity(a),
         provider: a.app === 'codex' ? 'codex' : 'claude',
@@ -495,6 +495,7 @@ export class MacRex implements TerminalSource {
       };
     });
     this.#panes = panes;
+    this.#finished = replies;
     if (this.#active !== selected) this.#controls?.clear();
     this.#active = selected ?? undefined;
     const raw = selected ? panes.get(selected) : undefined;

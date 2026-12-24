@@ -1294,6 +1294,37 @@ test('Mac Herdr IDs are opaque and attention changes only on a new state', async
   );
 });
 
+test('a finished Herdr reply keeps its wait while another profile is on the deck', async () => {
+  const { MacHerdr } = require('../../src/app/mac-herdr');
+  const { macPreferences } = require('../../src/app/experimental-preferences');
+  const base = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const h = terminalFixture();
+  let time = 100;
+  const source = new MacHerdr(
+    base,
+    h.backend,
+    () => ({ ...macPreferences(), ...allowHerdr }),
+    () => 0,
+    undefined,
+    undefined,
+    () => time,
+  );
+  const waits = async () =>
+    (await source.snapshot()).agents.map(({ doneAt }) => doneAt);
+  const [first, second] = h.view.panes;
+  first.reportedStatus = 'done';
+  assert.deepEqual(await waits(), [100, undefined]);
+  time = 200;
+  second.reportedStatus = 'done';
+  source.retire();
+  assert.deepEqual(await waits(), [100, 200]);
+  time = 300;
+  first.reportedStatus = 'working';
+  assert.deepEqual(await waits(), [undefined, 200]);
+  first.reportedStatus = 'done';
+  assert.deepEqual(await waits(), [300, 200], 'a new reply starts a new wait');
+});
+
 test('Deck only panes keep their state but Next, Previous and Attention skip them', async () => {
   const herdr = terminalFixture(),
     f = await deck({ herdr });
