@@ -1,0 +1,298 @@
+# 0011 — Show which agent needs attention and acknowledge each press
+
+Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
+on the 15-key Stream Deck MK.2. This record changes no shipped behavior.
+
+## Decision
+
+**Show the destination before a press, acknowledge it immediately and confirm
+the outcome only when observed.** Keep agent positions stable until the user
+chooses **Collapse** or **Sort by**. The controller publishes each key's
+state and action together. It can then add or cancel visual feedback without
+changing what a press does.
+
+Suppose **Build** is selected, **Tests** failed, **Docs** finished and **Deploy**
+needs permission on page two. Attention should read **Go to / Deploy / Waiting**
+with **3 total** if it fits. A press marks Attention immediately. When Rex reports
+Deploy selected, its bank appears with the dot on Deploy. **Approval** stays on
+the agent key. The count can fall to two because Deploy is now selected. Only a
+separate, guarded **Confirm** can answer the highlighted choice from the deck.
+
+The decision covers that separation, manual sorting, the order of Attention
+visits and the priority of feedback. Artwork, animation durations and Shep
+are trials. Each can be dropped independently.
+
+## Context and evidence
+
+The December 22–23 studies of agent workflows, key artwork, motion, frame
+rates and responsiveness exposed three problems. The
+[Rex fixture](../../tests/helpers/plugin-harness.js) reproduced the
+navigation and timing findings on `2810acd` with a synthetic clock.
+
+| Question | What we observed | Design consequence |
+| --- | --- | --- |
+| Where will I go? | Five different off-page destinations produced identical images on all 15 keys. With three waiting agents, six presses visited Cache and Index alternately and never reached Deploy. | Name the destination and rotate visits among equally urgent agents. |
+| Did my press register? | In 750 deliberately delayed trials, the first busy image took 200–449 ms for a direct press, 310–559 ms for a 110 ms tap on Next, and 650–899 ms for a hold. A blocked discovery delayed a direct response to 800 ms in another trial. | Send press feedback independently of discovery and animation ticks. |
+| Can I read the result? | In 72-pixel mockups the lowest sampled contrast on Done rose from 2.24∶1 at peak pulse to 5.05∶1 with a subdued mark and no pulse. Prefix truncation left only 22 distinct labels for 28 synthetic titles. | Keep the name field still and check for collisions after fitting. |
+
+[Autonomous Harness Pro](https://www.autonomous.ai/meet-harness-pro) surfaces
+pending decisions. [Work Louder’s Claude integration](https://github.com/worklouder/claude-plugin#controls)
+assigns sessions to familiar physical keys. Combine those strengths by putting
+urgency on Attention while leaving reordering to the user. Borrow the
+[Codex Micro](https://learn.chatgpt.com/docs/features/codex-micro) distinction
+between switching sessions and answering a request.
+
+## What the keys say
+
+- **Row one identifies the agent and state.** Keep the bold name and project
+  left aligned. Test a written provider above them, a dark title field and a
+  colored band at the bottom against a quieter three-line face with an 8%
+  provider mark and 12% dark overlay. Keep photos and wallpaper out of the
+  text field. Reserve the white dot for selection.
+- **Row two controls navigation and layout.** Use a bent arrow for Attention
+  and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
+  Keep the hold corner visible. Leave unavailable slots blank.
+- **Row three names the action.** Keep the verb and its qualifier together,
+  such as **Confirm / highlighted**. Keep unavailable controls dim. No status,
+  decoration or successful navigation adds a control.
+
+Pair every state with text and a shape. Try a slate disc for **Ready**, a blue
+triangle for **Working**, a half disc for **Bg task**, a drawn question mark for
+**Asking**, a warning triangle for **Approval**, a green check for **Done** and
+a cross for **Error**. Preserve distinct unknown, closed, empty and offline
+faces. Reserve action verbs for controls that can perform them.
+
+Check at 72 × 72 pixels, including grayscale, glare, host overrides and a finger
+over the center. Keep lettering at least 20 units on the 144-unit canvas.
+Use [4.5∶1 for text](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html)
+and [3∶1 for essential shapes](https://www.w3.org/WAI/WCAG22/Understanding/non-text-contrast.html)
+as design checks in every frame.
+Drop decoration before reducing legibility. Keep feedback within 15 characters
+at whole words and inspector messages within 160.
+
+Preserve established aliases and short names. When labels collide, fit the
+distinguishing suffix on the newcomer first, ellipsize by grapheme cluster and
+check again. Keep the project visible. A fitted label never establishes identity.
+
+## Sort by shares the Collapse key
+
+Use **row two, column three** for both actions. When there are gaps to close,
+show **Collapse**. Otherwise, show **Sort by** with the next criterion on the
+second line. The first tap applies **Status** immediately and the key then
+offers **App** or **Age**. Each fresh tap applies the displayed choice. There
+is no menu, hold or double-tap delay.
+
+| View | Successive taps when Collapse is absent |
+| --- | --- |
+| Ungrouped, grouped by Rex session or grouped by Herdr space | Status → App → Age → Status |
+| Grouped by app, both on the app list and inside an app | Status → Age → Status |
+
+On Mac and Omarchy, entering **Group by app** while the key offers **App**
+changes the label to **Sort by / Age**. Skip **App** throughout that mode.
+Leaving it restores the full cycle. Changing groups alone never sorts agents.
+
+| Criterion | Proposed order |
+| --- | --- |
+| Status | Waiting for an answer or approval first, then Error, unseen Done, Working, background, Ready and unknown. Include the selected agent. |
+| App | Alphabetical by displayed app name, keeping agents from the same app together. |
+| Age | Oldest first, measured from when this roster first saw the agent. A status change never resets its age. |
+
+Sort once across all pages of the current agent list. Inside a group, sort
+only its agents. From a group overview, apply the sort within each group and
+keep the group keys in place. Preserve the previous order on ties. Later
+status changes update labels without moving agents. Keep the current page
+and the same selected agent, even if its key moves off-page. Recompute page
+labels and Attention's destination from the new order. Sorting cannot mark a
+reply seen or advance the Attention visit history.
+
+Publish the new faces and press mappings together. If a gap appears, restore
+Collapse immediately. After the last gap closes, resume the next sort choice.
+Capture the action, criterion, grouping and roster at key-down. If the shared
+key changes meaning before a press runs, reject that press. A tap intended to
+sort must never close a gap, or vice versa. Preserve custom key assignments
+and the existing offline behavior.
+
+## How Attention chooses a destination
+
+Derive the caption, reason, count and captured target from **one published
+roster**. Use the existing [navigation snapshot](../../src/domain/navigation.ts).
+Prefer a safe, unique alias or title. Fall back to **Page 2** or **Other group**
+if showing a name would be ambiguous or disclose private work. Omit an
+uncertain location. Never read conversation text to fill a label. Count all
+eligible other agents across banks. Drop the count if it crowds the label or
+people mistake it for the number of approvals.
+
+1. Preserve the Rex exclusions for the selected pane and control target.
+   Rank waiting questions and approvals first, then errors, then unseen Done.
+   Leave Attention blank when nobody qualifies.
+2. Within the highest available priority, start after its last confirmed
+   Attention visit and wrap in stable slot order. From Build, three unchanged
+   waits must yield **Cache → Index → Deploy** in three successful presses,
+   including across groups and banks.
+3. Advance only when Rex reports the captured destination selected. Keep this
+   history in memory for the live roster. Invalidate it on replacement or
+   reconnect. Reconcile closures, grouping, sorting and Collapse by identity.
+   A slot reused by a new agent inherits nothing.
+4. Recheck the captured destination and reason before acting. If either is
+   stale, refuse and show the new candidate. Never redirect a captured press.
+   Failed, hidden, expired or uncertain jumps do not advance the visit order.
+
+Keep Rex navigation independent of provider hooks and daemons. In the
+inspector, distinguish discovering an agent from confirming focus. When the
+outcome is unknown, say **Jump requested. Check Rex.**
+
+## How a key responds
+
+The [controller](../../src/app/controller.ts) retains the last complete face
+and its press context. Keep separate, temporary visual state for each active
+press. During discovery, a receipt can reuse a still-valid face without
+publishing half a roster. It cannot recapture a target, change the mapping
+or restart the arming clock.
+
+Keep deadlines and task identity in the controller. Give the pure
+[renderer](../../src/render/spec.ts) only the resulting marks and a discrete
+frame number. Identical frames still hit the [cache](../../src/render/frame.ts).
+An unchanged key sends nothing. Keep animation clocks and phase out of the
+press stamp. Preserve the timestamps that identify requests.
+
+| Moment | Proposed feedback |
+| --- | --- |
+| Key-down on an available action | Show a neutral inset edge immediately. It means “press received.” Send an already available result directly. Keep the name, status and dot intact. |
+| Gesture resolves | Direct keys act on key-down. Next and Page tap on release or hold once at 450 ms. Preserve the original key-down time and context for both. |
+| 200 ms after gesture resolution | Check once at this deadline. If still pending, show a small open arc. A repeat press cannot issue another action. |
+| One second after gesture resolution | If still waiting, replace the arc with **Checking** during an actual read or **Pending** for an outstanding result. Never freeze a spinner or invent progress. |
+| Result, refusal or loss of visibility | Clear pending art before publishing the outcome. Preserve the scoped reason and host alert on refusal. Discard callbacks for retired keys. No minimum display time. |
+
+A focus change at 205 ms generated both a ring and a plain result in the same
+millisecond. Coalesce those updates. Bind every delayed draw to the current
+appearance, generation, target and press. Recompose from the latest valid face
+so an old callback cannot erase a newer request, refusal or selection.
+
+Keep three delays separate.
+
+- **Press to feedback.** Target 95% of host image requests within 50 ms of
+  key-down and 95% of visible responses within 100 ms of a physical press.
+  [Apple’s responsiveness guidance](https://developer.apple.com/documentation/xcode/improving-app-responsiveness)
+  informs the target. The fixture measures image requests only.
+- **Gesture to outcome.** In a six-agent fixture, Page released at 90 ms but
+  the row first changed at 890 ms after an imposed discovery delay. Test local
+  paging from a coherent snapshot, publishing faces and press mappings together.
+  Abandon the shortcut if the roster or generation changes. Page cannot grant focus.
+- **Source change to display.** A two-second Rex poll saw persistent requests
+  after 1 ms or 1,999 ms depending on arrival. Where trusted change events
+  already exist, combine them into a fresh read and retain fallback polling.
+  Preserve timeout handling. No extra consent, required hooks or replay of
+  requests that already cleared.
+
+[ADR 0002](0002-guard-pipeline-and-single-deliver.md) and
+[ADR 0003](0003-capability-gated-controls.md) still govern every action.
+Keep identity, process, focus, digest, cursor, generation and visibility checks.
+Refuse a contextual press made during the 350 ms arming interval even if it
+executes later. Refuse queue age over 2,000 ms with **Press again**. Preserve
+single-use permits, the existing `deliver()` path and no retries. An uncertain
+write must never invite another press as though nothing was sent.
+
+## When motion earns a place
+
+Publish every new fact immediately. Animate at most one key per deck. If
+presses overlap, acknowledge each with a static mark and allow only the
+active operation to animate. Otherwise prefer a new wait, then
+an error, then an unseen completion. Use the matching visible agent or group,
+or Attention only if it represents the hidden event. A selected agent can
+signal its own wait. Leave no backlog. Seed the first observation silently.
+Trigger a cue once per observed state change or identifiable new request.
+Repainting, a timestamp change alone, paging or reconnecting cannot replay it.
+When a new state arrives mid-cue, discard the remaining frames. A request
+that has already cleared never appears just to finish a sequence.
+
+| Event | Optional treatment to test | What remains |
+| --- | --- | --- |
+| Ready, Working or background | No continuous pulse | Name, state word and shape |
+| New question or approval | Amber edge brackets once, comparing 500 ms and 1 s | The request until its source clears it |
+| Error | Edges contract over 500 ms | Cross and Error |
+| New Done | Underline fades over 750 ms | Check and Done until two seconds of continuous Rex selection. Leaving early resets the dwell. |
+| Confirmed Attention jump | A 500 ms destination accent, dropped if it competes with a request | The reported dot and the actual state |
+| Ordinary navigation, offline or disappearance | No slide, flourish or exit delay | Current layout, offline face or no key |
+
+After ten seconds of work, someone should be able to leave and return to
+the same name and status. Show a known step only when observed. Never infer
+a stall from elapsed time. With motion off, retain static press feedback,
+text and shape. Drop decorative frames first when several things change at once.
+
+### Shep and the occasional sheep
+
+Test **Occasional Shep animations** separately, off by default. Turning off
+either this setting or the main animation switch suppresses all cameos.
+After 60 seconds of continuous Working activity, one visible key may briefly
+show Shep, an Australian Shepherd. Allow one appearance per identifiable task
+and at least five minutes between starts across the deck. Prefer the longest
+eligible task, then slot order. Skip uncertain identities, background tasks
+and any period with a pending decision, error or press.
+
+An appearance can overlap a working label for 1.75 seconds, with 7 poses at
+4 FPS or 14 at 8 FPS. Start with a slide in from the right, elbow tucked and
+a short paw wave beside the cheek, then slide out. Compare the overhead peek,
+left-side fetch, coffee from below and diagonal flyby.
+
+**Occasionally a sheep wanders in.** For the trial, replace every fifth
+appearance with a woolly sheep peeking in from the left. Shep leans in from
+the right and tilts an ear. The sheep backs out and Shep ducks away. Both
+stay inside the same key and share the same 1.75 seconds. Count starts in
+memory only. The sheep never gets an extra turn, timer or setting.
+
+No character, direction or prop conveys progress. Any press, urgent event,
+completion, selection or visibility change, target replacement or disabled
+setting cancels the entire overlay immediately. Restore the current face
+without an exit sequence or replay.
+
+## Alternatives and consequences
+
+- **Raise the global frame rate.** At the 250 ms tick, five Working keys sent
+  1,090 image requests in a minute. Sampling at 125 ms raised that to 1,960
+  and still left a 200 ms minimum before the ordinary ring. Compare still,
+  4 and 8 requested FPS on one cue. Treat [Elgato’s guidance](https://docs.elgato.com/streamdeck/sdk/style-guide/plugin-guidelines/)
+  of ten programmatic calls per second as a conservative shared budget for
+  sustained decoration. Physical FPS remains unmeasured.
+- **Continuously sort by urgency.** An incoming request could move a key
+  under a finger. A one-time sort gives the user control over when the row
+  changes. Attention still leads to urgent work between sorts.
+- **Move the dot optimistically or finish every animation.** Either can make
+  stale information look current. A separate press mark costs an extra image
+  on some presses and lets a confirmed result replace it immediately.
+
+## Scope and acceptance
+
+Start with Rex. [Herdr App](0008-herdr-app-navigation-release.md) retains its
+reported dot, **Deck only** when consent is off, existing holds and blank
+default third row. Acknowledgement alone proves no focus. The
+[Mac profile](0009-mac-profile.md) remains navigation only. Its inferred dot
+cannot prove that a reply was seen. Preserve [Omarchy](../OMARCHY.md) window
+identity, group order and completion rules in its separate bundle. No change
+to installed identities, consent defaults, provider capabilities or packaging.
+
+1. **Prove correctness first.** Exercise 199/200/201 ms, 449/450 ms gestures,
+   349/350 ms arming and 2,000/2,001 ms queue age with a fake clock. Cover slow
+   discovery, repeated presses, off-page ties, replacement and cancellation
+   during every effect. On the fifth eligible appearance, interrupt the sheep
+   with an approval. The request must replace both characters on the first
+   frame, with no second key, replay or extra appearance. Reject any stale
+   target, duplicate input or false success.
+   Test both sort cycles through wraparound with more than five agents,
+   ties and a status change. Toggle app grouping while **App** is next.
+   Open and close a gap during a press. Verify the key never performs the
+   other action, moves focus, clears Done or sends provider input.
+2. **Test the still faces before motion.** In a counterbalanced 12-person
+   pilot, show fictional decks for one second, then without a time limit. Ask
+   who needs help, where Attention goes, what the count means and whether the
+   press approves anything. Redesign any variant that suggests approval.
+3. **Time real use separately.** In an authorized hardware trial compare
+   first visible response, verified destination time, repeat presses and missed
+   requests. Hold operation duration constant. Require all three equal waits
+   to be reachable in three confirmed visits. Keep the simpler treatment
+   unless motion helps without slowing the correct action.
+4. **Test lasting value.** In a voluntary follow-up, measure correct return
+   visits on days with eligible work in weeks two and four. Track unprompted
+   demonstrations separately from a colleague successfully repeating the jump.
+   Compare Shep enabled and disabled, including distraction and opt-outs.
+   Use synthetic demos and opt-in tallies only. No content collection, share
+   prompts or background telemetry. The pilot cannot establish viral growth.
