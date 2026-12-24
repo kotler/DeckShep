@@ -15,6 +15,8 @@ export interface TerminalSource {
   /** Asks for one read before the next timer. */
   due?(): boolean;
   readonly epoch: number;
+  /** This build of the app cannot be looked up, so it never counts as quit. */
+  readonly untraceable?: boolean;
   /** A press's snapshot ends this source's older reads, so it need not wait. */
   readonly replacesReads?: true;
   /** Retire the old endpoint immediately when consent or home changes. */
@@ -174,7 +176,8 @@ export class MacWindowPort implements WindowPort {
 
   /** A failed read alone can be a slow or restarting app. */
   async #quit({ view }: Reading, source?: TerminalSource) {
-    if (!source || !(view?.windows.size || view?.uncertain?.size)) return false;
+    if (!source || source.untraceable) return false;
+    if (!view?.windows.size && !view?.uncertain?.size) return false;
     return (await this.hasQuit?.(source.terminal).catch(() => false)) ?? false;
   }
 

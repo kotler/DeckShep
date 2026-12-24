@@ -1070,6 +1070,25 @@ test('quitting Rex and Herdr frees their keys for Collapse, a failed read does n
   ]);
 });
 
+test('Rex Beta never counts as quit, even after the last key was hidden', async () => {
+  const rex = Object.assign(rexFixture(), { app: 'Rex Beta' }),
+    f = await deck({ rex });
+  f.quit = () => true;
+  await f.save(showRex);
+  await flush();
+  assert.equal(f.text(2)[0], 'North');
+  rex.offline = true;
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  f.h.hide('mac');
+  await f.h.appear('mac');
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  assert.deepEqual(f.looks, []);
+});
+
 test('a late answer about a quit app cannot clear the keys of a newer read', async () => {
   const herdr = terminalFixture(),
     f = await deck({ herdr });
@@ -1660,7 +1679,7 @@ function rexFixture() {
                   info: {
                     kind: 'app',
                     platform: 'macos',
-                    name: 'Rex',
+                    name: r.app ?? 'Rex',
                     label: config.clientLabel,
                   },
                 },

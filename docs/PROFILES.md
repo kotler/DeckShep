@@ -189,7 +189,7 @@ DeckShep looks for it again every 15 seconds.
   keep their keys.
   After you quit Rex, its keys say **Closed** until **Collapse**, even if its
   background server keeps the agents running. If you open Rex again before that,
-  its agents get their keys back.
+  its agents get their keys back. Rex Beta's keys stay **Unmatched** instead.
 - An agent key, Next, Previous or Attention
   can select the session and window, focus the pane and bring Rex forward.
   **Requested** means Rex accepted the commands. If a write fails or times out,
