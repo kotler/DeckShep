@@ -271,7 +271,7 @@ for (const style of THEMES) {
 
   test(`${style}: the provider's mark stands out on every key`, () => {
     // Beside the app in Status band, and behind the text in Quiet mark.
-    const [scale, ratio] = style === 'band' ? ['1.416667', 4.5] : ['4.4', 2];
+    const [scale, ratio] = style === 'band' ? ['1.333333', 4.5] : ['4.4', 2];
     for (const state of Object.keys(LIVE))
       for (const icon of ['codex', 'claude-code'])
         for (const badge of ['', 'selected']) {
@@ -287,6 +287,29 @@ for (const style of THEMES) {
         }
   });
 
+  if (style === 'quiet')
+    test('quiet: the mark behind the text is centered on the key', () => {
+      for (const icon of ['codex', 'claude-code']) {
+        const image = agent(style, 'working', { icon });
+        const [mark] = new RegExp(
+          `<g id="agent-mark-${icon}"[^>]*>.*?</g></g>`,
+        ).exec(image);
+        const canvas = image.slice(0, image.indexOf('>') + 1);
+        const all = pixels(canvas + mark + '</svg>');
+        const side = Math.sqrt(all.length / 4);
+        let [ink, x, y] = [0, 0, 0];
+        for (let i = 0; i < all.length / 4; i++) {
+          const alpha = all[i * 4 + 3];
+          ink += alpha;
+          x += alpha * ((i % side) + 0.5);
+          y += alpha * (Math.floor(i / side) + 0.5);
+        }
+        // Within half a pixel of the middle.
+        for (const middle of [x / ink, y / ink])
+          assert.ok(Math.abs(middle - side / 2) < 0.5, `${icon} ${middle}`);
+      }
+    });
+
   test(`${style}: the selected key has a large dot that no other shape repeats`, () => {
     for (const state of Object.keys(LIVE)) {
       const plain = agent(style, state, { badge: '' });
@@ -296,19 +319,27 @@ for (const style of THEMES) {
       // Ten pixels wide, where the dot that was hard to see had six.
       assert.equal(/ r="(\d+)"/.exec(dot)[1], '10');
       assert.ok(contrast(selected, dot, '#f9fbff') >= 4.5, state);
-      // It covers no text, even beside the longest app name.
-      const [app] = /<text\b[^>]*>Desktop<\/text>/.exec(
-        agent(style, state, { app: 'Desktop', project: '' }),
+      // The deck rounds a key's corners by about 20 units, more than the artwork does.
+      // The dot is at least 3 pixels inside that curve, and inside the straight edges.
+      const [x, y] = ['cx', 'cy'].map((name) =>
+        Number(new RegExp(` ${name}="(\\d+)"`).exec(dot)[1]),
       );
+      const curve = 20 - Math.hypot(Math.max(0, x - 122), Math.max(0, 22 - y));
+      assert.ok(Math.min(curve, 142 - x, y - 2) - 10 >= 6, 'too near the edge');
+      // It covers no text, even beside the longest app name or a long project.
       const canvas = selected.slice(0, selected.indexOf('>') + 1);
-      const [name, mark] = [textBox(app), dot].map((x) =>
-        pixels(canvas + x + '</svg>'),
-      );
-      for (let i = 3; i < name.length; i += 4)
-        assert.ok(
-          name[i] < 128 || mark[i] < 128,
-          'the dot touches the app name',
+      const mark = pixels(canvas + dot + '</svg>');
+      for (const project of ['', 'deckshep', 'project-files-and-notes']) {
+        const [top] = /(?<=<g id="agent-app">)<text\b[^>]*>[^<]*<\/text>/.exec(
+          agent(style, state, { app: 'Desktop', project }),
         );
+        const name = pixels(canvas + textBox(top) + '</svg>');
+        for (let i = 3; i < name.length; i += 4)
+          assert.ok(
+            name[i] < 128 || mark[i] < 128,
+            `the dot touches ${project || 'the app name'}`,
+          );
+      }
     }
     // A group of both providers has no mark, but still has the dot.
     assert.match(

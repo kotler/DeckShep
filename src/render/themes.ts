@@ -297,10 +297,32 @@ const pending = (
   color: string,
 ) =>
   `<g id="busy-ring" transform="rotate(${turn * 90} ${x} ${y})" fill="none" stroke="${color}" stroke-width="3"><circle cx="${x}" cy="${y}" r="${r}" opacity=".3"/><path d="M${x} ${y - r}a${r} ${r} 0 0 1 ${r} ${r}" stroke-linecap="round"/></g>`;
-/** The selected agent's dot, 10 pixels wide in the corner that no text reaches. */
-const DOT = `<circle id="selected-agent" cx="131" cy="14" r="10" fill="${WHITE}"/>`;
-/** Where a key's busy ring goes: the corner, or beside the dot. */
-const ringX = (selected: boolean) => (selected ? 104 : 123);
+/**
+ * The selected agent's dot, 10 pixels wide. The deck rounds a key's corner more than the
+ * artwork does, so the dot is 4 pixels from each edge. No text reaches it.
+ */
+const DOT = `<circle id="selected-agent" cx="124" cy="20" r="10" fill="${WHITE}"/>`;
+/** A key's busy ring in the top corner. It goes around the dot. */
+const cornerRing = (selected: boolean, turn: number, color: string) =>
+  selected
+    ? pending(124, 20, 14, turn, color)
+    : pending(123, 19, 10, turn, color);
+/**
+ * The middle of each mark's ink on its 24-unit grid. Claude's rays are longer to the
+ * left and the bottom, so centering its outline would put its hub off center.
+ */
+const middles: Record<string, [number, number]> = {
+  'claude-code': [12.4, 11.6],
+  codex: [12.1, 11.9],
+};
+/** Quiet mark's large mark, centered on the key. */
+function backdrop(icon: string): string {
+  const scale = 4.4;
+  const [x, y] = (middles[icon] ?? [12, 12]).map((middle) =>
+    (72 - middle * scale).toFixed(1),
+  );
+  return `translate(${x} ${y}) scale(${scale})`;
+}
 /** States that need nothing from the user. Their text is quieter. */
 const calm: AgentFaceState[] = ['ready', 'working', 'background', 'unknown'];
 /**
@@ -344,14 +366,12 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
     clipped:
       (banded
         ? `<rect id="state-band" x="2" y="97" width="140" height="45" fill="${band}"/>`
-        : logo(
-            'translate(34 24) scale(4.4)',
-            selected ? colors.litMark : colors.mark,
-          )) + (selected ? DOT : ''),
+        : logo(backdrop(spec.icon), selected ? colors.litMark : colors.mark)) +
+      (selected ? DOT : ''),
     body:
-      (banded ? logo('translate(8 7) scale(1.416667)', WHITE) : '') +
-      // "Desktop" just fits between Status band's logo and the dot.
-      `<g id="agent-app">${text(heading, { x: banded ? 47 : 13, y: 31, size: banded ? MIN_TEXT : 22, width: banded ? 75 : 104, color: soft })}</g>` +
+      (banded ? logo('translate(6 15) scale(1.333333)', WHITE) : '') +
+      // "Desktop" just fits between Status band's logo and the dot, with its end below it.
+      `<g id="agent-app">${text(heading, { x: banded ? 41 : 13, y: banded ? 40 : 31, size: banded ? MIN_TEXT : 22, width: banded ? 75 : 95, color: soft })}</g>` +
       (longTitle
         ? text(name, { ...title, y: 69 }) + text(second, { ...title, y: 91 })
         : text(name, { ...title, y: below ? 71 : 77, size: 26, width: 120 }) +
@@ -383,8 +403,8 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
       (spec.busyFrame === undefined
         ? ''
         : banded
-          ? pending(25, 24, 20, spec.busyFrame, soft)
-          : pending(ringX(selected), 19, 10, spec.busyFrame, soft)),
+          ? pending(22, 31, 18, spec.busyFrame, soft)
+          : cornerRing(selected, spec.busyFrame, soft)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */
@@ -491,6 +511,6 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
   const ring =
     slot || busyFrame === undefined
       ? ''
-      : pending(ringX(spec.badge === 'selected'), 19, 10, busyFrame, WHITE);
+      : cornerRing(spec.badge === 'selected', busyFrame, WHITE);
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${ring}</svg>`;
 }

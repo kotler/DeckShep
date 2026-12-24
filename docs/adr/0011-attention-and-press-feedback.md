@@ -65,11 +65,13 @@ between switching sessions and answering a request.
   After trying both on the deck on 2026-12-24, the owner chose Quiet mark in place of
   Signal in the Mac profile, and found Status band's provider marks and the selection dot
   hard to see. The dot also had the same shape as **Ready**. So Status band has a solid
-  white mark, 17 pixels wide. Quiet mark keeps its large mark behind the text, now at 2∶1
-  instead of 8%. That is as bright as 4.5∶1 text over it allows.
+  white mark, 16 pixels wide. Quiet mark keeps its large mark behind the text, centered
+  on the key and now at 2∶1 instead of 8%. That is as bright as 4.5∶1 text over it
+  allows.
   The owner also found a white frame hard to see, a slightly dimmed key not distinct
   enough and a white or colored top wrong. After seeing a ribbon, a pin and a pointer, the
-  owner kept the dot. It is now 10 pixels wide instead of 6, in the corner. The selected
+  owner kept the dot. It is now 10 pixels wide instead of 6, and 4 pixels in from
+  the corner's edges, because the deck rounds a key more than the artwork does. The selected
   key is filled with its state's color in Quiet mark, and has the brightest band in Status
   band. Every other agent's key is dark.
   In the Mac profile **Ready** became **Idle** with a coffee cup, so that the dot has a
