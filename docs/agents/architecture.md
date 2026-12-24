@@ -146,7 +146,26 @@ once the app is in front (`unconfirmed`). The dot then marks the chat last opene
 from the deck or sent a message (`used`). That is a guess: never use it to clear
 **Done**.
 
-Chat status comes from the provider hooks. Each provider has one installed
+For Mac rows 1–2, `src/app/mac-window-port.ts` combines that desktop source
+with independently scheduled terminal sources (ADR 0012). The desktop polls
+every 1.5 seconds and Herdr every 750 ms while visible. The last Mac key disappearing retires
+the Herdr reader and leaves its slots unavailable until a fresh read. Each publishes without
+waiting for the other. Slow or failed reads retain unavailable slots through
+`uncertain`. A confirmed closure leaves a gap. A cached observation cannot
+advance the two-second dwell. A press refreshes only the target source and
+`WindowController` checks the displayed action against the combined roster.
+
+`src/app/mac-herdr.ts` owns a separate `HerdrAppSource` and `AppFocusAuthority`.
+Only the Mac profile's Show agents opt-in and absolute App home enable reads.
+The packaged peer verifier supplies the PID compared with the frontmost app.
+The dot follows the App's reported selection there. Acknowledgement alone never
+moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.
+Plain requests need separate consent. The sender checks the App view that
+produced the cross-app ranking and consumes the App lease and Mac permit at
+the same write. Herdr has no reply keys or provider capabilities. Rex has
+not joined the Mac profile.
+
+Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
 for the Mac profile's **Show status**. The hook entries call `src/mac/hook.ts`
 first. It records an event only when `workers.ts` proves that the nearest agent

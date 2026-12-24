@@ -1,7 +1,8 @@
 # 0012 — One Mac profile for Rex, Herdr App and desktop chats
 
-Status: the row three layout is accepted, 2026-12-24. The rest is proposed. Nothing is built
-yet except the shared navigation's grouping by app. This replaces "Rex and Herdr App
+Status: the row three layout is accepted, 2026-12-24. Grouping by app and opt-in
+Herdr App navigation in Mac rows one and two are built. Herdr row three is blank.
+Rex integration and the physical deck trial are pending. This replaces "Rex and Herdr App
 agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
 

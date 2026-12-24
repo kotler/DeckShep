@@ -1,0 +1,278 @@
+import { createHash } from 'node:crypto';
+import {
+  appProvider,
+  appRoster,
+  appViewKey,
+  destinationName,
+  paneKey,
+} from '../domain/app-navigation';
+import type {
+  AppFocusContext,
+  AppFocusState,
+} from '../domain/app-focus-request';
+import type { AppPaneStatus } from '../domain/app-selection';
+import type { Config } from '../domain/types';
+import {
+  selectionId,
+  type WindowActivity,
+  type WindowAgent,
+  type WindowObservation,
+  type WindowRef,
+} from '../domain/window-roster';
+import { AppFocusAuthority } from '../guards/app-focus-request';
+import type { GuardContext } from '../guards/pipeline';
+import type { AppFocusBackendFactory } from './herdr-app-backend';
+import { HerdrAppSource, type AppSourceStamp } from './herdr-app-source';
+import type { MacPanelPreferences } from './mac-inspector';
+import type { TerminalSource } from './mac-window-port';
+
+const opaque = (key: string) =>
+  createHash('sha256').update(key).digest('base64url');
+const states = new Map<string, WindowActivity['state']>([
+  ['idle', 'ready'],
+  ['ready', 'ready'],
+  ['working', 'working'],
+  ['blocked', 'question'],
+  ['done', 'done'],
+  ['error', 'error'],
+]);
+
+/** The Mac profile owns this connection and authority. No fallback reader can
+ * supply a pane or a process identity when publisher verification fails. */
+export class MacHerdr implements TerminalSource {
+  readonly terminal = 'herdr';
+  readonly #authority: AppFocusAuthority;
+  readonly #source: HerdrAppSource;
+  #settings = '';
+  epoch = 0;
+  get busy() {
+    return !!this.#request;
+  }
+  #stamp?: AppSourceStamp;
+  #panes = new Map<string, AppPaneStatus>();
+  #activity = new Map<string, WindowActivity>();
+  #sequence = 0;
+  #request?: { current(): AppFocusState; consume(): void };
+
+  constructor(
+    base: Config,
+    backend: AppFocusBackendFactory,
+    private readonly preferences: () => MacPanelPreferences,
+    private readonly now: () => number,
+    private readonly front?: (pid: number) => Promise<boolean>,
+  ) {
+    this.#authority = new AppFocusAuthority(
+      () => {
+        if (!this.#request) throw Error('Request stale');
+        return this.#request.current();
+      },
+      now,
+      () => {
+        if (!this.#request) throw Error('Request stale');
+        this.#request.consume();
+      },
+    );
+    this.#source = new HerdrAppSource({
+      backend,
+      authority: this.#authority,
+      config: () => ({
+        ...base,
+        backend: 'herdr-app',
+        allowClipboardFocus: false,
+        bringToFront: false,
+        claude: { ...base.claude, enabled: false },
+        herdrApp: {
+          home: preferences().macHerdrAppHome,
+          focusRequestEnabled: preferences().macHerdrFocusRequestEnabled,
+          coreSocketPath: '',
+          readbackEnabled: false,
+          inputEnabled: false,
+        },
+      }),
+      changed: (change) => {
+        if (change.kind !== 'observed') this.#stamp = undefined;
+      },
+    });
+  }
+
+  retire() {
+    this.epoch++;
+    this.#source.retire();
+    this.#panes.clear();
+    this.#activity.clear();
+  }
+
+  configure() {
+    const { macShowHerdrAgents, macHerdrAppHome, macHerdrFocusRequestEnabled } =
+      this.preferences();
+    const settings =
+      macShowHerdrAgents && macHerdrAppHome
+        ? JSON.stringify([macHerdrAppHome, macHerdrFocusRequestEnabled])
+        : '';
+    if (settings !== this.#settings) {
+      this.#settings = settings;
+      this.retire();
+    }
+    return !!settings;
+  }
+
+  #status(id: string, pane: AppPaneStatus): WindowActivity {
+    const state =
+      states.get(pane.reportedStatus?.toLowerCase() ?? '') ?? 'unknown';
+    const last = this.#activity.get(id);
+    if (last?.state === state) return last;
+    return state === 'question' || state === 'done' || state === 'error'
+      ? { state, attentionId: String(++this.#sequence) }
+      : { state, attentionId: null };
+  }
+
+  async snapshot(press?: GuardContext): Promise<WindowObservation> {
+    if (!this.configure() || this.#request) throw Error('App unavailable');
+    const source = this.#source;
+    if (press) {
+      const stamp = this.#stamp;
+      if (!stamp || !source.matches(stamp)) throw Error('App changed');
+      const remaining = Math.floor(1000 - (this.now() - press.pressedAt!));
+      if (remaining <= 0) throw Error('Request expired');
+      const fresh = await source.readForPress(
+        stamp.sourceId,
+        AbortSignal.timeout(remaining),
+      );
+      if (
+        !source.matches(stamp) ||
+        fresh.endpointGeneration !== stamp.endpointGeneration
+      )
+        throw Error('App changed');
+      source.accept(stamp.sourceId, fresh);
+    } else await source.poll();
+    const snapshot = source.snapshot,
+      stamp = source.stamp;
+    if (!snapshot || !source.verified) throw Error('App unavailable');
+    const pid = source.portForPress(stamp.sourceId).peerPid;
+    const front =
+      pid && this.front ? await this.front(pid).catch(() => false) : false;
+    if (!source.matches(stamp) || snapshot !== source.snapshot)
+      throw Error('App changed');
+    this.#stamp = stamp;
+    const panes = new Map<string, AppPaneStatus>();
+    const activity = new Map<string, WindowActivity>();
+    const selected = paneKey(snapshot.selected);
+    const requestDisabled = !this.preferences().macHerdrFocusRequestEnabled;
+    let shown: string | undefined;
+    const agents = appRoster([], snapshot, snapshot.selected).occupied.map(
+      (pane): WindowAgent => {
+        const key = paneKey(pane.target);
+        const id = 'herdr/' + opaque(key);
+        if (key === selected) shown = id;
+        panes.set(id, pane);
+        const status = this.#status(id, pane);
+        activity.set(id, status);
+        const provider =
+          appProvider(pane.reportedApp) === 'codex' ? 'codex' : 'claude';
+        return {
+          ...status,
+          provider,
+          id,
+          terminal: this.terminal,
+          surface: 'chat',
+          binding: opaque(JSON.stringify([stamp, provider])),
+          // A rename invalidates a displayed destination, not a seen reply.
+          pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
+          project: pane.name || pane.folderName || destinationName(pane),
+          members: [id],
+          requestDisabled,
+        };
+      },
+    );
+    this.#panes = panes;
+    this.#activity = activity;
+    const ids = new Set(panes.keys());
+    return {
+      instance: 'mac',
+      groupByApp: false,
+      agents,
+      windows: ids,
+      focusable: ids,
+      live: ids,
+      active: front ? (shown ?? null) : null,
+      displayed: new Map(shown ? [['herdr', shown]] : []),
+      unmatched: 0,
+    };
+  }
+
+  async focus(
+    target: WindowRef,
+    beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
+  ) {
+    const pane = this.#panes.get(selectionId(target)),
+      stamp = this.#stamp,
+      snapshot = this.#source.snapshot;
+    if (
+      this.#request ||
+      !pane ||
+      !stamp ||
+      !snapshot ||
+      target.instance !== 'mac'
+    )
+      throw Error('Request stale');
+    const context: AppFocusContext = {
+      ...stamp,
+      scope: 'herdr-app',
+      control: 'requestFocus',
+      generation: stamp.sourceId,
+      backendKey: 'mac/herdr',
+      appearance: press.appearance!,
+      visibility: press.visibility,
+      page: press.page,
+      stamp: press.stamp,
+      armedAt: press.armedAt,
+      pressedAt: press.pressedAt!,
+      target: pane.target,
+      // Next and Attention have already resolved across apps in WindowController.
+      // The native sender must see the same selection and entire App ranking.
+      conditions: {
+        action: 'tile',
+        provider: appProvider(pane.reportedApp),
+        name: destinationName(pane),
+        reason: null,
+        appSelection: paneKey(snapshot.selected),
+        effectiveSelection: paneKey(snapshot.selected),
+        macView: appViewKey(snapshot),
+      },
+    };
+    this.#request = {
+      consume: beforeWrite,
+      current: () => {
+        check();
+        if (
+          !this.configure() ||
+          !this.#source.matches(stamp) ||
+          snapshot !== this.#source.snapshot
+        )
+          throw Error('Request stale');
+        return {
+          ...context,
+          visible: true,
+          setupBusy: false,
+          focusRequestEnabled: this.preferences().macHerdrFocusRequestEnabled,
+        };
+      },
+    };
+    try {
+      const port = this.#source.portForPress(stamp.sourceId);
+      const permit = this.#authority.issue(context);
+      const remaining = Math.ceil(1000 - (this.now() - context.pressedAt));
+      if (remaining <= 0) throw Error('Request expired');
+      await port.deliver(
+        { kind: 'requestFocus' },
+        permit,
+        AbortSignal.timeout(remaining),
+      );
+      return 'requested' as const;
+    } finally {
+      this.#request = undefined;
+    }
+  }
+}

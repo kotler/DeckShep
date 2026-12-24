@@ -48,6 +48,8 @@ export type WindowAgent = WindowActivity & {
   provider: WindowProvider;
   /** Set when the agent runs in a terminal app rather than its provider's. */
   terminal?: TerminalApp;
+  requestDisabled?: boolean;
+  pressStamp?: string;
   project: string;
   nickname?: string;
   surface?: 'app' | 'chat';
@@ -60,6 +62,8 @@ export interface WindowObservation {
   active: string | null;
   displayed?: Map<string, string>;
   uncertain?: Set<string>;
+  /** Reused observations do not advance a finished reply's dwell. */
+  cached?: Set<string>;
   /** Apps that do not report which of their chats is on screen. */
   unconfirmed?: Set<string>;
   /** The chat last used in such an app, which is probably the one shown. */
@@ -261,11 +265,16 @@ export class WindowRoster {
   }
   /** The agent before or after the focused one, across every page and app. */
   step(delta: 1 | -1, active: string | null): WindowAgent | undefined {
+    const from = this.at(active)?.id ?? this.lastAgent;
+    // A Deck only pane can be the starting position, never the destination.
     const agents = this.slots.flatMap((slot) =>
-      slot.agent && this.snapshot?.focusable.has(slot.id) ? slot.agent : [],
+      slot.agent &&
+      (slot.id === from || !slot.agent.requestDisabled) &&
+      this.snapshot?.focusable.has(slot.id)
+        ? slot.agent
+        : [],
     );
     if (agents.length < 2) return;
-    const from = this.at(active)?.id ?? this.lastAgent;
     const index = agents.findIndex((agent) => agent.id === from);
     if (index < 0) return agents.at(delta > 0 ? 0 : -1);
     return agents[(index + delta + agents.length) % agents.length];
@@ -295,7 +304,7 @@ export class WindowRoster {
       ...(this.snapshot?.appAlerts ?? []),
     ];
     const entries = agents.map((agent) => {
-      if (!agent?.attentionId) return;
+      if (!agent?.attentionId || agent.requestDisabled) return;
       const waiting = agent.state === 'question' || agent.state === 'approval';
       return {
         agent,

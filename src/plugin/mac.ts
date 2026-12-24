@@ -19,7 +19,7 @@ import {
   desktopStatusEnabled,
   settleDesktopTurn,
 } from '../mac/status';
-import { LaunchServices } from '../mac/system';
+import { LaunchServices, peerInFront } from '../mac/system';
 import { pluginDirectory } from '../platform/paths';
 
 /** The Claude and ChatGPT apps on this Mac. Nothing is read until a Mac key
@@ -58,6 +58,7 @@ export function macDesktop(): MacDesktop {
   };
   return {
     controls,
+    peerInFront,
     source: (settings) =>
       new MacSource(
         settings,

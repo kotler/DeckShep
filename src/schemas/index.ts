@@ -74,6 +74,13 @@ const macPreferences = z
     macShowClaudeChats: bool,
     macShowCodexChats: bool,
     macGroupByApp: bool,
+    macHerdrAppHome: z
+      .string()
+      .max(1024)
+      .regex(/^(?:\/[^\x00-\x1f\x7f]*)?$/)
+      .optional(),
+    macShowHerdrAgents: bool,
+    macHerdrFocusRequestEnabled: bool,
     // One plain line, because it is sent as the user's own message.
     macQueueMessage: z
       .string()
