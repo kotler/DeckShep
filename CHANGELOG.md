@@ -7,6 +7,13 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
+- Mac profile: new key artwork with a **Theme** setting. **Quiet mark**, the default,
+  has a large logo behind the text and fills the selected key with its state's color.
+  **Status band** has the logo in the corner and the color in a band at the bottom. Both
+  show the title and folder, mark the selected agent with a larger dot and keep other
+  agents' keys dark. Ready is now **Idle**, with a coffee cup. **Working** is three moving
+  dots. **Attention** names the agent it goes to. See
+  [Profiles](docs/PROFILES.md#choose-a-theme).
 - Mac profile: a microphone key in row 3. Hold it to talk, or tap it to start and stop
   dictation in Claude or ChatGPT. The words wait in the message box, unsent. It needs
   a macOS permission for DeckShep's own helper app. See
@@ -25,7 +32,8 @@ preview artifacts use `-beta.N` release tags.
 - Rex and Herdr App settings: the prompt boxes show only on a key that uses them, and the
   checklist is under **Troubleshooting**. Herdr's Core socket shows only if you set it.
 - A new user's settings name Rex, Herdr App and the microphone key from the first start.
-  Beta 5 and earlier cannot read those and use their defaults with consent off.
+  Beta 5 and earlier cannot read those, or a **Theme**, and use their defaults with
+  consent off.
 
 ## [1.5.0-beta.5] — 2026-12-23
 

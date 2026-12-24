@@ -296,6 +296,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
+    macTheme: 'quiet',
     macQueueMessage: '',
     macHerdrAppHome: '',
     macShowRexAgents: false,

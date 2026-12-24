@@ -85,6 +85,7 @@ export function virtualMac(
         chats: app.chats.map(({ id, title, minutesAgo = 0 }) => ({
           id,
           label: title,
+          folder: 'sample',
           activeAt: started - minutesAgo * 60000,
         })),
         shown: app.shown,

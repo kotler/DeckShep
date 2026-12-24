@@ -317,6 +317,7 @@ test('inspector', () => {
             macHerdrAppHome: '/sample/mac',
             macShowClaudeChats: true,
             macShowHerdrAgents: true,
+            macTheme: 'quiet',
             ...preferences,
           },
           ...status,
@@ -367,6 +368,10 @@ test('inspector', () => {
   assert.deepEqual(frames.at(-1).payload.preferences, {
     macHerdrFocusRequestEnabled: true,
   });
+  assert.equal(node('macTheme').value, 'quiet');
+  node('macTheme').value = 'band';
+  node('macTheme').handlers.change();
+  assert.deepEqual(frames.at(-1).payload.preferences, { macTheme: 'band' });
   console.log(
     'PASS inspector registration context, status connection, explicit setup consent, shared preferences and action overrides',
   );

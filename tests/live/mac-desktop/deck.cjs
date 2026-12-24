@@ -37,16 +37,19 @@ const NEXT = 5,
 function readFace(svg) {
   const symbol = /<g id="state-(\w+)"[^>]*>(.*?)<\/g>/.exec(svg);
   return {
-    // A question's symbol is itself a letter.
+    // A question's symbol is itself a letter. A theme names the app above the title.
     lines: [
-      ...svg.replace(symbol?.[0] ?? '', '').matchAll(/<text[^>]*>([^<]*)</g),
+      ...svg
+        .replace(symbol?.[0] ?? '', '')
+        .replace(/<g id="agent-app">.*?<\/g>/, '')
+        .matchAll(/<text[^>]*>([^<]*)</g),
     ].map((match) => match[1]),
     symbol: symbol?.[1],
     shape: symbol?.[2],
     colour: /<stop stop-color="([^"]+)"/.exec(svg)?.[1],
-    app: svg.includes('id="claude-watermark"')
+    app: /id="(claude-watermark|agent-mark-claude-code)"/.test(svg)
       ? 'claude'
-      : svg.includes('id="agent-watermark"')
+      : /id="agent-(watermark|mark-codex)"/.test(svg)
         ? 'codex'
         : undefined,
     dot: svg.includes('id="selected-agent"'),

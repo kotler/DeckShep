@@ -134,6 +134,7 @@ async function macPanel(page: Page, preferences: object = {}, state = {}) {
       macShowClaudeChats: false,
       macShowCodexChats: false,
       macGroupByApp: false,
+      macTheme: 'quiet',
       macQueueMessage: '',
       ...preferences,
     },
@@ -295,6 +296,8 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
   await controls.click();
   await page.locator('#macQueueMessage').fill('Run the tests.');
   await page.locator('#macQueueMessage').blur();
+  await expect(page.locator('#macTheme')).toHaveValue('quiet');
+  await page.locator('#macTheme').selectOption('band');
   await page.locator('#macShowClaudeChats').click();
   await expect
     .poll(() => frames.map(({ payload }) => payload))
@@ -305,6 +308,10 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
   expect(frames.map(({ payload }) => payload)).toContainEqual({
     kind: 'preferences',
     preferences: { macQueueMessage: 'Run the tests.' },
+  });
+  expect(frames.map(({ payload }) => payload)).toContainEqual({
+    kind: 'preferences',
+    preferences: { macTheme: 'band' },
   });
   expect(
     frames

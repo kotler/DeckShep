@@ -142,10 +142,16 @@ export class MacSource implements WindowPort {
           ? { state: 'ready', attentionId: null }
           : status;
       };
-      const key = (id: string, project: string, conversation?: string) => ({
+      const key = (
+        id: string,
+        project: string,
+        conversation?: string,
+        folder?: string,
+      ) => ({
         id,
         provider,
         project,
+        folder,
         ...activity(conversation),
         binding: launch,
         members: [id],
@@ -169,8 +175,8 @@ export class MacSource implements WindowPort {
           this.now() - activeAt < RECENT_MS ||
           current.has(activityFor(reports, id).status.state),
       );
-      const agents = recent.map(({ id, label, activeAt }) => ({
-        agent: key(chatKey(id), label, id),
+      const agents = recent.map(({ id, label, folder, activeAt }) => ({
+        agent: key(chatKey(id), label, id, folder),
         activeAt,
       }));
       if (list && list.shown === undefined) {

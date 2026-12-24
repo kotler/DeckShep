@@ -56,7 +56,29 @@ between switching sessions and answering a request.
   left aligned. Test a written provider above them, a dark title field and a
   colored band at the bottom against a quieter three-line face with an 8%
   provider mark and 12% dark overlay. Keep photos and wallpaper out of the
-  text field. Reserve the white dot for selection.
+  text field. Reserve one white mark for selection.
+  **Offer both faces as themes**, as the owner decided on 2026-12-23:
+  the band as **Status band**, the three-line face as **Quiet mark**. The merged Mac
+  profile also has to name the app, so Status band's top line is the provider's mark
+  and the app: **Rex**, **Herdr** or **Desktop**. The project keeps its own line,
+  except under a title that needs two.
+  After trying both on the deck on 2026-12-24, the owner chose Quiet mark in place of
+  Signal in the Mac profile, and found Status band's provider marks and the selection dot
+  hard to see. The dot also had the same shape as **Ready**. So Status band has a solid
+  white mark, 17 pixels wide. Quiet mark keeps its large mark behind the text, now at 2∶1
+  instead of 8%. That is as bright as 4.5∶1 text over it allows.
+  The owner also found a white frame hard to see, a slightly dimmed key not distinct
+  enough and a white or colored top wrong. After seeing a ribbon, a pin and a pointer, the
+  owner kept the dot. It is now 10 pixels wide instead of 6, in the corner. The selected
+  key is filled with its state's color in Quiet mark, and has the brightest band in Status
+  band. Every other agent's key is dark.
+  In the Mac profile **Ready** became **Idle** with a coffee cup, so that the dot has a
+  shape of its own, and **Working** became three moving dots. The dots are an exception to
+  the motion rules below. Other profiles keep Ready and their own shapes.
+  The other profiles keep Signal and its dot.
+  The owner also moved the project to Quiet mark's top line in place of the app. The app
+  is there only when no project is known or the project is the title. So a Rex or Herdr
+  agent can look like a desktop chat of the same provider, which the owner accepted.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
   Keep the hold corner visible. Leave unavailable slots blank.
@@ -169,7 +191,7 @@ press stamp. Preserve the timestamps that identify requests.
 
 | Moment | Proposed feedback |
 | --- | --- |
-| Key-down on an available action | Show a neutral inset edge immediately. It means “press received.” Send an already available result directly. Keep the name, status and dot intact. |
+| Key-down on an available action | Show a neutral inset edge immediately. It means “press received.” Send an already available result directly. Keep the name, status and selection mark intact. |
 | Gesture resolves | Direct keys act on key-down. Next and Page tap on release or hold once at 450 ms. Preserve the original key-down time and context for both. |
 | 200 ms after gesture resolution | Check once at this deadline. If still pending, show a small open arc. A repeat press cannot issue another action. |
 | One second after gesture resolution | If still waiting, replace the arc with **Checking** during an actual read or **Pending** for an outstanding result. Never freeze a spinner or invent progress. |
@@ -214,12 +236,18 @@ or Attention only if it represents the hidden event. A selected agent can
 signal its own wait. Leave no backlog. Seed the first observation silently.
 Trigger a cue once per observed state change or identifiable new request.
 Repainting, a timestamp change alone, paging or reconnecting cannot replay it.
+The owner made one exception on 2026-12-24: in the Mac profile's themes the three dots
+of every **Working** agent move, not one key per deck. They step twice a second, all
+together, so five keys send at most ten images a second. The key's color and text stay
+still, every frame keeps the contrast checks, and the animation switch stops the dots.
+The frame number is not part of the press stamp.
+
 When a new state arrives mid-cue, discard the remaining frames. A request
 that has already cleared never appears just to finish a sequence.
 
 | Event | Optional treatment to test | What remains |
 | --- | --- | --- |
-| Ready, Working or background | No continuous pulse | Name, state word and shape |
+| Ready, Working or background | No continuous pulse. Mac themes move the dots of Working | Name, state word and shape |
 | New question or approval | Amber edge brackets once, comparing 500 ms and 1 s | The request until its source clears it |
 | Error | Edges contract over 500 ms | Cross and Error |
 | New Done | Underline fades over 750 ms | Check and Done until two seconds of continuous Rex selection. Leaving early resets the dwell. |

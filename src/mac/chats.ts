@@ -5,6 +5,8 @@ export interface DesktopChat {
   id: string;
   /** The chat's title, or its folder's name. */
   label: string;
+  /** The name of the chat's folder, without its path. */
+  folder: string;
   activeAt: number;
   /** When the app last recorded this chat coming into view. */
   shownAt?: number;
@@ -21,5 +23,7 @@ export interface ChatList {
 export interface ChatReader {
   list(): Promise<ChatList>;
 }
+export const folderName = (folder: string) =>
+  clean(path.basename(folder)).slice(0, 64);
 export const chatLabel = (title: string | null | undefined, folder: string) =>
-  (clean(title).trim() || clean(path.basename(folder))).slice(0, 64);
+  clean(title).trim().slice(0, 64) || folderName(folder);

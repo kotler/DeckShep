@@ -59,7 +59,7 @@ You can select agents and change ready-state settings without hooks. Claude can 
 
 ### Open desktop chats on your Mac
 
-The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the one with the white dot.
+The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the selected one.
 
 Steps 1 to 4 are for the version after beta 5. With beta 5, follow [its own README](https://github.com/kotler/DeckShep/blob/v1.5.0-beta.5/README.md#open-desktop-chats-on-your-mac).
 
@@ -74,9 +74,9 @@ Tap a key to open its chat or agent. **Attention** takes you to one that needs y
 
 **Upgrading?** Your settings stay as they are, and nothing new turns on. Click **Use recommended settings** to turn on what you haven’t chosen yet. If you come from beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
 
-**Downgrading?** Beta 5 and earlier can’t read settings that name Rex, Herdr App or the microphone key, and a new user’s settings do so from the start. They then start from defaults with every permission off, for the Rex profile too.
+**Downgrading?** Beta 5 and earlier can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start. They then start from defaults with every permission off, for the Rex profile too.
 
-The bottom row answers the chat with the white dot. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends the message in your settings when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+The selected chat has a white dot, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends the message in your settings when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
 #### Talk to a desktop chat
 

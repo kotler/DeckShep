@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { readOwned } from '../platform/owned-files';
 import { parse } from '../schemas';
-import { chatLabel, type ChatList, type ChatReader } from './chats';
+import { chatLabel, folderName, type ChatList, type ChatReader } from './chats';
 
 type Session = ReturnType<typeof parse<'macClaudeSession'>>;
 interface Stored {
@@ -47,6 +47,7 @@ export class ClaudeChats implements ChatReader {
       chats: sessions.map((session) => ({
         id: session.sessionId,
         label: chatLabel(session.title, session.cwd),
+        folder: folderName(session.cwd),
         activeAt: session.lastActivityAt,
         shownAt: session.lastFocusedAt,
       })),

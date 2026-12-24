@@ -64,6 +64,7 @@ const booleans: string[] = [
     { provider: 'codex', name: 'ChatGPT' },
   ],
   macTexts: string[] = ['macQueueMessage', 'macHerdrAppHome'],
+  macChoices: string[] = ['macTheme'],
   promptNames: string[] = ['review', 'tests', 'continue'];
 for (const action of [
   'collapse',
@@ -251,7 +252,7 @@ function fillMac(status: any) {
         `${provider === 'claude' ? 'Claude' : 'ChatGPT'} controls: ${on ? 'on' : 'off'}`;
   }
   check('macAnimationEnabled', !!shared.animationEnabled, status.setupBusy);
-  for (const key of macTexts) {
+  for (const key of [...macTexts, ...macChoices]) {
     byId(key).disabled = status.setupBusy;
     if (document.activeElement !== byId(key))
       byId(key).value = shared[key] || '';
@@ -399,6 +400,7 @@ for (const key of [
   ...promptNames,
   ...connectionFields,
   ...macTexts,
+  ...macChoices,
 ])
   changed(key, () => save(key));
 changed('macRexAll', () => {

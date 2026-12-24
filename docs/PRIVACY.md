@@ -30,8 +30,8 @@ when you choose removal or **Restore your original status line**.
 While a key of the Mac profile is on the deck, DeckShep reads local records of the Claude
 and ChatGPT desktop apps, unless you turn off **Show Claude chats** or **Show ChatGPT
 chats** under **Advanced**. These start on for a new user. It uses each chat's ID, title, folder, times,
-origin, archived flag and which chat is on screen. Titles appear on
-your keys, and none of these records is copied to disk.
+origin, archived flag and which chat is on screen. Titles and
+folder names appear on your keys, and none of these records is copied to disk.
 **Turn on status and controls** adds hooks to that app. Status stores session and chat IDs,
 process identity, the reported state and hashed tool identifiers in the private plugin
 folder. Controls, which you can turn off on their own, add
