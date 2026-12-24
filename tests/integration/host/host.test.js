@@ -102,6 +102,8 @@ test(
       send('keyUp', i);
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
+    // Node would open a debugger and say so in its errors.
+    if (process.platform !== 'win32') child.kill('SIGUSR1');
     const before = input.length;
     for (let i = 0; i < 15; i++) send('willDisappear', i);
     send('keyDown', 0);

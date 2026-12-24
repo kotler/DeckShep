@@ -9,6 +9,8 @@ import type { HostFrame } from './host-frame';
 import {
   macInspectorRequest,
   type DesktopControlSetup,
+  type DictationHelp,
+  type MacChoices,
   type DesktopStatusSetup,
   type MacPanelPreferences,
 } from './mac-inspector';
@@ -20,6 +22,7 @@ interface MacSettingsPort {
     groupByApp: boolean;
     showChats: Record<WindowProvider, boolean>;
     queueMessage: string;
+    dictation: boolean;
   };
   setGroupByApp(value: boolean): void;
 }
@@ -31,6 +34,8 @@ export interface MacDesktop {
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
+  /** Opens what the user needs to allow the dictation helper. */
+  dictation?: DictationHelp;
 }
 interface Options {
   base: Config;
@@ -40,6 +45,7 @@ interface Options {
   desktop: MacDesktop;
   preferences(): Required<MacPanelPreferences>;
   save(patch: unknown): void;
+  choices: MacChoices;
   emit(event: string, context: string, payload: Record<string, unknown>): void;
   clock(): number;
 }
@@ -66,6 +72,7 @@ export class MacController {
               codex: saved.macShowCodexChats,
             },
             queueMessage: saved.macQueueMessage.trim(),
+            dictation: saved.macDictation,
           };
         },
         setGroupByApp: (value) => save({ macGroupByApp: value }),
@@ -144,16 +151,27 @@ export class MacController {
     await this.refresh();
   }
   inspectorRequest(event: Parameters<typeof macInspectorRequest>[0]): void {
-    const { desktop, preferences, save, emit } = this.options;
+    const { desktop, preferences, save, choices, emit } = this.options;
+    const all = this.#app.roster.snapshot?.agents ?? [];
     // An agent in a terminal does not mean that its provider's app is running.
-    const agents = (this.#app.roster.snapshot?.agents ?? []).filter(
-      ({ terminal }) => !terminal,
-    );
+    const agents = all.filter(({ terminal }) => !terminal);
+    const chats = (provider: WindowProvider) =>
+      agents.filter((a) => a.provider === provider && a.surface === 'chat');
     macInspectorRequest(event, {
       preferences,
       running: [...new Set(agents.map(({ provider }) => provider))],
+      counts: {
+        claude: chats('claude').length,
+        codex: chats('codex').length,
+        rex: all.filter(({ terminal }) => terminal === 'rex').length,
+        herdr: all.filter(({ terminal }) => terminal === 'herdr').length,
+      },
+      codexReports: chats('codex').some(({ state }) => state !== 'unknown'),
+      choices,
       setup: desktop.setup,
       controls: desktop.controls,
+      dictation: this.#port.dictation,
+      dictationHelp: desktop.dictation,
       save,
       emit,
     });

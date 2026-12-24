@@ -68,9 +68,12 @@ between switching sessions and answering a request.
   solid and 17 pixels wide, and Quiet mark has the same lines as Status band. A
   watermark faint enough for readable text cannot stand out.
   The owner also found a white frame hard to see, a slightly dimmed key not distinct
-  enough and a white top jarring. So the selected agent's key is lit in its state's
-  color: all of it in Quiet mark, its top and band in Status band. Every other agent's
-  key is dark. This replaces the one white mark for selection in the Mac profile.
+  enough and a white or colored top wrong, and asked for a selection glyph. So the
+  selected agent has a white ribbon behind the provider's mark, 23 pixels wide. Its key
+  is filled with its state's color in Quiet mark, and has the brightest band in Status
+  band. Every other agent's key is dark. A check mark is the usual sign for selected, but
+  it means **Done** here. **Working** is three dots, because a play triangle can read as
+  "press to start" and **Approval** is a triangle too.
   The other profiles keep Signal and its dot.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.

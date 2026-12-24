@@ -262,6 +262,9 @@ function panel() {
         {
           preferences: () => macPreferences(saved),
           running: ['claude'],
+          counts: { claude: 0, codex: 0, rex: 0, herdr: 0 },
+          codexReports: false,
+          choices: { open: () => 6, accept() {} },
           setup,
           controls: { claude: controls, codex: controls },
           save: (patch) => (saved = codec.update(saved, 'mac', patch)),
@@ -302,6 +305,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macRexClaudeControls: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
+    macDictation: false,
   });
   assert.deepEqual(start.allowControls, { claude: false, codex: false });
   assert.deepEqual(start.showStatus, { claude: false, codex: false });
@@ -312,7 +316,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
     kind: 'desktopStatusPreview',
     provider: 'codex',
   });
-  assert.match(preview.message, /^This also turns controls on\./);
+  assert.match(preview.message, /Apply to turn status and controls on$/);
   assert.equal(f.sent[0].kind, 'desktopStatusPreview');
   assert.match(f.sent[0].after, /codex-hook/);
   const on = f.request(apply);

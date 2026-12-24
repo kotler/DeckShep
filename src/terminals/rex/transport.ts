@@ -4,6 +4,7 @@ import { exec } from '../../platform/exec.ts';
 import {
   discoverRex,
   pluginDirectory,
+  REX_MISSING,
   type RexInstallation,
 } from '../../platform/paths.ts';
 export interface TransportPorts {
@@ -20,6 +21,7 @@ const defaultPorts: TransportPorts = {
 };
 /** Marks a Rex CLI call that timed out, as opposed to one that was refused. */
 export const SLOW = Object.freeze({ code: 'REX_TIMEOUT' });
+const MISSING_MS = 15_000;
 export class RexTransport {
   #cached?: { key: string; until: number; value: Promise<RexInstallation> };
   constructor(
@@ -38,9 +40,14 @@ export class RexTransport {
       this.#cached.until < this.ports.now()
     ) {
       const value = this.ports.discover(key);
-      this.#cached = { key, until: this.ports.now() + 2000, value };
-      void value.catch(() => {
-        this.#cached = undefined;
+      const cached = { key, until: this.ports.now() + 2000, value };
+      this.#cached = cached;
+      void value.catch((error: unknown) => {
+        if (this.#cached !== cached) return;
+        // Mac looks for Rex every two seconds. Without Rex, search less often.
+        if (error instanceof Error && error.message === REX_MISSING)
+          cached.until = this.ports.now() + MISSING_MS;
+        else this.#cached = undefined;
       });
     }
     return this.#cached.value;

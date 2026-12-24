@@ -45,8 +45,9 @@ only; it cannot convert old profile bytes or integration setup records.
 4. Install the new DeckShep installer and use its new Rex/Herdr profiles. Recreate
    customized keys using **DeckShep Key** rather than importing old action IDs.
    Review preferences and custom config manually, then explicitly enable each
-   desired integration and consent option. Fresh consent and Claude controls stay
-   off; no existing setup record is copied into the new plugin.
+   desired integration and consent option. Hooks, clipboard checks and Claude
+   controls start off. The Mac profile shows chats and agents for a new user
+   ([ADR 0013](adr/0013-recommended-mac-settings.md)). No existing setup record is copied into the new plugin.
 
 New Claude setup refuses a remaining old-preview hook or status-line command,
 so it cannot silently add a second registration. Exact removal using the original
@@ -59,6 +60,10 @@ written before the rename start `claude-hook.js` or `codex-hook.js`. Those two
 files stay and only load the new ones, because removing them would break the
 hooks of existing users, and Codex trusts an exact command. A setup keeps its
 old name until its hooks are turned off and on again.
+
+The microphone key's helper is `bin/DeckShep Dictation.app`, with the bundle ID
+`com.kotl3r.deckshep.dictation`. macOS stores the user's permission under that ID and
+the app's signature, so changing either means that the user has to allow it again.
 
 The clipboard helper and Claude settings writers retain their shared legacy
 mutex filenames solely for cross-version exclusion. Renaming those locks would

@@ -7,16 +7,32 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Mac profile: new key artwork with a **Theme** setting. The selected agent's key is
-  lit in its state's color, and other agents' keys are dark. **Quiet mark**, the
-  default, lights the whole key. **Status band** lights the top and a band at the bottom.
-  Both show the logo, app, title and folder. **Attention** names the agent it goes to,
-  and keys no longer pulse. See [Profiles](docs/PROFILES.md#choose-a-theme).
+- Mac profile: new key artwork with a **Theme** setting. The selected agent has a white
+  ribbon behind its logo, and other agents' keys are dark. **Quiet mark**, the default,
+  fills the selected key with its state's color. **Status band** puts the color in a band
+  at the bottom. Both show the logo, app, title and folder. **Attention** names the agent
+  it goes to, **Working** is three dots, and keys no longer pulse. See
+  [Profiles](docs/PROFILES.md#choose-a-theme).
+- Mac profile: a microphone key in row 3. Hold it to talk, or tap it to start and stop
+  dictation in Claude or ChatGPT. The words wait in the message box, unsent. It needs
+  a macOS permission for DeckShep's own helper app. See
+  [Profiles](docs/PROFILES.md#the-microphone-key).
 
 ### Changed
 
-- Once a **Theme** is saved, beta 5 cannot read the saved settings. After a downgrade
-  it uses its defaults with consent off.
+- Mac profile: a new user now sees chats and agents right away. Claude, ChatGPT, Rex and
+  Herdr App agents show, a press opens them, and the microphone key waits for its macOS
+  permission. Hooks, the clipboard and keys sent to Rex still start off. An upgrade turns
+  nothing on. **Use recommended settings** does so for whatever you have not chosen yet.
+- Mac settings: each app has one line that says what is left to do, and one button turns
+  on its status and controls. One switch covers Rex controls. The rest is under
+  **Advanced**, and settings that nobody needed are gone. **Group chats by app** stays a
+  key on the deck.
+- Rex and Herdr App settings: the prompt boxes show only on a key that uses them, and the
+  checklist is under **Troubleshooting**. Herdr's Core socket shows only if you set it.
+- A new user's settings name Rex, Herdr App and the microphone key from the first start.
+  Beta 5 and earlier cannot read those, or a **Theme**, and use their defaults with
+  consent off.
 
 ## [1.5.0-beta.5] — 2026-12-23
 

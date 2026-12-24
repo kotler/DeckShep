@@ -61,19 +61,33 @@ You can select agents and change ready-state settings without hooks. Claude can 
 
 The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the selected one.
 
-1. Choose the **Mac** profile and open Claude, ChatGPT or both. Each running app gets one key.
-2. Select a key in the Stream Deck editor and turn on **Show chats** for an app. Each chat active in the last 24 hours gets its own key.
-3. To see which chats are working, asking, waiting for approval or done, preview the hook changes under **Show status**, then click **Turn status on**. This also turns on **Allow controls** for the bottom row, which you can turn off on its own.
-4. For Codex status, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
-5. To use **Queue**, write a **Queue message** in the same settings.
+Steps 1 to 4 are for the version after beta 5. With beta 5, follow [its own README](https://github.com/kotler/DeckShep/blob/v1.5.0-beta.5/README.md#open-desktop-chats-on-your-mac).
 
-Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+1. Choose the **Mac** profile. Local chats from the last 24 hours get a key, and so do agents in Rex and Herdr App. For Rex, enable **Remote Control** there first.
+2. Select a key in the Stream Deck editor to open the settings. Under Claude or ChatGPT, click **Turn on status and controls**, check the change it shows, and click **Apply**. Keys now show Working, Asking, Approve and Done, and the bottom row answers the selected chat.
+3. For Codex, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
+4. For **Queue** and **Interrupt** in Rex, turn on **Allow Rex controls**.
 
-The selected chat’s key is lit in its status color, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends your saved message when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+Tap a key to open its chat or agent. **Attention** takes you to one that needs you, and **Group by app** gives each app one key with its count. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
-**Upgrading from beta 4?** If **Show status** is already on, turn on **Allow controls** yourself. For Codex, trust the new entries with `/hooks` again.
+**What is on by default?** For a new user, DeckShep shows chats and agents, opens them when you press their key, and has the microphone key ready for you to allow in macOS. It reads titles, folders and times on this Mac and doesn’t save them. Hooks, the clipboard and keys sent to Rex stay off until you turn them on. Every switch is under **Advanced**.
 
-After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. Once you save a **Queue message**, beta 4 can’t either. If you downgrade, they start from defaults with every permission off.
+**Upgrading?** Your settings stay as they are, and nothing new turns on. Click **Use recommended settings** to turn on what you haven’t chosen yet. If you come from beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
+
+**Downgrading?** Beta 5 and earlier can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start. They then start from defaults with every permission off, for the Rex profile too.
+
+The selected chat has a white ribbon behind its logo, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends the message in your settings when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+
+#### Talk to a desktop chat
+
+Hold the microphone key and talk, or tap it to start and tap it again to stop. Claude or ChatGPT listens and puts your words in its message box. Nothing is sent until you send it. The key works while the app is in front, and stops after two minutes or when you leave the chat.
+
+It needs macOS 14.4 or later and your permission. Until then the key is grey and says **Allow access**. The Mac settings show what is still missing:
+
+1. Click **Show DeckShep Dictation in Finder**, then **Open macOS settings**. The setting is **System & App Protection Override** under **Privacy & Security**. Before macOS 27 it is called **Accessibility**.
+2. Click **+** and add **DeckShep Dictation**, not Stream Deck. Under **Choose Apps**, pick only Claude and ChatGPT. Older versions of macOS can’t limit it to some apps.
+
+The permission lets this small helper press keys in the apps you allow. DeckShep uses it only for the app’s dictation shortcut, and never records sound. To take it back, turn off **Microphone key** under **Advanced** and remove **DeckShep Dictation** from the same macOS list. [What each message on the key means](docs/PROFILES.md#the-microphone-key)
 
 ## Using the deck in Rex
 

@@ -90,6 +90,9 @@ export class MacWindowPort implements WindowPort {
     if (target.stableId === 'rex' || target.stableId === 'herdr') return;
     return this.desktop.replies;
   }
+  get dictation() {
+    return this.desktop.dictation;
+  }
   readonly replies: ReplyPort<ReplyAction | RexAction> = {
     keys: (target, state, front) =>
       this.#repliesFor(target)?.keys(target, state, front) ?? [],

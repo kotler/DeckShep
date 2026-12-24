@@ -61,7 +61,7 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   nothing. `src/render/signal.ts` draws every other profile. `src/render/themes.ts`
   draws the Mac profile, in one of the two themes of ADR 0011: **Quiet mark** (`quiet`,
   the default) or **Status band** (`band`), saved as `macTheme`. They ignore `pulse`,
-  and light the selected agent's key in its state's colour instead of drawing a dot. A controller that sets `app`,
+  and mark the selected agent with a ribbon behind the provider's mark instead of a dot. A controller that sets `app`,
   `project` or `attention` must put them in the press stamp too.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).
@@ -140,7 +140,7 @@ passes `macDesktop()` to the application, which reads nothing until a Mac key
 appears, and `src/app/mac-controller.ts` connects its
 keys and panel. Its presses skip the shared queue. `system.ts` finds the running, signed desktop apps and opens links.
 `claude-chats.ts` and `codex-chats.ts` read only the fields named in
-`src/schemas/mac.ts`, and only with that app's **Show chats** consent. Codex's
+`src/schemas/mac.ts`, and only with that app's setting on (`macShowClaudeChats`, `macShowCodexChats`). Codex's
 `title` column repeats the first prompt, so never read it. `source.ts` turns both
 into keys. Claude's last reported chat may be covered by another view, so a press
 always opens the link (`reopens`). ChatGPT's settings
@@ -161,7 +161,7 @@ advance the two-second dwell. A press refreshes only the target source and
 `WindowController` checks the displayed action against the combined roster.
 
 `src/app/mac-herdr.ts` owns a separate `HerdrAppSource` and `AppFocusAuthority`.
-Only the Mac profile's Show agents opt-in enables reads. An empty App home means
+Only the Mac profile's `macShowHerdrAgents` enables reads. An empty App home means
 Herdr's own default folder, resolved by `appSocket()`.
 The packaged peer verifier supplies the PID compared with the frontmost app.
 The dot follows the App's reported selection there. Acknowledgement alone never
@@ -185,10 +185,10 @@ A navigation request alone never moves the dot or clears Done.
 
 The combined port routes row three to the chat owner. A missing terminal
 source leaves the row blank. Only a **Working** Rex agent with the dot can
-show **Queue** in column 2 and **Interrupt** in column 5. Both need **Show Rex
-agents**, **Allow visible-pane checks** and **Allow Rex controls**. Claude also
-needs **Allow Claude native controls in Rex**. Both control switches default
-to off.
+show **Queue** in column 2 and **Interrupt** in column 5. Both need
+`macShowRexAgents`, `macRexVisiblePane` and `macRexControls`. Claude also needs
+`macRexClaudeControls`. The page writes the last three with one switch, **Allow Rex
+controls**. They default to off.
 
 `mac-rex-controls.ts` reads provider metadata and process evidence separately
 from navigation. Queue needs a verified chat and turn. Interrupt can also use
@@ -212,12 +212,25 @@ because the helper refuses two at once.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
-for the Mac profile's **Show status**. The hook entries call `src/mac/hook.ts`
+for the Mac profile's status. The hook entries call `src/mac/hook.ts`
 first. It records an event only when `workers.ts` proves that the nearest agent
 is the desktop app's own, and otherwise passes Rex's events on unchanged.
 `status.ts` stores and reads the records in `state/desktop`. The rules that turn
 hooks into a status are shared with Omarchy in `src/agents/shared/desktop-status.ts`.
 `src/app/mac-inspector.ts` answers the settings panel.
+
+Every Mac setting defaults to off in `macPreferences()`, also while the saved ones are
+on their way or cannot be read. `Controller` gives a new user the choices in
+`recommendedMac` by saving them (ADR 0013). A new user is one whose global settings
+arrive empty. An unreadable record is not empty and gets nothing.
+
+The microphone key (ADR 0010) has three parts. `src/mac/dictation.ts` holds each app's
+phase and what the key shows, `dictation-helper.ts` opens the helper app and proves that
+it connected, and `dictation-shortcut.ts` reads the app's own shortcut. The helper in
+`native/mac-dictation.swift` presses the keys and decides alone when dictation ends, so
+that it still ends when the plugin is gone. `WindowController` sends a start through
+`deliver()` and a stop at once. Never start the helper with `spawn`: macOS would count it
+as Stream Deck.
 
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still

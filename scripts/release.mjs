@@ -5,7 +5,11 @@ import { fileURLToPath } from 'node:url';
 import { checked, CommandFailure } from './process.mjs';
 import { unzip, readRegular } from './archive.mjs';
 import { verifyBundle, digest, INSTALLER, PLUGIN } from './audit.mjs';
-import { helperNames, verifyNativeHelpers } from './native-helpers.mjs';
+import {
+  dictationApp,
+  helperNames,
+  verifyNativeHelpers,
+} from './native-helpers.mjs';
 import { releasePolicy } from './release-policy.mjs';
 import { releaseReadinessFailures } from './release-readiness.mjs';
 
@@ -51,6 +55,13 @@ export function verifyRelease(
         installer.get(prefix + name),
         { mode: 0o700 },
       );
+    // The app's signature covers all of its files.
+    for (const [name, data] of installer) {
+      if (!name.startsWith(prefix + dictationApp + '/')) continue;
+      const file = path.join(directory, name.slice(prefix.length));
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, data, { mode: 0o700 });
+    }
     verifyNativeHelpers(directory, run);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });

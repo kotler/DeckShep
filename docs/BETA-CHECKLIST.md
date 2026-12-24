@@ -52,7 +52,8 @@ is not authorization to reuse a running agent.
 - [x] Owner check on a physical MK.2 with source builds. See the
   [record](validation/2026-12-23-mac-profile-deck.md) for results and gaps.
 - [ ] Install the packaged build and confirm the Mac profile appears, Rex and
-  Herdr App keep their keys, and **Show chats** and **Show status** start off.
+  Herdr App keep their keys. With no saved settings, chats and agents show and
+  status and controls start off. With saved settings, nothing new turns on.
 - [ ] macOS CI jobs pass for the release commit.
 - [ ] Codex questions, failed turns, interrupts, several windows or accounts.
 

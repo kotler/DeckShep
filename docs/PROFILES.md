@@ -99,91 +99,110 @@ settings: after a downgrade it uses its defaults with consent off.
 The **Mac** profile gives local coding chats in the Claude and ChatGPT desktop
 apps their own keys. To set it up:
 
-1. Choose the **Mac** profile in Stream Deck and select one of its keys.
-2. Turn on **Show chats** for each app you want.
-3. For **Show status**, preview the hook changes, then click **Turn status on**.
-   For Codex, also trust the new hooks with `/hooks` in the Codex CLI and restart
-   ChatGPT. `/hooks` does not work in the app.
-   This also turns on **Allow controls**, for the keys in row 3. You can turn that off
-   on its own.
-4. Write a **Queue message** if you want to use **Queue**.
+1. Choose the **Mac** profile in Stream Deck. A new user sees chats and agents right
+   away. For Rex agents, enable **Remote Control** in Rex.
+2. Select one of its keys to open the settings. Under **Claude** or **ChatGPT and
+   Codex**, click **Turn on status and controls**, check the change, then click
+   **Apply**. For Codex, also trust the new hooks with `/hooks` in the Codex CLI and
+   restart ChatGPT. `/hooks` does not work in the app.
+3. For Rex, turn on **Allow Rex controls** if you want **Queue** and **Interrupt**.
+4. For the microphone key, allow **DeckShep Dictation** in macOS. The settings show the
+   steps while it is missing.
+5. Change the **Queue message** if you like. It starts as a request to continue the
+   agreed task.
+
+The line under each app says what it does now and what is left to do.
+
+| Setting | New user | After an upgrade |
+| --- | --- | --- |
+| Show Claude, ChatGPT, Rex and Herdr App | On | As you left it |
+| Open Herdr App agents from the deck | On | As you left it |
+| Microphone key | On, waits for macOS | As you left it |
+| Status and controls for Claude and for Codex | Off | As you left it |
+| Allow Rex controls | Off | As you left it |
+| Theme | Quiet mark | Quiet mark |
+
+After an upgrade, **Use recommended settings** turns on the first three rows where you
+never made a choice. Anything you turned off stays off. The button goes away when nothing
+is left to choose. The switches are under **Advanced**, where you can also turn controls
+off and keep status. [Why these start on](adr/0013-recommended-mac-settings.md)
 
 How it behaves:
 
-- A new profile shows one key per running app. A press brings that app forward.
-- **Show chats** in the key settings gives each chat active in the last 24 hours
-  its own key. **Show status** adds Working, Asking, Approve and Done, after a
-  preview of the hook changes. Both are separate for each app and off by default.
-  A chat that is not doing anything says Ready. Until an app's hooks have
-  reported once, its chats say **No status**.
+- Each chat active in the last 24 hours has its own key. With an app's chats turned
+  off, the running app has one key, and a press brings it forward.
+- Status adds Working, Asking, Approve and Done. A chat that is not doing anything says
+  Ready. Until an app's hooks have reported once, its chats say **No status**.
 - A long chat title takes two lines instead of naming the folder. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
-- The lit key is the chat you looked at last, however you opened it. **Done**
+- The ribbon marks the chat you looked at last, however you opened it. **Done**
   clears after its chat has been on screen for two seconds, with its app in
   front. Both apps save which chat they show, but not officially. If DeckShep
-  cannot read that for ChatGPT, it marks the Codex chat you last opened from
+  cannot read that for ChatGPT, the ribbon marks the Codex chat you last opened from
   the deck or sent a message in, and **Done** clears after you press its key or
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. Desktop chats
-  leave row 3 blank while **Allow controls** is off.
+- Row 2 works as in Rex, with **Group by app** in column 4. While controls
+  are off, row 3 of a desktop chat has only the [microphone key](#the-microphone-key).
 
 ### Choose a theme
 
 **Theme** in the Mac key settings changes how every Mac key looks. It changes no
 press.
 
-The selected agent's key is lit in its state's color. Every other agent's key is dark,
-with its state in color at the bottom.
+The selected agent has a white ribbon behind its logo. Every other agent's key is dark.
 
-- **Quiet mark** is the default. It lights the whole key.
-- **Status band** lights the top of the key and a band at the bottom. The band of an
-  agent that is asking, waiting for approval, done or failed keeps its color when
-  another agent is selected.
+- **Quiet mark** is the default. It fills the selected key with its state's color. Other
+  keys show the state in color at the bottom.
+- **Status band** puts the state's color in a band at the bottom. The band is brightest on
+  the selected key, and dark on others that need nothing from you.
 
 Both show the same things in the same places: the logo and app (**Desktop**, **Rex** or
 **Herdr**), the title, the folder and the state. The folder is left out when it is the
 title or when the title needs two lines.
 
 **Attention** names the agent it goes to. If that name looks like another one, it says
-**Other group**, the page or **Other agent** instead. Keys do not pulse, so the shared animation setting changes nothing here.
+**Other group**, the page or **Other agent** instead. 
+Keys do not pulse.
 
 ### Show Rex agents on Mac
 
-All Rex switches in the Mac key settings start off. They are independent of
-the Rex profile. With **Show Rex agents** off, Mac never contacts Rex, even
-when **Allow visible-pane checks** is on.
+The Rex switches in the Mac key settings are independent of the Rex profile.
+With **Show Rex agents** off, Mac never contacts Rex. If Rex is not installed,
+DeckShep looks for it again every 15 seconds.
 
 - **Show Rex agents** reads the connected app's panes, titles and process-owned
   status every two seconds without provider hooks or daemons. A tile press
   refreshes its own pane. Next, Previous and Attention refresh the roster.
   **Group by app** groups both providers under Rex. Slow or offline panes
   keep their keys.
-- With either visible-pane setting, an agent key, Next, Previous or Attention
+- An agent key, Next, Previous or Attention
   can select the session and window, focus the pane and bring Rex forward.
   **Requested** means Rex accepted the commands. If a write fails or times out,
   the key says **Focus unknown**. Earlier steps may have taken effect. DeckShep
   stops there and never retries.
-- **Allow visible-pane checks** also checks for a changed pane before a press.
+- **Allow Rex controls** also checks for a changed pane before a press.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
-- The lit key follows the visible pane when checks are on and signed Rex is in
+- The ribbon follows the visible pane when checks are on and signed Rex is in
   front. With several sessions attached, a switch Rex does not report can
   leave it behind until a press. Press the agent's key first.
   Viewing a pane clears **Done** or a waiting request from Attention only
   when DeckShep confirms the pane with one session attached.
-  Next and Previous can continue from a requested pane without changing the lit key.
+  Next and Previous can continue from a requested pane without moving the ribbon.
 
 ### Row 3 for Rex on Mac
 
-Turn on **Show Rex agents**, **Allow visible-pane checks** and **Allow Rex
-controls** for Queue and Interrupt. Claude also needs **Allow Claude native
-controls in Rex**. Both control switches start off. DeckShep checks the visible
+Turn on **Allow Rex controls** for Queue and Interrupt, with **Show Rex agents**
+on. The switch starts off and covers Codex and Claude. DeckShep checks the visible
 pane, its process and provider records. It can query a running Codex daemon.
 
-Only a **Working** agent whose key is lit has keys here. Rex must be in front with
+Earlier versions had three switches for this. If only some of them were on, the
+settings say **partly on** and DeckShep keeps to those until you use the new switch.
+
+Only a **Working** agent with the ribbon has keys here. Rex must be in front with
 at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
@@ -203,25 +222,24 @@ DeckShep never retries.
 
 ### Show Herdr App agents on Mac
 
-In the Mac key settings, turn on **Show agents**. Mac checks the connected
-publisher before showing the roster. These settings start empty or off,
-independently of the Herdr App and Rex profiles. With **Show agents** off, Mac
-never probes Herdr.
+Mac checks the connected publisher before showing the roster. These settings are
+independent of the Herdr App and Rex profiles. With **Show Herdr App agents** off,
+Mac never probes Herdr.
 
-**App home** is Herdr App's data folder, not the app. Leave it empty for the
-usual one, `~/.config/herdr-app`. If you moved it, enter the absolute path.
+**Herdr App’s data folder** is not the app. Leave it empty for the usual one,
+`~/.config/herdr-app`. If you moved it, enter the absolute path.
 
 - The logo identifies the provider. **Herdr** on the second line names the app.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
   A closed pane leaves a gap until **Collapse**.
-- **Deck only** means a press shows **Focus off** and leaves the lit key as it is.
+- **Deck only** means a press shows **Focus off** and leaves the ribbon where it is.
   Next, Previous and Attention skip these agents. Attention counts only agents
-  it can visit. Turn on **Allow plain focus requests** to let an agent key, Next, Previous or
+  it can visit. **Open Herdr App agents from the deck** lets an agent key, Next, Previous or
   Attention request a pane once and then bring Herdr App forward.
   **Requested** means Herdr acknowledged the pane and macOS was asked to show the app.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
-- The lit key follows the pane Herdr reports selected while its verified process is
+- The ribbon follows the pane Herdr reports selected while its verified process is
   in front. With another unrelated app in front it stays put. Only a
   foreground selection can clear **Done** after two seconds. Row 3 stays blank.
 
@@ -230,14 +248,15 @@ settings after a downgrade and start with defaults and consent off.
 
 ### Row 3: answer a desktop chat
 
-Row 3 acts on the chat whose key is lit. **Allow controls** is separate for each app. It
-turns on and off with **Show status**, which it needs, and you can turn it off on its
-own. If you turned on **Show status** in an earlier version, turn on **Allow
-controls** yourself: DeckShep never adds hooks without a preview.
+Row 3 acts on the chat with the ribbon. Controls are separate for each app. They turn on
+and off with status, which they need. Under **Advanced** you can turn them off on their
+own. If you turned on **Show status** in beta 4 or earlier, turn on controls there
+yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
-| Working | | Queue | | | Stop next step |
+| Ready, Done, Error | | | Microphone | | |
+| Working | | Queue | Microphone | | Stop next step |
 | Approve (Claude) | Approve | Deny | | | Deny and stop |
 | Asking (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |
 
@@ -260,9 +279,41 @@ controls** yourself: DeckShep never adds hooks without a preview.
 - **Check the app** means that DeckShep cannot tell whether an answer arrived. It
   never sends one twice.
 
-Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the
-saved settings. Once you save a **Queue message**, beta 4 cannot either. After a
-downgrade they use their defaults with consent off.
+### The microphone key
+
+The key in column 3 uses the dictation of the Claude and ChatGPT apps. It does not need
+hooks. The [README](../README.md#talk-to-a-desktop-chat) has the setup.
+
+- **Hold it** for about half a second or longer to talk until you let go, or **tap it**
+  to start and tap again to stop.
+- Your words wait in the app's message box. DeckShep never sends them, sees them or
+  records sound. It only presses the app's dictation shortcut.
+- It works while the selected chat's app is in front. If the key says **Chat not ready**,
+  press the chat's key first. ChatGPT does not always say which chat it shows, so check
+  that the right one is open.
+- It stops after two minutes, and when you open another chat, leave the app, or
+  Stream Deck closes.
+- While an app listens, the key stays in column 3 so that you can stop it, even when a
+  question would use that place.
+- **Finishing** ends when the microphone is off. The app may need a moment longer to
+  write your words.
+
+| The key says | What to do |
+| --- | --- |
+| Allow access | Allow **DeckShep Dictation** in macOS. The settings show the steps. |
+| Set shortcut | Set a dictation shortcut in the app: one letter, digit or function key with Command or Control. |
+| Chat not ready | Bring the chat to the front. |
+| App not open | Open the app. |
+| Mic in use | The app already uses the microphone, such as for a voice chat. End that first. |
+| Did not start | The app did not listen. Check its microphone permission and the shortcut, then try again. |
+| Stop in app | The app still listens. Press the key once more, or stop it in the app if the key is grey. |
+| Unavailable | DeckShep could not start its helper or read the app's shortcuts. |
+
+DeckShep 1.5.0-beta.5 or earlier cannot read saved settings that name Rex, Herdr App,
+a theme or the microphone key. A new user's settings name them from the first start, and
+an upgrade does so once you change one or click **Use recommended settings**. Beta 4
+cannot read a **Queue message** either, and beta 3 no Mac setting. After a downgrade they
+use their defaults with consent off, for every profile.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
 
 ## Key map (Stream Deck MK.2, 5×3)

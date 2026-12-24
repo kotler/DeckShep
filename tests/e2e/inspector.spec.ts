@@ -123,7 +123,7 @@ async function inspector(
   return frames;
 }
 
-async function macPanel(page: Page) {
+async function macPanel(page: Page, preferences: object = {}, state = {}) {
   const reply = { on: false };
   const status = () => ({
     kind: 'status',
@@ -136,12 +136,17 @@ async function macPanel(page: Page) {
       macGroupByApp: false,
       macTheme: 'quiet',
       macQueueMessage: '',
+      ...preferences,
     },
     running: ['claude'],
+    counts: { claude: 0, codex: 0, rex: 0, herdr: 0 },
+    codexReports: false,
+    openChoices: 0,
     showStatus: { claude: false, codex: reply.on },
     allowControls: { claude: true, codex: false },
     setupBusy: false,
     message: '',
+    ...state,
   });
   const frames = await inspector(
     page,
@@ -200,6 +205,10 @@ test('Rex footer-check result is visible after pressing its setup button', async
   await page.setViewportSize({ width: 400, height: 400 });
   const frames = await inspector(page, true, 'rex');
   await expect(page.locator('#setup')).toBeEnabled();
+  await expect(page.locator('#checklistSummary')).toHaveText(
+    'Troubleshooting (1 to check)',
+  );
+  await page.locator('#checklistSummary').click();
   await page.locator('#setup').click();
   await expect(page.locator('#message')).toHaveText(
     'This Codex footer shows no session ID.',
@@ -240,45 +249,50 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
 }) => {
   const { frames, reply } = await macPanel(page);
   await expect(page.locator('#profileName')).toHaveText('Mac');
-  await expect(page.locator('#connection')).toHaveText('Claude running');
+  await expect(page.locator('#macClaudeState')).toHaveText(
+    'Open, with one key. Its chats are hidden. Controls are on, but they need status.',
+  );
   for (const id of [
     'terminalSetup',
     'rexSetup',
     'providerSetup',
     'checklistSetup',
     'keySetup',
+    'refresh',
+    'animationEnabled',
+    'macRecommended',
+    'macCodexTrust',
+    'macCodexStatusApply',
+    'macShowClaudeChats',
   ])
     await expect(page.locator('#' + id)).toBeHidden();
-  await expect(page.locator('#macClaudeStatusState')).toHaveText(
-    'Show status: off',
-  );
   const apply = page.locator('#macCodexStatusApply');
-  await expect(apply).toHaveAttribute('disabled', '');
-  await expect(apply).toHaveText('Turn status on');
-  await page.locator('#macCodexStatusPreview').click();
+  const preview = page.locator('#macCodexStatusPreview');
+  await expect(preview).toHaveText('Turn on status and controls');
+  await preview.click();
   await expect(page.locator('#macCodexStatusDiff')).toContainText('codex-hook');
   await expect(page.locator('#macClaudeStatusDiff')).toBeEmpty();
-  await expect(apply).not.toHaveAttribute('disabled', '');
-  await expect(page.locator('#macClaudeStatusApply')).toHaveAttribute(
-    'disabled',
-    '',
-  );
-  if (process.env.MAC_PANEL_SHOT)
-    await page.screenshot({ path: process.env.MAC_PANEL_SHOT, fullPage: true });
+  await expect(apply).toBeVisible();
+  await expect(page.locator('#macClaudeStatusApply')).toBeHidden();
   reply.on = true;
   await apply.click();
-  await expect(page.locator('#macCodexStatusState')).toHaveText(
-    'Show status: on',
+  await expect(page.locator('#macCodexState')).toHaveText(
+    'Not open. Status is on, controls are off.',
   );
-  await expect(apply).toHaveText('Turn status off');
+  await expect(preview).toHaveText('Turn off status and controls');
+  await expect(page.locator('#macCodexTrust')).toBeVisible();
+  await expect(apply).toBeHidden();
+  await page.getByText('Advanced', { exact: true }).click();
   await expect(page.locator('#macClaudeControlsState')).toHaveText(
-    'Allow controls: on, but it needs Show status',
+    'Claude controls: on',
   );
   const controls = page.locator('#macCodexControlsApply');
-  await expect(controls).toHaveAttribute('disabled', '');
+  await expect(controls).toBeHidden();
+  await expect(page.locator('#macCodexControlsPreview')).toHaveText(
+    'Turn on controls',
+  );
   await page.locator('#macCodexControlsPreview').click();
   await expect(page.locator('#macCodexControlsDiff')).toContainText('After');
-  await expect(controls).toHaveText('Turn controls on');
   await controls.click();
   await page.locator('#macQueueMessage').fill('Run the tests.');
   await page.locator('#macQueueMessage').blur();
@@ -309,4 +323,70 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
     { kind: 'desktopControlsPreview', provider: 'codex' },
     { kind: 'desktopControlsApply', provider: 'codex' },
   ]);
+});
+
+test('the Mac panel offers what is left to do, and one switch for Rex controls', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 420, height: 900 });
+  const shown = {
+    macShowClaudeChats: true,
+    macShowCodexChats: true,
+    macShowRexAgents: true,
+    macShowHerdrAgents: true,
+    macHerdrFocusRequestEnabled: true,
+    macDictation: true,
+    macRexVisiblePane: true,
+    animationEnabled: true,
+    macQueueMessage: 'Continue the current agreed task.',
+  };
+  const { frames } = await macPanel(page, shown, {
+    openChoices: 1,
+    running: ['claude', 'codex'],
+    counts: { claude: 4, codex: 1, rex: 2, herdr: 3 },
+    allowControls: { claude: false, codex: false },
+    dictation: {
+      claude: { shortcut: 'set', allowed: true },
+      codex: { shortcut: 'set', allowed: false },
+    },
+  });
+  await expect(page.locator('#macClaudeState')).toHaveText(
+    '4 chats. Status and controls are off.',
+  );
+  await expect(page.locator('#macRexState')).toHaveText(
+    '2 agents. Controls are partly on, from an earlier version.',
+  );
+  await expect(page.locator('#macHerdrState')).toHaveText('3 agents.');
+  await expect(page.locator('#macDictationState')).toHaveText(
+    '✓ Claude is ready\n○ Allow DeckShep Dictation to control ChatGPT',
+  );
+  await expect(page.locator('#dictationSettings')).toBeVisible();
+  if (process.env.MAC_PANEL_SHOT)
+    await page.screenshot({ path: process.env.MAC_PANEL_SHOT, fullPage: true });
+  const sent = () =>
+    frames
+      .map(({ payload }) => payload)
+      .filter((p) => p?.kind === 'preferences' || p?.kind === 'macRecommended');
+  // The real switches report values that the panel fills in, too.
+  expect(sent()).toEqual([]);
+  await page.locator('#macRexAll').click();
+  await page.locator('#macUseRecommended').click();
+  await expect.poll(sent).toEqual([
+    {
+      kind: 'preferences',
+      preferences: {
+        macRexVisiblePane: true,
+        macRexControls: true,
+        macRexClaudeControls: true,
+      },
+    },
+    { kind: 'macRecommended' },
+  ]);
+  await page.getByText('Advanced', { exact: true }).click();
+  await expect(page.locator('#macShowRexAgents')).toBeVisible();
+  if (process.env.MAC_PANEL_SHOT)
+    await page.screenshot({
+      path: process.env.MAC_PANEL_SHOT + '-advanced.png',
+      fullPage: true,
+    });
 });
