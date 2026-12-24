@@ -48,6 +48,26 @@ func arguments(_ pid: Int32) throws -> [String] {
     return found
 }
 
+/// Whether Node was started with this script. An option that loads other code could
+/// make another plugin look like this one.
+func runsScript(_ arguments: [String], _ script: String) -> Bool {
+    let loading = ["--require", "--import", "--loader", "--experimental-loader", "--eval", "--print", "--env-file", "--inspect"]
+    for argument in arguments.dropFirst() {
+        guard argument.hasPrefix("-") else { return realPath(argument) == script }
+        guard argument.hasPrefix("--"), !loading.contains(where: { argument.hasPrefix($0) }) else { return false }
+    }
+    return false
+}
+
+func signed(_ attributes: [CFString: Any], as text: String) -> Bool {
+    var requirement: SecRequirement?
+    var code: SecCode?
+    return SecRequirementCreateWithString(text as CFString, [], &requirement) == errSecSuccess
+        && SecCodeCopyGuestWithAttributes(nil, attributes as CFDictionary, [], &code) == errSecSuccess
+        && requirement != nil && code != nil
+        && SecCodeCheckValidity(code!, [], requirement) == errSecSuccess
+}
+
 /// The real path of this program.
 func ownProgram() throws -> URL {
     var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
@@ -68,19 +88,14 @@ func checkPlugin(_ descriptor: Int32, folder: URL) throws {
     let before = try processFact(pid)
 
     let plugin = folder.appendingPathComponent("plugin.js").path
-    guard try arguments(pid).contains(where: { $0.hasSuffix("/plugin.js") && realPath($0) == plugin }) else {
+    let audit = withUnsafeBytes(of: &token) { Data($0) }
+    guard try runsPlugin(arguments(pid), plugin),
+          nodeRequirement.map({ signed([kSecGuestAttributeAudit: audit], as: $0) }) ?? true else {
         throw ControlHookError.unavailable
     }
 
-    var requirement: SecRequirement?
-    var deck: SecCode?
     let parent = Int32(bitPattern: before.pbi_ppid)
-    guard parent > 1,
-          SecRequirementCreateWithString(deckRequirement as CFString, [], &requirement) == errSecSuccess,
-          let requirement,
-          SecCodeCopyGuestWithAttributes(nil, [kSecGuestAttributePid: parent] as CFDictionary, [], &deck) == errSecSuccess,
-          let deck,
-          SecCodeCheckValidity(deck, [], requirement) == errSecSuccess else {
+    guard parent > 1, signed([kSecGuestAttributePid: parent], as: deckRequirement) else {
         throw ControlHookError.unavailable
     }
     // The token names one process, even if its ID has been used again since.

@@ -154,7 +154,10 @@ export async function build({ universal = false } = {}) {
         '--force',
         '--sign',
         identity,
-        ...(identity === '-' ? [] : ['--options', 'runtime', '--timestamp']),
+        // Without the hardened runtime another program could load its code into
+        // the helper and use the permission that the user gave it.
+        ...(app || identity !== '-' ? ['--options', 'runtime'] : []),
+        ...(identity === '-' ? [] : ['--timestamp']),
         app ? path.join(destination, 'bin', dictationApp) : helper,
       ]);
     }

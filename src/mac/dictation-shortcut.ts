@@ -18,19 +18,19 @@ const defaults: Record<WindowProvider, Shortcut> = {
   claude: { key: 'D', modifiers: 'command' },
   codex: { key: 'D', modifiers: 'command+shift' },
 };
-const modifierNames: Record<string, string> = {
-  command: 'command',
-  cmd: 'command',
-  commandorcontrol: 'command',
-  cmdorctrl: 'command',
-  meta: 'command',
-  super: 'command',
-  control: 'control',
-  ctrl: 'control',
-  alt: 'option',
-  option: 'option',
-  shift: 'shift',
-};
+const modifierNames = new Map([
+  ['command', 'command'],
+  ['cmd', 'command'],
+  ['commandorcontrol', 'command'],
+  ['cmdorctrl', 'command'],
+  ['meta', 'command'],
+  ['super', 'command'],
+  ['control', 'control'],
+  ['ctrl', 'control'],
+  ['alt', 'option'],
+  ['option', 'option'],
+  ['shift', 'shift'],
+]);
 const order = ['command', 'control', 'option', 'shift'];
 
 /** A letter, digit or function key with Command or Control. Nothing else is
@@ -38,7 +38,7 @@ const order = ['command', 'control', 'option', 'shift'];
 export function readShortcut(text: string): Shortcut | undefined {
   const parts = text.toLowerCase().split('+');
   const key = parts.pop()!.toUpperCase();
-  const modifiers = parts.map((part) => modifierNames[part]);
+  const modifiers = parts.map((part) => modifierNames.get(part));
   return /^(?:[A-Z0-9]|F(?:[1-9]|1\d|20))$/.test(key) &&
     modifiers.every(Boolean) &&
     modifiers.some((name) => name === 'command' || name === 'control')
@@ -48,8 +48,9 @@ export function readShortcut(text: string): Shortcut | undefined {
       }
     : undefined;
 }
+/** A shortcut of several steps takes the keys of its first step too. */
 const same = (a: Shortcut, text: string) => {
-  const b = readShortcut(text);
+  const b = readShortcut(text.split(' ')[0]);
   return a.key === b?.key && a.modifiers === b.modifiers;
 };
 function strings(value: unknown): string[] {
@@ -62,7 +63,11 @@ function claude(raw: Buffer): DictationShortcut {
   const { preferences } = parse('claudeShortcuts', raw);
   const chosen = preferences?.dictationShortcut ?? 'default';
   if (chosen === 'off') return 'none';
-  if (chosen !== 'default') return readShortcut(chosen.accelerator) ?? 'none';
+  if (chosen !== 'default') {
+    const own = readShortcut(chosen.accelerator);
+    // Claude leaves these to editing, so Command+X would cut the user's text.
+    return own && !['A', 'X', 'Y', 'Z'].includes(own.key) ? own : 'none';
+  }
   // Another command on the same keys takes them away from dictation.
   const taken = strings(preferences?.epitaxyPrefs?.customShortcuts);
   return taken.some((text) => same(defaults.claude, text))

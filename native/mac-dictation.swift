@@ -8,7 +8,9 @@
 // It is an app of its own, opened through macOS, so that the user can allow it without
 // allowing Stream Deck and every other plugin. The plugin opens it with the path of a
 // private socket. Commands arrive there, one per line:
-//   start <claude|codex> <pid> <key> <modifier+modifier> | stop <claude|codex>
+//   start <claude|codex> <pid> <key> <modifier+modifier> <milliseconds since 1970>
+//   stop <claude|codex>, for every reason to stop
+//   retry <claude|codex>, for a press after a stop has failed
 // Every change goes back as a line of JSON with the app and its phase.
 import AppKit
 import ApplicationServices
@@ -20,7 +22,11 @@ let bundles = ["claude": "com.anthropic.claudefordesktop", "codex": "com.openai.
 let startSeconds = 5.0
 let problemSeconds = 3.0
 
-func uptime() -> Double { ProcessInfo.processInfo.systemUptime }
+/// A start that waited longer than this, such as while the Mac slept, is not sent.
+let startAge = 2.0
+
+/// Keeps counting while the Mac sleeps, so that the time limit does too.
+func uptime() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
 // MARK: The plugin
 
@@ -151,14 +157,19 @@ func programPath(_ pid: pid_t) -> String {
     return proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 ? String(cString: buffer) : ""
 }
 /// The apps that record sound now. Each does so in a helper process inside its bundle.
-func recordingApps() -> Set<String> {
+/// Nothing when macOS does not say, which is not the same as a microphone that is off.
+func recordingApps() -> Set<String>? {
     let system = AudioObjectID(kAudioObjectSystemObject)
     var address = audioAddress(kAudioHardwarePropertyProcessObjectList)
     var size: UInt32 = 0
-    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
+    guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+    if size == 0 { return [] }
     var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
-    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return [] }
-    let folders = bundles.keys.compactMap { app in running(app)?.bundleURL.map { (app, $0.path + "/") } }
+    guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return nil }
+    // A second copy of an app must not hide the one that listens.
+    let folders = bundles.keys.compactMap { app in
+        (sessions[app]?.folder ?? running(app)?.bundleURL?.path).map { (app, $0 + "/") }
+    }
     var found: Set<String> = []
     for object in objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size) {
         var on: UInt32 = 0
@@ -175,6 +186,7 @@ func recordingApps() -> Set<String> {
 
 struct Session {
     let pid: pid_t
+    let folder: String
     let shortcut: Shortcut
     var keeper: DictationKeeper
 }
@@ -182,30 +194,34 @@ var plugin: Int32 = -1
 var sessions: [String: Session] = [:]
 var problems: [String: (name: String, until: Double)] = [:]
 var shown: [String: String] = [:]
-var recording: Set<String> = []
+var recording: Set<String>?
 var closeBy: Double?
 
-func start(_ app: String, _ pid: pid_t, _ wanted: Shortcut?) {
+func start(_ app: String, _ pid: pid_t, _ wanted: Shortcut?, asked: Double) {
     func refuse(_ name: String) { problems[app] = (name, uptime() + problemSeconds) }
-    guard closeBy == nil else { return }
+    guard closeBy == nil, abs(Date().timeIntervalSince1970 - asked) < startAge else { return }
     if let old = sessions[app] {
-        // The shortcut only toggles, so a second one could end what just began.
+        // The shortcut only toggles, so a second one could end what just began. Once
+        // the key has said that nothing started, the user may try again. The new
+        // session then watches the microphone, whichever of the two turns it on.
         guard old.keeper.onSince == nil, uptime() - old.keeper.began > startSeconds else { return }
     }
     problems[app] = nil
     recording = recordingApps()
-    guard let process = running(app), process.processIdentifier == pid else { return refuse("notOpen") }
+    guard let process = running(app), process.processIdentifier == pid, let folder = process.bundleURL?.path else { return refuse("notOpen") }
     guard inFront(pid) else { return refuse("notInFront") }
     guard let wanted else { return refuse("noShortcut") }
     // The state of the app says why, for as long as it lasts.
-    guard allowed(app), !recording.contains(app) else { return }
-    sessions[app] = Session(pid: pid, shortcut: wanted, keeper: DictationKeeper(began: uptime()))
+    guard allowed(app), let recording, !recording.contains(app) else { return }
+    sessions[app] = Session(pid: pid, folder: folder, shortcut: wanted, keeper: DictationKeeper(began: uptime()))
     press(wanted, pid)
 }
 func look(after app: String) {
     guard var session = sessions[app] else { return }
-    let on = recording.contains(app)
-    if on, !session.keeper.stopping, !inFront(session.pid) { session.keeper.wantStop() }
+    if !inFront(session.pid) { session.keeper.wantStop() }
+    sessions[app] = session
+    // Without knowing, a stop could just as well start it. The next look may tell.
+    guard let on = recording?.contains(app) else { return }
     let act = session.keeper.step(now: uptime(), on: on)
     sessions[app] = act == .ended ? nil : session
     if act == .stop { press(session.shortcut, session.pid) }
@@ -219,6 +235,7 @@ func phase(_ app: String) -> String {
     if let problem = problems[app], uptime() < problem.until { return problem.name }
     if running(app) == nil { return "notOpen" }
     if !allowed(app) { return "noAccess" }
+    guard let recording else { return "unknown" }
     return recording.contains(app) ? "micInUse" : "ready"
 }
 func report() {
@@ -239,14 +256,16 @@ func tick() {
         for app in bundles.keys { look(after: app) }
         report()
     }
-    if let closeBy, sessions.isEmpty || uptime() > closeBy { exit(0) }
+    // Nothing more can be done about a stop that has failed.
+    if let closeBy, sessions.values.allSatisfy(\.keeper.isStuck) || uptime() > closeBy { exit(0) }
 }
 func handle(_ line: String) {
     let words = line.split(separator: " ").map(String.init)
     guard words.count > 1, bundles[words[1]] != nil else { return }
     if words[0] == "stop" { sessions[words[1]]?.keeper.wantStop() }
-    if words[0] == "start", words.count == 5, let pid = pid_t(words[2]) {
-        start(words[1], pid, shortcut(words[3], words[4]))
+    if words[0] == "retry" { sessions[words[1]]?.keeper.retryStop() }
+    if words[0] == "start", words.count == 6, let pid = pid_t(words[2]), let asked = Double(words[5]) {
+        start(words[1], pid, shortcut(words[3], words[4]), asked: asked / 1000)
         // The plugin expects an answer, even when nothing changed.
         shown[words[1]] = nil
     }
@@ -255,7 +274,8 @@ func handle(_ line: String) {
 /// Ends what is still running before the program goes away.
 func close() {
     guard closeBy == nil else { return }
-    closeBy = uptime() + 8
+    // An app that has not begun to listen may still do so.
+    closeBy = uptime() + DictationKeeper.startWait + 5
     for app in sessions.keys { sessions[app]?.keeper.wantStop() }
 }
 

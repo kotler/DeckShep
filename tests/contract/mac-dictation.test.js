@@ -1,13 +1,18 @@
 // Compiles the dictation helper. Nothing here opens an app or presses a key.
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
-const { execFile, spawnSync } = require('node:child_process');
+const { execFile, spawn, spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const { root } = require('../helpers/control-hook.cjs');
+const {
+  nativeHelperCheck,
+  openDictation,
+} = require('../../src/mac/dictation-helper');
 
 const only = { skip: process.platform !== 'darwin' };
 let shared;
@@ -33,6 +38,15 @@ before(async () => {
     compile('keeper', [
       'native/mac-dictation-keeper.swift',
       'tests/fixtures/mac-dictation-replay.swift',
+    ]),
+    compile('arguments', [
+      'native/mac-plugin-check.swift',
+      'tests/fixtures/mac-plugin-arguments.swift',
+    ]),
+    compile('peer', [
+      'native/herdr-app-peer.swift',
+      'native/herdr-app-session.swift',
+      'native/herdr-app-peer-main.swift',
     ]),
     compile('helper', [
       'native/mac-dictation.swift',
@@ -95,9 +109,10 @@ test('a failed stop is left to the user, who can ask once more', only, () => {
       '4 on',
       '9 on',
       '10 on stop',
-      '13 on',
+      '10.1 on retry',
+      '13.2 on',
     ),
-    ['none', 'stop', 'none', 'stuck', 'none', 'stop', 'stuck'],
+    ['none', 'stop', 'none', 'stuck', 'none', 'none', 'stop', 'stuck'],
   );
 });
 test('a short dropout does not end it or lift the limit', only, () => {
@@ -111,6 +126,16 @@ test('a short dropout does not end it or lift the limit', only, () => {
     'ended',
   ]);
 });
+test(
+  'a stop during a dropout is sent once the microphone is back',
+  only,
+  () => {
+    assert.deepEqual(
+      replay('0 on', '5 off', '5.1 off stop', '5.6 off', '6 on'),
+      ['none', 'none', 'none', 'none', 'stop'],
+    );
+  },
+);
 test('a start that never listens is given up after a minute', only, () => {
   assert.deepEqual(replay('1 off', '60 off', '60.1 off'), [
     'none',
@@ -133,4 +158,85 @@ test('the helper obeys nothing but its own plugin', only, async (t) => {
   assert.equal(await run(file), 2, 'this test is not the plugin');
   assert.equal(await run(), 2);
   assert.equal(await run(path.join(directory, 'none.sock')), 2);
+});
+
+test(
+  'the plugin reads only the program that its build names',
+  only,
+  async (t) => {
+    // macOS's own netcat stands in for the helper.
+    const program = '/usr/bin/nc';
+    const bin = path.join(shared, 'bin');
+    fs.mkdirSync(bin);
+    fs.copyFileSync(
+      path.join(shared, 'peer'),
+      path.join(bin, 'herdr-app-peer'),
+    );
+    const hashOf = (file) =>
+      createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+    const right = {
+      bin,
+      program,
+      peerHash: hashOf(path.join(bin, 'herdr-app-peer')),
+      hash: hashOf(program),
+    };
+    const children = [];
+    t.after(() => children.forEach((child) => child.kill()));
+    let n = 0;
+    const attempt = async (facts) => {
+      const phases = [];
+      const link = await openDictation(
+        { phase: (...phase) => phases.push(phase), closed: () => {} },
+        {
+          file: path.join(shared, `link${n++}`, 'mic.sock'),
+          check: nativeHelperCheck(facts),
+          waitMs: 3000,
+          start: async (file) => {
+            const child = spawn(program, ['-U', file], {
+              stdio: ['pipe', 'ignore', 'ignore'],
+            });
+            children.push(child);
+            child.stdin.on('error', () => {});
+            child.stdin.write('{"app":"claude","phase":"ready"}\n');
+          },
+        },
+      );
+      for (let i = 0; i < 100 && !phases.length; i++)
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      link.close();
+      return phases;
+    };
+    assert.deepEqual(await attempt(right), [['claude', 'ready']]);
+    const refused = [
+      { ...right, program: '/bin/cat', hash: hashOf('/bin/cat') },
+      { ...right, hash: '0'.repeat(64) },
+      { ...right, peerHash: '0'.repeat(64) },
+    ];
+    await Promise.all(
+      refused.map((facts) => assert.rejects(attempt(facts), /did not connect/)),
+    );
+  },
+);
+
+test('only Node started with the plugin itself may give commands', only, () => {
+  const script = path.join(shared, 'plugin.js');
+  fs.writeFileSync(script, '');
+  const runs = (...args) =>
+    spawnSync(path.join(shared, 'arguments'), [script, ...args], {
+      encoding: 'utf8',
+    }).stdout.trim() === 'true';
+  assert.ok(runs(script, '-port', '1'));
+  // What Stream Deck 8 adds.
+  assert.ok(runs('--no-global-search-paths', '--enable-source-maps', script));
+  for (const args of [
+    [],
+    ['/tmp/other.js', script],
+    ['-r', '/tmp/other.js', script],
+    ['--require=/tmp/other.js', script],
+    ['--import=/tmp/other.js', script],
+    ['--experimental-loader=/tmp/other.js', script],
+    ['--inspect=127.0.0.1:1', script],
+    ['-e', '1', script],
+  ])
+    assert.ok(!runs(...args), args.join(' '));
 });

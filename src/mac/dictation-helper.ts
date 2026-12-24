@@ -35,12 +35,11 @@ const dictationSocketFile = (home = os.homedir()) =>
 /** Proves that DeckShep's own helper connected, or rejects. */
 export function nativeHelperCheck({
   bin = path.join(pluginDirectory, 'bin'),
-  app = dictationApp,
+  program = path.join(dictationApp, 'Contents/MacOS/deckshep-dictation'),
   peerHash = packagedPeerHelperSha256,
   hash = packagedDictationSha256,
 } = {}): (socket: Socket) => Promise<void> {
   const probe = path.join(bin, 'herdr-app-peer');
-  const program = path.join(app, 'Contents/MacOS/deckshep-dictation');
   return async (socket) => {
     const unchanged = [
       pinPeerHelper(probe, peerHash),
@@ -132,4 +131,6 @@ function read(socket: Socket, events: DictationEvents): void {
       socket.destroy();
     }
   });
+  // The check hands the socket to a child process, and Node then stops reading.
+  socket.resume();
 }

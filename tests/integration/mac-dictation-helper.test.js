@@ -1,4 +1,6 @@
 const { test } = require('node:test');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const net = require('node:net');
@@ -83,3 +85,46 @@ test('a program that is not the helper gets no commands', posix, async (t) => {
     /did not connect/,
   );
 });
+
+test(
+  'phases still arrive after the check lent the socket to a child',
+  posix,
+  async (t) => {
+    const f = setup(t);
+    const link = await openDictation(f.events, {
+      file: f.file,
+      start: f.start,
+      // As the real check does. Node then stops reading the socket.
+      check: async (socket) => {
+        const child = spawn(process.execPath, ['-e', ''], {
+          stdio: ['ignore', 'ignore', 'ignore', socket],
+        });
+        await once(child, 'close');
+      },
+    });
+    f.helper.write('{"app":"claude","phase":"ready"}\n');
+    await until(() => f.phases.length === 1);
+    link.close();
+  },
+);
+
+test(
+  'a second program is turned away, and an endless line ends the link',
+  posix,
+  async (t) => {
+    const f = setup(t);
+    await openDictation(f.events, {
+      file: f.file,
+      start: f.start,
+      check: async () => {},
+    });
+    const second = net.connect(f.file);
+    second.on('error', () => {});
+    second.write('{"app":"claude","phase":"ready"}\n');
+    await until(() => second.destroyed);
+    assert.deepEqual(f.phases, []);
+    assert.equal(f.closed, 0);
+    f.helper.write('x'.repeat(2000));
+    await until(() => f.closed === 1);
+  },
+);

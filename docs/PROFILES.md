@@ -243,7 +243,7 @@ The key in column 3 uses the dictation of the Claude and ChatGPT apps. It does n
 | App not open | Open the app. |
 | Mic in use | The app already uses the microphone, such as for a voice chat. End that first. |
 | Did not start | The app did not listen. Check its microphone permission and the shortcut, then try again. |
-| Stop in app | The app still listens. Press the key once more, or stop it in the app. |
+| Stop in app | The app still listens. Press the key once more, or stop it in the app if the key is grey. |
 | Unavailable | DeckShep could not start its helper or read the app's shortcuts. |
 
 Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the

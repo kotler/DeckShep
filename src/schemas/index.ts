@@ -132,6 +132,7 @@ const dictationPhase = z
       'noAccess',
       'noShortcut',
       'micInUse',
+      'unknown',
     ]),
   })
   .strict();

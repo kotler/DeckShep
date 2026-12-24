@@ -107,7 +107,7 @@ DeckShep cannot read, and a crash could have left the key down.
   or a two minute limit stops listening in both gestures. The program that sends the keys
   keeps these rules itself, so they still hold when the plugin is gone.
 - **It needs the app in front, with the chat that has the dot.** ChatGPT does not always
-  say which chat it shows, so there only the app is checked. The key does not open the
+  say which chat it shows, so there only the app is checked then. The key does not open the
   chat itself. Press the chat first.
 - **Stopping is never refused**, so the key stays in column 3 while an app listens, even
   over **Option 3**. Starting needs every check to pass, but the press or
@@ -283,6 +283,14 @@ the details. Leaving both apps blank was the alternative.
   the plugin beside it, started by Stream Deck, as the hook does. The plugin checks the
   helper by its process and pinned hash. A start goes through `deliver()` with its own
   permit. A stop needs none, because the helper only stops what it started.
+- The helper and the hook accept only Node, signed by its publisher, that Stream Deck
+  started with this plugin's script. Another Stream Deck plugin could still start that
+  Node with our script and load its own code through the environment. It would get the
+  dictation shortcuts and no text. Such a plugin already runs as the user.
+- The helper app is signed with the hardened runtime in every build, so that no other
+  program can load code into it and use its permission.
+- A stop is sent once. Only the user's own press sends another, because the shortcut is a
+  toggle. When macOS does not say whether the microphone is on, nothing is sent.
 
 ### What the keys had to meet
 

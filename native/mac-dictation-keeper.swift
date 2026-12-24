@@ -31,8 +31,10 @@ struct DictationKeeper {
 
     init(began: Double) { self.began = began }
 
-    /// Asking again after a stop has failed sends one more.
-    mutating func wantStop() {
+    /// However often this is asked, the stop is sent once.
+    mutating func wantStop() { stopping = true }
+    /// The user pressed again after a stop had failed, which allows one more.
+    mutating func retryStop() {
         stopping = true
         if isStuck { isStuck = false; stoppedAt = nil }
     }
@@ -44,7 +46,8 @@ struct DictationKeeper {
         } else if onSince != nil {
             let since = offSince ?? now
             offSince = since
-            if now - since >= (stopping ? Self.settle : Self.dropout) { return .ended }
+            // Until a stop has been sent, a pause may only be a dropout.
+            if now - since >= (stoppedAt == nil ? Self.dropout : Self.settle) { return .ended }
         } else if now - began > Self.startWait {
             return .ended
         }

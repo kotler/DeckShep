@@ -12,19 +12,23 @@ import type { RunningApp } from './system';
 
 /** A helper that keeps failing is not opened again and again. */
 const REOPEN_MS = 10_000;
-/** Phases in which a press stops instead of starting. */
-const active = new Set<DictationPhase | undefined>([
+/** Phases in which the key stops. */
+const active = new Set<DictationPhase>([
   'starting',
   'listening',
   'stopping',
   'stuck',
 ]);
+/** After a start that seemed to fail, the app may still begin to listen, such as
+ * once macOS has asked about the microphone. */
+const mayListen = new Set<DictationPhase>([...active, 'notStarted']);
 const blocked: Partial<Record<DictationPhase, string>> = {
   noAccess: 'Allow access',
   noShortcut: 'Set shortcut',
   notOpen: 'App not open',
   notInFront: 'Chat not ready',
   micInUse: 'Mic in use',
+  unknown: 'Unavailable',
 };
 const faces: Partial<Record<DictationPhase, Omit<DictationFace, 'key'>>> = {
   starting: { does: 'stop', icon: 'mic', lines: ['Starting'], tone: 'plain' },
@@ -63,6 +67,8 @@ export class MacDictation implements DictationPort {
   #link?: DictationLink;
   #opening?: object;
   #triedAt = -Infinity;
+  /** Apps that listened when the helper was lost. Nobody ends that for them. */
+  readonly #lost = new Set<WindowProvider>();
   /** The chat on screen when listening began. */
   #chat?: string | null;
   #changed = () => {};
@@ -95,12 +101,15 @@ export class MacDictation implements DictationPort {
           if (gone || (this.#opening !== opening && this.#link !== link))
             return;
           this.#phases.set(app, phase);
+          if (phase !== 'micInUse') this.#lost.delete(app);
           this.#changed();
         },
         closed: () => {
           gone = true;
           if (this.#link !== link) return;
           this.#link = undefined;
+          for (const [app, phase] of this.#phases)
+            if (mayListen.has(phase)) this.#lost.add(app);
           this.#phases.clear();
           this.#changed();
         },
@@ -138,6 +147,8 @@ export class MacDictation implements DictationPort {
     if (!this.ports.enabled()) return grey('Allow access', true);
     const shown = phase && faces[phase];
     if (shown) return { ...shown, key };
+    if (phase === 'micInUse' && this.#lost.has(provider))
+      return grey('Stop in app');
     const problem = phase ? blocked[phase] : 'Unavailable';
     if (problem)
       return grey(problem, phase === 'noAccess' || phase === 'noShortcut');
@@ -174,24 +185,31 @@ export class MacDictation implements DictationPort {
     if (talk.over) return;
     beforeWrite();
     this.#link.send(
-      `start ${provider} ${app.pid} ${shortcut.key} ${shortcut.modifiers}`,
+      `start ${provider} ${app.pid} ${shortcut.key} ${shortcut.modifiers} ${this.now()}`,
     );
     talk.began = true;
     this.#chat = chat;
     this.#phases.set(provider, 'starting');
     this.#changed();
   }
-  /** Never refused. The helper sends one stop, and only while the app listens. */
-  stop(): void {
+  /** Never refused. The helper sends one stop, and only while the app listens. A
+   * press after that has failed allows one more. */
+  stop(pressed = false): void {
     for (const [provider, phase] of this.#phases)
-      if (active.has(phase)) this.#link?.send('stop ' + provider);
+      if (mayListen.has(phase))
+        this.#link?.send((pressed ? 'retry ' : 'stop ') + provider);
   }
   /** Another chat on screen would get the rest of the words. */
   shown(id: string | null): void {
-    if (!this.active || !id || id === this.#chat) return;
+    if (!id || id === this.#chat) return;
+    if (![...this.#phases.values()].some((phase) => mayListen.has(phase)))
+      return;
     // A new chat gets its ID later. Until then only the app is known.
     if (id.split('/')[0] === this.#chat) this.#chat = id;
-    else if (id !== this.#chat?.split('/')[0]) this.stop();
+    else if (id !== this.#chat?.split('/')[0]) {
+      this.#chat = id;
+      this.stop();
+    }
   }
   setup(provider: WindowProvider): DictationSetup {
     const shortcut = this.ports.shortcut(provider);

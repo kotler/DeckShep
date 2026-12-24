@@ -2079,6 +2079,7 @@ async function microphone(options) {
   return f;
 }
 const MIC = 12;
+const START = 'start claude 1 D command 1800000000000';
 
 test('the microphone key is off until it is turned on in the panel', async () => {
   const f = await deck({ microphone: true });
@@ -2106,21 +2107,18 @@ test('the microphone key is off until it is turned on in the panel', async () =>
 test('a tap listens until the next tap, and a hold until it is let go', async () => {
   const f = await microphone();
   await f.press(MIC);
-  assert.deepEqual(f.commands, ['start claude 1 D command']);
+  assert.deepEqual(f.commands, [START]);
   assert.equal(f.row()[2], 'Starting');
   f.helper.phase('claude', 'listening');
   assert.equal(f.row()[2], 'Listening');
   await f.press(MIC, 1);
-  assert.deepEqual(f.commands.splice(0), [
-    'start claude 1 D command',
-    'stop claude',
-  ]);
+  assert.deepEqual(f.commands.splice(0), [START, 'retry claude']);
   f.helper.phase('claude', 'stopping');
   assert.equal(f.row()[2], 'Finishing');
   f.helper.phase('claude', 'ready');
 
   const letGo = await f.hold(MIC);
-  assert.deepEqual(f.commands, ['start claude 1 D command']);
+  assert.deepEqual(f.commands, [START]);
   f.helper.phase('claude', 'listening');
   await letGo(450);
   assert.equal(f.commands.at(-1), 'stop claude');
@@ -2175,7 +2173,7 @@ test('a key that listens can always be stopped, even during a request', async ()
   assert.equal(f.row()[2], 'Listening');
   // At once: neither the arming delay nor another press holds it up.
   await f.press(MIC, 0);
-  assert.equal(f.commands.at(-1), 'stop claude');
+  assert.equal(f.commands.at(-1), 'retry claude');
 });
 
 test('opening another chat, losing the key or leaving the profile stops it', async () => {
@@ -2203,4 +2201,50 @@ test('opening another chat, losing the key or leaving the profile stops it', asy
     await act(f);
     assert.ok(closed || f.commands.includes('stop claude'), String(act));
   }
+});
+
+test('the key needs the chat with the dot, unless ChatGPT does not name one', async () => {
+  const f = await microphone();
+  f.shown.claude = null;
+  await f.settle();
+  assert.equal(f.row()[2], 'Chat not ready');
+  f.front = 'codex';
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+  f.shown.codex = null;
+  await f.settle();
+  assert.equal(f.row()[2], 'Chat not ready', 'a chat without a key is open');
+  f.shown.codex = undefined;
+  await f.settle();
+  assert.equal(f.row()[2], 'Dictate');
+});
+
+test('a second press or a lost key cancels a start that still waits', async () => {
+  for (const cancel of [
+    (c) => {
+      void c.keyUp('mac:2,2');
+      c.keyDown('mac:2,2');
+    },
+    (c) => c.detach('mac:2,2'),
+  ]) {
+    const f = await microphone();
+    f.h.tick(400);
+    const c = f.h.controller('mac');
+    c.keyDown('mac:2,2');
+    cancel(c);
+    await f.settle();
+    await c.keyUp('mac:2,2');
+    assert.deepEqual(f.commands, [], String(cancel));
+  }
+});
+
+test('the last check comes just before the start', async () => {
+  const f = await microphone();
+  const { start } = MacDictation.prototype;
+  f.source.dictation.start = function (provider, chat, talk, beforeWrite) {
+    f.h.tick(2001); // The press goes stale on the way.
+    return start.call(this, provider, chat, talk, beforeWrite);
+  };
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
 });

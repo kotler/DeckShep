@@ -40,6 +40,7 @@ test('only a letter, digit or function key with Command or Control is pressed', 
     'Command+D D',
     'Hyper+D',
     'constructor+D',
+    'Command+constructor+D',
     'Command+\nstop',
   ])
     assert.equal(readShortcut(text), undefined, text);
@@ -73,6 +74,7 @@ test('each app’s own shortcut is found, and doubt never becomes the default', 
       { key: '9', modifiers: 'control' },
     ],
     [{ preferences: { dictationShortcut: { accelerator: '' } } }, 'none'],
+    [{ preferences: { dictationShortcut: { accelerator: 'Cmd+X' } } }, 'none'],
     [
       {
         preferences: {
@@ -97,6 +99,7 @@ test('each app’s own shortcut is found, and doubt never becomes the default', 
       { key: 'M', modifiers: 'control+shift' },
     ],
     [[{ command: 'other', key: 'CmdOrCtrl+Shift+D' }], 'none'],
+    [[{ command: 'other', key: 'Command+Shift+D E' }], 'none'],
     [[{ command: 'globalDictationHold', key: 'Command+Shift+D' }], shiftD],
     [{ not: 'a list' }, 'unknown'],
   ]) {
@@ -209,16 +212,18 @@ test('a start names the app’s process and shortcut, and a cancelled press send
   );
   assert.deepEqual(f.sent, [], 'the permit comes first');
   assert.equal(f.start().began, true);
-  assert.deepEqual(f.sent, ['start claude 1 D command']);
+  assert.deepEqual(f.sent, ['start claude 1 D command 0']);
   assert.equal(f.lines(), 'Starting');
   assert.throws(() => f.start(), /unavailable/);
   f.events.phase('claude', 'stuck');
   assert.equal(f.lines(), 'Stop in app');
   f.dictation.stop();
   assert.equal(f.sent.at(-1), 'stop claude');
+  f.dictation.stop(true);
+  assert.equal(f.sent.at(-1), 'retry claude');
   f.events.phase('claude', 'ready');
   f.dictation.stop();
-  assert.equal(f.sent.length, 2, 'nothing is left to stop');
+  assert.equal(f.sent.length, 3, 'nothing is left to stop');
 });
 
 test('another chat on screen stops it, but a new chat’s own ID does not', async () => {
@@ -228,8 +233,8 @@ test('another chat on screen stops it, but a new chat’s own ID does not', asyn
   f.start();
   for (const id of ['claude/a', 'claude', null]) f.dictation.shown(id);
   assert.equal(f.sent.length, 1);
-  f.dictation.shown('claude/b');
-  assert.equal(f.sent.at(-1), 'stop claude');
+  for (let n = 0; n < 3; n++) f.dictation.shown('claude/b');
+  assert.deepEqual(f.sent.slice(1), ['stop claude'], 'once per change');
   f.events.phase('claude', 'ready');
   f.dictation.start('claude', 'claude', { at: 0 }, () => {});
   f.dictation.shown('claude/new');
@@ -255,4 +260,110 @@ test('a lost helper is opened again, but not in a loop', async () => {
   await f.look();
   f.events.phase('claude', 'ready');
   assert.equal(f.lines(), 'Dictate');
+});
+
+test('a start that seemed to fail can still be stopped, and tried again', async () => {
+  const f = key();
+  await f.look();
+  f.events.phase('claude', 'ready');
+  f.start();
+  f.events.phase('claude', 'notStarted');
+  assert.equal(f.lines(), 'Did not start');
+  assert.equal(
+    f.dictation.active,
+    undefined,
+    'the key starts, it does not stop',
+  );
+  f.dictation.stop();
+  assert.equal(f.sent.at(-1), 'stop claude');
+  f.dictation.shown('claude/b');
+  assert.equal(f.sent.length, 3);
+  f.start();
+  assert.match(f.sent.at(-1), /^start claude/);
+});
+
+test('an app that listened when the helper was lost has to be stopped by hand', async () => {
+  const f = key();
+  await f.look();
+  f.events.phase('claude', 'listening');
+  f.events.closed();
+  f.now = 10_001;
+  await f.look();
+  f.events.phase('claude', 'micInUse');
+  assert.equal(f.lines(), 'Stop in app');
+  f.events.phase('claude', 'ready');
+  f.events.phase('claude', 'micInUse');
+  assert.equal(f.lines(), 'Mic in use');
+});
+
+test('consent is checked at the start and again when the helper has opened', async () => {
+  const f = key();
+  await f.look();
+  f.events.phase('claude', 'ready');
+  f.enabled = false;
+  assert.throws(() => f.start(), /unavailable/);
+  assert.deepEqual(f.sent, []);
+  const g = key();
+  g.dictation.look(apps());
+  g.enabled = false;
+  await g.look();
+  assert.equal(g.closes, 1, 'it was turned off while the helper opened');
+  g.events.phase('claude', 'ready');
+  g.enabled = true;
+  assert.equal(g.lines(), 'Unavailable', 'an old link says nothing');
+});
+
+test('a dictation permit works once, for its own app launch and on the Mac profile', () => {
+  const { GuardPipeline } = require('../../src/guards/pipeline');
+  const target = { instance: 'mac', stableId: 'claude', conversation: 'a' };
+  const input = {
+    kind: 'providerMutation',
+    method: 'dictate',
+    verificationKey: 'launch',
+  };
+  const permit = (scope = 'mac', change = {}) => {
+    const now = {
+      visible: true,
+      scope,
+      appearance: 1,
+      visibility: 0,
+      generation: 1,
+      backendKey: scope,
+      page: 0,
+      stamp: '1',
+    };
+    const guards = new GuardPipeline(() => now);
+    const context = {
+      ...now,
+      action: 'dictate',
+      target,
+      verificationKey: 'launch',
+      armedAt: 0,
+      setupBusy: false,
+      verifyChat: false,
+      ...change,
+    };
+    return [guards, guards.issue(context, target, 1)];
+  };
+  const [guards, token] = permit();
+  guards.consume(token, target, 1, input);
+  assert.throws(() => guards.consume(token, target, 1, input), /expired/);
+  assert.throws(() => permit('omarchy'), /target changed/);
+  assert.throws(
+    () => permit('mac', { verificationKey: undefined }),
+    /target changed/,
+  );
+  for (const wrong of [
+    { ...input, method: 'approve' },
+    { ...input, verificationKey: 'later launch' },
+    { ...input, kind: 'focus' },
+  ]) {
+    const [own, once] = permit();
+    assert.throws(() => own.consume(once, target, 1, wrong), /permit changed/);
+  }
+  const [other, unused] = permit();
+  assert.throws(
+    () => other.consume(unused, { ...target, conversation: 'b' }, 1, input),
+    /target changed/,
+  );
 });

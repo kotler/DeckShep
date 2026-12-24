@@ -101,8 +101,9 @@ export interface DictationPort {
     talk: Talk,
     beforeWrite: () => void,
   ): void;
-  /** Stopping is never refused, so it needs no permit. */
-  stop(): void;
+  /** Stopping is never refused, so it needs no permit. `pressed` is the user's own
+   * press, which may try again after a stop has failed. */
+  stop(pressed?: boolean): void;
   /** Called with what is on screen after every reading. */
   shown(id: string | null): void;
   /** Setup for the panel: the app's shortcut, and what macOS allows. */
@@ -753,8 +754,11 @@ export class WindowController {
     const provider = active ?? agent!.provider;
     const { does, key, icon, lines, tone } = dictation.face(
       provider,
-      // An app that does not name its chat still has its message box in front.
-      this.#active === agent?.id || this.#active === provider,
+      this.#active === agent?.id ||
+        // ChatGPT does not always say which chat it shows (ADR 0010).
+        (provider === 'codex' &&
+          this.#active === provider &&
+          !!this.roster.snapshot?.unconfirmed?.has(provider)),
     );
     return {
       action: does
@@ -866,7 +870,7 @@ export class WindowController {
     // Neither waits for anything that is still under way.
     if (face.action === 'stopDictation') {
       key.talk = undefined;
-      return this.source.dictation?.stop();
+      return this.source.dictation?.stop(true);
     }
     if (face.action === 'dictationHelp')
       return this.notice(key, 'See key setup');
