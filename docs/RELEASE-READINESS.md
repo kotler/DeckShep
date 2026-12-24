@@ -34,7 +34,7 @@ Marketplace eligibility is reviewed separately. Provider trademark permission is
 independent checks: Claude controls/questions/approvals on hardware, mixed-agent
 navigation, hook lifecycle and custom bindings, a clean Mac install and upgrade, Intel
 execution, optional signing/notarization and cleanup fingerprints. Do not claim
-these passed from fixtures or a universal build. Version 1.5.0 prepares Rex, Herdr App and Mac navigation. Herdr App input controls
+these passed from fixtures or a universal build. Version 1.6.0 ships the Rex, Herdr App and Mac profiles. Herdr App input controls
 and Herdr TUI distribution remain deferred. The App 0.1.16 / Core 0.1.21 native
 record includes a failed background-editor assertion. Preserve that open item
 when reviewing exact-version launch evidence.
@@ -85,3 +85,12 @@ a new beta and agreed to prepare it once row three merged. The exact-version 1.5
 record in `release/readiness.json` is unchanged from beta 1. The workflow builds a
 draft; the owner reviews it before it is published. See
 [the release record](validation/2026-12-23-1.5.0-beta.5-release.md).
+
+## 1.6.0 beta 1 publication decision
+
+On December 24, 2026, after trying this code on their own deck and approving its last
+two pull requests, the owner asked to “prep beta 1.6.0 release, create release notes,
+update README, tag build, publish”. That direction records exact-version beta publication
+approval in `release/readiness.json`. It does not turn the open Herdr App, clean-Mac or
+Intel checks into passes. See
+[the release record](validation/2026-12-24-1.6.0-beta.1-release.md).
