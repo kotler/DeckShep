@@ -92,6 +92,7 @@ function svg({
   appNavigation,
   modeCaption,
   longTitle,
+  muted,
   app,
   project,
   attention,
@@ -116,12 +117,13 @@ function svg({
         hold,
         longTitle,
         modeCaption,
+        muted,
         app,
         project,
         attention,
+        busyFrame,
       },
       { codex: codexMark, 'claude-code': claudeMark },
-      busyRing,
     );
   if (style === 'signal' || appNavigation)
     return require('./signal').signalSvg({

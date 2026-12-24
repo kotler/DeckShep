@@ -185,8 +185,14 @@ async function deck({ appear = true, herdr, rex } = {}) {
         .payload.image.split(',')[1],
       'base64',
     ).toString();
-  f.text = (k) =>
-    [...f.svg(k).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+  /** The key's words, title first and status last. The app stands above the title,
+   * and is listed before the status. */
+  f.text = (k) => {
+    const words = (part) =>
+      [...part.matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+    const [app = ''] = /<g id="agent-app">.*?<\/g>/.exec(f.svg(k)) ?? [];
+    return words(f.svg(k).replace(app, '')).toSpliced(-1, 0, ...words(app));
+  };
   f.tap = async (k) => {
     h.tick(400);
     f.emit('keyDown', k);
@@ -329,7 +335,7 @@ test('the panel turns status on for one app, only through the Mac setup', async 
   ]);
 });
 
-test('the shared animation setting applies to Mac keys', async () => {
+test('Mac keys never pulse, and the shared animation setting is still saved', async () => {
   const f = await deck();
   f.reports.claude = [
     {
@@ -348,7 +354,8 @@ test('the shared animation setting applies to Mac keys', async () => {
     }
     return seen.size;
   };
-  assert.ok(frames() > 1);
+  assert.equal(f.text(alpha).at(-1), 'Working');
+  assert.equal(frames(), 1);
   await f.save({ animationEnabled: false });
   assert.equal(frames(), 1);
   assert.equal(f.panel({ kind: 'status' }).preferences.animationEnabled, false);
@@ -394,8 +401,8 @@ test('a long chat title takes two lines, and chats without a status say so', asy
   const keys = [0, 1, 2].map((k) => f.text(k));
   assert.deepEqual(keys.sort(), [
     ['Codex app', 'Desktop', 'Window'],
-    ['DeckShep', 'trial A', 'No status'],
-    ['DeckShep', 'trial B', 'No status'],
+    ['DeckShep', 'trial A', 'Desktop', 'No status'],
+    ['DeckShep', 'trial B', 'Desktop', 'No status'],
   ]);
   const a = [0, 1, 2].find((k) => f.text(k)[1] === 'trial A');
   assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 3);
@@ -414,7 +421,7 @@ test('a long chat title takes two lines, and chats without a status say so', asy
   // A title that fits keeps the app's name in the lighter style.
   f.chats.claude[0].label = 'Alpha';
   await f.settle();
-  assert.deepEqual(f.text(a), ['Alpha', 'Claude app', 'No status']);
+  assert.deepEqual(f.text(a), ['Alpha', 'Desktop', 'No status']);
   assert.equal([...f.svg(a).matchAll(/font-weight="bold"/g)].length, 2);
 });
 
@@ -642,7 +649,7 @@ test('Mac defaults ignore another profile’s home and consent and leave every f
   ]);
   assert.match(f.svg(3), /Deck only/);
   await f.press(3);
-  assert.deepEqual(f.text(3), ['?', 'Focus', 'off', 'Deck only']);
+  assert.deepEqual(f.text(3), ['Focus', 'off']);
   assert.deepEqual(herdr.writes, []);
   assert.deepEqual(dots(f), [2]);
 });
@@ -659,7 +666,7 @@ test('an empty App home means the usual Herdr folder, only once agents are shown
     herdr.configs.map(({ home }) => home),
     [require('node:path').dirname(appSocket())],
   );
-  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking']);
+  assert.deepEqual(f.text(3), ['Echo', 'Herdr', 'Asking']);
   // A saved folder replaces it, and an unusable one never falls back.
   await f.save({ macHerdrAppHome: '/sample/mac' });
   assert.equal(herdr.configs.at(-1).home, '/sample/mac');
@@ -671,7 +678,7 @@ test('Mac requests once through both permits, never treating acknowledgement as 
   f.front = 'codex';
   await f.save(allowHerdr);
   assert.deepEqual(dots(f), [1]);
-  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking']);
+  assert.deepEqual(f.text(3), ['Echo', 'Herdr', 'Asking']);
   const snapshot = f.source.snapshot;
   let reads = 0;
   f.source.snapshot = function () {
@@ -798,9 +805,9 @@ test('Mac refuses rearming, stale queue, pane, selection, ranking, peer and visi
   f.h.tick(1500);
   await f.settle();
   assert.equal(f.text(2)[0], 'Closed');
-  assert.equal(f.text(3)[1], 'Echo');
+  assert.equal(f.text(3)[0], 'Echo');
   await f.press(7);
-  assert.equal(f.text(2)[1], 'Echo');
+  assert.equal(f.text(2)[0], 'Echo');
   herdr.view.selected = herdr.view.panes[1].target;
   await f.press(2);
   herdr.beforeWrite = () => {
@@ -842,7 +849,7 @@ test('Mac polls independently and keeps unavailable keys in place until recovery
   assert.equal(f.text(1)[0], 'Codex app');
   herdr.offline = false;
   await f.settle();
-  assert.equal(f.text(3)[1], 'Echo');
+  assert.equal(f.text(3)[0], 'Echo');
   const desktop = Promise.withResolvers();
   f.source.snapshot = () => desktop.promise;
   const pending = f.h.controller('mac').refresh();
@@ -1048,9 +1055,9 @@ test('Deck only panes keep their state but Next, Previous and Attention skip the
     { chat: 'local_b', activity: { state: 'approval', attentionId: 'beta' } },
   ];
   await f.save(both);
-  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking', 'Deck only']);
+  assert.deepEqual(f.text(3), ['Echo', 'Deck only', 'Herdr', 'Asking']);
   assert.ok(f.text(4).includes('Beta'));
-  assert.deepEqual(f.text(9), ['Waiting', '1 agent']);
+  assert.deepEqual(f.text(9), ['Go to', 'Beta', 'Waiting', '1 total']);
   await f.press(9);
   assert.deepEqual(dots(f), [4]);
   assert.deepEqual(f.text(9), ['Waiting', 'In focus']);
@@ -1255,38 +1262,49 @@ async function themed(macTheme, herdr) {
   return f;
 }
 
-test('a theme is off until chosen, and only the three known names are saved', async () => {
+test('Quiet mark is the default, and a saved Signal becomes Quiet mark', async () => {
   const f = await themed(undefined);
-  const signal = [0, 1, 2, 9].map(f.svg);
-  await f.save({ macTheme: 'signal' });
-  assert.deepEqual([0, 1, 2, 9].map(f.svg), signal);
+  const theme = () => f.panel({ kind: 'status' }).preferences.macTheme;
+  const quiet = [0, 1, 2, 9].map(f.svg);
+  assert.equal(theme(), 'quiet');
+  assert.match(f.svg(0), /agent-mark-claude-code/);
+  assert.doesNotMatch(f.svg(0), /state-band|watermark/);
   assert.match(
     f.panel({ kind: 'preferences', preferences: { macTheme: 'neon' } }).message,
     /not saved/,
   );
   await f.save({ macTheme: 'band' });
   assert.match(f.svg(0), /state-band/);
-  await f.save({ macTheme: 'quiet' });
-  assert.match(f.svg(0), /agent-watermark/);
-  await f.save({ macTheme: 'signal' });
-  assert.deepEqual([0, 1, 2, 9].map(f.svg), signal);
+  // A trial build's saved settings keep every other choice.
+  const settings = f.settings();
+  settings.profiles.mac.macTheme = 'signal';
+  f.h.socket.emit(
+    'message',
+    JSON.stringify({
+      event: 'didReceiveGlobalSettings',
+      payload: { settings },
+    }),
+  );
+  await f.settle();
+  assert.equal(theme(), 'quiet');
+  assert.deepEqual([0, 1, 2, 9].map(f.svg), quiet);
 });
 
-test('Status band names the app and the folder, unless the folder is the title', async () => {
-  const f = await themed('band');
-  f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
-  await f.settle();
-  assert.deepEqual(f.text(0), ['Desktop', 'Alpha', 'engine', 'Working']);
-  assert.deepEqual(f.text(1).slice(0, 3), ['Desktop', 'Gamma', 'site']);
-  assert.deepEqual(dots(f), [1]);
-  assert.deepEqual(f.text(2).slice(0, 2), ['Desktop', 'Beta']);
-  assert.ok(!f.text(2).slice(2).includes('Beta'));
-  await f.save({ macGroupByApp: true });
-  assert.doesNotMatch(f.svg(0), /engine|Desktop/);
-});
+for (const macTheme of ['band', 'quiet'])
+  test(`${macTheme}: names the app and the folder, unless the folder is the title`, async () => {
+    const f = await themed(macTheme);
+    f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
+    await f.settle();
+    assert.deepEqual(f.text(0), ['Alpha', 'engine', 'Desktop', 'Working']);
+    assert.deepEqual(f.text(1).slice(0, 3), ['Gamma', 'site', 'Desktop']);
+    assert.deepEqual(dots(f), [1]);
+    assert.deepEqual(f.text(2).slice(0, 2), ['Beta', 'Desktop']);
+    await f.save({ macGroupByApp: true });
+    assert.doesNotMatch(f.svg(0), /engine|Desktop/);
+  });
 
 for (const macTheme of ['band', 'quiet']) {
-  test(`${macTheme}: a working chat keeps still, and Signal still pulses`, async () => {
+  test(`${macTheme}: a working chat keeps still`, async () => {
     const f = await themed(macTheme);
     f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
     await f.settle();
@@ -1300,8 +1318,6 @@ for (const macTheme of ['band', 'quiet']) {
       return seen.size;
     };
     assert.equal(await frames(), 1);
-    await f.save({ macTheme: 'signal' });
-    assert.ok((await frames()) > 1);
   });
 
   test(`${macTheme}: Herdr keys say Deck only, and a refused press says why`, async () => {
@@ -1336,6 +1352,25 @@ for (const macTheme of ['band', 'quiet']) {
     await f.press(9);
     assert.deepEqual(f.opened, ['claude://code/continue?session=local_b']);
     assert.deepEqual(f.text(9), ['Waiting', 'In focus']);
+  });
+
+  test(`${macTheme}: agents that need nothing dim while another is selected`, async () => {
+    const f = await themed(macTheme);
+    f.reports.claude = [
+      { chat: 'local_a', activity: { state: 'working' } },
+      { chat: 'local_b', activity: { state: 'approval', attentionId: 'b' } },
+    ];
+    await f.settle();
+    const surface = (k) => /<stop stop-color="([^"]+)"/.exec(f.svg(k))[1];
+    const keyOf = (title) => [0, 1, 2].find((k) => f.text(k)[0] === title);
+    const [alpha, beta] = ['Alpha', 'Beta'].map(keyOf);
+    assert.deepEqual(dots(f), [keyOf('Gamma')]);
+    const dimmed = surface(alpha),
+      waiting = surface(beta);
+    await f.press(alpha);
+    assert.deepEqual(dots(f), [alpha]);
+    assert.notEqual(surface(alpha), dimmed);
+    assert.equal(surface(beta), waiting);
   });
 
   test(`${macTheme}: a press refuses when the folder on the key has changed`, async () => {
@@ -1492,7 +1527,7 @@ async function rexDeck(options = {}) {
   const f = await deck({ rex });
   await f.save({ ...showRex, ...options });
   await flush();
-  assert.deepEqual(f.text(2), ['North', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['North', 'sample', 'Rex', 'Done']);
   return { rex, f, bridge: rex.bridges.at(-1) };
 }
 
@@ -1772,7 +1807,7 @@ test('Mac Rex retires on the last hidden key and discards late reads until fresh
   rex.panes[0].title = 'Fresh';
   fresh.resolve();
   await flush();
-  assert.deepEqual(f.text(2), ['Fresh', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['Fresh', 'sample', 'Rex', 'Done']);
   assert.notEqual(bridge, rex.bridges.at(-1));
 });
 
@@ -1802,13 +1837,13 @@ test('Mac Rex slow and offline reads keep slots without blocking Herdr or deskto
   f.h.tick(1200);
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(4), ['North', 'Rex', 'Done']);
+  assert.deepEqual(f.text(4), ['North', 'sample', 'Rex', 'Done']);
   assert.equal(f.text(2)[0], 'Delta');
 });
 
 test('Mac Rex keeps the other panes while one has no process report yet', async () => {
   const { rex, f } = await rexDeck();
-  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.deepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
   rex.panes.push({
     block: 'c',
     title: 'New',
@@ -1819,9 +1854,9 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   rex.unreported = ['b', 'c'];
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(2), ['North', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['North', 'sample', 'Rex', 'Done']);
   // No proof that the pane closed, so its slot is unavailable and not a gap.
-  assert.notDeepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.notDeepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
   assert.notEqual(f.text(6)?.[0], 'Collapse');
   await f.press(3);
   assert.deepEqual(rex.writes, []);
@@ -1830,8 +1865,8 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   rex.unreported = [];
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
-  assert.deepEqual(f.text(4), ['New', 'Rex', 'Ready']);
+  assert.deepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
+  assert.deepEqual(f.text(4), ['New', 'sample', 'Rex', 'Ready']);
 });
 
 test('Mac Rex refuses a changed client or title during native focus preflight', async () => {
@@ -1965,7 +2000,7 @@ test('Mac Rex signed foreground requires two matching pane samples and fresh dwe
   await poll();
   assert.deepEqual(dots(f), [3]);
   await poll(2000);
-  assert.equal(f.text(9)[0], 'Done');
+  assert.equal(f.text(9)[2], 'Done');
   const signatures = () =>
     proof.calls.filter(([file]) => file.endsWith('codesign')).length;
   assert.equal(signatures(), 1);
@@ -2118,7 +2153,7 @@ test('Mac Rex never confirms a cached clipboard pane across attached sessions', 
     assert.equal(rex.clipboard, 1);
     assert.deepEqual(dots(f), [2]);
     assert.equal(f.text(2).at(-1), 'Done');
-    assert.equal(f.text(9)[0], 'Done');
+    assert.equal(f.text(9)[2], 'Done');
   }
   await f.press(3);
   assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
@@ -2162,15 +2197,10 @@ for (const macTheme of ['band', 'quiet']) {
     // Without a folder, the line stays empty and never repeats the provider.
     assert.deepEqual(
       [f.text(2), f.text(3)],
-      macTheme === 'band'
-        ? [
-            ['Rex', 'North', 'engine', 'Done'],
-            ['Rex', 'South', 'Approval'],
-          ]
-        : [
-            ['North', 'Rex', 'Done'],
-            ['South', 'Rex', 'Approval'],
-          ],
+      [
+        ['North', 'engine', 'Rex', 'Done'],
+        ['South', 'Rex', 'Approval'],
+      ],
     );
     assert.doesNotMatch(f.svg(2) + f.svg(3), /private/);
     assert.deepEqual(f.text(9), ['Go to', 'South', 'Waiting', '2 total']);
@@ -2427,7 +2457,7 @@ test('Mac Rex follows reported focus but never acknowledges a waiting pane with 
   assert.deepEqual(dots(f), [3]);
   await poll(3000);
   assert.equal(rex.clipboard, 2);
-  assert.equal(f.text(9)[0], 'Waiting');
+  assert.equal(f.text(9)[2], 'Waiting');
 });
 
 test('Next continues from the dot after it follows a pane switch with two sessions', async () => {

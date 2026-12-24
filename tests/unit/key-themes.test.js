@@ -48,6 +48,9 @@ const faces = (style) => [
   ...Object.keys(LIVE).map((state) =>
     agent(style, state, { app: 'Herdr', modeCaption: 'Deck only' }),
   ),
+  ...Object.keys(LIVE).map((state) =>
+    agent(style, state, { badge: '', muted: true }),
+  ),
   ...Object.keys(EMPTY).map((state) => slot(style, state)),
   ...['waiting', 'error', 'done'].map((kind) => attention(style, kind)),
   ...['#389ed7', '#28ad82', '#d34263', '#d19c30'].map((accent) =>
@@ -212,51 +215,92 @@ for (const style of THEMES) {
   });
 }
 
-test('themes say Deck only in full, clear of the dot', () => {
-  const extra = { app: 'Herdr', modeCaption: 'Deck only' };
-  // Band has one line for it, which the project otherwise takes.
-  assert.deepEqual(texts(agent('band', 'working', extra)), [
-    'Herdr',
-    'Build',
-    'Deck only',
-    'Working',
-  ]);
-  assert.deepEqual(texts(agent('quiet', 'working', extra)), [
-    'Build',
-    'Rex',
-    'Deck only',
-    'Working',
-  ]);
-});
-
-test('band: shows the app and the project, whole beside the dot', () => {
-  for (const app of ['Rex', 'Herdr', 'Desktop'])
-    assert.deepEqual(texts(agent('band', 'working', { app })), [
-      app,
-      'Build',
-      'engine',
+for (const style of THEMES) {
+  test(`${style}: shows the app, the title, the project and the state, whole`, () => {
+    for (const app of ['Rex', 'Herdr', 'Desktop'])
+      assert.deepEqual(texts(agent(style, 'working', { app })), [
+        app,
+        'Build',
+        'engine',
+        'Working',
+      ]);
+    // Deck only and the second line of a title each take the project's place.
+    assert.deepEqual(
+      texts(
+        agent(style, 'working', { app: 'Herdr', modeCaption: 'Deck only' }),
+      ),
+      ['Herdr', 'Build', 'Deck only', 'Working'],
+    );
+    const long = {
+      lines: ['Fix login', 'form errors', 'Working'],
+      longTitle: true,
+    };
+    assert.deepEqual(texts(agent(style, 'working', long)), [
+      'Rex',
+      'Fix login',
+      'form errors',
       'Working',
     ]);
-  // A title over two lines takes the project's place.
-  const long = {
-    lines: ['Fix login', 'form errors', 'Working'],
-    longTitle: true,
-  };
-  assert.deepEqual(texts(agent('band', 'working', long)), [
-    'Rex',
-    'Fix login',
-    'form errors',
-    'Working',
-  ]);
-});
+  });
 
-test('quiet: keeps the three lines of today’s key', () => {
-  assert.deepEqual(texts(agent('quiet', 'working')), [
-    'Build',
-    'Rex',
-    'Working',
-  ]);
-});
+  test(`${style}: the mark is solid, and the selected key has a white top`, () => {
+    for (const state of Object.keys(LIVE))
+      for (const icon of ['codex', 'claude-code']) {
+        const plain = agent(style, state, { icon, badge: '' });
+        const selected = agent(style, state, { icon });
+        const mark = (image) =>
+          new RegExp(`<g id="agent-mark-${icon}"[^>]*>.*?</g></g>`).exec(
+            image,
+          )[0];
+        assert.doesNotMatch(mark(plain) + mark(selected), /opacity/);
+        // The mark is 34 units wide, so 17 pixels on a key.
+        assert.match(mark(plain), /scale\(1\.416667\)/);
+        // White on the key's colour, and the key's colour on the white top.
+        for (const image of [plain, selected]) {
+          const color = /fill="(#[0-9a-f]{6})"/.exec(mark(image))[1];
+          assert.ok(contrast(image, mark(image), color) >= 4.5, state);
+        }
+        const brightness = (image) => {
+          const all = pixels(image);
+          let white = 0;
+          for (let i = 0; i < all.length; i += 4)
+            if (all[i] > 240 && all[i + 1] > 240 && all[i + 2] > 240) white++;
+          return white;
+        };
+        // More than a seventh of the key changes, so it shows at a glance.
+        assert.ok(brightness(selected) - brightness(plain) > (72 * 72) / 7);
+      }
+    // A group of both providers has no mark, but is still marked as selected.
+    assert.match(
+      agent(style, 'working', { icon: 'blank' }),
+      /<rect id="selected-agent"/,
+    );
+  });
+
+  test(`${style}: other keys dim only while they need nothing`, () => {
+    const calm = ['ready', 'working', 'background', 'unknown'];
+    for (const state of Object.keys(LIVE)) {
+      const full = agent(style, state, { badge: '' });
+      const muted = agent(style, state, { badge: '', muted: true });
+      assert.equal(muted !== full, calm.includes(state), state);
+      assert.deepEqual(texts(muted), texts(full));
+      // The selected key never dims, whatever a caller says.
+      assert.equal(agent(style, state, { muted: true }), agent(style, state));
+    }
+  });
+
+  test(`${style}: a message on the selected key keeps its white top clear`, () => {
+    const message = control(style, {
+      icon: 'blank',
+      lines: ['See', 'key', 'setup'],
+      badge: 'selected',
+      busyFrame: 1,
+    });
+    assert.match(message, /<rect id="selected-agent"/);
+    assert.match(message, /id="busy-ring"[^>]*stroke="#101822"/);
+    assert.doesNotMatch(control(style, {}), /selected-agent/);
+  });
+}
 
 test('other styles draw exactly as before when theme fields are present', () => {
   const spec = {

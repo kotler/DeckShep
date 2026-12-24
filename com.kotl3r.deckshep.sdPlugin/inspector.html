@@ -219,7 +219,8 @@
   </p>
   <p class="note">
     Show Rex agents reads titles and status. Presses can select a pane and raise
-    Rex. Visible-pane checks let the dot follow Rex and may use the clipboard.
+    Rex. Visible-pane checks let the selection follow Rex and may use the
+    clipboard.
   </p>
   <h2>Herdr App</h2>
   <label
@@ -267,16 +268,14 @@
   <h2>Theme</h2>
   <label
     >Key artwork<select id="macTheme" disabled>
-      <option value="signal">Signal</option>
-      <option value="band">Status band</option>
       <option value="quiet">Quiet mark</option>
+      <option value="band">Status band</option>
     </select></label
   >
   <p class="note">
-    <strong>Status band</strong> puts the state in a band at the bottom, with
-    the app and folder above it. <strong>Quiet mark</strong> keeps full-color
-    keys with a fainter logo. In both, Attention names where it goes and keys do
-    not pulse.
+    <strong>Quiet mark</strong> fills the key with the state's color.
+    <strong>Status band</strong> keeps the key dark and puts the color in a band
+    at the bottom. In both, a white top marks the selected agent.
   </p>
 </div>
 <div id="terminalSetup">

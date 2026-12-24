@@ -28,6 +28,9 @@ const row = async (page: Page) =>
   (await command(page, 'snapshot')).keys
     .slice(0, 5)
     .map((shown) => shown.labels.filter((label) => !/^[?!]$/.test(label)));
+/** The first line of each title. An agent's app stands above it. */
+const titles = async (page: Page) =>
+  (await row(page)).map((lines) => lines[lines.length > 2 ? 1 : 0]);
 const dots = async (page: Page) =>
   (await command(page, 'snapshot')).keys.flatMap((shown, index) =>
     shown.selected ? [index] : [],
@@ -41,7 +44,7 @@ test('a new Mac profile has one key per app, and a press brings that app forward
   page,
 }) => {
   await mac(page, 'mac-chats', false);
-  expect((await row(page)).map(([title]) => title)).toEqual([
+  expect(await titles(page)).toEqual([
     'Claude app',
     'Codex app',
     'No agent',
@@ -59,10 +62,10 @@ test('Show chats and Show status are separate for each app', async ({
   await mac(page, 'mac-chats', false);
   await command(page, 'setPreferences', { macShowClaudeChats: true });
   expect(await row(page)).toEqual([
-    ['Release', 'notes', 'No status'],
-    ['Codex app', 'Desktop', 'Window'],
-    ['Fix login', 'tests', 'No status'],
-    ['Fix login', 'docs', 'No status'],
+    ['Desktop', 'Release', 'notes', 'No status'],
+    ['Desktop', 'Codex app', 'Window'],
+    ['Desktop', 'Fix login', 'tests', 'No status'],
+    ['Desktop', 'Fix login', 'docs', 'No status'],
     ['No agent'],
   ]);
   await command(page, 'showStatus', 'claude');
@@ -83,12 +86,12 @@ test('the consent button shows chats and status, however often it is clicked', a
   await mac(page, 'mac-chats', false);
   const consent = page.getByRole('button', { name: 'Enable fixture consent' });
   await consent.click();
-  await expect(key(page, 0, 1)).toHaveAccessibleName(/Approve$/);
+  await expect(key(page, 0, 1)).toHaveAccessibleName(/Approval$/);
   await consent.click();
   await command(page, 'advance', 500);
   expect((await row(page)).map((lines) => lines.at(-1))).toEqual([
     'Working',
-    'Approve',
+    'Approval',
     'Asking',
     'Ready',
     'Done',
@@ -115,7 +118,12 @@ test('Attention goes to each waiting chat, and answering clears it', async ({
   await mac(page);
 
   // Two chats wait and one has finished.
-  expect(await labels(page, 1, 4)).toEqual(['Waiting', '3 agents']);
+  expect(await labels(page, 1, 4)).toEqual([
+    'Go to',
+    'Update pa…',
+    'Waiting',
+    '3 total',
+  ]);
   await key(page, 1, 4).click();
   await expect.poll(() => trace(page)).toEqual([['open', codex(4)]]);
   await command(page, 'changeApps', { states: { [id(4)]: 'ready' } });
@@ -131,7 +139,7 @@ test('Attention goes to each waiting chat, and answering clears it', async ({
     states: { ['local_' + id(2)]: 'working' },
   });
   // Only the finished reply is left.
-  expect(await labels(page, 1, 4)).toEqual(['Done', '1 agent']);
+  expect((await labels(page, 1, 4)).slice(2)).toEqual(['Done', '1 total']);
 });
 
 test('Done becomes Ready after its chat is on screen for two seconds', async ({
@@ -154,12 +162,12 @@ test('Group by app lists each app, opens one and comes back', async ({
   await command(page, 'tap', 1, 3);
   expect((await row(page)).slice(0, 3)).toEqual([
     ['Claude', '3 agents', 'Asking'],
-    ['Codex', '2 agents', 'Approve'],
+    ['Codex', '2 agents', 'Approval'],
     ['No agent'],
   ]);
   await command(page, 'advance', 500);
   await command(page, 'tap', 0, 1);
-  expect((await row(page)).map(([title]) => title)).toEqual([
+  expect(await titles(page)).toEqual([
     'Update',
     'Review API',
     'No agent',
@@ -175,7 +183,7 @@ test('Group by app lists each app, opens one and comes back', async ({
 test('Page, Next and Collapse work across seven chats', async ({ page }) => {
   await mac(page, 'mac-overflow');
   await command(page, 'tap', 1, 1);
-  expect((await row(page)).slice(0, 3).map(([title]) => title)).toEqual([
+  expect((await titles(page)).slice(0, 3)).toEqual([
     'Chat 6',
     'Chat 7',
     'No agent',
@@ -203,7 +211,7 @@ test('Page, Next and Collapse work across seven chats', async ({ page }) => {
   expect((await row(page))[0]).toEqual(['Closed']);
   await command(page, 'advance', 500);
   await command(page, 'tap', 1, 2);
-  expect((await row(page)).slice(0, 3).map(([title]) => title)).toEqual([
+  expect((await titles(page)).slice(0, 3)).toEqual([
     'Chat 2',
     'Chat 3',
     'No agent',

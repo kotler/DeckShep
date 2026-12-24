@@ -59,7 +59,7 @@ You can select agents and change ready-state settings without hooks. Claude can 
 
 ### Open desktop chats on your Mac
 
-The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the one with the white dot.
+The **Mac** profile works with local Claude Code chats in the Claude app and local Codex chats in the ChatGPT app. It opens chats, shows their status and can answer the selected one.
 
 1. Choose the **Mac** profile and open Claude, ChatGPT or both. Each running app gets one key.
 2. Select a key in the Stream Deck editor and turn on **Show chats** for an app. Each chat active in the last 24 hours gets its own key.
@@ -69,7 +69,7 @@ The **Mac** profile works with local Claude Code chats in the Claude app and loc
 
 Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
-The bottom row answers the chat with the white dot. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends your saved message when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+A white top marks the selected chat’s key, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends your saved message when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
 **Upgrading from beta 4?** If **Show status** is already on, turn on **Allow controls** yourself. For Codex, trust the new entries with `/hooks` again.
 

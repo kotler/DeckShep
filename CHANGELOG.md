@@ -7,10 +7,11 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Mac profile: a **Theme** setting with **Status band** and **Quiet mark** beside
-  today's look, **Signal**, which stays the default. Status band names the app and
-  folder on each key. In both, **Attention** names the agent it goes to and keys do
-  not pulse. See [Profiles](docs/PROFILES.md#choose-a-theme).
+- Mac profile: new key artwork with a **Theme** setting. **Quiet mark**, the default,
+  fills an agent's key with the state's color. **Status band** puts the color in a band
+  at the bottom. Both show the logo, app, title and folder, and a white top marks the
+  selected agent. **Attention** names the agent it goes to, and keys no longer pulse. See
+  [Profiles](docs/PROFILES.md#choose-a-theme).
 
 ### Changed
 

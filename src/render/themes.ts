@@ -6,7 +6,7 @@ import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 /**
  * The two themes of ADR 0011. Both are still: they ignore `pulse`. They share
  * every key except an agent's, which is dark with a coloured band in Status
- * band, and coloured with a faint provider mark in Quiet mark.
+ * band, and coloured all over in Quiet mark.
  */
 export type ThemeInput = Pick<KeySpec, 'icon' | 'lines'> &
   Partial<Omit<KeySpec, 'style'>> & { style: ThemeStyle };
@@ -185,7 +185,34 @@ function emptyFace(lines: string[], state: AgentFaceState): Face {
       text(second, { ...line, y: 112 }),
   };
 }
-/** Agent keys keep the state's word and shape in one place in both themes. */
+/** A ring with a turning arc, for a press that is still under way. */
+const pending = (
+  x: number,
+  y: number,
+  r: number,
+  turn: number,
+  color: string,
+) =>
+  `<g id="busy-ring" transform="rotate(${turn * 90} ${x} ${y})" fill="none" stroke="${color}" stroke-width="3"><circle cx="${x}" cy="${y}" r="${r}" opacity=".3"/><path d="M${x} ${y - r}a${r} ${r} 0 0 1 ${r} ${r}" stroke-linecap="round"/></g>`;
+/**
+ * The selected agent's key has a white top. It is far larger than a dot, and no
+ * state's shape looks like it.
+ */
+const selectedTop = (low: number) =>
+  `<rect id="selected-agent" x="2" y="2" width="140" height="${low - 2}" fill="${WHITE}"/>`;
+/** States that need nothing from the user. Only these may dim. */
+const calm: AgentFaceState[] = ['ready', 'working', 'background', 'unknown'];
+/** A colour at 64%, the darkest that keeps every line of text at 4.5 to 1. */
+const darker = (color: string) =>
+  '#' +
+  [1, 3, 5]
+    .map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * 0.64))
+    .map((value) => value.toString(16).padStart(2, '0'))
+    .join('');
+/**
+ * Agent keys keep the same places in both themes: the provider's mark and the app,
+ * the title, the project, and the state's shape and word.
+ */
 function agentFace(spec: ThemeInput, marks: Marks): Face {
   const { lines, style, longTitle, modeCaption, app, project } = spec;
   const state = spec.state ?? 'unknown';
@@ -193,79 +220,58 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
   const [name, second, status] = lines;
   // The key only opens the agent, so it must not read as an order to approve.
   const word = state === 'approval' ? 'Approval' : status;
+  const banded = style === 'band';
+  const selected = spec.badge === 'selected';
+  const shade = (color: string) =>
+    spec.muted && !selected && calm.includes(state) ? darker(color) : color;
+  const white = shade(WHITE);
+  const surface = shade(colors.surface);
+  const band = shade(colors.band);
+  const top = selected ? (banded ? plain.low : surface) : white;
   const mark = Object.hasOwn(marks, spec.icon) ? marks[spec.icon] : '';
-  const title = { size: MIN_TEXT, width: 122, color: WHITE, bold: true };
-  if (style === 'quiet')
-    return {
-      surface: fill(colors.surface),
-      clipped: mark
-        ? `<g id="agent-watermark" transform="translate(20 20) scale(4.333333)" fill="white" opacity=".08">${mark}</g>`
-        : '',
-      body:
-        (longTitle
-          ? text(name, { ...title, x: 12, y: 48 }) +
-            text(second, { ...title, x: 12, y: 80 })
-          : text(name, { ...title, x: 12, y: 48, size: 26, width: 120 }) +
-            text(second, {
-              x: 12,
-              y: 86,
-              size: 22,
-              width: 120,
-              color: WHITE,
-            })) +
-        text(modeCaption, {
-          x: 12,
-          y: 22,
-          size: MIN_TEXT,
-          width: 94,
-          color: WHITE,
-        }) +
-        stateGlyph(state, 12, 104, WHITE, colors.surface) +
-        text(word, {
-          x: 40,
-          y: 124,
-          size: 24,
-          width: 92,
-          color: WHITE,
-          bold: true,
-        }),
-    };
+  const title = { x: 13, size: MIN_TEXT, width: 122, color: white, bold: true };
   return {
-    surface: fill(plain.top, plain.low),
-    clipped: `<rect id="state-band" x="2" y="96" width="140" height="46" fill="${colors.band}"/>`,
+    surface: banded ? fill(shade(plain.top), shade(plain.low)) : fill(surface),
+    clipped:
+      (selected ? selectedTop(46) : '') +
+      (banded
+        ? `<rect id="state-band" x="2" y="97" width="140" height="45" fill="${band}"/>`
+        : ''),
     body:
       (mark
-        ? `<g id="agent-mark" transform="translate(12 10) scale(.95)" fill="white" opacity=".82">${mark}</g>`
+        ? `<g id="agent-mark-${spec.icon}" transform="translate(13 7) scale(1.416667)">${mark.replaceAll('fill="white"', `fill="${top}"`)}</g>`
         : '') +
-      text(app, {
-        x: mark ? 36 : 13,
-        y: 28,
-        size: MIN_TEXT,
-        // "Desktop" just fits between the mark and the selection dot.
-        width: mark ? 75 : 100,
-        color: LABEL,
-      }) +
+      // "Desktop" just fits beside the mark.
+      `<g id="agent-app">${text(app, { x: 59, y: 31, size: MIN_TEXT, width: 76, color: top })}</g>` +
       (longTitle
-        ? text(name, { ...title, x: 13, y: 57 }) +
-          text(second, { ...title, x: 13, y: 82 })
-        : text(name, { ...title, x: 13, y: 60, size: 26, width: 120 }) +
+        ? text(name, { ...title, y: 69 }) + text(second, { ...title, y: 91 })
+        : text(name, { ...title, y: 71, size: 26, width: 120 }) +
           // That a press moves no focus matters more than the project.
           text(modeCaption ?? project ?? second, {
             x: 13,
-            y: 85,
+            y: 91,
             size: MIN_TEXT,
             width: 120,
-            color: DETAIL,
+            color: banded ? shade(DETAIL) : white,
           })) +
-      stateGlyph(state, 12, 107, colors.glyph, colors.band) +
+      stateGlyph(
+        state,
+        12,
+        107,
+        banded ? shade(colors.glyph) : white,
+        banded ? band : surface,
+      ) +
       text(word, {
         x: 40,
         y: 127,
-        size: 22,
-        width: 92,
-        color: WHITE,
+        size: 24,
+        width: 96,
+        color: white,
         bold: true,
-      }),
+      }) +
+      (spec.busyFrame === undefined
+        ? ''
+        : pending(30, 24, 20, spec.busyFrame, top)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */
@@ -350,22 +356,23 @@ function controlFace(spec: ThemeInput): Face {
       rail(tone.accent),
   };
 }
-/** One key in a theme. `busyRing` is the pending mark every style shares. */
-export function themeSvg(
-  spec: ThemeInput,
-  marks: Marks,
-  busyRing = '',
-): string {
-  const face = spec.agent
-    ? spec.icon === 'empty'
+/** One key in a theme. */
+export function themeSvg(spec: ThemeInput, marks: Marks): string {
+  const { busyFrame } = spec;
+  const slot = spec.agent && spec.icon !== 'empty';
+  const face = slot
+    ? agentFace(spec, marks)
+    : spec.agent
       ? emptyFace(spec.lines, spec.state ?? 'empty')
-      : agentFace(spec, marks)
-    : spec.attention
-      ? attentionFace(spec.attention)
-      : controlFace(spec);
-  const dot =
-    spec.badge === 'selected'
-      ? '<g id="selected-agent"><circle cx="123" cy="19" r="6" fill="white"/></g>'
-      : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${dot}${busyRing}</svg>`;
+      : spec.attention
+        ? attentionFace(spec.attention)
+        : controlFace(spec);
+  // A message in an agent's place still shows which key is selected.
+  const selected = !slot && spec.badge === 'selected';
+  const top = selected ? selectedTop(38) : '';
+  const ring =
+    slot || busyFrame === undefined
+      ? ''
+      : pending(123, 19, 10, busyFrame, selected ? plain.low : WHITE);
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${top}${face.clipped ?? ''}</g>${face.body}${ring}</svg>`;
 }

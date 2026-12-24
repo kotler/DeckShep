@@ -31,13 +31,13 @@ export const attentionFaces: Record<
   done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
 };
 
-/** Key styles from ADR 0011 that a profile can offer beside Signal. */
+/** The key styles of ADR 0011, which the Mac profile offers. */
 export const themeNames = {
   band: 'Status band',
   quiet: 'Quiet mark',
 } as const;
 export type ThemeStyle = keyof typeof themeNames;
-/** Every style a profile can offer; Signal is the default. */
+/** Every style a window profile can have. Omarchy keeps Signal. */
 export type KeyStyle = 'signal' | ThemeStyle;
 export const isTheme = (style: string | undefined): style is ThemeStyle =>
   style !== undefined && Object.hasOwn(themeNames, style);
@@ -70,10 +70,11 @@ export interface KeySpec {
   dim?: boolean;
   /** Wave 2: key has a long-press action and shows a corner tick. */
   hold?: boolean;
-  /** Themes only: the app an agent runs in, such as Rex. Status band names it
-   * beside the provider's mark. */
+  /** Themes only: another agent is selected. Its key dims, unless it needs the user. */
+  muted?: boolean;
+  /** Themes only: the app an agent runs in, such as Rex, beside the provider's mark. */
   app?: string;
-  /** Themes only: the agent's project, on Status band's third line. */
+  /** Themes only: the agent's project, below its title. */
   project?: string;
   /** Themes only: where Attention goes. Without it the key draws `lines`. */
   attention?: { to: string; kind: AttentionKind; total: number };

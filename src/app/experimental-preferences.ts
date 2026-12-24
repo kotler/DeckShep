@@ -157,7 +157,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
-    macTheme: 'signal',
+    macTheme: 'quiet',
     macQueueMessage: '',
     macHerdrAppHome: '',
     macShowRexAgents: false,

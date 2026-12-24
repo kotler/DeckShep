@@ -514,6 +514,11 @@ export class WindowController {
       agent.surface === 'chat'
         ? this.chatLines(agent)
         : undefined;
+    const selected = group
+      ? group.selected ||
+        (this.#active?.split('/')[0] ??
+          r.slots.find(({ id }) => id === this.dot?.id)?.app) === group.app
+      : this.dot?.id === agent.id;
     const face: Partial<KeySpec> = {
       // A terminal app holds agents of both providers, so its key has no logo.
       icon: group && agent.terminal ? 'blank' : providerIcons[agent.provider],
@@ -530,15 +535,8 @@ export class WindowController {
       state: agent.state,
       pulse: this.themed ? 0 : this.pulse(group ? group.app : agent.id, agent),
       ...(this.themed && !group ? this.place(agent) : {}),
-      badge: (
-        group
-          ? group.selected ||
-            (this.#active?.split('/')[0] ??
-              r.slots.find(({ id }) => id === this.dot?.id)?.app) === group.app
-          : this.dot?.id === agent.id
-      )
-        ? 'selected'
-        : '',
+      badge: selected ? 'selected' : '',
+      ...(this.themed && !selected && this.dot ? { muted: true } : {}),
     };
     return group
       ? { action: 'app:' + group.app, face }

@@ -56,13 +56,18 @@ between switching sessions and answering a request.
   left aligned. Test a written provider above them, a dark title field and a
   colored band at the bottom against a quieter three-line face with an 8%
   provider mark and 12% dark overlay. Keep photos and wallpaper out of the
-  text field. Reserve the white dot for selection.
-  **Offer both faces as themes** beside Signal, as the owner decided on 2026-12-23:
+  text field. Reserve one white mark for selection.
+  **Offer both faces as themes**, as the owner decided on 2026-12-23:
   the band as **Status band**, the three-line face as **Quiet mark**. The merged Mac
   profile also has to name the app, so Status band's top line is the provider's mark
   and the app: **Rex**, **Herdr** or **Desktop**. The project keeps its own line,
-  except under a title that needs two. Quiet mark names the app and has no room for
-  the project.
+  except under a title that needs two.
+  After trying both on the deck on 2026-12-24, the owner chose Quiet mark in place of
+  Signal in the Mac profile, and found the provider's marks and the selection dot hard
+  to see. The dot also had the same shape as **Ready**. So in both themes the mark is
+  solid and 17 pixels wide, a white top marks the selected agent, and Quiet mark has the
+  same lines as Status band. Other agents dim a little unless they need the user. A watermark faint enough for readable text cannot stand out.
+  The other profiles keep Signal and its dot.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
   Keep the hold corner visible. Leave unavailable slots blank.
@@ -175,7 +180,7 @@ press stamp. Preserve the timestamps that identify requests.
 
 | Moment | Proposed feedback |
 | --- | --- |
-| Key-down on an available action | Show a neutral inset edge immediately. It means “press received.” Send an already available result directly. Keep the name, status and dot intact. |
+| Key-down on an available action | Show a neutral inset edge immediately. It means “press received.” Send an already available result directly. Keep the name, status and selection mark intact. |
 | Gesture resolves | Direct keys act on key-down. Next and Page tap on release or hold once at 450 ms. Preserve the original key-down time and context for both. |
 | 200 ms after gesture resolution | Check once at this deadline. If still pending, show a small open arc. A repeat press cannot issue another action. |
 | One second after gesture resolution | If still waiting, replace the arc with **Checking** during an actual read or **Pending** for an outstanding result. Never freeze a spinner or invent progress. |
