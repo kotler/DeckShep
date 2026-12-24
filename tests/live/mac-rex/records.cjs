@@ -108,7 +108,9 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
       }),
     );
   const footer = (bridge, agent) =>
-    readIdentity(bridge, agent, { hook, footer: readFooter });
+    log.identity(() =>
+      readIdentity(bridge, agent, { hook, footer: readFooter }),
+    );
   const deps = {
     footer,
     socketFor: endpoint,

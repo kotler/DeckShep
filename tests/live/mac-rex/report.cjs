@@ -83,6 +83,7 @@ function report(now) {
       acknowledged: 0,
       blank,
       held: 0,
+      identities: [],
     };
     return active;
   }
@@ -102,6 +103,16 @@ function report(now) {
     } catch (error) {
       finish();
       throw error;
+    }
+  }
+  /** Time one whole read of a chat's identity, with its retries. */
+  async function identity(work) {
+    const p = current(),
+      start = now();
+    try {
+      return await work();
+    } finally {
+      p?.identities.push(now() - start);
     }
   }
   function write() {
@@ -155,7 +166,9 @@ function report(now) {
           : p.changed && !p.observedError
             ? p.change
               ? 'Key changed during the check: ' + p.change
-              : 'Key too new or changed'
+              : p.steps.length
+                ? 'Key changed, or a check without its own reason refused'
+                : 'Key too new or changed'
             : 'Another check refused'));
     const details = Object.entries(labels).map(
       ([k, name]) => name + ' ' + ms(totals[k]),
@@ -182,6 +195,18 @@ function report(now) {
         stats(commands) +
         '.',
       details.join(', ') + ', waiting and other ' + ms(waiting) + '.',
+      ...(p.provider
+        ? [
+            p.provider +
+              (p.identities.length
+                ? ', ' +
+                  p.identities.length +
+                  ' chat identity reads, ' +
+                  stats(p.identities)
+                : '') +
+              '.',
+          ]
+        : []),
     ].join('\n');
     presses.push({ text, kind: p.kind, writeMs: p.writes ? total : undefined });
     active = undefined;
@@ -207,6 +232,7 @@ function report(now) {
     current,
     begin,
     step,
+    identity,
     write,
     note,
     observe,

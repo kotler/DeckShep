@@ -31,6 +31,8 @@ register(
   'Run is not accepting direct input',
   'Only background terminals remain',
 );
+register('Claude screen not recognised', 'Check Claude activity');
+register('Visible-pane checks off', 'Enable pane checks');
 register(
   'Agent changed',
   'Agent closed',

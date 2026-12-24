@@ -4,7 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
-const { setImmediate: flush } = require('node:timers/promises');
+const {
+  setImmediate: flush,
+  setTimeout: pause,
+} = require('node:timers/promises');
 const { WebSocket } = require('ws');
 const { main } = require('../live/mac-rex.cjs');
 const { report } = require('../live/mac-rex/report.cjs');
@@ -1054,4 +1057,202 @@ test('Next, its hold and Attention each target one trial pane through the page',
   assert.equal(f.shown, second);
   assert.equal(f.writes.length, 9);
   await f.finish();
+});
+
+// Everything an agent repaints while it works. In the second trial the Codex
+// title changed on each 140 ms sample, one status time lasted a whole turn, and
+// a Rex command took up to 31 ms.
+const measured = { rex: 30, clipboard: 105, other: 15 };
+const quick = { rex: 5, clipboard: 20, other: 3 };
+function moving(f, name, cost) {
+  const started = performance.now();
+  // Native pauses take real time, so count it as well as the made-up cost.
+  f.now = () => f.clock + performance.now() - started;
+  f.cost = (file) =>
+    file === f.binary
+      ? cost.rex
+      : file.endsWith('visible-pane')
+        ? cost.clipboard
+        : cost.other;
+  const outputMs = 400;
+  const reported = Date.now();
+  // Rex can refresh the report of a working Claude. Codex kept one time.
+  if (name === 'claude')
+    f.statusAt = () =>
+      new Date(reported + Math.floor(f.now() / 300)).toISOString();
+  const border = '─'.repeat(60);
+  f.draft = name === 'codex' ? 'secret text' : '';
+  f.name = 'Secret';
+  f.frames = new Set();
+  f.title = () => {
+    if (name === 'claude') return f.name;
+    const frame = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[Math.floor(f.now() / 100) % 10];
+    f.frames.add(frame);
+    return frame + ' ' + f.name;
+  };
+  f.screen = () => {
+    const at = f.now(),
+      seconds = Math.floor(at / 1000);
+    const output = Array.from(
+      { length: 12 },
+      (_, i) => 'secret line ' + (Math.floor(at / outputMs) + i),
+    );
+    const rows =
+      name === 'codex'
+        ? [
+            ...output,
+            '• Working (' + seconds + 's • esc to interrupt)',
+            '',
+            '› ' + f.draft,
+            '',
+            '  ' + (f.chat ?? uuid(3)) + ' · gpt-6.3-astra high',
+          ]
+        : [
+            ...output,
+            '✢✳✶✻✽·'[Math.floor(at / 120) % 6] +
+              ' Whatchamacalliting… (' +
+              seconds +
+              's · ↓ ' +
+              (1 + Math.floor(at / 100) / 10).toFixed(1) +
+              'k tokens · thinking with high effort)',
+            '  ⎿  Tip: Run /install-github-app to tag @claude',
+            '',
+            border,
+            '❯ ' + f.draft,
+            border,
+            '  Haiku 5.5 | project',
+            '  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt',
+          ];
+    const row = rows.findIndex((line) => /^[›❯]/.test(line)) + 1;
+    return { text: rows.join('\n'), row, column: 3 + f.draft.length };
+  };
+  return f;
+}
+const working = [
+  ['codex', 11, 'Queue', 'footer', ['tab'], quick],
+  ['codex', 14, 'Interrupt', 'footer', ['escape'], quick],
+  ['claude', 14, 'Interrupt', 'none', ['escape'], measured],
+];
+async function movingDeck(t, name, key, label, binding, cost) {
+  const f = moving(await fake(t, name, binding), name, cost);
+  f.attached.push('session:' + uuid(8));
+  await live(f);
+  // Footer reads pause between attempts while the screen is moving.
+  for (let i = 0; i < 100; i++) {
+    const { keys } = await f.send('state');
+    if (keys[key].lines[0] === label) return f;
+    await pause(20);
+  }
+  assert.fail(label + ' never appeared');
+}
+/** Change something once the press has passed its first pane check. */
+function during(f, change) {
+  let seen = 0;
+  f.onCall = (file) => {
+    if (file.endsWith('visible-pane') && ++seen === 2) change();
+  };
+}
+async function sentWhileMoving(t, [name, key, label, binding, chord], cost) {
+  const f = await movingDeck(t, name, key, label, binding, cost);
+  // Codex names a new chat soon after its first turn starts.
+  f.name = 'Secret two';
+  during(f, () => (f.name = 'Secret three'));
+  const { text } = await f.press(key);
+  t.diagnostic(text.split('\n')[1]);
+  assert.match(text, new RegExp(label + ' — sent'), text);
+  assert.deepEqual(f.writes, [[f.binary, ...flags, ...send(...chord)]]);
+  assert.ok(Number(/To last write (\d+) ms/.exec(text)[1]) < 2000, text);
+  assert.match(text, name === 'codex' ? /Codex, \d+ chat id/ : /\nClaude\.$/);
+  if (name === 'codex') assert.ok(f.frames.size > 1);
+  await f.finish();
+}
+for (const row of working) {
+  const [name, key, label, binding, , cost] = row;
+  test(
+    name + ' ' + label + ' is sent on the first press while everything moves',
+    (t) => sentWhileMoving(t, row, cost),
+  );
+  test(
+    name + ' ' + label + ' still refuses another chat, process or turn',
+    async (t) => {
+      const changes = {
+        process: (f) => (f.pane.pid = pid + 1),
+        ...(name === 'codex'
+          ? {
+              chat: (f) => (f.chat = uuid(6)),
+              turn: (f) => (f.turn = 'hidden-next-turn'),
+            }
+          : {
+              // A new turn or chat rewrites Claude's own registration.
+              turn: (f) => f.register({ statusUpdatedAt: Date.now() + 5 }),
+              chat: (f) => f.register({ sessionId: uuid(6) }),
+            }),
+      };
+      for (const [what, change] of Object.entries(changes)) {
+        const f = await movingDeck(t, name, key, label, binding, cost);
+        during(f, () => change(f));
+        const { text } = await f.press(key);
+        assert.match(text, new RegExp(label + ' — refused'), what);
+        assert.doesNotMatch(text, /2 second limit/, what);
+        assert.deepEqual(f.writes, [], what);
+        f.stop.abort();
+        await f.ended;
+      }
+    },
+  );
+}
+for (const row of working.slice(0, 2))
+  test(
+    row[0] + ' ' + row[2] + ' fits the 2 second limit at the measured speed',
+    { todo: 'needs about 90 Rex commands when the chat ID is in the footer' },
+    (t) => sentWhileMoving(t, row, measured),
+  );
+
+test('an animated Codex title keeps its key, and a rename still refuses it', async (t) => {
+  for (const rename of [false, true]) {
+    const f = moving(await fake(t), 'codex', quick);
+    await live(f);
+    const { keys } = await f.until(queue);
+    assert.equal(keys[0].lines[0], 'Secret');
+    if (rename) f.name = 'Secret two';
+    const { text } = await f.press(0);
+    assert.match(
+      text,
+      rename ? /refused.*the chat title changed/ : /Agent key 1 — sent/,
+    );
+    assert.equal(f.writes.length, rename ? 0 : 3);
+    await f.finish();
+  }
+});
+
+test('an Interrupt refused by the Claude screen names the failed check', async (t) => {
+  for (const [change, reason] of [
+    [(rows) => rows.with(-4, '❯ secret draft'), 'the message box is not empty'],
+    [(rows) => rows.slice(0, 12), 'no message box found'],
+    [
+      (rows) => [...rows, '  Enter to confirm · Esc to cancel'],
+      'an unknown row under the message box',
+    ],
+    [
+      (rows) => [...rows.slice(0, 12), ...rows.slice(15, 19)],
+      'no spinner or interrupt hint',
+    ],
+  ]) {
+    const f = await movingDeck(t, 'claude', 14, 'Interrupt', 'none', quick);
+    const { screen } = f;
+    f.screen = () => {
+      const view = screen();
+      return { ...view, text: change(view.text.split('\n')).join('\n') };
+    };
+    const { text } = await f.press(14);
+    assert.ok(text.includes('Claude screen not recognised: ' + reason), text);
+    assert.deepEqual(f.writes, []);
+    assert.equal(
+      (await f.send('state')).keys[14].lines.join(' '),
+      /box/.test(reason) && !/row/.test(reason)
+        ? 'Check input box'
+        : 'Check Claude',
+    );
+    await f.finish();
+  }
 });

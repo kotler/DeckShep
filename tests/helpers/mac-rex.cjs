@@ -141,7 +141,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
           },
         };
       case 'title':
-        return { title: p.title };
+        return { title: f.title?.() ?? p.title };
       case 'program_status':
         return {
           records: [
@@ -149,13 +149,22 @@ async function fake(t, name = 'codex', binding = 'hook') {
               owner: { pid: p.pid, name: p.name },
               app: p.app,
               state: p.state,
-              updated_at: statusAt,
+              updated_at: f.statusAt?.() ?? statusAt,
             },
           ],
         };
       case 'size':
         return { rows: 24 };
       case 'format': {
+        const moving = f.screen?.();
+        if (moving)
+          return {
+            content:
+              moving.text +
+              (JSON.parse(args[7]).format === 'vt'
+                ? '\x1b[' + moving.row + ';' + moving.column + 'H'
+                : ''),
+          };
         const text =
           name === 'claude'
             ? '────────────\n❯ ' + f.typed + '\n────────────\nesc to interrupt'
@@ -176,7 +185,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
     throw Error('raw error');
   }
   const run = async (file, args, options) => {
-    f.clock += 2;
+    f.clock += f.cost?.(file, args) ?? 2;
     f.calls.push([file, ...args]);
     await f.onCall?.(file, args);
     if (file === '/usr/bin/mdfind') return application;
@@ -255,7 +264,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
           return {
             data: [
               {
-                id: 'hidden-turn',
+                id: f.turn ?? 'hidden-turn',
                 items: [],
                 itemsView: 'notLoaded',
                 status: 'inProgress',
@@ -273,7 +282,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
   if (name === 'claude') {
     write(claude);
     const directory = path.join(home, '.claude');
-    write(path.join(directory, 'sessions', pid + '.json'), {
+    const registration = {
       pid,
       pidDomain: 'darwin',
       kind: 'interactive',
@@ -284,7 +293,13 @@ async function fake(t, name = 'codex', binding = 'hook') {
       procStart: start,
       status: 'busy',
       statusUpdatedAt: Date.now(),
-    });
+    };
+    f.register = (change) =>
+      write(path.join(directory, 'sessions', pid + '.json'), {
+        ...registration,
+        ...change,
+      });
+    f.register();
     if (binding === 'hook') {
       write(path.join(f.state, 'claude-setup.json'), {
         schema: 1,

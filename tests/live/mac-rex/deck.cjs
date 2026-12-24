@@ -9,11 +9,22 @@ const { Bridge } = require('../../../src/app/session');
 const { sameNavigationTarget } = require('../../../src/domain/navigation');
 const { CodexProvider } = require('../../../src/agents/codex/provider');
 const { ClaudeProvider } = require('../../../src/agents/claude/provider');
+const {
+  claudeInterruptObstacle,
+} = require('../../../src/agents/claude/interrupt-cue');
 const { readFace } = require('../mac-desktop/deck.cjs');
 const { transport } = require('./transport.cjs');
 const { records } = require('./records.cjs');
 const { foreground } = require('./front.cjs');
 const { row } = require('./row.cjs');
+
+// Which structural check failed. Never the screen text.
+const obstacles = {
+  'no-composer': 'no message box found',
+  'composer-text': 'the message box is not empty',
+  'unknown-footer': 'an unknown row under the message box',
+  'no-activity': 'no spinner or interrupt hint',
+};
 
 function connect(config, wire, provider, log) {
   const bridge = new Bridge(
@@ -43,6 +54,17 @@ function connect(config, wire, provider, log) {
     const p = log.current();
     if (p && [11, 14].includes(p.key)) p.target ??= { ...agent };
     return agent;
+  };
+  const readKeyboardText = bridge.readKeyboardText.bind(bridge);
+  bridge.readKeyboardText = async (agent) => {
+    const text = await readKeyboardText(agent);
+    const obstacle =
+      log.current()?.key === 14 &&
+      agent.app === 'claude-code' &&
+      claudeInterruptObstacle(text, 'verified-busy-registration');
+    if (obstacle)
+      log.note('Claude screen not recognised: ' + obstacles[obstacle]);
+    return text;
   };
   const navigationPane = bridge.navigationPane.bind(bridge);
   bridge.navigationPane = async (old) => {
@@ -260,6 +282,8 @@ function deck(mac, log, { now, stopped, connector }) {
       const blank =
         key < 5 ? !agent : !lines.length || lines.includes('In focus');
       const p = log.begin(key, blank);
+      const icon = key < 5 ? agent : keys.slice(0, 5).find((k) => k.dot)?.app;
+      if (p.kind && icon) p.provider = icon === 'codex' ? 'Codex' : 'Claude';
       if (
         blank &&
         key === 11 &&
