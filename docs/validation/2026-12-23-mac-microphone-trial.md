@@ -83,10 +83,11 @@ times come from macOS's microphone indicator, matched with the app in front.
 | Start and stop in ChatGPT         | Worked, the same                                                          |
 | Text stays unsent                 | Yes, reported by the owner                                                |
 | Leaving the app stops it          | Three times, about 0.1 seconds after the other app came to the front      |
-| Opening another chat from the deck | The owner reported that it worked. The log shows no such run, so it is open |
-| Two minute limit                  | Not reached, so it is open                                                |
+| Opening another chat from the deck | The owner reported twice that it worked. The logs show no such run |
+| Two minute limit | Ended listening after 120.0 seconds in Claude and in ChatGPT, on 2026-12-24 with a later build whose helper was identical |
 | Plugin and helper                 | No crash. The helper used about 0.4% of one core while nothing listened   |
 
-- Claude turned the microphone off by itself after 60.1 seconds. DeckShep has no limit
-  that ends listening then, so it is probably Claude's own. That was not confirmed.
+- One dictation in Claude ended after 60.1 seconds, with Claude in front. The cause was not
+  found. A limit of Claude's is unlikely, because a later one ran for the full two minutes.
+- The stop on a chat change is proven by automated tests, not by the logs.
 - The log cannot tell a hold from two taps, because both send the same commands.

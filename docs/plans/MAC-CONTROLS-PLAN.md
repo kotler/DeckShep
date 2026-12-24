@@ -1,8 +1,8 @@
 # Row three controls for desktop chats
 
-Status: steps 1 to 5 below are built, and were
-[tried in both apps](../validation/2026-12-23-mac-row-three-trial.md) on 2026-12-23. The
-microphone key is not. The owner wants this settled before Rex and Herdr App join the
+Status: steps 1 to 6 below are built and were tried in both apps, the first five on
+[2026-12-23](../validation/2026-12-23-mac-row-three-trial.md) and the microphone key
+until [2026-12-24](../validation/2026-12-23-mac-microphone-trial.md). The owner wants this settled before Rex and Herdr App join the
 Mac profile. The sections before "Next steps" describe what was known before the trial.
 [ADR 0010](../adr/0010-mac-row-three-controls.md) records the decision for each key.
 
