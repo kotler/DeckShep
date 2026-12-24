@@ -220,6 +220,8 @@ export interface Config {
   herdr: { socketPath: string; titleIdentity: boolean };
   clientLabel: string;
   statusMaxAgeMs: number;
+  /** Set for the Mac profile, where an idle agent has no controls. */
+  restsIdle?: boolean;
   draftMaxAgeMs: number;
   metadataRefreshMs: number;
   daemonControls: {
