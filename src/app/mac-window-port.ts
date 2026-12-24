@@ -64,6 +64,7 @@ export class MacWindowPort implements WindowPort {
   readonly scope = 'mac';
   readonly keepsDot = true;
   readonly longTitles = true;
+  readonly sorts = true;
   readonly reopens = true;
   readonly #desktop: Reading = {};
   readonly #sources = new Map<TerminalSource, Reading>();

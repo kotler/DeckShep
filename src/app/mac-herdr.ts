@@ -28,6 +28,7 @@ import type { MacPanelPreferences } from './mac-inspector';
 import { appSocket } from '../terminals/herdr-app/endpoint';
 import type { TerminalSource } from './mac-window-port';
 
+type Activity = WindowActivity & { doneAt?: number };
 const opaque = (key: string) =>
   createHash('sha256').update(key).digest('base64url');
 const states = new Map<string, WindowActivity['state']>([
@@ -52,7 +53,7 @@ export class MacHerdr implements TerminalSource {
   }
   #stamp?: AppSourceStamp;
   #panes = new Map<string, AppPaneStatus>();
-  #activity = new Map<string, WindowActivity>();
+  #activity = new Map<string, Activity>();
   #sequence = 0;
   #request?: { current(): AppFocusState; consume(): void };
 
@@ -63,6 +64,7 @@ export class MacHerdr implements TerminalSource {
     private readonly now: () => number,
     private readonly front?: (pid: number) => Promise<boolean>,
     private readonly raise?: (app: string) => Promise<void>,
+    private readonly wallClock: () => number = Date.now,
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -123,14 +125,18 @@ export class MacHerdr implements TerminalSource {
     return !!settings;
   }
 
-  #status(id: string, pane: AppPaneStatus): WindowActivity {
+  #status(id: string, pane: AppPaneStatus): Activity {
     const state =
       states.get(pane.reportedStatus?.toLowerCase() ?? '') ?? 'unknown';
     const last = this.#activity.get(id);
     if (last?.state === state) return last;
-    return state === 'question' || state === 'done' || state === 'error'
-      ? { state, attentionId: String(++this.#sequence) }
-      : { state, attentionId: null };
+    if (state !== 'question' && state !== 'done' && state !== 'error')
+      return { state, attentionId: null };
+    const attentionId = String(++this.#sequence);
+    // Herdr gives no time, so a reply counts from when it was first seen here.
+    return state === 'done'
+      ? { state, attentionId, doneAt: this.wallClock() }
+      : { state, attentionId };
   }
 
   async snapshot(press?: GuardContext): Promise<WindowObservation> {
@@ -162,7 +168,7 @@ export class MacHerdr implements TerminalSource {
       throw Error('App changed');
     this.#stamp = stamp;
     const panes = new Map<string, AppPaneStatus>();
-    const activity = new Map<string, WindowActivity>();
+    const activity = new Map<string, Activity>();
     const selected = paneKey(snapshot.selected);
     const requestDisabled = !this.preferences().macHerdrFocusRequestEnabled;
     let shown: string | undefined;
@@ -187,6 +193,10 @@ export class MacHerdr implements TerminalSource {
           pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
           project: pane.name || pane.folderName || destinationName(pane),
           folder: pane.folderName,
+          place: {
+            id: 'herdr/' + opaque(pane.target.space),
+            name: pane.spaceName?.trim() || pane.folderName,
+          },
           members: [id],
           requestDisabled,
         };

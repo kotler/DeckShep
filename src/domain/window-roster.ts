@@ -59,6 +59,10 @@ export type WindowAgent = WindowActivity & {
   folder?: string;
   nickname?: string;
   surface?: 'app' | 'chat';
+  /** The Rex session or Herdr space that holds the agent's pane. */
+  place?: { id: string; name?: string };
+  /** When its finished reply arrived, in epoch milliseconds, if that is known. */
+  doneAt?: number;
 };
 export interface WindowObservation {
   groupByApp: boolean;
@@ -89,9 +93,33 @@ interface Slot {
   members: string[];
   agent?: WindowAgent;
   gap: boolean;
+  /** Its session or space, or empty in an app that has neither. */
+  place: string;
+  /** Its folder when last read, so an unavailable agent still sorts. */
+  project: string;
+  /** Which observation first had this agent. */
+  since: number;
 }
-/** One app key: its most urgent agent, how many are live, and the focus dot. */
-export interface AppGroup {
+/** What the Sort key can order by, in the order that it offers them (ADR 0011). */
+export const sortOrders = [
+  'app',
+  'project',
+  'session',
+  'space',
+  'status',
+  'age',
+  'done',
+] as const;
+export type SortOrder = (typeof sortOrders)[number];
+/** What a terminal app calls the places that hold its agents. */
+const placeKinds: Partial<Record<WindowApp, 'session' | 'space'>> = {
+  rex: 'session',
+  herdr: 'space',
+};
+/** One group key: its most urgent agent, how many are live, and the focus dot. */
+export interface RowGroup {
+  /** The app, or the session or space inside the open app. */
+  id: string;
   app: WindowApp;
   shown?: WindowAgent;
   count: number;
@@ -115,6 +143,10 @@ function shows(agent: WindowAgent | undefined, active: string | null) {
     agent.id === (agent.surface === 'app' ? active?.split('/')[0] : active)
   );
 }
+const names = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+/** By name, with unnamed ones last. */
+const byName = (a = '', b = '') =>
+  a && b ? names.compare(a, b) : Number(!a) - Number(!b);
 interface Caption {
   base: string;
   group: string;
@@ -126,27 +158,43 @@ export class WindowRoster {
   lastAttention: string | null = null;
   /** Grouped row only: the app whose agents show, or null for the app list. */
   open: WindowApp | null = null;
+  /** The open app's session or space whose agents show, or null for their list. */
+  place: string | null = null;
+  /** The open app had several sessions or spaces when it was opened. Only a press
+   * adds or removes this level, so a new session cannot replace the row. */
+  nested = false;
+  /** What the row was last sorted by. The Sort key offers the next one. */
+  sorted: SortOrder | null = null;
   /** The agent window focused most recently; Next continues from it. */
   lastAgent: string | null = null;
   snapshot?: WindowObservation;
   readonly captions = new Map<string, Caption>();
   readonly #numbers = new Map<string, number>();
   readonly #duplicates = new Set<string>();
+  /** The name of each session and space. Without one it keeps its number. */
+  readonly #places = new Map<
+    string,
+    { app: WindowApp; number: number; name?: string }
+  >();
+  #observations = 0;
 
   observe(next: WindowObservation): void {
     if (this.snapshot && this.snapshot.instance !== next.instance) {
       this.slots = [];
       this.page = 0;
-      this.lastAttention = this.lastAgent = this.open = null;
+      this.lastAttention = this.lastAgent = this.sorted = null;
+      this.close();
+      this.#places.clear();
       this.captions.clear();
       this.#numbers.clear();
       this.#duplicates.clear();
     }
     if (this.snapshot && this.snapshot.groupByApp !== next.groupByApp) {
       this.page = 0;
-      this.open = null;
+      this.close();
     }
     this.snapshot = next;
+    this.#observations++;
     const byId = new Map(next.agents.map((agent) => [agent.id, agent]));
     const occupied = new Set(this.slots.map((s) => s.id));
     for (const slot of this.slots) {
@@ -169,6 +217,8 @@ export class WindowRoster {
       slot.agent = byId.get(slot.id);
       if (slot.agent) {
         slot.members = slot.agent.members;
+        slot.place = this.locate(slot.agent);
+        slot.project = slot.agent.folder ?? '';
         this.label(slot.agent);
       }
       slot.gap =
@@ -185,10 +235,34 @@ export class WindowRoster {
         members: agent.members,
         agent,
         gap: false,
+        place: this.locate(agent),
+        project: agent.folder ?? '',
+        since: this.#observations,
       });
       this.label(agent);
     }
     this.lastAgent = this.focused?.id ?? this.lastAgent;
+  }
+  private locate(agent: WindowAgent): string {
+    const { id = '', name } = agent.place ?? {};
+    if (!id) return '';
+    const known = this.#places.get(id);
+    if (known) known.name = name || known.name;
+    else {
+      const app = appOf(agent);
+      const others = [...this.#places.values()].filter((p) => p.app === app);
+      this.#places.set(id, { app, number: others.length + 1, name });
+    }
+    return id;
+  }
+  /** A session or space by its own name, or by the order in which it appeared. */
+  placeName(id: string): string {
+    const place = this.#places.get(id);
+    if (!place) return '';
+    const { app, name, number } = place;
+    return (
+      name || (placeKinds[app] === 'space' ? 'Space ' : 'Session ') + number
+    );
   }
   private label(agent: WindowAgent): void {
     const base =
@@ -212,37 +286,85 @@ export class WindowRoster {
   get grouped(): boolean {
     return this.snapshot?.groupByApp === true;
   }
-  /** Row 1 lists apps instead of agents. */
+  /** Row 1 lists apps, or an app's sessions or spaces, instead of agents. */
   get listing(): boolean {
-    return this.grouped && this.open === null;
+    return (
+      this.grouped &&
+      (this.open === null || (this.nested && this.place === null))
+    );
   }
   get apps(): WindowApp[] {
     return [...new Set(this.slots.map((slot) => slot.app))];
   }
-  /** The agent slots row 1 pages through: all of them, or the open app's. */
+  private places(app: WindowApp): string[] {
+    return [
+      ...new Set(
+        this.slots.flatMap((slot) => (slot.app === app ? slot.place : [])),
+      ),
+    ];
+  }
+  /** Grouping has something to show: several apps, sessions or spaces. */
+  get canGroup(): boolean {
+    const { apps } = this;
+    return apps.length > 1 || apps.some((app) => this.places(app).length > 1);
+  }
+  /** The groups that the row lists, if it does. */
+  get groups(): string[] {
+    if (!this.listing) return [];
+    return this.open === null ? this.apps : this.places(this.open);
+  }
+  /** The agent slots row 1 pages through: all of them, or the open group's. */
   get row(): Slot[] {
     return this.grouped && this.open
-      ? this.slots.filter((slot) => slot.app === this.open)
+      ? this.slots.filter(
+          (slot) =>
+            slot.app === this.open &&
+            (this.place === null || slot.place === this.place),
+        )
       : this.slots;
   }
+  /** Back to the app list. */
+  close(): void {
+    this.open = this.place = null;
+    this.nested = false;
+  }
+  /** Shows an app's sessions or spaces if it has several, or else its agents. */
+  enter(app: WindowApp): void {
+    this.open = app;
+    this.place = null;
+    this.nested = this.places(app).length > 1;
+    this.page = 0;
+  }
+  /** One level up, on the page with the group that was open. */
+  back(): void {
+    const { place, open } = this;
+    if (place !== null) this.place = null;
+    else this.close();
+    const left = this.groups.indexOf(place ?? open ?? '');
+    this.page = Math.floor(Math.max(0, left) / 5);
+  }
   get pages(): number {
-    const { length } = this.listing ? this.apps : this.row;
+    const { length } = this.listing ? this.groups : this.row;
     return Math.max(1, Math.ceil(length / 5));
   }
   /** Keys with a live agent that the current page leaves out. */
   get offPage(): number {
     const live = this.listing
-      ? this.apps.map((app) => this.group(app).count > 0)
+      ? this.groups.map((id) => this.group(id).count > 0)
       : this.row.map((slot) => !!slot.agent);
     return live.filter(
       (present, index) => present && Math.floor(index / 5) !== this.page,
     ).length;
   }
-  group(app: WindowApp): AppGroup {
-    const slots = this.slots.filter((slot) => slot.app === app);
+  /** One of `groups`. */
+  group(id: string): RowGroup {
+    const slots = this.row.filter(
+      (slot) => (this.open === null ? slot.app : slot.place) === id,
+    );
     const agents = slots.flatMap((slot) => slot.agent ?? []);
     return {
-      app,
+      id,
+      app: this.open ?? (id as WindowApp),
       shown: agents.toSorted((a, b) => URGENCY[a.state] - URGENCY[b.state])[0],
       count: agents.length,
       selected: agents.some((agent) =>
@@ -264,15 +386,19 @@ export class WindowRoster {
     return this.slots.find((slot) => shows(slot.agent, active))?.agent;
   }
   /**
-   * Turn to the page holding an agent. The app list stays open unless `open`
-   * asks for the agent itself; an open app follows the agent into the other.
+   * Turn to the page holding an agent. A list stays open unless `open` asks
+   * for the agent itself; an open app, session or space follows the agent.
    */
   reveal(id: string, open: boolean): void {
     const slot = this.slots.find((slot) => slot.id === id);
     if (!slot) return;
-    if (this.grouped && (open || this.open)) this.open = slot.app;
+    if (this.grouped && (open || this.open)) {
+      const list = !open && this.listing;
+      if (this.open !== slot.app) this.enter(slot.app);
+      if (this.nested) this.place = list ? null : slot.place;
+    }
     const index = this.listing
-      ? this.apps.indexOf(slot.app)
+      ? this.groups.indexOf(this.open === null ? slot.app : slot.place)
       : this.row.indexOf(slot);
     this.page = Math.floor(index / 5);
   }
@@ -307,9 +433,81 @@ export class WindowRoster {
       this.lastAttention =
         this.slots.slice(0, cursor).findLast((slot) => !slot.gap)?.id ?? null;
     this.slots = this.slots.filter((slot) => !slot.gap);
-    if (this.open && !this.row.length) this.open = null;
+    if (this.place !== null && !this.row.length) this.place = null;
+    if (this.open && !this.row.length) this.close();
     this.page = Math.min(this.page, this.pages - 1);
     return true;
+  }
+  /** The slots that a sort may exchange: the view's own, or each app's in the
+   * app list, whose keys stay in place. */
+  private get sortable(): Slot[][] {
+    return this.grouped && this.open === null
+      ? this.apps.map((app) => this.slots.filter((slot) => slot.app === app))
+      : [this.row];
+  }
+  /** What the Sort key would sort by now, or nothing with nothing to sort. */
+  get nextSort(): SortOrder | undefined {
+    const parts = this.sortable.filter((slots) => slots.length > 1);
+    if (!parts.length) return undefined;
+    const spread = (kind: 'session' | 'space') =>
+      parts.some(
+        ([first, ...rest]) =>
+          placeKinds[first.app] === kind &&
+          rest.some((slot) => slot.place !== first.place),
+      );
+    const useful = (order: SortOrder) => {
+      switch (order) {
+        case 'app':
+          return !this.grouped && this.apps.length > 1;
+        case 'project':
+          return this.grouped;
+        case 'session':
+        case 'space':
+          return this.grouped && spread(order);
+        case 'status':
+        case 'age':
+        case 'done':
+          return true;
+      }
+    };
+    const from = this.sorted ? sortOrders.indexOf(this.sorted) + 1 : 0;
+    return [...sortOrders.slice(from), ...sortOrders.slice(0, from)].find(
+      useful,
+    );
+  }
+  /** Sorts once. Later changes move no key, and equal agents keep their order. */
+  sort(order: SortOrder, appName: (app: WindowApp) => string): void {
+    const urgency = ({ agent }: Slot) =>
+      agent ? URGENCY[agent.state] : URGENCY.unknown + 1;
+    const wait = ({ agent }: Slot) =>
+      agent?.state === 'done' ? (agent.doneAt ?? Number.MAX_VALUE) : Infinity;
+    const place = (slot: Slot) => slot.place && this.placeName(slot.place);
+    const compare = (a: Slot, b: Slot): number => {
+      switch (order) {
+        case 'app':
+          return byName(appName(a.app), appName(b.app));
+        case 'project':
+          return byName(a.project, b.project);
+        case 'session':
+        case 'space':
+          return placeKinds[a.app] === order ? byName(place(a), place(b)) : 0;
+        case 'status':
+          return urgency(a) - urgency(b);
+        case 'age':
+          return a.since - b.since;
+        case 'done':
+          // Infinity minus itself is no number.
+          return wait(a) === wait(b) ? 0 : wait(a) - wait(b);
+      }
+    };
+    const slots = [...this.slots];
+    for (const part of this.sortable) {
+      const places = part.map((slot) => this.slots.indexOf(slot));
+      for (const [n, slot] of part.toSorted(compare).entries())
+        slots[places[n]] = slot;
+    }
+    this.slots = slots;
+    this.sorted = order;
   }
   attention(active: string | null) {
     const agents = [

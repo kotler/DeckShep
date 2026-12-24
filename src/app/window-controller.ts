@@ -22,6 +22,7 @@ import {
   windowControls,
   windowRef,
   selectionId,
+  type SortOrder,
   type WindowActivity,
   type WindowAgent,
   type WindowApp,
@@ -164,6 +165,8 @@ export interface WindowPort {
   readonly keepsDot?: boolean;
   /** A long chat title takes the app's line too: the logo names the app. */
   readonly longTitles?: boolean;
+  /** The Collapse key offers to sort the row while there are no gaps. */
+  readonly sorts?: boolean;
   /** Row three. Without it the row stays blank. */
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   /** The microphone key in row three. */
@@ -216,6 +219,15 @@ const appNames: Record<WindowApp, string> = {
   claude: 'Claude',
   rex: 'Rex',
   herdr: 'Herdr',
+};
+const sortNames: Record<SortOrder, string> = {
+  app: 'App',
+  project: 'Project',
+  session: 'Session',
+  space: 'Space',
+  status: 'Status',
+  age: 'Age',
+  done: 'Time in Done',
 };
 const providerIcons: Record<WindowProvider, string> = {
   codex: 'codex',
@@ -437,7 +449,7 @@ export class WindowController {
       r.reveal(focused, false);
     this.#followed = focused;
     const live = new Set<string>([
-      ...r.slots.map((slot) => slot.id),
+      ...r.slots.flatMap((slot) => [slot.id, slot.place]),
       ...r.apps,
     ]);
     for (const id of this.#phases.keys())
@@ -539,13 +551,14 @@ export class WindowController {
     const [reported = null] = r.snapshot?.displayed?.values() ?? [];
     return slot(r.lastAgent) ?? slot(reported);
   }
-  /** One key of row 1: an agent, or an app while the row lists apps. */
+  /** One key of row 1: an agent, or a group of them while the row lists groups. */
   private tile(position: number) {
     const r = this.roster,
       index = r.page * 5 + position;
-    const app = r.listing ? r.apps[index] : undefined;
+    const id = r.groups[index];
     const slot = r.listing ? undefined : r.row[index];
-    const group = app && r.group(app);
+    const group = id ? r.group(id) : undefined;
+    const inside = r.open !== null;
     const agent = group ? group.shown : slot?.agent;
     if (!this.#online || !agent) {
       const present = group ?? slot;
@@ -575,17 +588,19 @@ export class WindowController {
       agent.surface === 'chat'
         ? this.chatLines(agent)
         : undefined;
-    const selected = group
-      ? group.selected ||
-        (this.#active?.split('/')[0] ??
-          r.slots.find(({ id }) => id === this.dot?.id)?.app) === group.app
-      : this.dot?.id === agent.id;
+    const dotted = r.slots.find(({ id }) => id === this.dot?.id);
+    const selected = !group
+      ? this.dot?.id === agent.id
+      : inside
+        ? dotted?.place === group.id
+        : group.selected ||
+          (this.#active?.split('/')[0] ?? dotted?.app) === group.app;
     const face: Partial<KeySpec> = {
       // A terminal app holds agents of both providers, so its key has no logo.
       icon: group && agent.terminal ? 'blank' : providerIcons[agent.provider],
       lines: group
         ? [
-            appNames[group.app],
+            inside ? r.placeName(group.id) : appNames[group.app],
             count(group.count, 'agent'),
             statusLabels[agent.state],
           ]
@@ -594,7 +609,7 @@ export class WindowController {
       longTitle: !!title && title[1] !== appName(agent),
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
-      pulse: this.themed ? 0 : this.pulse(group ? group.app : agent.id, agent),
+      pulse: this.themed ? 0 : this.pulse(group ? group.id : agent.id, agent),
       // One clock for every key, so the dots move together.
       ...(this.themed && agent.state === 'working' && this.animated()
         ? { workFrame: Math.floor(this.now() / WORK_FRAME_MS) % 3 }
@@ -603,7 +618,7 @@ export class WindowController {
       badge: selected ? 'selected' : '',
     };
     return group
-      ? { action: 'app:' + group.app, face }
+      ? { action: (inside ? 'place:' : 'app:') + group.id, face }
       : { action: 'tile', agent, face };
   }
   private get themed(): boolean {
@@ -632,8 +647,9 @@ export class WindowController {
       slot.agent && slot.id !== agent.id ? short(slot.agent) : [],
     );
     if (!others.includes(name)) return name;
-    if (r.grouped && r.open !== appOf(agent)) return 'Other group';
-    const page = Math.floor(r.row.findIndex(({ id }) => id === agent.id) / 5);
+    const index = r.row.findIndex(({ id }) => id === agent.id);
+    if (r.listing || (r.grouped && index < 0)) return 'Other group';
+    const page = Math.floor(index / 5);
     return page >= 0 && page !== r.page ? `Page ${page + 1}` : 'Other agent';
   }
   /** The chat's title over up to two lines, told apart from the other chats. */
@@ -708,24 +724,40 @@ export class WindowController {
             }
           : blank;
       }
-      case 'collapse':
-        return r.hasGaps
+      case 'collapse': {
+        const context = r.slots.map((slot) => [slot.id, slot.gap]);
+        if (r.hasGaps)
+          return {
+            action: 'collapse',
+            face: {
+              icon: 'collapse',
+              lines: ['Collapse', count(r.gaps, 'gap')],
+            },
+            context,
+          };
+        const order = this.source.sorts ? r.nextSort : undefined;
+        return order
           ? {
-              action: 'collapse',
-              face: {
-                icon: 'collapse',
-                lines: ['Collapse', count(r.gaps, 'gap')],
-              },
-              context: r.slots.map((slot) => [slot.id, slot.gap]),
+              // The order is part of the press, which refuses if it changes.
+              action: 'sort:' + order,
+              face: { icon: 'sort', lines: ['Sort by', sortNames[order]] },
+              context,
             }
           : blank;
+      }
       case 'group':
         if (r.grouped && r.open)
           return {
             action: 'apps',
-            face: { icon: 'left', lines: ['Back', appNames[r.open]] },
+            face: {
+              icon: 'left',
+              lines: [
+                'Back',
+                r.place === null ? appNames[r.open] : r.placeName(r.place),
+              ],
+            },
           };
-        if (!r.grouped && r.apps.length < 2) return blank;
+        if (!r.grouped && !r.canGroup) return blank;
         return {
           action: 'groupApps',
           face: r.grouped
@@ -859,6 +891,7 @@ export class WindowController {
       r.page,
       r.grouped,
       r.open,
+      r.place,
       position,
       action,
       [agent, hold?.agent].map(
@@ -1075,16 +1108,23 @@ export class WindowController {
         this.source.toggleGroups(r.grouped, check);
         await this.refresh(true);
         return;
-      case 'apps': {
-        const left = r.apps.findIndex((app) => app === r.open);
-        r.open = null;
-        r.page = Math.floor(Math.max(0, left) / 5);
+      case 'apps':
+        r.back();
         return this.drawAll();
-      }
+    }
+    const order = r.nextSort;
+    if (order && press.action === 'sort:' + order) {
+      r.sort(order, (app) => appNames[app]);
+      return this.drawAll();
     }
     const opened = r.apps.find((app) => press.action === 'app:' + app);
     if (opened) {
-      r.open = opened;
+      r.enter(opened);
+      return this.drawAll();
+    }
+    const place = r.groups.find((id) => press.action === 'place:' + id);
+    if (place) {
+      r.place = place;
       r.page = 0;
       return this.drawAll();
     }

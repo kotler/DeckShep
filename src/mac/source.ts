@@ -153,6 +153,9 @@ export class MacSource implements WindowPort {
         project,
         folder,
         ...activity(conversation),
+        doneAt: conversation
+          ? reports.find((r) => r.chat === conversation)?.doneAt
+          : undefined,
         binding: launch,
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),
