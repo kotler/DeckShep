@@ -384,7 +384,6 @@ export class MacRex implements TerminalSource {
     bridge.checkSource?.();
     let active: string | null = null;
     let selected: string | null = null;
-    let repeated = false;
     const sessions = attachments(bridge.lastClient.session_ids);
     const front =
       bridge.config.allowClipboardFocus &&
@@ -400,22 +399,15 @@ export class MacRex implements TerminalSource {
           attached(a) && (tile ? paneId(a) === tile : bridge.sessionShows(a)),
       );
       let still = true;
-      // A pressed key looks again, even at a reply that was in view before.
-      if (tile && !press) this.#sight.again(inView);
+      if (tile && !press) this.#sight.again();
       if (!press && this.#sight.wants(discovered, inView, this.now())) {
         const copied = await bridge.copiedAgent().catch(() => undefined);
         still = !!(await this.front?.().catch(() => false));
         bridge.checkSource?.();
         if (copied) shown = copied;
-        if (this.#sight.saw(still ? copied : undefined, this.now()))
-          active = paneId(copied!);
+        this.#sight.saw(still ? copied : undefined, this.now());
       }
       if (still && shown && attached(shown)) selected = paneId(shown);
-      // A press only repeats what its key showed. It proves nothing new.
-      if (press && shown && selected && this.#sight.views(shown)) {
-        active = selected;
-        repeated = true;
-      }
     } else if (shown && attached(shown)) {
       if (
         press?.verificationKey &&
@@ -498,11 +490,10 @@ export class MacRex implements TerminalSource {
       // A listed pane without a process report has not closed. Its key stays
       // unavailable, and the native focus still needs complete proof.
       uncertain: new Set(bridge.unreported.map(paneId)),
-      cached: tile
-        ? new Set([...ids].filter((id) => id !== tile || repeated))
-        : repeated
-          ? new Set([active!])
-          : undefined,
+      cached: tile ? new Set([...ids].filter((id) => id !== tile)) : undefined,
+      seen: new Set(
+        discovered.filter((a) => this.#sight.seen(a)).map((a) => paneId(a)),
+      ),
       unmatched: 0,
     };
   }

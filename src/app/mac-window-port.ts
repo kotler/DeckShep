@@ -141,8 +141,9 @@ export class MacWindowPort implements WindowPort {
     const views = [this.#desktop, ...this.#sources.values()];
     const current = views.find((r) => r.order === this.#front)?.view;
     const all = views.flatMap((r) => r.view ?? []);
-    const union = (key: 'windows' | 'focusable' | 'live' | 'uncertain') =>
-      new Set(all.flatMap((v) => [...(v[key] ?? [])]));
+    const union = (
+      key: 'windows' | 'focusable' | 'live' | 'uncertain' | 'seen',
+    ) => new Set(all.flatMap((v) => [...(v[key] ?? [])]));
     return {
       ...desktop,
       groupByApp: this.grouped(),
@@ -154,6 +155,7 @@ export class MacWindowPort implements WindowPort {
       focusable: union('focusable'),
       live: union('live'),
       uncertain: union('uncertain'),
+      seen: union('seen'),
       // Another source's poll cannot prove two seconds of uninterrupted viewing.
       cached: new Set(
         views.flatMap((r) => [

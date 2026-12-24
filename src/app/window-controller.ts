@@ -375,6 +375,7 @@ export class WindowController {
                   agent.attentionId,
                 ]),
                 cached: next.cached?.has(agent.id),
+                seen: next.seen?.has(agent.id),
                 selected:
                   agent.id === this.#requested?.id ||
                   (agent.surface === 'app'

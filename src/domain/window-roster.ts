@@ -62,6 +62,8 @@ export interface WindowObservation {
   windows: Set<string>;
   focusable: Set<string>;
   active: string | null;
+  /** Agents whose present reply or request the source itself proved seen. */
+  seen?: ReadonlySet<string>;
   /** Moves the dot. Never proves that a reply was seen. */
   shown?: string | null;
   displayed?: Map<string, string>;

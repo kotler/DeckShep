@@ -171,9 +171,10 @@ DeckShep looks for it again every 15 seconds.
   leave the dot behind until a press. Press the agent's key first.
   Viewing a pane for about two seconds clears **Done**, and takes a waiting
   request out of Attention. With several sessions, DeckShep checks this with
-  about three extra copies of the pane ID. While another pane is in view it
+  two or three extra copies of the pane ID. While another pane is in view it
   makes up to seven, further and further apart. Press the agent's key, or leave
-  Rex and come back, to make it look again.
+  Rex and come back, to make it look again. If you copy something in the same
+  split second, the clipboard can go back to what it held before.
   Next and Previous can continue from a requested pane without moving the dot.
 
 ### Row 3 for Rex on Mac

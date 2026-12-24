@@ -2138,7 +2138,7 @@ test('A finished Rex reply clears once new copies prove its pane was in view, wi
   assert.deepEqual(f.text(9), []);
   await poll(2000);
   const copies = rex.clipboard;
-  assert.equal(copies, 4, 'one for the dot and three for the finish');
+  assert.equal(copies, 3, 'one for the dot and two for the finish');
   for (let i = 0; i < 20; i++) await poll(2000);
   assert.equal(rex.clipboard, copies, 'a seen reply costs no more copies');
   assert.deepEqual(dots(f), [2]);
@@ -2172,6 +2172,55 @@ test('A Rex reply stays Done while another session is in view, and copies stay f
   await poll(2000);
   assert.deepEqual(dots(f), [2]);
   assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+test('A look at another app between two Rex copies cannot leave Done on for good', async () => {
+  const proof = rexPublisher();
+  const { f, poll } = await observedRex(proof, true, twoSessions);
+  // Seen by the desktop reader alone, or by Rex's own checks as well.
+  for (const bundle of ['com.superlogical.rex', 'another.app']) {
+    f.h.tick(500);
+    f.front = 'claude';
+    proof.bundle = bundle;
+    await f.h.controller('mac').refresh();
+    if (bundle === 'another.app') await poll();
+  }
+  f.front = null;
+  proof.bundle = 'com.superlogical.rex';
+  await f.h.controller('mac').refresh();
+  assert.equal(f.text(2).at(-1), 'Done');
+  await poll(1000);
+  await poll(2000);
+  assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+test('Confirming a finished Rex reply never makes another agent key arm again', async () => {
+  for (const shown of ['Done', 'Ready']) {
+    const { rex, f, poll } = await observedRex(
+      rexPublisher(),
+      true,
+      twoSessions,
+    );
+    rex.panes[0].state = 'idle';
+    for (let i = 0; i < 2; i++) await poll(2000);
+    rex.panes[0].state = 'done';
+    await poll(2000);
+    if (shown === 'Ready') await poll(2000);
+    assert.equal(f.text(2).at(-1), shown);
+    await f.press(3, 0);
+    assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
+  }
+});
+
+test('Rex copies stay limited over time when the status time keeps changing', async () => {
+  const { rex, poll } = await observedRex(rexPublisher(), true, twoSessions);
+  rex.shown = 'b';
+  const before = rex.clipboard;
+  for (let i = 0; i < 300; i++) {
+    rex.statusAt = new Date(Date.now() + i).toISOString();
+    await poll(2000);
+  }
+  assert.ok(rex.clipboard - before <= 12 + 600 / 20, String(rex.clipboard));
 });
 
 test('A press repeats what the last copy showed, which never counts as a new look', async () => {
