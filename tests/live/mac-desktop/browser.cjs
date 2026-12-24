@@ -1,17 +1,9 @@
 // The live deck as a page on this Mac, so that a person or an agent can press
 // its keys. Only the trial chats are on it, and only they can be opened.
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-const { once } = require('node:events');
-const { WebSocketServer } = require('ws');
+const { serve } = require('../deck-page.cjs');
 const { APPS, ChatGone, Refusal } = require('./machine.cjs');
 const { openDeck } = require('./deck.cjs');
 
-const FILES = {
-  '/': ['page.html', 'text/html'],
-  '/page.js': ['page.js', 'text/javascript'],
-};
 const FRAME_MS = 250;
 const READ_MS = 1500;
 const REFUSED = /^(Press again|Focus unknown)/;
@@ -20,49 +12,6 @@ const live = {
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   limit: 20 * 60 * 1000,
 };
-
-/** The page and its socket, on a private port of this Mac. */
-async function serve(connected) {
-  const server = http.createServer((request, response) => {
-    const [file, type] = FILES[request.url] ?? [];
-    if (request.method !== 'GET' || !file) return response.writeHead(404).end();
-    response.writeHead(200, {
-      'Content-Type': type,
-      'Cache-Control': 'no-store',
-      'Content-Security-Policy':
-        "default-src 'self'; img-src data:; style-src 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'",
-    });
-    return response.end(fs.readFileSync(path.join(__dirname, file)));
-  });
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const host = '127.0.0.1:' + server.address().port;
-  // Another website open in the same browser must not reach the keys.
-  server.on('upgrade', (request, socket, head) => {
-    const { origin, host: asked } = request.headers;
-    if (
-      request.url !== '/control' ||
-      origin !== 'http://' + host ||
-      asked !== host
-    )
-      return socket.destroy();
-    return sockets.handleUpgrade(request, socket, head, connected);
-  });
-  return {
-    origin: 'http://' + host,
-    send(message) {
-      for (const client of sockets.clients)
-        if (client.readyState === 1) client.send(message);
-    },
-    async close() {
-      for (const client of sockets.clients) client.terminate();
-      sockets.close();
-      server.closeAllConnections();
-      await new Promise((resolve) => server.close(resolve));
-    },
-  };
-}
 
 async function browser(machine, providers, { say, signal, ports = {} }) {
   const { now, wait, limit, ...rest } = {
@@ -163,7 +112,10 @@ async function browser(machine, providers, { say, signal, ports = {} }) {
     client.send(JSON.stringify({ state: state() }));
   }
 
-  const page = await serve(connected);
+  const page = await serve(
+    connected,
+    'These keys open the trial chats in your real apps.',
+  );
   let read = start,
     ended = 'Stopped.';
   try {

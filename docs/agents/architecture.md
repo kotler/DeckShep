@@ -216,4 +216,4 @@ Read before changing an area: `docs/adr/*`, `docs/IDENTITY.md`,
 `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` (Claude provider capabilities),
 `docs/PROFILES.md`, and for Herdr App ADR 0004/0007/0008,
 `docs/plans/HERDR-APP-PLAN.md` and `tests/live/APP-CALIBRATION.md`. E2E details
-are in `tests/e2e/README.md`. `docs/plans/REFACTOR-PLAN.md` is historical.
+are in `tests/e2e/README.md`.

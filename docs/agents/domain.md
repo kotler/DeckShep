@@ -4,14 +4,13 @@ DeckShep uses one shared domain vocabulary. The npm workspaces package the plugi
 
 ## Read before exploring
 
-Read root `GLOSSARY.md` when it exists and the ADRs in `docs/adr/` relevant to the change. Follow the area-specific reading instructions in `AGENTS.md` and `CLAUDE.md` as well.
+Read `docs/GLOSSARY.md` and the ADRs in `docs/adr/` relevant to the change. Follow the area-specific reading instructions in `AGENTS.md` and `CLAUDE.md` as well.
 
-Proceed silently when a glossary is absent. Domain modeling can create it when terms are resolved during actual work.
-If a future root `GLOSSARY-MAP.md` exists, follow its pointers for the relevant contexts.
+If a future `docs/GLOSSARY-MAP.md` exists, follow its pointers for the relevant contexts.
 
 ## File locations
 
-- `GLOSSARY.md` holds shared domain terms at the repository root.
+- `docs/GLOSSARY.md` holds shared domain terms.
 - `docs/adr/` holds architecture decisions, using the existing numbered filenames.
 - `docs/plans/` holds design and implementation plans.
 - `docs/validation/` holds evidence from checks that actually ran.

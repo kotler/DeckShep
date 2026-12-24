@@ -2,7 +2,7 @@
 
 Use GitHub Issues for beta support and ordinary bug reports. Anyone can read the tracker. Sign in to GitHub to file an issue. [DeckShep Issues](https://github.com/kotler/DeckShep/issues)
 
-For a suspected vulnerability or guard bypass, follow the [private security reporting instructions](../SECURITY.md).
+For a suspected vulnerability or guard bypass, follow the [private security reporting instructions](SECURITY.md).
 
 ## Reporting an ordinary issue
 

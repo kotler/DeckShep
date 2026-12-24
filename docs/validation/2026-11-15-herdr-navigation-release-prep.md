@@ -52,8 +52,8 @@ was performed.
 
 The independent Standards and Spec reviews have no open findings. Both detected
 the App-home ACL bypass, and Standards also found local paths in five older
-review records. The guard and privacy fixes are covered in the
-[review record](../plans/reviews/herdr-app-navigation/release-review.md).
+review records. Both were fixed, and the guard has ACL
+and hard-link regression tests.
 Commit conventions pass against the fetched main branch. Unrelated pre-existing
 root scratch reports are preserved outside the release commit set; a clean
 temporary checkout is used for candidate packaging.

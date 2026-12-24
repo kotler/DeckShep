@@ -72,6 +72,5 @@ P1 and P2 finish at the approved feasibility gate. P3/P4 active work awaits a
 supported real interface mapping. The full model value and an active press
 remain unavailable rather than being inferred from App titles.
 
-See the [evaluation](../plans/herdr-app-agent-controls/delivery_evaluation.md),
-[future native runbook](../plans/herdr-app-agent-controls/native-model-validation.md)
-and [fresh design review](../plans/reviews/herdr-app-agent-controls/round-2/consolidated_review_report.md).
+See the [evaluation](../plans/herdr-app-agent-controls/delivery_evaluation.md)
+and [future native runbook](../plans/herdr-app-agent-controls/native-model-validation.md).
