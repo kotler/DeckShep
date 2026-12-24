@@ -114,7 +114,7 @@ node "$plugin_dir/configure-claude.js" --remove
 node "$plugin_dir/configure-claude.js" --remove --apply
 ```
 
-Removal deletes only exact owned hook commands. It restores the saved original status line only if the active command still belongs to this integration; a subsequent user customization is preserved. Then follow [plugin/profile uninstall](UNINSTALL.md). Keep the setup record and private backup until removal succeeds. If the plugin is already gone, manually remove only hook commands pointing to its `claude-hook.js` and restore the previous status-line command from the saved record/backup; do not replace unrelated settings or delete the Claude configuration directory.
+Removal deletes only exact owned hook commands. It restores the saved original status line only if the active command still belongs to this integration; a subsequent user customization is preserved. Then follow [plugin/profile uninstall](UNINSTALL.md). Keep the setup record and private backup until removal succeeds. If the plugin is already gone, manually remove only hook commands pointing to its `deckshep-claude-hook.js` (or `claude-hook.js`, if you set it up before the rename) and restore the previous status-line command from the saved record/backup; do not replace unrelated settings or delete the Claude configuration directory.
 
 ## Automated coverage and remaining gates
 

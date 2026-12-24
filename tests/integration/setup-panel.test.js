@@ -85,7 +85,7 @@ function fixture(t) {
     settings = path.join(home, '.claude/settings.json');
   fs.mkdirSync(plugin, { recursive: true });
   fs.mkdirSync(path.dirname(settings), { mode: 0o700 });
-  fs.writeFileSync(path.join(plugin, 'claude-hook.js'), '// fixture');
+  fs.writeFileSync(path.join(plugin, 'deckshep-claude-hook.js'), '// fixture');
   const original = JSON.stringify({
     permissions: { allow: ['Read'] },
     statusLine: { type: 'command', command: 'fixture-status' },

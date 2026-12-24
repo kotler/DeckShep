@@ -38,7 +38,7 @@ export function macDesktop(): MacDesktop {
     new ControlSetup(provider, {
       settings,
       state: path.join(pluginDirectory, 'state'),
-      hook: path.join(pluginDirectory, 'bin/mac-control-hook'),
+      hook: path.join(pluginDirectory, 'bin/deckshep-mac-control-hook'),
       socket: controlSocketFile(),
     });
   const controls = {

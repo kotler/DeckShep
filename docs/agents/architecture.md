@@ -63,8 +63,8 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   (ADR 0006).
 
 `scripts/build.mjs` and `bundle.mjs` (Rollup) bundle the TypeScript into the
-plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`claude-hook.js`,
-`configure-claude.js`, `codex-hook.js`, `configure-codex.js`, `inspector.js`,
+plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook.js`,
+`configure-claude.js`, `deckshep-codex-hook.js`, `configure-codex.js`, `inspector.js`,
 `preferences.js`) is **generated**.
 
 ### Key map (5×3, one page, no folders)

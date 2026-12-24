@@ -17,6 +17,10 @@ preview artifacts use `-beta.N` release tags.
 
 - Once a **Queue message** is saved, beta 4 cannot read the saved settings. After a
   downgrade it uses its defaults with consent off.
+- Every hook in the plugin now has `deckshep` in its name, such as
+  `deckshep-claude-hook.js`. Hooks you already set up keep working under their old
+  name, with nothing to trust again. They get the new name when you turn them off
+  and on.
 
 ### Fixed
 

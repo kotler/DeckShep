@@ -194,9 +194,9 @@ export function restoreUpgrade({
   identity(current);
   for (const name of [
     'bin/plugin.js',
-    'claude-hook.js',
+    'deckshep-claude-hook.js',
     'configure-claude.js',
-    'codex-hook.js',
+    'deckshep-codex-hook.js',
     'configure-codex.js',
   ])
     if (!current.has(name))

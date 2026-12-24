@@ -6,6 +6,7 @@ type PressContext = import('../../domain/types').PressContext;
 ('use strict');
 const { pluginDirectory } = require('../../platform/paths.ts');
 const { hookEvents } = require('../shared/desktop-status.ts');
+const { hookFile, quote } = require('../shared/hook-file.ts');
 const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto'),
@@ -34,11 +35,12 @@ const EVENTS: string[] = [
   'Elicitation',
   'ElicitationResult',
 ];
-const quote: (s: any) => string = (s: any) =>
-  "'" + s.replace(/'/g, "'\\''") + "'";
-function commands(dir: string, node: any = process.execPath) {
-  const hook: string =
-    quote(node) + ' ' + quote(path.join(dir, 'claude-hook.js'));
+function commands(
+  dir: string,
+  node: any = process.execPath,
+  file: string = hookFile(dir, 'claude'),
+) {
+  const hook: string = quote(node) + ' ' + quote(file);
   return { hook, status: hook + ' --statusline' };
 }
 function hasPreviousPluginSetup(settings: any): boolean {
@@ -96,6 +98,11 @@ function plan(
     throw Error(
       'Remove Claude setup from the previous plugin before setting up DeckShep',
     );
+  const entry: string = hookFile(
+    dir,
+    'claude',
+    installed ? saved.commands.hook : undefined,
+  );
   const result: any = structuredClone(settings),
     c: {
       hook: string;
@@ -105,11 +112,9 @@ function plan(
       // Adding a purpose reuses the command that is already installed.
       installed &&
       (desktop !== undefined || before.desktop) &&
-      saved.commands.hook.endsWith(
-        ' ' + quote(path.join(dir, 'claude-hook.js')),
-      )
+      saved.commands.hook.endsWith(' ' + quote(entry))
         ? saved.commands
-        : commands(dir, node),
+        : commands(dir, node, entry),
     owned: any = saved?.commands || c;
   if (
     enabling &&
@@ -257,7 +262,7 @@ function main(args: string[] | undefined = process.argv.slice(2)) {
       ),
     ),
     registry: string = path.join(dir, 'state', 'claude-setup.json');
-  if (!fs.existsSync(path.join(dir, 'claude-hook.js')))
+  if (!fs.existsSync(hookFile(dir, 'claude')))
     throw Error('Choose the installed plugin directory');
   secure(file, true);
   secure(registry, true);

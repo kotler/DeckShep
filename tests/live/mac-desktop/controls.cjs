@@ -99,13 +99,14 @@ async function controls(machine, providers, { say, ports = {} }, on) {
 function controlPorts(machine, providers) {
   const on = turnedOn(machine).filter((name) => providers.includes(name));
   if (!on.length) return undefined;
-  const { bin, socket } = at(machine);
+  const { bin, hook, socket } = at(machine);
   const hash = (name) =>
     createHash('sha256')
       .update(fs.readFileSync(path.join(bin, name)))
       .digest('hex');
   const check = nativeSenderCheck({
     bin: fs.realpathSync(bin),
+    hook: fs.realpathSync(hook),
     peerHash: hash('herdr-app-peer'),
     hookHash: hash('mac-control-hook'),
   });

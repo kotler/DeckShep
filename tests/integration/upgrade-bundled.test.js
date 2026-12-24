@@ -8,7 +8,8 @@ test(
   'built standalone Claude entry paths survive a real-file 1.3.4 recovery upgrade and remove only owned integration commands',
   { timeout: 30000 },
   async (t) => {
-    const { bundle } = await import('../../scripts/bundle.mjs'),
+    const { bundle, writeOldHookNames } =
+        await import('../../scripts/bundle.mjs'),
       { installLocal } = await import('../../scripts/install.mjs'),
       { profile, deviceTemplate, PAGE_IDS } =
         await import('../../scripts/profiles.mjs');
@@ -35,11 +36,11 @@ test(
     fs.writeFileSync(path.join(source, 'bin/visible-pane'), 'fixture helper');
     fs.writeFileSync(path.join(source, 'bin/herdr-app-peer'), 'fixture helper');
     fs.writeFileSync(
-      path.join(source, 'bin/codex-hook-process'),
+      path.join(source, 'bin/deckshep-codex-hook-process'),
       'fixture helper',
     );
     fs.writeFileSync(
-      path.join(source, 'bin/mac-control-hook'),
+      path.join(source, 'bin/deckshep-mac-control-hook'),
       'fixture helper',
     );
     await bundle(
@@ -48,16 +49,17 @@ test(
     );
     await bundle(
       path.resolve('src/plugin/hook-entry.ts'),
-      path.join(source, 'claude-hook.js'),
+      path.join(source, 'deckshep-claude-hook.js'),
     );
     await bundle(
       path.resolve('src/plugin/codex-hook-entry.ts'),
-      path.join(source, 'codex-hook.js'),
+      path.join(source, 'deckshep-codex-hook.js'),
     );
     await bundle(
       path.resolve('src/plugin/configure-codex-entry.ts'),
       path.join(source, 'configure-codex.js'),
     );
+    writeOldHookNames(source);
     fs.cpSync(source, dest, { recursive: true });
     const profiles = path.join(base, 'ProfilesV3'),
       rex = profile(
@@ -102,8 +104,9 @@ test(
       '{"customized":"existing keys"}',
     );
     const registry = JSON.parse(record);
-    assert(registry.commands.hook.includes(path.join(dest, 'claude-hook.js')));
-    assert(fs.existsSync(path.join(dest, 'claude-hook.js')));
+    const claudeHook = path.join(dest, 'deckshep-claude-hook.js');
+    assert(registry.commands.hook.includes(claudeHook));
+    assert(fs.existsSync(claudeHook));
     run(['--remove', '--apply']);
     const after = JSON.parse(fs.readFileSync(settings));
     assert.deepEqual(after.permissions, { allow: ['Read'] });
@@ -134,7 +137,9 @@ test(
     const codexSaved = JSON.parse(
       fs.readFileSync(path.join(dest, 'state/codex-setup.json')),
     );
-    assert(codexSaved.command.includes(path.join(dest, 'codex-hook.js')));
+    assert(
+      codexSaved.command.includes(path.join(dest, 'deckshep-codex-hook.js')),
+    );
     fs.writeFileSync(
       path.join(dest, 'state/codex-setup.json'),
       JSON.stringify({ ...codexSaved, active: false }),
@@ -156,6 +161,18 @@ test(
       '',
       'revoked hook performs no process reads and fails silently',
     );
+    // Settings from before the rename start the old names.
+    for (const provider of ['claude', 'codex']) {
+      const file = path.join(dest, `deckshep-${provider}-hook.js`);
+      const code = fs.readFileSync(file);
+      fs.writeFileSync(file, "process.stdout.write('started')");
+      const old = path.join(dest, provider + '-hook.js');
+      const { stdout } = spawnSync(process.execPath, [old], {
+        encoding: 'utf8',
+      });
+      assert.equal(stdout, 'started');
+      fs.writeFileSync(file, code);
+    }
     assert.match(runCodex(['--remove', '--apply']), /removed/);
     assert.deepEqual(fs.readFileSync(codexConfig), originalConfig);
   },

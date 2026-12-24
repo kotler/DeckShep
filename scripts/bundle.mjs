@@ -7,6 +7,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { builtinModules } from 'node:module';
 
+/** Settings written before the rename still start these names. */
+export function writeOldHookNames(directory) {
+  for (const provider of ['claude', 'codex'])
+    fs.writeFileSync(
+      path.join(directory, provider + '-hook.js'),
+      `// For hook entries from before DeckShep was in this name.\nrequire('./deckshep-${provider}-hook.js');\n`,
+    );
+}
+
 export async function bundle(input, file, options = {}) {
   const builtins = new Set(
     builtinModules.flatMap((name) => [name, 'node:' + name]),

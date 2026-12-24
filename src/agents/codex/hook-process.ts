@@ -12,7 +12,7 @@ export async function inspectProcess(
   if (!Number.isSafeInteger(pid) || pid <= 1)
     throw Error('Codex process unavailable');
   const output = await execute(
-    path.join(pluginDirectory, 'bin', 'codex-hook-process'),
+    path.join(pluginDirectory, 'bin', 'deckshep-codex-hook-process'),
     [String(pid)],
     {
       timeout: 1500,

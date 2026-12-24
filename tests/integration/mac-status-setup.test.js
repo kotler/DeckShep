@@ -41,7 +41,12 @@ beforeEach(() => {
   hooksFile = path.join(codexHome, 'hooks.json');
   for (const directory of [plugin, path.dirname(settings), codexHome])
     fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  for (const name of ['claude-hook.js', 'codex-hook.js'])
+  for (const name of [
+    'deckshep-claude-hook.js',
+    'deckshep-codex-hook.js',
+    'claude-hook.js',
+    'codex-hook.js',
+  ])
     fs.writeFileSync(path.join(plugin, name), '// fixture');
   fs.writeFileSync(settings, JSON.stringify(originalClaude), { mode: 0o600 });
   fs.writeFileSync(hooksFile, JSON.stringify(originalCodex), { mode: 0o600 });
@@ -364,4 +369,54 @@ test('Codex is asked for no more time than it allows each event', () => {
     ['SessionEnd', 3],
   ]);
   assert.equal(own.length, hookEvents.codex.length);
+});
+
+for (const provider of ['claude', 'codex'])
+  test(`${provider} hooks from before the rename keep their command until set up again`, () => {
+    const now = `/deckshep-${provider}-hook.js'`;
+    const old = `/${provider}-hook.js'`;
+    const only = (name) => {
+      const { commands } = installed(provider);
+      assert.equal(commands.size, 1);
+      assert([...commands][0].endsWith(name), [...commands][0]);
+    };
+    change(provider, true);
+    only(now);
+    for (const file of [
+      files[provider](),
+      path.join(state, provider + '-setup.json'),
+    ])
+      fs.writeFileSync(
+        file,
+        fs.readFileSync(file, 'utf8').replaceAll(now, old),
+      );
+    // Another purpose joins the command that the user already trusts.
+    rex[provider].main();
+    only(old);
+    rex[provider].main('--remove');
+    only(old);
+    change(provider, false);
+    assert.equal(installed(provider).commands.size, 0);
+    change(provider, true);
+    only(now);
+  });
+
+test('a Rex setup from before the rename can be repeated and removed', () => {
+  for (const provider of ['claude', 'codex']) {
+    const file = files[provider]();
+    const before = fs.readFileSync(file, 'utf8');
+    rex[provider].main();
+    for (const name of [file, path.join(state, provider + '-setup.json')])
+      fs.writeFileSync(
+        name,
+        fs
+          .readFileSync(name, 'utf8')
+          .replaceAll(`/deckshep-${provider}-hook.js`, `/${provider}-hook.js`),
+      );
+    const old = json(file);
+    rex[provider].main();
+    assert.deepEqual(json(file), old);
+    rex[provider].main('--remove');
+    assert.deepEqual(json(file), JSON.parse(before));
+  }
 });

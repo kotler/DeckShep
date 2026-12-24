@@ -4,8 +4,8 @@ import { checked } from './process.mjs';
 export const helperNames = [
   'visible-pane',
   'herdr-app-peer',
-  'codex-hook-process',
-  'mac-control-hook',
+  'deckshep-codex-hook-process',
+  'deckshep-mac-control-hook',
 ];
 
 /** Verify each slice separately: lipo accepts only one -verify_arch per call. */

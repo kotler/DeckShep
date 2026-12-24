@@ -100,7 +100,7 @@ test('new Claude setup refuses old preview hooks until their exact original regi
   const next = plan(removed.settings, null, options);
   assert(
     next.registry.commands.hook.includes(
-      '/com.kotl3r.deckshep.sdPlugin/claude-hook.js',
+      '/com.kotl3r.deckshep.sdPlugin/deckshep-claude-hook.js',
     ),
   );
   assert.deepEqual(next.settings.hooks.Stop[0], original.hooks.Stop[0]);

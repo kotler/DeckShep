@@ -61,9 +61,9 @@ async function fixture(t) {
     );
     for (const name of [
       'bin/plugin.js',
-      'claude-hook.js',
+      'deckshep-claude-hook.js',
       'configure-claude.js',
-      'codex-hook.js',
+      'deckshep-codex-hook.js',
       'configure-codex.js',
     ])
       fs.writeFileSync(path.join(installed, name), 'new runtime');
@@ -110,7 +110,7 @@ test('one-time native upgrade restores private config, setup records and exact p
     '{"private":"record"}\n',
   );
   assert.equal(
-    fs.readFileSync(path.join(f.installed, 'claude-hook.js'), 'utf8'),
+    fs.readFileSync(path.join(f.installed, 'deckshep-claude-hook.js'), 'utf8'),
     'new runtime',
   );
   assert.equal(fs.statSync(backup).mode & 0o777, 0o700);
@@ -249,7 +249,7 @@ for (const suffix of ['json', 'panel.json', 'panel-status.json'])
     );
     assert(!fs.existsSync(path.join(f.installed, 'state/codex/stale.tmp')));
     assert.equal(
-      fs.readFileSync(path.join(f.installed, 'codex-hook.js'), 'utf8'),
+      fs.readFileSync(path.join(f.installed, 'deckshep-codex-hook.js'), 'utf8'),
       'new runtime',
     );
   });

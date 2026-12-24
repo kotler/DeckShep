@@ -6,6 +6,15 @@ const fs = require('node:fs'),
   path = require('node:path');
 const { plan, commands } = require('../../src/agents/claude/configure');
 
+/** Those versions had no DeckShep in the hook's name. */
+const oldNames = (value) =>
+  JSON.parse(
+    JSON.stringify(value).replaceAll(
+      '/deckshep-claude-hook.js',
+      '/claude-hook.js',
+    ),
+  );
+
 /** Pure form: plan() a hooks install, then add the legacy wrapper. */
 function legacyInstall(settings, saved, { dir, node }) {
   const result = plan(settings, saved, { dir, node }),
@@ -17,14 +26,14 @@ function legacyInstall(settings, saved, { dir, node }) {
     refreshInterval: 2,
   };
   result.registry.statusline = true;
-  return result;
+  return oldNames(result);
 }
 
 /** On-disk form for IntegrationSetup fixtures, after a hooks-only apply. */
 function convertToLegacy(paths) {
   const registryFile = path.join(paths.plugin, 'state', 'claude-setup.json'),
-    registry = JSON.parse(fs.readFileSync(registryFile, 'utf8')),
-    settings = JSON.parse(fs.readFileSync(paths.settings, 'utf8'));
+    registry = oldNames(JSON.parse(fs.readFileSync(registryFile, 'utf8'))),
+    settings = oldNames(JSON.parse(fs.readFileSync(paths.settings, 'utf8')));
   settings.statusLine = {
     ...(settings.statusLine || {}),
     type: 'command',

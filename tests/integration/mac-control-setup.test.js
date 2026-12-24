@@ -9,7 +9,7 @@ let home, state, hook;
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "mac-control's-"));
   state = path.join(home, 'plugin/state');
-  hook = path.join(home, 'plugin/bin/mac-control-hook');
+  hook = path.join(home, 'plugin/bin/deckshep-mac-control-hook');
   fs.mkdirSync(path.dirname(hook), { recursive: true, mode: 0o700 });
   fs.mkdirSync(state, { mode: 0o700 });
   fs.writeFileSync(hook, '');

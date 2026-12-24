@@ -16,7 +16,7 @@ test('hook process reader accepts only the requested PID and precise kernel iden
     codex: true,
   };
   const execute = async (file, args, options) => {
-    assert(file.endsWith('/bin/codex-hook-process'));
+    assert(file.endsWith('/bin/deckshep-codex-hook-process'));
     assert.deepEqual(args, ['42']);
     assert.equal(options.maxBuffer, 4096);
     assert.equal(options.timeout, 1500);

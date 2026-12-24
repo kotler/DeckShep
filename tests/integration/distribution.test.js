@@ -24,7 +24,7 @@ function json(data) {
 function installerZip(Z, files) {
   return Z.zip(files, {
     executableFiles: [...files.keys()].filter((name) =>
-      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|codex-hook-process|mac-control-hook)$/.test(
+      /^com\.kotl3r\.deckshep\.sdPlugin\/bin\/(visible-pane|herdr-app-peer|deckshep-codex-hook-process|deckshep-mac-control-hook)$/.test(
         name,
       ),
     ),
@@ -42,8 +42,8 @@ test('installer repair preserves helper bytes and executable mode through real Z
   assert.deepEqual(Z.unzip(fixed, { modes }), files);
   assert.equal(modes.get(prefix + 'bin/herdr-app-peer'), 0o100755);
   assert.equal(modes.get(prefix + 'bin/visible-pane'), 0o100755);
-  assert.equal(modes.get(prefix + 'bin/codex-hook-process'), 0o100755);
-  assert.equal(modes.get(prefix + 'bin/mac-control-hook'), 0o100755);
+  assert.equal(modes.get(prefix + 'bin/deckshep-codex-hook-process'), 0o100755);
+  assert.equal(modes.get(prefix + 'bin/deckshep-mac-control-hook'), 0o100755);
   assert.equal(modes.get(prefix + 'bin/plugin.js'), 0o100644);
   assert.throws(
     () => Z.zip(files, { executableFiles: ['missing'] }),
@@ -64,8 +64,8 @@ test('installer repair preserves helper bytes and executable mode through real Z
   for (const helper of [
     'herdr-app-peer',
     'visible-pane',
-    'codex-hook-process',
-    'mac-control-hook',
+    'deckshep-codex-hook-process',
+    'deckshep-mac-control-hook',
   ])
     assert.equal(
       fs.statSync(path.join(directory, 'unpacked', prefix, 'bin', helper))
@@ -109,12 +109,14 @@ async function installerFiles(t) {
       'THIRD-PARTY-NOTICES.md': Buffer.from('Fixture dependencies'),
       'bin/visible-pane': Buffer.from('fixture'),
       'bin/herdr-app-peer': Buffer.from('fixture'),
-      'bin/codex-hook-process': Buffer.from('fixture'),
-      'bin/mac-control-hook': Buffer.from('fixture'),
+      'bin/deckshep-codex-hook-process': Buffer.from('fixture'),
+      'bin/deckshep-mac-control-hook': Buffer.from('fixture'),
       'bin/plugin.js': Buffer.from('fixture'),
       'bin/doctor.js': Buffer.from('fixture'),
+      'deckshep-claude-hook.js': Buffer.from('fixture'),
       'claude-hook.js': Buffer.from('fixture'),
       'configure-claude.js': Buffer.from('fixture'),
+      'deckshep-codex-hook.js': Buffer.from('fixture'),
       'codex-hook.js': Buffer.from('fixture'),
       'configure-codex.js': Buffer.from('fixture'),
       'inspector.html': Buffer.from('fixture'),
@@ -231,8 +233,20 @@ test('installer requires safe defaults, exact entry points, profiles and consist
   const changed = new Map(files);
   changed.set(prefix + 'package.json', json({ version: '1.3.3' }));
   assert.throws(() => A.auditInstaller(installerZip(Z, changed)));
-  changed.delete(prefix + 'claude-hook.js');
-  assert.throws(() => A.auditInstaller(installerZip(Z, changed)));
+  // The old names too: the settings of existing users start them.
+  for (const name of [
+    'deckshep-claude-hook.js',
+    'deckshep-codex-hook.js',
+    'claude-hook.js',
+    'codex-hook.js',
+  ]) {
+    const without = new Map(files);
+    without.delete(prefix + name);
+    assert.throws(
+      () => A.auditInstaller(installerZip(Z, without)),
+      /Missing plugin entry point/,
+    );
+  }
 });
 test('DeckShep profiles preserve their new IDs, UUID5 ActionIDs, version, scope and device binding', async (t) => {
   const [Z, A, P] = await api(),
@@ -305,11 +319,13 @@ test('upgrade in temporary HOME adds Herdr App without a Herdr TUI profile or ch
     'manifest.json',
     'bin/visible-pane',
     'bin/herdr-app-peer',
-    'bin/codex-hook-process',
-    'bin/mac-control-hook',
+    'bin/deckshep-codex-hook-process',
+    'bin/deckshep-mac-control-hook',
     'bin/plugin.js',
+    'deckshep-claude-hook.js',
     'claude-hook.js',
     'configure-claude.js',
+    'deckshep-codex-hook.js',
     'codex-hook.js',
     'configure-codex.js',
   ])
@@ -579,8 +595,8 @@ test('deep release verification checks provenance, checksums, each helper slice,
   for (const helper of [
     'visible-pane',
     'herdr-app-peer',
-    'codex-hook-process',
-    'mac-control-hook',
+    'deckshep-codex-hook-process',
+    'deckshep-mac-control-hook',
   ])
     assert.deepEqual(
       calls

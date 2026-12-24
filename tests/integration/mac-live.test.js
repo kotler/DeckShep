@@ -215,7 +215,13 @@ function mac({ hooks = true } = {}) {
   };
   for (const label of Object.keys(ids.claude)) f.session(label);
   write(path.join(codexHome, 'state_5.sqlite'), '');
-  for (const name of ['manifest.json', 'claude-hook.js', 'codex-hook.js'])
+  for (const name of [
+    'manifest.json',
+    'claude-hook.js',
+    'codex-hook.js',
+    'deckshep-claude-hook.js',
+    'deckshep-codex-hook.js',
+  ])
     write(path.join(plugin, name), '{}');
   write(settings, { theme: 'dark' });
   f.show('codex', ids.codex.A);

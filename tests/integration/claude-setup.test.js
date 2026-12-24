@@ -123,7 +123,7 @@ test('claude setup', () => {
   assert(!commands("/tmp/has'quote").hook.includes(" /tmp/has'quote"));
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'switchboard-claude-setup-'));
   try {
-    fs.writeFileSync(path.join(d, 'claude-hook.js'), '');
+    fs.writeFileSync(path.join(d, 'deckshep-claude-hook.js'), '');
     const file = path.join(d, 'settings.json');
     fs.writeFileSync(file, before, { mode: 0o600 });
     const script = path.join(__dirname, '../../src/agents/claude/configure.ts');

@@ -43,12 +43,15 @@ function folder(t, hook = 'trusting') {
     path.join(root, 'tests/fixtures/mac-control-plugin.cjs'),
     path.join(bin, 'plugin.js'),
   );
-  fs.copyFileSync(path.join(shared, hook), path.join(bin, 'mac-control-hook'));
+  fs.copyFileSync(
+    path.join(shared, hook),
+    path.join(bin, 'deckshep-mac-control-hook'),
+  );
   fs.copyFileSync(path.join(shared, 'peer'), path.join(bin, 'herdr-app-peer'));
   return {
     bin,
     plugin: path.join(bin, 'plugin.js'),
-    hook: path.join(bin, 'mac-control-hook'),
+    hook: path.join(bin, 'deckshep-mac-control-hook'),
     socket: path.join(directory, 'controls', 'hook.sock'),
   };
 }
@@ -215,7 +218,7 @@ test('the plugin and the control hook accept each other', only, async (t) => {
       .digest('hex');
   const hashes = {
     peerHash: hash('herdr-app-peer'),
-    hookHash: hash('mac-control-hook'),
+    hookHash: hash('deckshep-mac-control-hook'),
   };
   const next = await plugin(t, at, 'real', { root, hashes, output: allow });
   const result = await hook(at);
