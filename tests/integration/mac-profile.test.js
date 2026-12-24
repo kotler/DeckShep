@@ -1873,10 +1873,38 @@ test('Mac Rex visible checks invalidate a changed selection without granting for
   const { rex, f, bridge } = await rexDeck({ macRexVisiblePane: true });
   rex.shown = 'b';
   bridge.resetDisplayFocus();
-  await f.press(2);
+  await f.press(9);
   assert.equal(rex.clipboard, 2);
   assert.deepEqual(rex.writes, []);
   assert.deepEqual(dots(f), []);
+});
+
+test('A Rex agent key works on the first press after a switch by hand in Rex', async () => {
+  for (const sessions of [['s/1'], twoSessions])
+    for (const [position, writes] of [
+      [2, ['session.select', 'focus a', 'activate']],
+      [3, ['session.select', 'focus b', 'activate']],
+      // These start from the pane in view, so a change still stops them.
+      [5, []],
+      [9, []],
+    ]) {
+      const { rex, f, poll } = await observedRex(
+        rexPublisher(),
+        true,
+        sessions,
+      );
+      rex.panes[1].state = 'blocked';
+      await poll();
+      await poll(400);
+      assert.deepEqual(dots(f), [2]);
+      rex.shown = 'b';
+      rex.bridges.at(-1).resetDisplayFocus();
+      rex.writes.length = 0;
+      await f.press(position);
+      assert.deepEqual(rex.writes, writes, `${sessions} ${position}`);
+      if (!writes.length)
+        assert.deepEqual(f.text(position), ['Press', 'again']);
+    }
 });
 
 test('Mac Rex Previous and Next skip Deck only panes and keep the last proven dot', async () => {

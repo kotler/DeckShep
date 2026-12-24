@@ -453,13 +453,8 @@ export class MacRex implements TerminalSource {
         id,
         project: a.chatName!,
         binding: digest(a.pid, a.app, a.name),
-        pressStamp: digest(
-          this.epoch,
-          client,
-          sessions,
-          a.window,
-          shown && paneId(shown),
-        ),
+        pressStamp: digest(this.epoch, client, sessions, a.window),
+        viewStamp: digest(shown && paneId(shown)),
         navigationStamp: a.chatName,
       };
     });
