@@ -2428,10 +2428,83 @@ const rexChanges = {
   attachments: (r) => r.attached.push('s/2'),
 };
 
+test('Claude keeps its armed keys across Rex refreshes on the same busy registration', async () => {
+  for (const bound of [true, false])
+    for (const key of [11, 14])
+      for (const when of ['poll', 'before', 'during']) {
+        const { r, f, bridge } = await rexRow('claude', {
+          binding: bound ? undefined : {},
+        });
+        const row = bound ? workingRow : ['', '', '', '', 'Interrupt'];
+        assert.deepEqual(f.row(), row);
+        bridge.readKeyboardText = async () =>
+          '────────────\n❯\n────────────\nesc to interrupt';
+        f.h.tick(350);
+        if (when === 'during') {
+          const visible = bridge.readVisible;
+          bridge.readVisible = async (id) => {
+            rexChanges.status(r);
+            return visible(id);
+          };
+        } else rexChanges.status(r);
+        if (when === 'poll') {
+          for (const [work, interval] of f.timers)
+            if (interval === 2000) work();
+          await flush();
+          assert.deepEqual(f.row(), row);
+        }
+        await f.press(key, 0);
+        assert.deepEqual(
+          r.writes,
+          key === 14 ? ['escape'] : bound ? ['ctrl+x enter'] : [],
+          when,
+        );
+      }
+});
+
+test('An unbound Interrupt refuses a new working turn, even mid-press', async () => {
+  for (const provider of providers)
+    for (const during of [false, true]) {
+      const { r, f, bridge } = await rexRow(provider, { binding: {} });
+      const { KeyboardScreen } = require('../helpers/keyboard-screen');
+      const screen = new KeyboardScreen();
+      screen.surface = 'working';
+      bridge.readKeyboardView = async () => screen.view();
+      bridge.readKeyboardText = async () =>
+        '────────────\n❯\n────────────\nesc to interrupt';
+      const change =
+        provider === 'claude' ? rexChanges.process : rexChanges.status;
+      const visible = bridge.readVisible;
+      let checks = 0;
+      bridge.readVisible = async (id) => {
+        if (++checks === 2) change(r);
+        return visible(id);
+      };
+      if (!during) change(r);
+      await f.press(14);
+      if (during) assert.equal(checks, 2);
+      assert.deepEqual(r.writes, []);
+    }
+});
+
+test('A Claude key loses authority without a busy registration', async () => {
+  for (const binding of [undefined, {}]) {
+    const { r, f } = await rexRow('claude', { binding });
+    r.processStamp = undefined;
+    await f.press(14);
+    f.h.tick(1201);
+    await f.h.controller('mac').refresh();
+    await flush();
+    assert.deepEqual(f.row(), blankRow);
+    assert.deepEqual(r.writes, []);
+  }
+});
+
 test('Mac Rex refuses a late Queue or Interrupt if the displayed agent or turn changed', async () => {
   for (const provider of providers)
     for (const key of [11, 14])
       for (const [name, change] of Object.entries(rexChanges)) {
+        if (provider === 'claude' && name === 'status') continue;
         const { r, f } = await rexRow(provider);
         assert.deepEqual(f.row(), workingRow);
         const press = f.press(key);
@@ -2452,7 +2525,7 @@ test('Mac Rex checks raw and provider proof inside each focus check before readi
   for (const provider of providers)
     for (const key of [11, 14])
       for (const change of [
-        'status',
+        ...(provider === 'codex' ? ['status'] : []),
         'ready',
         'turn',
         'chat',

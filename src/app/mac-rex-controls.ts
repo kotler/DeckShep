@@ -35,10 +35,24 @@ export function blockedKeys(reason: ControlBlocker) {
   );
 }
 
-// Claude enrichment can replace the raw Rex status and timestamp.
+// Rex can refresh a working Claude report mid-turn. The busy registration
+// in rexSettings.process changes when the next turn starts.
 function proof(a: AgentSnapshot, raw: AgentSnapshot) {
+  const fields = snapshot(a)!;
+  const claude = raw.app === 'claude-code';
+  if (claude) {
+    delete fields.statusAt;
+    delete fields.activityStatusAt;
+  }
   return createHash('sha256')
-    .update(JSON.stringify([snapshot(a), raw.state, raw.statusAt, raw.kind]))
+    .update(
+      JSON.stringify([
+        fields,
+        raw.state,
+        claude ? null : raw.statusAt,
+        raw.kind,
+      ]),
+    )
     .digest('base64url');
 }
 
@@ -64,7 +78,9 @@ function sameStatus(raw: AgentSnapshot, other?: AgentSnapshot) {
     raw.window === other?.window &&
     raw.cwd === other?.cwd &&
     raw.state === other?.state &&
-    raw.statusAt === other.statusAt &&
+    !!raw.statusAt &&
+    !!other.statusAt &&
+    (raw.app === 'claude-code' || raw.statusAt === other.statusAt) &&
     raw.kind === other.kind
   );
 }
@@ -188,7 +204,8 @@ export class MacRexControls {
     if (!live || !sameStatus(raw, live)) throw Error('Rex status changed');
     const agent = await this.#read(live, true);
     if (
-      !agent ||
+      !agent?.statusAt ||
+      !agent.rexSettings?.process ||
       this.#focus !== raw ||
       proof(agent, live) !== context.verificationKey
     )
