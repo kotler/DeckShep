@@ -6,7 +6,7 @@ const { MacSource } = require('../../src/mac/source');
 
 const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
 /** The plugin with the Mac profile over made-up apps. Nothing real is read. */
-async function deck({ appear = true, herdr } = {}) {
+async function deck({ appear = true, herdr, rex } = {}) {
   const now = 1.8e12;
   const f = {
     opened: [],
@@ -48,6 +48,7 @@ async function deck({ appear = true, herdr } = {}) {
     apply: () => (allowed[provider] = !allowed[provider]),
   });
   const mac = {
+    rexInFront: rex?.front,
     peerInFront: async (pid) => {
       herdr.probes.push(pid);
       return f.front === 'herdr';
@@ -140,10 +141,12 @@ async function deck({ appear = true, herdr } = {}) {
   f.h = harness({
     experimentalHerdrApp: true,
     appFocusBackend: herdr?.backend,
+    ...(rex && { backendFactory: rex.create }),
     mac,
     setInterval: (work, ms) => f.timers.push([work, ms]),
   });
   const { h } = f;
+  if (rex) h.api.keys.clear(); // The harness pre-populates an unrelated Rex deck.
   const context = (k) => `mac:${Math.floor(k / 5)},${k % 5}`;
   f.press = async (k, age = 400) => {
     h.tick(age);
@@ -1259,5 +1262,847 @@ for (const macTheme of ['band', 'quiet']) {
     assert.deepEqual(f.opened, []);
     await f.press(0);
     assert.deepEqual(f.opened, ['claude://code/continue?session=local_a']);
+  });
+}
+
+const showRex = { macShowRexAgents: true };
+
+/** Use the production bridge, including process and command guards. */
+function rexFixture() {
+  const { Bridge } = require('../../src/app/session');
+  const r = {
+    bridges: [],
+    reads: [],
+    writes: [],
+    clipboard: 0,
+    client: 'local',
+    shown: 'a',
+    statusAt: new Date().toISOString(),
+    panes: [
+      { block: 'a', title: 'North', pid: 101, name: 'codex', state: 'done' },
+      {
+        block: 'b',
+        title: 'South',
+        pid: 102,
+        name: 'claude',
+        state: 'blocked',
+      },
+    ],
+    async write(command) {
+      r.writes.push(command);
+      await r.onWrite?.(command);
+    },
+    create(config) {
+      const bridge = new Bridge(
+        config,
+        async (args) => {
+          const [cmd] = args;
+          if (cmd === '-C') return r.write(args[3]);
+          if (cmd === 'focus') return r.write('focus ' + args[3]);
+          r.reads.push(args);
+          if (cmd === 'client') {
+            await r.wait;
+            if (r.offline) throw Error('Offline');
+            return {
+              clients: [
+                {
+                  client_id: r.client,
+                  session_ids: r.attached,
+                  connection_state: 'connected',
+                  info: {
+                    kind: 'app',
+                    platform: 'macos',
+                    name: 'Rex',
+                    label: config.clientLabel,
+                  },
+                },
+              ],
+            };
+          }
+          if (cmd === 'ls')
+            return {
+              sessions: (r.attached ?? ['s/1']).map((session_id) => ({
+                session_id,
+              })),
+            };
+          if (cmd === 'session')
+            return {
+              active_window_id: r.attached && 'w',
+              windows: [
+                {
+                  focused_block_id: r.attached?.[1]
+                    ? args[2] === 's/1'
+                      ? 'a'
+                      : 'b'
+                    : r.shown,
+                  window_id: 'w',
+                  layers: [
+                    {
+                      blocks: r.panes
+                        .filter(
+                          ({ block }) =>
+                            !r.attached?.[1] ||
+                            args[2] === (block === 'a' ? 's/1' : 's/2'),
+                        )
+                        .map(({ block }) => ({
+                          creator_name: 'com.superlogical.terminal',
+                          block_id: block,
+                        })),
+                    },
+                  ],
+                },
+              ],
+            };
+          const pane = r.panes.find((p) => p.block === args[5]);
+          const { pid, name, title, state } = pane;
+          if (args[6] === 'title') return { title };
+          if (args[6] === 'program_status')
+            return {
+              records: [
+                {
+                  owner: { pid, name },
+                  app: name === 'claude' ? 'claude-code' : 'codex',
+                  updated_at: r.statusAt,
+                  state,
+                  kind: 'permission',
+                },
+              ],
+            };
+          if (args[6] === 'process' && r.unreported?.includes(pane.block))
+            return {};
+          if (args[6] === 'process')
+            return {
+              foreground: {
+                pid,
+                name,
+                user_id: process.getuid(),
+                path: '/bin/' + name,
+                cwd: '/sample',
+                ...r.process?.(pane),
+              },
+            };
+          throw Error('Unexpected command');
+        },
+        () => r.write('activate'),
+        async () => {
+          r.clipboard++;
+          return r.shown;
+        },
+      );
+      r.bridges.push(bridge);
+      return bridge;
+    },
+  };
+  return r;
+}
+
+async function rexDeck(options = {}) {
+  const rex = rexFixture();
+  const f = await deck({ rex });
+  await f.save({ ...showRex, ...options });
+  await flush();
+  assert.deepEqual(f.text(2), ['North', 'Rex', 'Done']);
+  return { rex, f, bridge: rex.bridges.at(-1) };
+}
+
+test('Mac Rex consent is independent in both directions, including clipboard and activation', async () => {
+  const rex = rexFixture(),
+    f = await deck({ rex });
+  const before = Array.from({ length: 15 }, (_, i) => f.svg(i));
+  await f.save({ macRexVisiblePane: true });
+  const settings = f.settings();
+  settings.profiles.rex.allowClipboardFocus = true;
+  f.emit('didReceiveGlobalSettings', 0, { settings });
+  await f.settle();
+  await flush();
+  assert.deepEqual(
+    before.map((_, i) => f.svg(i)),
+    before,
+  );
+  assert.equal(rex.bridges.length, 1, 'only the separate Rex profile');
+  assert.deepEqual(rex.reads, []);
+  assert.deepEqual(rex.writes, []);
+  assert.equal(rex.clipboard, 0);
+  await f.save({ ...showRex, macRexVisiblePane: false });
+  await flush();
+  assert.equal(rex.bridges[0].config.allowClipboardFocus, true);
+  assert.equal(rex.bridges[1].config.allowClipboardFocus, false);
+  assert.notEqual(rex.bridges[0].delivery, rex.bridges[1].delivery);
+  assert.deepEqual(rex.bridges[0].slots, []);
+  assert.equal(rex.bridges[1].slots.length, 2);
+  assert.equal(rex.clipboard, 0);
+  assert.deepEqual(rex.writes, []);
+  await f.press(2);
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  assert.equal(rex.clipboard, 0);
+  await f.save({ macShowRexAgents: false });
+  const reads = rex.reads.length;
+  await f.settle();
+  assert.equal(rex.reads.length, reads);
+  const enabled = await rexDeck({ macRexVisiblePane: true });
+  assert.equal(enabled.rex.bridges[0].config.allowClipboardFocus, false);
+  assert.equal(enabled.rex.clipboard, 1);
+  assert.deepEqual(dots(enabled.f), []);
+  await enabled.f.press(2);
+  assert.deepEqual(enabled.rex.writes, [
+    'session.select',
+    'focus a',
+    'activate',
+  ]);
+  assert.deepEqual(dots(enabled.f), []);
+  enabled.f.h.tick(3000);
+  await enabled.f.settle();
+  await flush();
+  assert.equal(enabled.f.text(2).at(-1), 'Done');
+  assert.deepEqual(enabled.f.row(), ['', '', '', '', '']);
+});
+
+test('Mac Rex steps and Attention use only Rex and never turn a request into a dot', async () => {
+  const { rex, f } = await rexDeck();
+  f.front = 'codex';
+  await f.settle();
+  await flush();
+  assert.deepEqual(dots(f), [1]);
+  let desktop = 0;
+  f.source.snapshot = async () => {
+    desktop++;
+    throw Error('Unexpected desktop read');
+  };
+  await f.press(5);
+  assert.deepEqual(f.text(5), ['Requested']);
+  await f.press(5);
+  await f.press(9);
+  assert.deepEqual(
+    rex.writes.filter((x) => x.startsWith('focus')),
+    ['focus a', 'focus b', 'focus b'],
+  );
+  assert.equal(desktop, 0);
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.opened, []);
+});
+
+test('Mac Rex stops after each uncertain write and never retries or moves the dot', async () => {
+  const commands = ['session.select', 'focus a', 'activate'];
+  for (const failed of commands) {
+    const { rex, f } = await rexDeck();
+    f.front = 'claude';
+    await f.settle();
+    await flush();
+    rex.onWrite = (cmd) => {
+      if (cmd === failed)
+        throw Object.assign(Error('Lost reply'), { code: 'REX_TIMEOUT' });
+    };
+    await f.press(2);
+    await f.settle();
+    await flush();
+    assert.deepEqual(
+      rex.writes,
+      commands.slice(0, commands.indexOf(failed) + 1),
+    );
+    assert.deepEqual(f.text(2), ['Focus', 'unknown']);
+    assert.deepEqual(dots(f), [0]);
+  }
+});
+
+test('Mac Rex consumes the Mac permit once and three distinct kernel permits before I/O', async (t) => {
+  const { GuardPipeline } = require('../../src/guards/pipeline');
+  const { RexBackend } = require('../../src/terminals/rex/backend');
+  const { rex, f, bridge } = await rexDeck();
+  assert.ok(bridge.delivery.backend instanceof RexBackend);
+  const grants = [];
+  const consume = GuardPipeline.prototype.consume;
+  t.mock.method(GuardPipeline.prototype, 'consume', function (...args) {
+    consume.apply(this, args);
+    grants.push({ pipeline: this, args, at: rex.writes.length });
+  });
+  await f.press(2);
+  assert.deepEqual(
+    grants.map(({ args: [, target, , input], at }) => [
+      target.stableId ?? target.block,
+      input.kind,
+      at,
+    ]),
+    [
+      ['a', 'selectWindow', 0],
+      ['rex', 'focus', 0],
+      ['a', 'focus', 1],
+      ['a', 'focus', 2],
+    ],
+  );
+  assert.equal(new Set(grants.map(({ args }) => args[0])).size, 4);
+  assert.equal(new Set(grants.map(({ pipeline }) => pipeline)).size, 2);
+  for (const { pipeline, args } of grants)
+    assert.throws(() => consume.apply(pipeline, args), /expired/);
+  await assert.rejects(bridge.focus(bridge.agents[0]), /No guarded press/);
+  assert.equal(rex.writes.length, 3);
+});
+
+test('Mac Rex refuses either denied permit before a command can escape', async (t) => {
+  const { GuardPipeline } = require('../../src/guards/pipeline');
+  const consume = GuardPipeline.prototype.consume;
+  for (const mac of [true, false]) {
+    const { rex, f } = await rexDeck();
+    const mock = t.mock.method(
+      GuardPipeline.prototype,
+      'consume',
+      function (...args) {
+        if (Boolean(args[1].stableId) === mac) throw Error('Denied');
+        consume.apply(this, args);
+      },
+    );
+    await f.press(2);
+    mock.mock.restore();
+    assert.deepEqual(rex.writes, []);
+    assert.deepEqual(f.text(2), ['Press', 'again']);
+  }
+});
+
+test('Mac Rex rechecks pid, app and name after discovery and before selection', async (t) => {
+  for (const replacement of [
+    { pid: 201 },
+    { path: '/bin/claude' },
+    { name: 'changed' },
+    { user_id: process.getuid() + 1 },
+  ]) {
+    const { rex, f, bridge } = await rexDeck();
+    const delivery = t.mock.method(bridge.delivery.backend, 'deliver');
+    let reads = 0;
+    rex.process = ({ block }) =>
+      block === 'a' && ++reads === 2 ? replacement : {};
+    await f.press(2);
+    assert.equal(reads, 2);
+    assert.equal(delivery.mock.callCount(), 0);
+    assert.deepEqual(rex.writes, [], JSON.stringify(replacement));
+    assert.deepEqual(f.text(2), ['Press', 'again']);
+  }
+});
+
+test('Mac Rex title changes cancel a captured press without changing completion identity', async () => {
+  const { rex, f } = await rexDeck();
+  f.h.tick(400);
+  f.emit('keyDown', 2);
+  rex.panes[0].title = 'New title';
+  await f.h.controller('mac').keyUp('mac:0,2');
+  assert.deepEqual(rex.writes, []);
+  const { MacRex } = require('../../src/app/mac-rex');
+  const base = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const source = new MacRex(
+    base,
+    rex.create,
+    () => ({ ...showRex, macRexVisiblePane: false }),
+    () => 0,
+  );
+  const read = async () => (await source.snapshot()).agents[0];
+  const a = await read();
+  assert.match(a.id, /^rex\/[\w-]{43}$/);
+  assert.equal(a.terminal, 'rex');
+  assert.equal(a.surface, 'chat');
+  assert.equal(a.attentionId, rex.statusAt);
+  rex.panes[0].title = 'Renamed';
+  const b = await read();
+  assert.equal(b.binding, a.binding);
+  assert.equal(b.attentionId, a.attentionId);
+  assert.notEqual(b.pressStamp, a.pressStamp);
+  rex.statusAt = new Date(Date.parse(rex.statusAt) + 1000).toISOString();
+  assert.notEqual((await read()).attentionId, a.attentionId);
+});
+
+test('Mac Rex refuses unarmed and stale key-downs, even after a queued wait', async () => {
+  const { rex, f } = await rexDeck();
+  await f.press(2, 349);
+  assert.deepEqual(rex.writes, []);
+  const gate = Promise.withResolvers();
+  rex.onWrite = () => gate.promise;
+  const first = f.press(2, 1);
+  await flush();
+  assert.deepEqual(rex.writes, ['session.select']);
+  const second = f.press(3, 0);
+  f.h.tick(2001);
+  gate.resolve();
+  await Promise.all([first, second]);
+  assert.deepEqual(rex.writes, ['session.select']);
+  assert.deepEqual(f.text(2), ['Focus', 'unknown']);
+  assert.deepEqual(f.text(3).slice(-2), ['Press', 'again']);
+});
+
+test('Mac Rex invalidates generation, key appearance and consent between writes', async () => {
+  for (const change of [
+    'generation',
+    'appearance',
+    'consent',
+    'visible',
+    'backend',
+  ]) {
+    const { rex, f, bridge } = await rexDeck();
+    rex.onWrite = () => {
+      if (change === 'generation') bridge.delivery.backend.generation++;
+      if (change === 'backend') bridge.generation++;
+      if (change === 'appearance') {
+        f.emit('willDisappear', 2);
+        f.emit('willAppear', 2, {
+          settings: { profileScope: 'mac' },
+          coordinates: { row: 0, column: 2 },
+        });
+      }
+      if (change === 'consent' || change === 'visible')
+        f.panel({
+          kind: 'preferences',
+          preferences:
+            change === 'consent'
+              ? { macShowRexAgents: false }
+              : { macRexVisiblePane: true },
+        });
+    };
+    await f.press(2);
+    assert.deepEqual(rex.writes, ['session.select'], change);
+  }
+});
+
+test('Mac Rex retires on the last hidden key and discards late reads until fresh discovery', async () => {
+  const { rex, f, bridge } = await rexDeck();
+  const old = Promise.withResolvers(),
+    fresh = Promise.withResolvers();
+  rex.wait = old.promise;
+  await f.settle();
+  f.emit('willDisappear', 0);
+  assert.doesNotThrow(() => bridge.checkSource());
+  f.h.hide('mac');
+  assert.throws(() => bridge.checkSource());
+  rex.wait = fresh.promise;
+  await f.h.appear('mac');
+  await f.settle();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  const reads = rex.reads.length;
+  old.resolve();
+  await flush();
+  assert.equal(rex.reads.length, reads);
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  rex.panes[0].title = 'Fresh';
+  fresh.resolve();
+  await flush();
+  assert.deepEqual(f.text(2), ['Fresh', 'Rex', 'Done']);
+  assert.notEqual(bridge, rex.bridges.at(-1));
+});
+
+test('Mac Rex slow and offline reads keep slots without blocking Herdr or desktop navigation', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  await f.save(allowHerdr);
+  await f.save(showRex);
+  await flush();
+  assert.equal(f.text(4)[0], 'North');
+  const gate = Promise.withResolvers();
+  rex.wait = gate.promise;
+  await f.settle();
+  f.h.tick(1500);
+  await f.settle();
+  assert.deepEqual(f.text(4), ['Unmatched']);
+  await f.press(2);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p0']]);
+  await f.press(0);
+  assert.deepEqual(f.opened, ['/Applications/claude.app']);
+  rex.offline = true;
+  gate.resolve();
+  await flush();
+  assert.deepEqual(f.text(4), ['Unmatched']);
+  rex.offline = false;
+  f.h.tick(1200);
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(4), ['North', 'Rex', 'Done']);
+  assert.equal(f.text(2)[0], 'Delta');
+});
+
+test('Mac Rex keeps the other panes while one has no process report yet', async () => {
+  const { rex, f } = await rexDeck();
+  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  rex.panes.push({
+    block: 'c',
+    title: 'New',
+    pid: 103,
+    name: 'codex',
+    state: 'idle',
+  });
+  rex.unreported = ['b', 'c'];
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['North', 'Rex', 'Done']);
+  // No proof that the pane closed, so its slot is unavailable and not a gap.
+  assert.notDeepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.notEqual(f.text(6)?.[0], 'Collapse');
+  await f.press(3);
+  assert.deepEqual(rex.writes, []);
+  await f.press(2);
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  rex.unreported = [];
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(3), ['South', 'Rex', 'Approve']);
+  assert.deepEqual(f.text(4), ['New', 'Rex', 'Ready']);
+});
+
+test('Mac Rex refuses a changed client or title during native focus preflight', async () => {
+  for (const change of ['client', 'title']) {
+    const { rex, f, bridge } = await rexDeck();
+    const focus = bridge.focus.bind(bridge);
+    bridge.focus = (...args) => {
+      if (change === 'client') rex.client = 'different';
+      else rex.panes[0].title = 'Other';
+      return focus(...args);
+    };
+    await f.press(2);
+    assert.deepEqual(rex.writes, [], change);
+    assert.deepEqual(f.text(2), ['Press', 'again']);
+  }
+});
+
+test('Mac Rex visible checks invalidate a changed selection without granting foreground proof', async () => {
+  const { rex, f, bridge } = await rexDeck({ macRexVisiblePane: true });
+  rex.shown = 'b';
+  bridge.resetDisplayFocus();
+  await f.press(2);
+  assert.equal(rex.clipboard, 2);
+  assert.deepEqual(rex.writes, []);
+  assert.deepEqual(dots(f), []);
+});
+
+test('Mac Rex Previous and Next skip Deck only panes and keep the last proven dot', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  f.front = 'codex';
+  await f.save(showHerdr);
+  await f.save(showRex);
+  await flush();
+  await f.press(5);
+  f.h.tick(400);
+  f.emit('keyDown', 5);
+  await new Promise((resolve) => setTimeout(resolve, 475));
+  await f.h.controller('mac').keyUp('mac:1,0');
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  assert.deepEqual(herdr.writes, []);
+  assert.deepEqual(f.opened, ['/Applications/codex.app']);
+  assert.deepEqual(dots(f), [1]);
+  await f.press(9);
+  assert.equal(rex.writes.at(-2), 'focus b');
+});
+
+function rexPublisher(team) {
+  const { LaunchServices } = require('../../src/mac/system');
+  const proof = {
+    calls: [],
+    bundle: 'com.superlogical.rex',
+    serial: 1,
+    pid: 81,
+  };
+  const system = new LaunchServices(async (file, args) => {
+    proof.calls.push([file, ...args]);
+    if (file === '/usr/bin/codesign') {
+      if (
+        !args.includes(
+          '=anchor apple generic and identifier "com.superlogical.rex" and certificate leaf[subject.OU] = "TESTTEAM01"',
+        ) ||
+        !args.includes('--verify') ||
+        args.at(-1) !== '/Applications/Rex.app'
+      )
+        throw Error('Unverified');
+      return '';
+    }
+    const serial = 'ASN:0x0-0x' + proof.serial;
+    if (args[0] === 'front') return serial + ':';
+    if (args.at(-1) !== serial) throw Error('Wrong launch');
+    return (
+      '"Rex" ' +
+      serial +
+      ': \n    bundleID="' +
+      proof.bundle +
+      '"\n    bundle path="/Applications/Rex.app"\n    pid = ' +
+      proof.pid +
+      ' !'
+    );
+  }, team);
+  proof.front = () => system.rexInFront();
+  return proof;
+}
+
+async function observedRex(proof, visible = true, attached = ['s/1']) {
+  const rex = rexFixture();
+  rex.attached = attached;
+  rex.front = proof.front;
+  rex.panes[1].state = 'idle';
+  const f = await deck({ rex });
+  await f.save({ ...showRex, macRexVisiblePane: visible });
+  await flush();
+  const poll = async (ms = 0) => {
+    f.h.tick(ms);
+    for (const [work, interval] of f.timers) if (interval === 2000) work();
+    await flush();
+  };
+  return { rex, f, poll };
+}
+
+test('Mac Rex signed foreground requires two matching pane samples and fresh dwell', async () => {
+  const proof = rexPublisher('TESTTEAM01');
+  const { rex, f, poll } = await observedRex(proof);
+  assert.deepEqual(dots(f), [2]);
+  assert.ok(f.text(9).length);
+  f.h.tick(2000);
+  await f.h.controller('mac').refresh();
+  assert.equal(f.text(2).at(-1), 'Done');
+  await poll();
+  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.deepEqual(f.text(9), []);
+  rex.panes[0].title = 'Rename';
+  await poll();
+  assert.equal(f.text(2).at(-1), 'Ready');
+  rex.panes[0].pid++;
+  await poll();
+  assert.equal(f.text(2).at(-1), 'Done');
+  proof.bundle = 'another.app';
+  f.front = 'claude';
+  await f.h.controller('mac').refresh();
+  await poll(2500);
+  assert.deepEqual(dots(f), [0]);
+  assert.equal(f.text(2).at(-1), 'Done');
+  assert.ok(f.text(9).length);
+  proof.bundle = 'com.superlogical.rex';
+  rex.panes[1].state = 'blocked';
+  rex.shown = 'b';
+  rex.bridges.at(-1).resetDisplayFocus();
+  await poll();
+  assert.deepEqual(dots(f), [3]);
+  await poll(2000);
+  assert.equal(f.text(9)[0], 'Done');
+  const signatures = () =>
+    proof.calls.filter(([file]) => file.endsWith('codesign')).length;
+  assert.equal(signatures(), 1);
+  proof.serial++;
+  proof.pid++;
+  await poll();
+  assert.equal(signatures(), 2);
+  assert.equal(rex.clipboard, 0);
+});
+
+test('Mac Rex never trusts an unset team, wrong signature, unknown bundle or disabled checks', async () => {
+  for (const scenario of ['unset', 'wrong', 'bundle', 'off']) {
+    const proof = rexPublisher(
+      scenario === 'unset'
+        ? undefined
+        : scenario === 'wrong'
+          ? 'OTHERTEAM1'
+          : 'TESTTEAM01',
+    );
+    if (scenario === 'bundle') proof.bundle = 'unknown';
+    const { f, poll } = await observedRex(proof, scenario !== 'off');
+    await poll(2500);
+    assert.deepEqual(dots(f), [], scenario);
+    assert.equal(f.text(2).at(-1), 'Done');
+    if (scenario === 'unset' || scenario === 'off')
+      assert.deepEqual(proof.calls, []);
+    if (scenario === 'wrong')
+      assert.ok(proof.calls.some(([file]) => file.endsWith('codesign')));
+  }
+});
+
+test('Mac Rex and Herdr timers independently discover at 2000 and 750 ms', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  await f.save({ ...showRex, ...allowHerdr });
+  await flush();
+  const tick = async (ms) => {
+    for (const [work, interval] of f.timers) if (interval === ms) work();
+    await flush();
+  };
+  const count = () => rex.reads.filter(([cmd]) => cmd === 'ls').length;
+  const start = count(),
+    reads = herdr.reads;
+  await tick(750);
+  assert.equal(count(), start);
+  assert.equal(herdr.reads, reads + 1);
+  await tick(2000);
+  assert.equal(count(), start + 1);
+  assert.equal(herdr.reads, reads + 1);
+});
+
+test('Mac Rex tile reads only its own pane while ranked presses refresh the roster', async () => {
+  const { rex, f } = await rexDeck();
+  rex.reads.length = 0;
+  await f.press(2);
+  assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+  assert.ok(
+    rex.reads.every(
+      (args) =>
+        args[0] === 'client' || (args[0] === 'block' && args[5] === 'a'),
+    ),
+  );
+  for (const key of [5, 9]) {
+    rex.reads.length = 0;
+    await f.press(key);
+    for (const block of ['a', 'b'])
+      assert.ok(
+        rex.reads.some((args) => args[5] === block && args[6] === 'title'),
+      );
+  }
+});
+
+test('Mac Rex tile refuses fresh client, process, title and status changes before native focus', async (t) => {
+  for (const field of ['client', 'pid', 'title', 'state', 'statusAt']) {
+    const { rex, f, bridge } = await rexDeck();
+    const focus = t.mock.method(bridge, 'focus');
+    if (field === 'client') rex.client = 'other';
+    if (field === 'pid') rex.panes[0].pid++;
+    if (field === 'title') rex.panes[0].title = 'Other';
+    if (field === 'state') rex.panes[0].state = 'working';
+    if (field === 'statusAt')
+      rex.statusAt = new Date(Date.now() + 1000).toISOString();
+    await f.press(2);
+    assert.equal(focus.mock.callCount(), 0, field);
+    assert.deepEqual(rex.writes, [], field);
+  }
+});
+
+test('Mac Rex transport refuses substituted targets, wrong write order and a fourth write', async () => {
+  for (const fault of ['target', 'order', 'repeat', 'fourth']) {
+    const { rex, f, bridge } = await rexDeck();
+    bridge.focus = async (pane) => {
+      const select = (target) =>
+        bridge.run(['-C', 'local', 'do', 'session.select'], undefined, target);
+      const focus = () =>
+        bridge.run(['focus', '-s', pane.session, pane.block], undefined, pane);
+      if (fault === 'target') return select({ ...pane, pid: pane.pid + 1 });
+      if (fault === 'order') return focus();
+      await select(pane);
+      if (fault === 'repeat') return select(pane);
+      await focus();
+      await focus();
+      await focus();
+    };
+    await f.press(2);
+    assert.deepEqual(
+      rex.writes,
+      fault === 'fourth'
+        ? ['session.select', 'focus a', 'focus a']
+        : fault === 'repeat'
+          ? ['session.select']
+          : [],
+      fault,
+    );
+  }
+});
+
+test('Mac Rex rejects a pane that changes during the foreground check', async () => {
+  const rex = rexFixture();
+  rex.attached = ['s/1'];
+  rex.front = async () => {
+    rex.shown = 'b';
+    return true;
+  };
+  const f = await deck({ rex });
+  f.panel({
+    kind: 'preferences',
+    preferences: { ...showRex, macRexVisiblePane: true },
+  });
+  await flush();
+  assert.equal(rex.reads.filter(([cmd]) => cmd === 'session').length, 2);
+  assert.equal(rex.clipboard, 0);
+  assert.deepEqual(dots(f), []);
+});
+
+test('Mac Rex refuses a status change during native focus preflight', async () => {
+  const { rex, f, bridge } = await rexDeck();
+  const focus = bridge.focus.bind(bridge);
+  bridge.focus = (...args) => {
+    rex.panes[0].state = 'working';
+    return focus(...args);
+  };
+  await f.press(2);
+  assert.deepEqual(rex.writes, []);
+  assert.deepEqual(f.text(2), ['Press', 'again']);
+});
+
+test('Mac Rex never confirms a cached clipboard pane across attached sessions', async () => {
+  const proof = rexPublisher('TESTTEAM01');
+  const { rex, f, poll } = await observedRex(proof, true, ['s/1', 's/2']);
+  assert.equal(rex.clipboard, 1);
+  assert.deepEqual(dots(f), []);
+  for (const shown of ['a', 'b', 'a']) {
+    rex.shown = shown;
+    await poll(2000);
+    assert.equal(rex.clipboard, 1);
+    assert.deepEqual(dots(f), []);
+    assert.equal(f.text(2).at(-1), 'Done');
+  }
+  await f.press(3);
+  assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
+  assert.equal(
+    rex.clipboard,
+    3,
+    'one copy at tile preflight and one at postflight',
+  );
+  assert.deepEqual(dots(f), []);
+  const copies = [];
+  rex.onWrite = () => copies.push(rex.clipboard);
+  await f.press(9);
+  assert.deepEqual(
+    copies,
+    [3, 3, 3],
+    'ranked preflight performs no extra copy',
+  );
+});
+
+test('Mac Rex reading another tile cannot advance dwell on a cached finish', async () => {
+  const { rex, f, poll } = await observedRex(rexPublisher('TESTTEAM01'));
+  assert.deepEqual(dots(f), [2]);
+  rex.reads.length = 0;
+  await f.press(3, 2000);
+  assert.deepEqual(rex.writes, ['session.select', 'focus b', 'activate']);
+  assert.ok(!rex.reads.some((args) => args[5] === 'a'));
+  assert.equal(f.text(2).at(-1), 'Done');
+  await poll();
+  assert.equal(f.text(2).at(-1), 'Ready');
+});
+
+for (const macTheme of ['band', 'quiet']) {
+  test(`${macTheme}: Rex keys name the app and Attention names the Rex agent`, async () => {
+    const { rex, f } = await rexDeck();
+    rex.process = ({ block }) => ({
+      cwd: block === 'a' ? '/private/engine' : undefined,
+    });
+    await f.save({ macTheme });
+    await flush();
+    await f.settle();
+    // Without a folder, the line stays empty and never repeats the provider.
+    assert.deepEqual(
+      [f.text(2), f.text(3)],
+      macTheme === 'band'
+        ? [
+            ['Rex', 'North', 'engine', 'Done'],
+            ['Rex', 'South', 'Approval'],
+          ]
+        : [
+            ['North', 'Rex', 'Done'],
+            ['South', 'Rex', 'Approval'],
+          ],
+    );
+    assert.doesNotMatch(f.svg(2) + f.svg(3), /private/);
+    assert.deepEqual(f.text(9), ['Go to', 'South', 'Waiting', '2 total']);
+    await f.press(9);
+    assert.deepEqual(
+      rex.writes.filter((x) => x.startsWith('focus')),
+      ['focus b'],
+    );
+  });
+
+  test(`${macTheme}: a Rex press refuses when the folder on the key has changed`, async () => {
+    const { rex, f } = await rexDeck();
+    await f.save({ macTheme });
+    await flush();
+    f.h.tick(400);
+    f.emit('keyDown', 2);
+    rex.process = () => ({ cwd: '/other' });
+    await f.h.controller('mac').keyUp('mac:0,2');
+    assert.deepEqual(rex.writes, []);
   });
 }

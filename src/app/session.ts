@@ -54,6 +54,10 @@ const focusError: (message: string) => Error & {
 } = (message: string) =>
   Object.assign(Error(message), { code: 'SELECTION_CHANGED' });
 class Bridge {
+  declare generation: number;
+  declare backendKey: string;
+  /** A combined profile can retire a reader between two native calls. */
+  declare checkSource?: () => void;
   declare config: import('../domain/types').Config;
   declare activate: any;
   declare readVisible: any;
@@ -76,6 +80,8 @@ class Bridge {
   declare claude: import('../agents/claude/controls').ClaudeControls;
   declare agents: any[] | undefined;
   declare navigationAgents: AgentSnapshot[] | undefined;
+  /** Listed panes that the last discovery omitted for want of a process report. */
+  unreported: { session: string; block: string }[] = [];
   declare lastNavigationTarget:
     import('../domain/types').TargetRef | null | undefined;
   declare lastClient: any;
@@ -85,14 +91,38 @@ class Bridge {
   resetDisplayFocus() {
     this.displayFocus.reset();
   }
-  async displayedAgent() {
+  async displayedAgent(fresh: boolean | 'confirm' = false) {
     if (!this.config.allowClipboardFocus)
       throw focusError('Visible checks disabled');
+    if (fresh === 'confirm' && this.displayFocus.usedClipboard)
+      throw focusError('Ambiguous session');
+    if (fresh) {
+      // A second foreground sample must not reuse the first pane observation.
+      const client = await this.client();
+      if (client.client_id !== this.lastClient.client_id)
+        throw focusError('Rex client changed');
+      const attached: string[] | undefined = client.session_ids;
+      const sessions = (this.sessionFocuses ?? []).filter(
+        ({ session }) => !attached || attached.includes(session),
+      );
+      if (sessions.length === 1) {
+        const { session } = sessions[0];
+        const view = await this.run(['session', 'inspect', session, '--json']);
+        sessions[0] = require('../terminals/rex/display-focus').sessionFocus(
+          session,
+          view,
+        );
+      }
+      this.checkSource?.();
+      this.lastClient = client;
+      this.sessionFocuses = sessions;
+      this.resetDisplayFocus();
+    }
     const a = await this.displayFocus.read(
       this.lastClient,
       this.sessionFocuses || [],
       this.agents || [],
-      this.readVisible,
+      fresh === 'confirm' ? undefined : this.readVisible,
     );
     if (!a) throw focusError('No selected agent');
     return a;
@@ -135,6 +165,7 @@ class Bridge {
       throw Error('No guarded press; no input sent');
   }
   run(args: string[], input?: any, target?: any) {
+    this.checkSource?.();
     if (this.#delivery)
       return this.#delivery.run(
         args,
@@ -226,20 +257,22 @@ class Bridge {
   method(t: any, m: any) {
     return this.run(['block', 'call', '-s', t.session, '-b', t.block, m]);
   }
-  async agent(t: any, terminalOnly = false, allowMissingForeground = false) {
+  async agent(
+    t: any,
+    terminalOnly = false,
+    unreported?: { session: string; block: string }[],
+  ) {
     let p: any = await this.method(t, 'process');
     if (!p || !Object.hasOwn(p, 'foreground')) {
       // A listed pane may have no process report yet. Display refresh can
       // omit it; targeted operations and slot removal need complete proof.
-      if (
-        allowMissingForeground &&
-        p &&
-        typeof p === 'object' &&
-        !Array.isArray(p)
-      )
+      if (unreported && p && typeof p === 'object' && !Array.isArray(p)) {
+        unreported.push({ session: t.session, block: t.block });
         return null;
+      }
       throw Error('Incomplete terminal process metadata');
     }
+    this.checkSource?.();
     const processIdentity = require('../platform/rex-process');
     if (processIdentity.candidate(p.foreground)) {
       const before: any = p.foreground;
@@ -284,10 +317,26 @@ class Bridge {
       ? this.claude.enrich(agent)
       : agent;
   }
+  async navigationPane({
+    session,
+    block,
+    window,
+    sessionLabel,
+  }: AgentSnapshot): Promise<AgentSnapshot> {
+    const pane = await this.agent(
+      { session, block, window, sessionLabel },
+      true,
+    );
+    if (!pane) throw Error('Agent closed');
+    const title = await this.method(pane, 'title').catch(() => undefined);
+    if (typeof title?.title === 'string') pane.terminalTitle = title.title;
+    return navigationSnapshot(pane);
+  }
   async discover({ allowMissingForeground = false } = {}) {
     const client: any = await this.client(),
       listing: any = await this.run(['ls', '--json']);
     const agents: any[] = [],
+      unreported: { session: string; block: string }[] = [],
       focuses: import('../terminals/rex/display-focus').SessionFocus[] = [];
     if (!Array.isArray(listing?.sessions))
       throw Error('Incomplete Rex session list');
@@ -328,7 +377,11 @@ class Bridge {
               window: w.window_id,
               block: b.block_id,
             };
-            const a: any = await this.agent(t, true, allowMissingForeground);
+            const a: any = await this.agent(
+              t,
+              true,
+              allowMissingForeground ? unreported : undefined,
+            );
             if (a) {
               try {
                 const title = await this.method(t, 'title');
@@ -353,6 +406,7 @@ class Bridge {
       )
         this.slots.push({ session: a.session, block: a.block });
     this.agents = agents;
+    this.unreported = unreported;
     this.navigationAgents = agents.map(navigationSnapshot);
     this.lastClient = client;
     this.sessionFocuses = focuses;
@@ -502,8 +556,10 @@ class Bridge {
       throw new Error('Agent not ready for a prompt');
     return a;
   }
-  async focus(t: any) {
+  async focus(t: AgentSnapshot, expectedClient?: string) {
     const c: any = await this.client();
+    if (expectedClient !== undefined && c.client_id !== expectedClient)
+      throw Error('Rex client changed');
     const a: any = await this.agent(t, true);
     if (!a) throw new Error('Agent closed');
     if (
@@ -513,6 +569,22 @@ class Bridge {
         (t.name && t.name !== a.name))
     )
       throw Error('Agent process changed');
+    if (expectedClient !== undefined) {
+      if (a.state !== t.state || a.statusAt !== t.statusAt || a.kind !== t.kind)
+        throw Error('Rex status changed');
+      // A title can change after the Mac key was rechecked.
+      const title: unknown = await this.method(t, 'title').catch(
+        () => undefined,
+      );
+      const current =
+        title &&
+        typeof title === 'object' &&
+        'title' in title &&
+        typeof title.title === 'string'
+          ? title.title
+          : undefined;
+      if (current !== t.terminalTitle) throw Error('Rex title changed');
+    }
     await this.run(
       [
         '-C',

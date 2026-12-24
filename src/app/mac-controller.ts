@@ -1,5 +1,7 @@
 import type { Config } from '../domain/types';
 import type { AppFocusBackendFactory } from './herdr-app-backend';
+import { MacRex } from './mac-rex';
+import type { Bridge } from './session';
 import { MacHerdr } from './mac-herdr';
 import { MacWindowPort } from './mac-window-port';
 import type { WindowProvider } from '../domain/window-roster';
@@ -23,6 +25,7 @@ interface MacSettingsPort {
 }
 /** The real desktop apps. Only the plugin entry supplies them. */
 export interface MacDesktop {
+  rexInFront?(): Promise<boolean>;
   peerInFront?(pid: number): Promise<boolean>;
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
@@ -30,6 +33,7 @@ export interface MacDesktop {
 }
 interface Options {
   base: Config;
+  rex(config: Config): Bridge;
   backend: AppFocusBackendFactory;
   desktop: MacDesktop;
   preferences(): Required<MacPanelPreferences>;
@@ -65,6 +69,13 @@ export class MacController {
         setGroupByApp: (value) => save({ macGroupByApp: value }),
       }),
       [
+        new MacRex(
+          options.base,
+          options.rex,
+          preferences,
+          clock,
+          desktop.rexInFront,
+        ),
         new MacHerdr(
           options.base,
           options.backend,
@@ -109,8 +120,8 @@ export class MacController {
   render(): void {
     this.#app.animate();
   }
-  refreshTerminals(): void {
-    if (this.#app.visible) this.#port.pollTerminals();
+  refreshTerminals(terminal?: 'herdr' | 'rex'): void {
+    if (this.#app.visible) this.#port.pollTerminals(terminal);
   }
   refresh(): Promise<boolean> {
     return this.#app.refresh();

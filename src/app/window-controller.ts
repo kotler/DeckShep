@@ -213,6 +213,8 @@ export class WindowController {
   #online = false;
   #active: string | null = null;
   #jump?: Jump;
+  /** Continue stepping after a Rex request without treating it as a visit. */
+  #stepFrom?: string;
   /** The chat last asked of an app that never reports what it shows. */
   #requested?: { id: string; until: number };
   /** The agent the row last turned to, so later Page presses are kept. */
@@ -260,6 +262,7 @@ export class WindowController {
     this.#keys.delete(id);
     if (!this.visible) {
       this.#online = false;
+      this.#stepFrom = undefined;
       this.#completion.interruptDwell();
       if (this.#jump) this.#jump.interrupted = true;
     }
@@ -279,6 +282,7 @@ export class WindowController {
     } else if (jump?.sent && this.settling(jump, id)) {
       // Not a choice of the user's. The jump keeps waiting for its chat.
     } else if (jump) jump.interrupted = true;
+    if (id) this.#stepFrom = undefined;
     this.#active = id;
   }
   /** Apps that are read in turn may briefly name no app or chat on the way. */
@@ -341,6 +345,8 @@ export class WindowController {
       return agent;
     };
     const r = this.roster;
+    if (this.#stepFrom && !next.focusable.has(this.#stepFrom))
+      this.#stepFrom = undefined;
     const regrouped = r.snapshot?.groupByApp !== next.groupByApp;
     r.observe({
       ...next,
@@ -620,12 +626,13 @@ export class WindowController {
     if (!this.#online) return blank;
     switch (name) {
       case 'next': {
-        const agent = r.step(1, this.#active);
+        const start = r.at(this.#stepFrom ?? null)?.id ?? this.#active;
+        const agent = r.step(1, start);
         return agent
           ? {
               action: 'next',
               agent,
-              hold: { action: 'previous', agent: r.step(-1, this.#active) },
+              hold: { action: 'previous', agent: r.step(-1, start) },
               face: { icon: 'next', lines: ['Next agent'] },
             }
           : blank;
@@ -1038,6 +1045,8 @@ export class WindowController {
         this.source.generation !== press.generation
       )
         throw Error('Focus unknown');
+      this.#stepFrom =
+        requestOnly && target.stableId === 'rex' ? jump.to : undefined;
       if (press.action === 'attention') r.lastAttention = jump.to;
       if (press.action !== 'tile' && (!requestOnly || this.arrived(jump))) {
         const shown = r.slots.find(

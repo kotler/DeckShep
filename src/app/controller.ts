@@ -25,7 +25,7 @@ const {
   { AgentMetadata } = require('../agents/codex/metadata');
 const C = require('../guards/context');
 const { GuardPipeline } = require('../guards/pipeline.ts');
-const { DeliveryKernel } = require('./delivery.ts');
+import { attachBridge, backendKey } from './bridge-runtime';
 const {
   controlIdForAction,
   verifiedAction,
@@ -59,7 +59,6 @@ const {
   rexDisplayAgent,
 } = require('./rex-provider-metadata');
 const { appFocusBackend } = require('./herdr-app-backend');
-const { GuardedBackend } = require('../terminals/contract/backend');
 const {
   IntegrationSetup,
   diagnostics,
@@ -286,6 +285,7 @@ function createApplication(dependencies: Record<string, any>) {
     const { animation } = base;
     const controller = new MacController({
       base,
+      rex: backendFactory,
       backend: dependencies.appFocusBackend || appFocusBackend,
       desktop,
       preferences: () => ({
@@ -302,7 +302,8 @@ function createApplication(dependencies: Record<string, any>) {
       emit,
       clock: focusClock,
     });
-    schedule(() => controller.refreshTerminals(), 750);
+    schedule(() => controller.refreshTerminals('herdr'), 750);
+    schedule(() => controller.refreshTerminals('rex'), 2000);
     return controller;
   }
   function applyAllSettings() {
@@ -318,23 +319,6 @@ function createApplication(dependencies: Record<string, any>) {
       settingsError: string = '',
       setupBusy: boolean = false,
       inspectorMessage: string = '';
-    const backendKey: (c: any) => string = (c: any) =>
-      c.backend +
-      '|claude:' +
-      String(c.claude?.enabled === true) +
-      '|' +
-      (c.backend === 'herdr-app'
-        ? [
-            c.herdrApp?.home || '',
-            c.herdrApp?.coreSocketPath || '',
-            c.herdrApp?.readbackEnabled === true,
-            c.herdrApp?.inputEnabled === true,
-          ].join('|')
-        : c.backend === 'herdr'
-          ? [c.herdr?.socketPath || '', c.herdr?.titleIdentity === true].join(
-              '|',
-            )
-          : c.rexPath || '');
     const guards: GuardPipeline = new GuardPipeline(
       () => ({
         scope,
@@ -353,28 +337,12 @@ function createApplication(dependencies: Record<string, any>) {
     function makeBridge(c: any) {
       const b: any =
         c.backend === 'herdr-app' ? new HerdrAppPreview(c) : backendFactory(c);
-      (b as any).backendKey = backendKey(c);
-      (b as any).generation = ++sequence;
-      b.attachDelivery(
-        new DeliveryKernel(
-          b as any,
-          guards,
-          () => activePress?.display || null,
-          c.backend === 'herdr-app'
-            ? (driver: any, authority: any) => {
-                const backend = new GuardedBackend(
-                  'herdr-app',
-                  new Set(),
-                  driver,
-                  authority,
-                  'unverified',
-                );
-                void backend.connect(new AbortController().signal);
-                backend.generation = b.generation;
-                return backend;
-              }
-            : undefined,
-        ),
+      attachBridge(
+        b,
+        c,
+        ++sequence,
+        guards,
+        () => activePress?.display || null,
       );
       return b;
     }

@@ -160,6 +160,8 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macTheme: 'signal',
     macQueueMessage: '',
     macHerdrAppHome: '',
+    macShowRexAgents: false,
+    macRexVisiblePane: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
     ...migrateV3(saved).profiles.mac,

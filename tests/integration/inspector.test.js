@@ -292,6 +292,12 @@ test('inspector', () => {
       },
     }),
   });
+  for (const id of ['macShowRexAgents', 'macRexVisiblePane']) {
+    assert.equal(node(id).checked, false);
+    node(id).checked = true;
+    node(id).handlers.change();
+    assert.deepEqual(frames.at(-1).payload.preferences, { [id]: true });
+  }
   assert.equal(node('macHerdrAppHome').value, '/sample/mac');
   assert.equal(node('macShowHerdrAgents').checked, true);
   assert.equal(node('macHerdrFocusRequestEnabled').checked, false);

@@ -136,13 +136,39 @@ How it behaves:
 press. **Signal** is the default.
 
 - **Status band** puts the state in a colored band at the bottom. Above it are the
-  logo and app (**Desktop** or **Herdr**), the title, and the folder. The folder is
+  logo and app (**Desktop**, **Rex** or **Herdr**), the title, and the folder. The folder is
   left out when it is the title or when the title needs two lines.
 - **Quiet mark** fills the key with the state's color over a fainter logo.
 - In both, **Attention** names the agent it goes to. If that name looks like another
   one, it says **Other group**, the page or **Other agent** instead.
 - Both say **Approval** where Signal says **Approve** on an agent key, and neither
   pulses.
+
+### Show Rex agents on Mac
+
+Both Rex switches in the Mac key settings start off. They are independent of
+the Rex profile. With **Show Rex agents** off, Mac never contacts Rex, even
+when **Allow visible-pane checks** is on.
+
+- **Show Rex agents** reads the connected app's panes, titles and process-owned
+  status every two seconds without provider hooks or daemons. A tile press
+  refreshes its own pane. Next, Previous and Attention refresh the roster.
+  **Group by app** groups both providers under Rex. Slow or offline panes
+  keep their keys. Row 3 has no Rex controls.
+- With either visible-pane setting, an agent key, Next, Previous or Attention
+  can select the session and window, focus the pane and bring Rex forward.
+  **Requested** means Rex accepted the commands. If a write fails or times out,
+  the key says **Focus unknown**. Earlier steps may have taken effect. DeckShep
+  stops there and never retries.
+- **Allow visible-pane checks** also checks for a changed pane before a press.
+  When session focus is ambiguous, the helper may temporarily copy a pane ID
+  and restore the clipboard. With this switch off Mac skips these checks.
+  With several sessions attached, the dot cannot follow Rex on its own.
+- The Rex signing team has yet to be verified. Until then the foreground
+  check stays off, even with visible-pane checks enabled. The dot stays on
+  the last known agent. Viewing a Rex pane cannot clear **Done** or remove a
+  waiting request from Attention.
+  Next and Previous can continue from a requested pane without moving the dot.
 
 ### Show Herdr App agents on Mac
 

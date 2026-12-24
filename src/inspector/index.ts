@@ -43,6 +43,8 @@ const booleans: string[] = [
     'macShowClaudeChats',
     'macShowCodexChats',
     'macGroupByApp',
+    'macShowRexAgents',
+    'macRexVisiblePane',
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
   ],

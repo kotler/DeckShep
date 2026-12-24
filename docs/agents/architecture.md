@@ -152,9 +152,10 @@ from the deck or sent a message (`used`). That is a guess: never use it to clear
 
 For Mac rows 1–2, `src/app/mac-window-port.ts` combines that desktop source
 with independently scheduled terminal sources (ADR 0012). The desktop polls
-every 1.5 seconds and Herdr every 750 ms while visible. The last Mac key disappearing retires
-the Herdr reader and leaves its slots unavailable until a fresh read. Each publishes without
-waiting for the other. Slow or failed reads retain unavailable slots through
+every 1.5 seconds, Herdr every 750 ms and Rex every two seconds while visible.
+When the last Mac key disappears, both terminal readers retire. Their slots
+stay unavailable until a fresh read. Each source publishes independently.
+Slow or failed reads retain unavailable slots through
 `uncertain`. A confirmed closure leaves a gap. A cached observation cannot
 advance the two-second dwell. A press refreshes only the target source and
 `WindowController` checks the displayed action against the combined roster.
@@ -166,8 +167,17 @@ The dot follows the App's reported selection there. Acknowledgement alone never
 moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.
 Plain requests need separate consent. The sender checks the App view that
 produced the cross-app ranking and consumes the App lease and Mac permit at
-the same write. Herdr has no reply keys or provider capabilities. Rex has
-not joined the Mac profile.
+the same write. Herdr has no reply keys or provider capabilities.
+
+`src/app/mac-rex.ts` owns a separate bridge and guard pipeline. The shared
+`bridge-runtime.ts` attaches a DeliveryKernel to each bridge. Mac consumes its
+permit before session selection, then rechecks the key for pane focus and
+activation. Each write has its own Rex permit. A tile refreshes only its
+pane. Next, Previous and Attention refresh the roster. Other panes are cached
+during a tile read and cannot advance completion dwell.
+With visible checks enabled, matching pane observations must surround a
+verified foreground launch. The signing team is unset, so this check fails
+closed. A navigation request alone never moves the dot or clears Done.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed
 command and one setup record with two consents: `active` for Rex and `desktop`
