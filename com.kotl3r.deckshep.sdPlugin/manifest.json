@@ -2,7 +2,7 @@
   "Name": "DeckShep",
   "UUID": "com.kotl3r.deckshep",
   "Author": "Everett Kotler",
-  "Version": "1.5.0.0",
+  "Version": "1.6.0.0",
   "Description": "Local Stream Deck controls for coding agents in Rex, Herdr and desktop apps",
   "Icon": "icon",
   "Category": "DeckShep",
