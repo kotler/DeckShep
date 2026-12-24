@@ -4,6 +4,7 @@ import type { AgentSnapshot } from '../domain/types';
 import {
   cycleCodexSetting,
   hasInterruptHint,
+  interruptObstacle,
   streamingSurface,
   outputAdvanced,
   readCodexSettings,
@@ -18,7 +19,7 @@ import {
   effortFrameIdentity,
   highlightedEffort,
 } from '../agents/claude/effort-slider';
-import { hasClaudeInterruptCue } from '../agents/claude/interrupt-cue';
+import { claudeInterruptObstacle } from '../agents/claude/interrupt-cue';
 import { claudeFooter, nativeEffort } from '../agents/claude/keyboard-mode';
 import { setTimeout as pause } from 'node:timers/promises';
 const { assertContext } = require('../guards/context');
@@ -118,7 +119,11 @@ export async function observeSettings(b: any, agent: AgentSnapshot) {
 }
 
 /** Pane-scoped keyboard settings and the foreground working turn's Escape. */
-export async function performRexKeyboard(b: any, display: any) {
+export async function performRexKeyboard(
+  b: any,
+  display: any,
+  observed?: AgentSnapshot,
+) {
   const { target, action } = display;
   const claude = target?.app === 'claude-code';
   const interrupt =
@@ -223,25 +228,22 @@ export async function performRexKeyboard(b: any, display: any) {
     }
   }
   if (interrupt) {
-    const a = await check(true);
+    const a = observed ?? (await check(true));
     if (claude) {
       const key = 'rex-interrupt:' + target.rexSettings.process;
       if (b.claude.submissions.has(key))
         throw Error('Interrupt already requested');
       // Bracket both composer reads with the same working pane and busy CLI
       // registration. Streaming can hide the spinner while the mode stays visible.
-      if (
-        !hasClaudeInterruptCue(
-          await b.readKeyboardText(a),
+      for (const pane of [() => a, observed ? () => check(true) : check]) {
+        const obstacle = claudeInterruptObstacle(
+          await b.readKeyboardText(await pane()),
           'verified-busy-registration',
-        ) ||
-        !hasClaudeInterruptCue(
-          await b.readKeyboardText(await check()),
-          'verified-busy-registration',
-        )
-      )
-        throw Error('Check Claude activity');
-      await check(true);
+        );
+        if (obstacle)
+          throw Object.assign(Error('Check Claude activity'), { obstacle });
+      }
+      if (!observed) await check(true);
       b.claude.submissions.set(key, Date.now());
     } else {
       // A running timer can repaint between frames. Retry only the observation.
@@ -253,7 +255,10 @@ export async function performRexKeyboard(b: any, display: any) {
           if (hasInterruptHint(view)) view = await read();
           if (!hasInterruptHint(view)) {
             const before = streamingSurface(view);
-            if (!before) throw Error('No Esc hint in Codex');
+            if (!before)
+              throw Object.assign(Error('No Esc hint in Codex'), {
+                obstacle: interruptObstacle(view),
+              });
             // The CLI flushes chunks in bursts. A stationary sample is
             // inconclusive; an altered composer, footer or turn is a refusal.
             for (let sample = 0; sample < 4; sample++) {
@@ -262,12 +267,21 @@ export async function performRexKeyboard(b: any, display: any) {
               if (hasInterruptHint(next)) break;
               const after = streamingSurface(next);
               if (!after || after.footer !== before.footer)
-                throw Error('Check composer; Codex prompt or footer changed');
+                throw Object.assign(
+                  Error('Check composer; Codex prompt or footer changed'),
+                  { obstacle: after ? 'moved' : interruptObstacle(next) },
+                );
               if (outputAdvanced(before, after)) break;
               if (before.output !== after.output)
-                throw Error('View redrawn; Codex reply overlap was lost');
+                throw Object.assign(
+                  Error('View redrawn; Codex reply overlap was lost'),
+                  { obstacle: 'moved' },
+                );
               if (sample === 3)
-                throw Error('Output paused; Codex reply stayed unchanged');
+                throw Object.assign(
+                  Error('Output paused; Codex reply stayed unchanged'),
+                  { obstacle: 'no-activity' },
+                );
             }
           }
           break;

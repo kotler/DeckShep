@@ -55,16 +55,17 @@ function render(next) {
   statusElement.textContent = state.trouble ?? 'Connected to your apps';
   document.getElementById('presses').textContent = state.presses
     .map(
-      ({ atMs, label, opened: chat, linkMs, shownMs, said, front }) =>
+      ({ text, atMs, label, opened: chat, linkMs, shownMs, said, front }) =>
+        text ??
         `+${(atMs / 1000).toFixed(1)} s  ` +
-        (label || 'Blank key') +
-        ': ' +
-        (chat
-          ? `opened ${chat}` +
-            (linkMs === undefined ? '' : `, link ${linkMs} ms`) +
-            `, on screen ${shownMs ?? '?'} ms`
-          : `opened nothing, then showed ${said || 'nothing'}`) +
-        (front ? `, in front: ${front}` : ''),
+          (label || 'Blank key') +
+          ': ' +
+          (chat
+            ? `opened ${chat}` +
+              (linkMs === undefined ? '' : `, link ${linkMs} ms`) +
+              `, on screen ${shownMs ?? '?'} ms`
+            : `opened nothing, then showed ${said || 'nothing'}`) +
+          (front ? `, in front: ${front}` : ''),
     )
     .join('\n');
 }

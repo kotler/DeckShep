@@ -532,6 +532,7 @@ class ClaudeControls {
           : 'Wait for fresh Claude status line';
       }
       const base: string = [root, controlsFresh].join('|');
+      this.b.checkSource?.();
       let binding: any = previous;
       if (!binding || binding.base !== base) {
         binding = {
@@ -941,6 +942,14 @@ class ClaudeControls {
           undefined,
           rex ? interruptFrameIdentity : undefined,
         );
+        if (this.b.workingReads) {
+          const obstacle = require('./interrupt-cue').claudeInterruptObstacle(
+            text,
+            'verified-busy-registration',
+          );
+          if (obstacle)
+            throw Object.assign(Error('Check Claude activity'), { obstacle });
+        }
         if (attempt) return hasClaudeInterruptCue(text);
         return (
           /\besc to interrupt\b/i.test(text) ||
@@ -962,8 +971,17 @@ class ClaudeControls {
       }
     }
   }
+  private async workingKey(a: AgentSnapshot, keys: string[]) {
+    // Mac has just checked focus and the turn before the final composer.
+    if (!this.b.workingReads) return this.key(a, ...keys);
+    await this.b.run(['send-key', '-s', a.session, '-b', a.block, ...keys]);
+  }
   async interrupt() {
-    const a: any = await this.selected();
+    const observed: AgentSnapshot | undefined =
+      this.b.workingReads && this.b.actionPreflight;
+    const a: any = observed
+      ? await this.selected(false, observed)
+      : await this.selected();
     if (a.state !== 'working' || !a.runId) throw Error('Claude is not running');
     if (!(await this.interruptVisible(a))) throw Error('Check Claude activity');
     const identity: string = a.nativeIdentity + '|' + a.runId;
@@ -977,7 +995,7 @@ class ClaudeControls {
       throw Error('Claude interrupt context changed');
     this.submissions.set('interrupt:' + identity, this.now());
     this.b.draft = null;
-    await this.key(fresh, 'escape');
+    await this.workingKey(fresh, ['escape']);
     return { kind: 'interrupt', label: 'Interrupt requested' };
   }
   async stage(action: string) {
@@ -1075,8 +1093,12 @@ class ClaudeControls {
     }
   }
   async running(kind: string) {
+    const observed: AgentSnapshot | undefined =
+      this.b.workingReads && this.b.actionPreflight;
     const keys = runningKeys(kind);
-    const a: any = await this.selected();
+    const a: any = observed
+      ? await this.selected(false, observed)
+      : await this.selected();
     if (a.state !== 'working' || !a.runId) throw Error('Claude is not running');
     const before: {
         chatId: string | null | undefined;
@@ -1114,7 +1136,7 @@ class ClaudeControls {
       throw Error('Already submitted; check Claude');
     this.submissions.set(identity, this.now());
     this.b.draft = null;
-    await this.key(current, ...keys);
+    await this.workingKey(current, keys);
     return { kind, label: kind === 'queue' ? 'Queued' : 'Sent now' };
   }
 }

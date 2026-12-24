@@ -202,6 +202,8 @@ async function readComposer(
   ports: NativeInputPorts = inputPorts,
 ) {
   const chatId: any = await ports.footer(bridge, agent);
+  if (bridge.workingReads && chatId !== bridge.actionContext?.target.chatId)
+    throw Error('Selected chat changed');
   const endpoint: {
       socket: string;
     } = await ports.endpoint(agent.pid),
@@ -245,6 +247,11 @@ async function readComposer(
       throw Error('Run metadata changed; press again');
   } finally {
     rpc.close();
+  }
+  if (bridge.workingReads) {
+    const frame = await bridge.workingReads.composer(agent);
+    if (frame.chatId !== chatId) throw Error('Selected chat changed');
+    return { ...frame, runId };
   }
   const vt: any = await bridge.run([
     'block',
@@ -296,4 +303,4 @@ module.exports = {
   requestSnapshot,
 };
 
-export {};
+export { composerSnapshot };

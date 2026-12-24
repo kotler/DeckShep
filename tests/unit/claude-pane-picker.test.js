@@ -474,6 +474,114 @@ test('an empty composer with the current Claude spinner can interrupt when short
   );
 });
 
+const workingClaude = ({
+  symbol = '✻',
+  seconds = 9,
+  tokens = '1.6k',
+  tip = ['  ⎿  Tip: Run /install-github-app to tag @claude in your issues'],
+  status = ['  Haiku 5.5 | project'],
+  mode = ['  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt'],
+  draft = '',
+} = {}) =>
+  [
+    'An earlier reply.',
+    '',
+    `${symbol} Whatchamacalliting… (${seconds}s · ↓ ${tokens} tokens · thinking with high effort)`,
+    ...tip,
+    '',
+    '─'.repeat(40),
+    '❯ ' + draft,
+    '─'.repeat(40),
+    ...status,
+    ...mode,
+  ].join('\n');
+const {
+  claudeInterruptObstacle: obstacle,
+  interruptFrameIdentity,
+} = require('../../src/agents/claude/interrupt-cue');
+const busy = 'verified-busy-registration';
+const modeOnly = ['  ⏵⏵ auto mode on (shift+tab to cycle)'];
+
+test('a working Claude is recognised under any status line, tip and spinner frame', () => {
+  const statuses = [
+    [],
+    ['  Haiku 5.5 | project'],
+    ['  Fable 5 (1M context) | project | main | ctx 4%'],
+    ['  no fields at all'],
+    ['  two', '  rows ⏱ 12:04'],
+    ['  ⏸ plan mode on · esc to interrupt'],
+  ];
+  for (const status of statuses)
+    for (const tip of [undefined, []])
+      for (const mode of [undefined, modeOnly]) {
+        const seen = new Set();
+        for (const [symbol, seconds, tokens] of [
+          ['✻', 9, '1.6k'],
+          ['✳', 10, '1.7k'],
+          ['·', 11, '2k'],
+        ]) {
+          const text = workingClaude({
+            status,
+            tip,
+            mode,
+            symbol,
+            seconds,
+            tokens,
+          });
+          assert.equal(obstacle(text), undefined, text);
+          assert.equal(obstacle(text, busy), undefined, text);
+          seen.add(interruptFrameIdentity(text, text));
+        }
+        // The hook route compares two reads, so a spinner tick is no change.
+        assert.equal(seen.size, 1);
+      }
+});
+
+test('a status line never hides a dialog, a menu, Vim or a draft', () => {
+  const imitation = '  ⏵⏵ auto mode on · esc to interrupt';
+  for (const status of [[], ['  Haiku 5.5 | project'], [imitation]]) {
+    for (const [mode, draft, expected] of [
+      [['  Enter to confirm · Esc to cancel'], '', 'unknown-footer'],
+      [['  ❯ 1. Yes', '    2. No'], '', 'unknown-footer'],
+      [['    First choice', '    Second choice'], '', 'unknown-footer'],
+      [['  -- INSERT --', ...modeOnly], '', 'unknown-footer'],
+      [['  -- NORMAL --'], '', 'unknown-footer'],
+      [['  ↑↓ to navigate', ...modeOnly], '', 'unknown-footer'],
+      [undefined, 'a draft', 'composer-text'],
+      [undefined, '/mod', 'composer-text'],
+    ])
+      for (const evidence of [undefined, busy])
+        assert.equal(
+          obstacle(workingClaude({ status, mode, draft }), evidence),
+          expected,
+          JSON.stringify([status, mode, draft]),
+        );
+    assert.equal(
+      obstacle(workingClaude({ status }).replace('❯', '!'), busy),
+      'no-composer',
+    );
+  }
+  assert.equal(obstacle('Do you want to proceed?\n❯ 1. Yes'), 'no-composer');
+});
+
+test('only a tip directly under the spinner may sit above the composer', () => {
+  const quiet = { mode: modeOnly };
+  for (const tip of [
+    ['', '  ⎿  Tip: after a blank row'],
+    ['  ⎿  Tip: one', '  ⎿  Tip: two'],
+    ['⎿  not indented'],
+    ['  ⎿  Tip: one', 'The reply has finished.'],
+    ['', '✻ Baked for 9s'],
+  ])
+    assert.equal(
+      obstacle(workingClaude({ ...quiet, tip })),
+      'no-activity',
+      tip.join('/'),
+    );
+  const quoted = workingClaude(quiet).replace('✻ What', '> ✻ What');
+  assert.equal(obstacle(quoted), 'no-activity');
+});
+
 test('native effort slider refuses a changed command, ambiguous marker, different level or missing session-only apply', async () => {
   for (const [at, edit, expected] of [
     [

@@ -302,6 +302,9 @@ export class WindowController {
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
+    // Next continues from the dot once it follows the user to another pane.
+    if (next.shown && next.shown !== this.roster.snapshot?.shown)
+      this.#stepFrom = undefined;
     if (
       this.#requested &&
       (this.now() > this.#requested.until ||
@@ -712,7 +715,7 @@ export class WindowController {
         ? this.source.replies?.keys(
             windowRef(instance, agent.id),
             agent.state,
-            this.#active === agent.id,
+            (this.roster.snapshot?.shown ?? this.#active) === agent.id,
           )[position - 10]
         : undefined;
     if (!shown) return { action: 'blank' };
@@ -748,7 +751,14 @@ export class WindowController {
       position,
       action,
       [agent, hold?.agent].map(
-        (a) => a && [a.id, a.binding, a.pressStamp, a.requestDisabled],
+        (a) =>
+          a && [
+            a.id,
+            a.binding,
+            a.pressStamp,
+            a.requestDisabled,
+            shown.verificationKey ? null : a.navigationStamp,
+          ],
       ),
       shown.context,
       // A reply names its own request, whose status can arrive after it.

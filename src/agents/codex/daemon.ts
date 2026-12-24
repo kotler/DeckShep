@@ -263,6 +263,7 @@ async function readFooter(
   agent: import('../../domain/types').AgentSnapshot,
 ) {
   if (bridge.backend === 'herdr') return bridge.nativeChatId(agent);
+  if (bridge.workingReads) return bridge.workingReads.identity(agent);
   const args: string[] = [
     'block',
     'call',
@@ -981,4 +982,4 @@ module.exports = {
   readPermissionSettings,
 };
 
-export { DaemonRpc, DaemonControls };
+export { DaemonRpc, DaemonControls, footerId };

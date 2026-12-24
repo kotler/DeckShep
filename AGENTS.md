@@ -79,7 +79,8 @@ or hardware behavior.
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
 - Mac profile: ADR 0009, ADR 0010, ADR 0012 and `docs/plans/MAC-PROFILE-PLAN.md`.
   Desktop replies use hooks only and require **Show status**. For Rex, only
-  Working has row three controls.
+  Working has row three controls. With several attached sessions, the dot
+  selects row three but never clears Done or a waiting request.
   Queue (column 2) and Interrupt (column 5) need **Show Rex agents**, **Allow
   visible-pane checks** and **Allow Rex controls**. Claude also needs **Allow
   Claude native controls in Rex**. Both control switches default to off.

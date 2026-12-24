@@ -163,11 +163,11 @@ when **Allow visible-pane checks** is on.
 - **Allow visible-pane checks** also checks for a changed pane before a press.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
-  With several sessions attached, the dot cannot follow Rex on its own.
-- The dot follows the selected Rex pane while Rex is in front, with visible-pane
-  checks on and one Rex session attached. DeckShep first verifies Rex's own code
-  signature. Otherwise the dot stays on the last known agent, and viewing a Rex
-  pane cannot clear **Done** or remove a waiting request from Attention.
+- The dot follows the visible pane when checks are on and signed Rex is in
+  front. With several sessions attached, a switch Rex does not report can
+  leave the dot behind until a press. Press the agent's key first.
+  Viewing a pane clears **Done** or a waiting request from Attention only
+  when DeckShep confirms the pane with one session attached.
   Next and Previous can continue from a requested pane without moving the dot.
 
 ### Row 3 for Rex on Mac
@@ -178,12 +178,17 @@ controls in Rex**. Both control switches start off. DeckShep checks the visible
 pane, its process and provider records. It can query a running Codex daemon.
 
 Only the **Working** agent with the dot has keys. Rex must be in front with
-one attached session.
+at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
   says **Typed in Rex**. Queue needs a verified chat and turn.
 - **Interrupt** in column 5 sends Escape. It can also work without hooks when
-  DeckShep verifies the running turn on screen.
+  DeckShep verifies the running turn on screen. That needs an empty message
+  box, and a Codex status line that is off or starts with the model.
+
+**Check input box** means DeckShep found a draft or no message box. **Check
+Codex** or **Check Claude** means it could not verify a running reply. None of
+these sends anything.
 
 Dimmed keys explain why a control is unavailable and do nothing. All other
 positions and states are blank, including background terminals alone.
