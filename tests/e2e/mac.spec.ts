@@ -175,7 +175,8 @@ test('Group by app lists each app, opens one and comes back', async ({
     'No agent',
   ]);
   await command(page, 'advance', 500);
-  await command(page, 'tap', 1, 3);
+  expect(await labels(page, 1, 0)).toEqual(['Back', 'Codex']);
+  await command(page, 'tap', 1, 0);
   expect((await row(page))[0][0]).toBe('Claude');
   expect(await trace(page)).toEqual([]);
 });

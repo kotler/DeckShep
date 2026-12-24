@@ -74,6 +74,8 @@ const macPreferences = z
     macShowClaudeChats: bool,
     macShowCodexChats: bool,
     macGroupByApp: bool,
+    macGroupRexSessions: bool,
+    macGroupHerdrSpaces: bool,
     // Trial builds could save Signal, which Quiet mark has replaced.
     macTheme: z
       .enum(['quiet', 'band', 'signal'])

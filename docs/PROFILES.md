@@ -153,10 +153,14 @@ How it behaves:
 ### Group and sort agents on Mac
 
 **Group by app** gives each app one key with its count and most urgent status. Press it
-to see that app's agents. If your Rex agents are in several sessions, the **Rex** key
-lists the sessions first, and a session's key lists its agents. **Herdr** does the same
-with spaces. **Back** goes one level up and names the open group. A session or space
-without a name has a number, such as **Session 2**.
+to see that app's agents. Inside an app, **Back** takes the place of **Next agent**. It
+goes one level up and names the open group.
+
+If your Rex agents are in several sessions, column 4 then says **Group by session**. Press
+it to give each session one key, and press a session to see its agents. **Show all Rex
+agents** ends the grouping. **Herdr** does the same with spaces. DeckShep remembers the
+choice for each app. A session or space without a name has a number, such as
+**Session 2**.
 
 When there are no gaps to close, the **Collapse** key becomes **Sort by** and names the
 order that a press applies. The next press applies the next order.

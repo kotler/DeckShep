@@ -7,12 +7,18 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Mac profile: with **Group by app** on, Rex opens to its sessions and Herdr App to its
-  spaces when there are several. **Back** goes one level up.
+- Mac profile: inside an app that **Group by app** opened, the same key now offers
+  **Group by session** for Rex and **Group by space** for Herdr App when there are several.
+  DeckShep remembers the choice for each app.
 - Mac profile: **Sort by** takes the place of **Collapse** while there are no gaps. Each
   press sorts the agents once: by app, status, age or time in Done, and inside groups
   also by project, session or space. See
   [Profiles](docs/PROFILES.md#group-and-sort-agents-on-mac).
+
+### Changed
+
+- Mac profile: inside a group, **Back** takes the place of **Next agent** instead of
+  **Group by app**. On the app list, **Next agent** no longer opens the app.
 
 ### Fixed
 

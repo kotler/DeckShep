@@ -29,6 +29,7 @@ function roster(agents, { grouped = false, ...more } = {}) {
     const ids = new Set(view.agents.map(({ id }) => id));
     r.observe({
       groupByApp: view.grouped,
+      nestedApps: new Set(view.nested ?? ['rex', 'herdr']),
       instance: 'mac',
       windows: ids,
       focusable: ids,
@@ -240,6 +241,23 @@ test('an app with several sessions lists them first, and Back goes one level up'
   assert.deepEqual(r.groups, ['rex', 'claude']);
   r.enter('claude');
   assert.ok(!r.listing, 'an app without sessions shows its agents');
+});
+
+test('an app shows all its agents until it is grouped by session', () => {
+  const f = roster(sessions(), { grouped: true, nested: [] });
+  f.r.enter('rex');
+  assert.ok(!f.r.listing);
+  assert.equal(f.r.row.length, 4);
+  assert.ok(f.r.nestable);
+  f.r.nest(true);
+  assert.deepEqual(f.r.groups, ['s1', 's2', 's3']);
+  f.r.place = 's1';
+  f.r.nest(false);
+  assert.deepEqual([f.r.place, f.r.row.length], [null, 4]);
+  f.r.enter('claude');
+  assert.ok(!f.r.nestable, 'a desktop app has nothing to group');
+  f.r.nest(true);
+  assert.ok(!f.r.listing);
 });
 
 test('sorting the session list moves its keys, and only this app', () => {

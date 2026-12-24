@@ -66,6 +66,8 @@ export type WindowAgent = WindowActivity & {
 };
 export interface WindowObservation {
   groupByApp: boolean;
+  /** Terminal apps whose own key opens to their sessions or spaces. */
+  nestedApps?: ReadonlySet<WindowApp>;
   instance: string;
   windows: Set<string>;
   focusable: Set<string>;
@@ -160,8 +162,8 @@ export class WindowRoster {
   open: WindowApp | null = null;
   /** The open app's session or space whose agents show, or null for their list. */
   place: string | null = null;
-  /** The open app had several sessions or spaces when it was opened. Only a press
-   * adds or removes this level, so a new session cannot replace the row. */
+  /** The open app is grouped by its sessions or spaces. Only a press adds or
+   * removes this level, so a new session cannot replace the row. */
   nested = false;
   /** What the row was last sorted by. The Sort key offers the next one. */
   sorted: SortOrder | null = null;
@@ -328,11 +330,23 @@ export class WindowRoster {
     this.open = this.place = null;
     this.nested = false;
   }
-  /** Shows an app's sessions or spaces if it has several, or else its agents. */
+  /** The open app has several sessions or spaces to group by. */
+  get nestable(): boolean {
+    return this.open !== null && this.places(this.open).length > 1;
+  }
+  /** What the open app calls them. */
+  get placeKind(): 'session' | 'space' | undefined {
+    return this.open === null ? undefined : placeKinds[this.open];
+  }
+  /** Shows an app's agents, or its sessions or spaces if it is grouped by them. */
   enter(app: WindowApp): void {
     this.open = app;
+    this.nest(this.snapshot?.nestedApps?.has(app) === true);
+  }
+  /** Groups the open app by session or space, or shows all its agents. */
+  nest(on: boolean): void {
+    this.nested = on && this.nestable;
     this.place = null;
-    this.nested = this.places(app).length > 1;
     this.page = 0;
   }
   /** One level up, on the page with the group that was open. */

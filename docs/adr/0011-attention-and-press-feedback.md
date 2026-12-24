@@ -84,7 +84,8 @@ between switching sessions and answering a request.
   agent can look like a desktop chat of the same provider, which the owner accepted.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
-  Keep the hold corner visible. Leave unavailable slots blank.
+  Keep the hold corner visible. Leave unavailable slots blank. In the Mac profile, Back
+  takes the place of Next agent inside a group, and the grouping key stays (ADR 0012).
 - **Row three names the action.** Keep the verb and its qualifier together,
   such as **Confirm / highlighted**. Keep unavailable controls dim. No status,
   decoration or successful navigation adds a control.

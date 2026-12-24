@@ -2,6 +2,7 @@ import type { ReplyAction, RexAction } from '../domain/chat-replies';
 import { selectionId } from '../domain/window-roster';
 import type {
   TerminalApp,
+  WindowApp,
   WindowObservation,
   WindowRef,
 } from '../domain/window-roster';
@@ -77,6 +78,13 @@ export class MacWindowPort implements WindowPort {
     private readonly grouped: () => boolean,
     private readonly now: () => number,
     private readonly hasQuit?: (app: TerminalApp) => Promise<boolean>,
+    private readonly inside: Record<
+      TerminalApp,
+      { on(): boolean; save(on: boolean): void }
+    > = {
+      rex: { on: () => false, save() {} },
+      herdr: { on: () => false, save() {} },
+    },
   ) {}
   get addresses() {
     return this.desktop.addresses;
@@ -119,6 +127,12 @@ export class MacWindowPort implements WindowPort {
   toggleGroups(expected: boolean, check: () => void) {
     this.desktop.toggleGroups(expected, check);
   }
+  groupInside(app: WindowApp, on: boolean, check: () => void) {
+    if (app !== 'rex' && app !== 'herdr') throw Error('Nothing to group');
+    check();
+    // A row opened before its second session can already have it saved.
+    if (this.inside[app].on() !== on) this.inside[app].save(on);
+  }
 
   retireTerminals() {
     for (const source of this.#sources.keys()) source.retire();
@@ -153,6 +167,9 @@ export class MacWindowPort implements WindowPort {
     return {
       ...desktop,
       groupByApp: this.grouped(),
+      nestedApps: new Set(
+        (['rex', 'herdr'] as const).filter((app) => this.inside[app].on()),
+      ),
       active: current?.active ?? null,
       shown: current?.shown,
       agents: all.flatMap((v) => v.agents),

@@ -146,6 +146,9 @@ export interface WindowPort {
     press?: GuardContext,
   ) => Promise<boolean>;
   toggleGroups(expected: boolean, check: () => void): void;
+  /** Saves whether an app is grouped by its sessions or spaces. With it, Back
+   * takes the Next key inside a group, and the Group key keeps its own. */
+  groupInside?(app: WindowApp, on: boolean, check: () => void): void;
   focus(
     target: WindowRef,
     beforeWrite: () => void,
@@ -671,6 +674,11 @@ export class WindowController {
       agent.state === 'unknown' ? 'No status' : statusLabels[agent.state],
     ];
   }
+  private back(open: WindowApp) {
+    const { place } = this.roster;
+    const from = place === null ? appNames[open] : this.roster.placeName(place);
+    return { action: 'apps', face: { icon: 'left', lines: ['Back', from] } };
+  }
   /** One key of row 2. Like Rex, a key with nothing to do stays blank. */
   private control(position: number): {
     action: string;
@@ -713,6 +721,9 @@ export class WindowController {
     if (!this.#online) return blank;
     switch (name) {
       case 'next': {
+        // Inside a group the owner prefers Back here, and keeps the Group key.
+        if (this.source.groupInside && r.grouped && r.open)
+          return this.back(r.open);
         const start = r.at(this.#stepFrom ?? null)?.id ?? this.#active;
         const agent = r.step(1, start);
         return agent
@@ -746,17 +757,25 @@ export class WindowController {
           : blank;
       }
       case 'group':
-        if (r.grouped && r.open)
-          return {
-            action: 'apps',
-            face: {
-              icon: 'left',
-              lines: [
-                'Back',
-                r.place === null ? appNames[r.open] : r.placeName(r.place),
-              ],
-            },
-          };
+        if (r.grouped && r.open) {
+          if (!this.source.groupInside) return this.back(r.open);
+          if (!r.nested && !r.nestable) return blank;
+          return r.nested
+            ? {
+                action: 'flatten',
+                face: {
+                  icon: 'flatAgents',
+                  lines: ['Show all', appNames[r.open] + ' agents'],
+                },
+              }
+            : {
+                action: 'nest',
+                face: {
+                  icon: 'groupSessions',
+                  lines: ['Group', 'by ' + r.placeKind],
+                },
+              };
+        }
         if (!r.grouped && !r.canGroup) return blank;
         return {
           action: 'groupApps',
@@ -1111,6 +1130,16 @@ export class WindowController {
       case 'apps':
         r.back();
         return this.drawAll();
+      case 'nest':
+      case 'flatten': {
+        const on = press.action === 'nest';
+        if (!r.open || !this.source.groupInside) return;
+        this.source.groupInside(r.open, on, check);
+        r.nest(on);
+        this.drawAll();
+        await this.refresh(true);
+        return;
+      }
     }
     const order = r.nextSort;
     if (order && press.action === 'sort:' + order) {
@@ -1276,7 +1305,9 @@ export class WindowController {
               slot.agent?.surface &&
               slot.id.split('/')[0] === jump.window),
         );
-        if (shown) r.reveal(shown.id, true);
+        // Opening the group would put Back under a finger that steps with Next.
+        const opens = press.action === 'attention' || !this.source.groupInside;
+        if (shown) r.reveal(shown.id, opens);
       }
       if (requested && !requestOnly)
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };

@@ -2512,14 +2512,29 @@ test('Group by app lists the sessions of Rex and the spaces of Herdr App', async
     'Rex|2 agents|Approval',
   ]);
   await f.press(3);
+  // The choice inside an app is its own, and off at first.
+  assert.deepEqual([f.text(0)[0], f.text(1)[0]], ['North', 'South']);
+  assert.deepEqual(f.text(5), ['Back', 'Rex']);
+  assert.deepEqual(f.text(8), ['Group', 'by session']);
+  await f.press(8);
   assert.deepEqual(row(2), ['Web|1 agent|Done', 'Session 2|1 agent|Approval']);
-  assert.deepEqual(f.text(8), ['Back', 'Rex']);
+  assert.deepEqual(f.text(8), ['Show all', 'Rex agents']);
+  const { mac } = f.settings().profiles;
+  assert.equal(mac.macGroupRexSessions, true);
+  assert.equal(mac.macGroupHerdrSpaces, undefined);
   await f.press(1);
   assert.equal(f.text(0)[0], 'South');
-  assert.deepEqual(f.text(8), ['Back', 'Session 2']);
-  await f.press(8);
-  await f.press(8);
+  assert.deepEqual(f.text(5), ['Back', 'Session 2']);
+  await f.press(5);
+  await f.press(5);
+  assert.deepEqual(f.text(5), ['Next agent']);
+  await f.press(3);
+  assert.equal(f.text(0)[0], 'Web', 'the choice is remembered');
+  await f.press(5);
   await f.press(2);
+  assert.equal(f.text(0)[0], 'Delta');
+  assert.deepEqual(f.text(8), ['Group', 'by space']);
+  await f.press(8);
   assert.deepEqual(row(2), ['Shop|1 agent|Idle', 'blog|1 agent|Asking']);
   // Both choices are made on the deck alone.
   await f.press(7);
@@ -2531,6 +2546,11 @@ test('Group by app lists the sessions of Rex and the spaces of Herdr App', async
   assert.deepEqual([rex.writes, herdr.writes, f.opened], [[], [], []]);
   await f.press(0);
   assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  f.h.tick(1300); // Requested goes away.
+  // The Group key works inside a space too.
+  await f.press(8);
+  assert.deepEqual([0, 1].map((k) => f.text(k)[0]).sort(), ['Delta', 'Echo']);
+  assert.equal(f.settings().profiles.mac.macGroupHerdrSpaces, false);
 });
 
 test('Time in Done uses the time that Rex reports', async () => {

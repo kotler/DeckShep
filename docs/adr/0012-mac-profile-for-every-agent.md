@@ -66,10 +66,14 @@ trial needs the owner's authorization for live tests.
 
 - An agent has a provider, Claude or Codex, and may have a terminal app, Rex or Herdr.
   The logo shows the provider. **Group by app** and the key's second line use the app.
-- Inside **Group by app**, a Rex or Herdr App key opens its sessions or spaces when it has
-  several, and each of those opens its agents, as the owner asked on 2026-12-24. **Back**
-  goes one level up. An app with one session or space shows its agents at once. The
-  level is chosen on the press, so a new session never replaces the row by itself.
+- Inside an app that **Group by app** opened, the grouping key stays and offers **Group by
+  session** for Rex or **Group by space** for Herdr App when there are several, as the owner
+  asked on 2026-12-24. Each session or space key opens its agents. It is off at first and
+  saved for each app. Only a press adds or removes the level, so a new session never
+  replaces the row by itself.
+- **Back** goes one level up. Inside an app it takes the place of **Next agent**, which the
+  owner finds the least important key of row two. On the app list, **Next agent**
+  moves the dot and does not open the app, so repeated presses keep stepping.
 - Each app is read on its own schedule, so that a slow or failed read in one cannot hold
   up or blank the others.
 - The Mac settings get their own switches for Rex and Herdr, all off at first. Consent
