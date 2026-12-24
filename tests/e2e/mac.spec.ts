@@ -62,10 +62,10 @@ test('Show chats and Show status are separate for each app', async ({
   await mac(page, 'mac-chats', false);
   await command(page, 'setPreferences', { macShowClaudeChats: true });
   expect(await row(page)).toEqual([
-    ['Desktop', 'Release', 'notes', 'No status'],
+    ['sample', 'Release', 'notes', 'No status'],
     ['Desktop', 'Codex app', 'Window'],
-    ['Desktop', 'Fix login', 'tests', 'No status'],
-    ['Desktop', 'Fix login', 'docs', 'No status'],
+    ['sample', 'Fix login', 'tests', 'No status'],
+    ['sample', 'Fix login', 'docs', 'No status'],
     ['No agent'],
   ]);
   await command(page, 'showStatus', 'claude');

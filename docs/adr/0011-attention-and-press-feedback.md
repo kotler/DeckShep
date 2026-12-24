@@ -76,6 +76,9 @@ between switching sessions and answering a request.
   shape of its own, and **Working** became three moving dots. The dots are an exception to
   the motion rules below. Other profiles keep Ready and their own shapes.
   The other profiles keep Signal and its dot.
+  The owner also moved the project to Quiet mark's top line in place of the app. The app
+  is there only when no project is known or the project is the title. So a Rex or Herdr
+  agent can look like a desktop chat of the same provider, which the owner accepted.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
   Keep the hold corner visible. Leave unavailable slots blank.

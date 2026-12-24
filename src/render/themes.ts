@@ -304,9 +304,9 @@ const ringX = (selected: boolean) => (selected ? 104 : 123);
 /** States that need nothing from the user. Their text is quieter. */
 const calm: AgentFaceState[] = ['ready', 'working', 'background', 'unknown'];
 /**
- * Agent keys keep the same lines in both themes: the app, the title, the project, and
- * the state's shape and word. The provider's mark is beside the app in Status band, and
- * large behind the text in Quiet mark.
+ * An agent key shows the title, the project, and the state's shape and word. Status band
+ * has the provider's mark and the app at the top. Quiet mark has the project there, and
+ * the mark large behind the text.
  */
 function agentFace(spec: ThemeInput, marks: Marks): Face {
   const { lines, style, longTitle, modeCaption, app, project } = spec;
@@ -327,8 +327,12 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
       ? '#0b1017'
       : colors.dark;
   const band = selected ? colors.lit : banded ? colors.band : surface;
-  const heading = quiet ? '#aebccd' : WHITE;
+  const soft = quiet ? '#b9c6d8' : WHITE;
   const main = quiet ? '#c9d4e2' : WHITE;
+  // Quiet mark names the project at the top, or the app when there is no project to name.
+  const heading = banded ? app : app && (project || app);
+  // That a press moves no focus matters more than the project.
+  const below = modeCaption ?? (banded || !app ? (project ?? second) : '');
   const mark = Object.hasOwn(marks, spec.icon) ? marks[spec.icon] : '';
   const logo = (place: string, color: string) =>
     mark
@@ -347,12 +351,11 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
     body:
       (banded ? logo('translate(8 7) scale(1.416667)', WHITE) : '') +
       // "Desktop" just fits between Status band's logo and the dot.
-      `<g id="agent-app">${text(app, { x: banded ? 47 : 13, y: 31, size: banded ? MIN_TEXT : 22, width: banded ? 75 : 104, color: heading })}</g>` +
+      `<g id="agent-app">${text(heading, { x: banded ? 47 : 13, y: 31, size: banded ? MIN_TEXT : 22, width: banded ? 75 : 104, color: soft })}</g>` +
       (longTitle
         ? text(name, { ...title, y: 69 }) + text(second, { ...title, y: 91 })
-        : text(name, { ...title, y: 71, size: 26, width: 120 }) +
-          // That a press moves no focus matters more than the project.
-          text(modeCaption ?? project ?? second, {
+        : text(name, { ...title, y: below ? 71 : 77, size: 26, width: 120 }) +
+          text(below, {
             x: 13,
             y: 91,
             size: MIN_TEXT,
@@ -380,8 +383,8 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
       (spec.busyFrame === undefined
         ? ''
         : banded
-          ? pending(25, 24, 20, spec.busyFrame, heading)
-          : pending(ringX(selected), 19, 10, spec.busyFrame, heading)),
+          ? pending(25, 24, 20, spec.busyFrame, soft)
+          : pending(ringX(selected), 19, 10, spec.busyFrame, soft)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */

@@ -134,7 +134,7 @@ How it behaves:
   off, the running app has one key, and a press brings it forward.
 - Status adds Working, Asking, Approve and Done. A chat that is not doing anything says
   Idle. Until an app's hooks have reported once, its chats say **No status**.
-- A long chat title takes two lines instead of naming the folder. Titles that
+- A long chat title takes two lines. Status band then leaves out the folder. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
 - The dot marks the chat you looked at last, however you opened it. **Done**
@@ -161,9 +161,10 @@ The selected agent has a white dot in the corner. Every other agent's key is dar
   bottom. The band is brightest on the selected key, and dark on others that need nothing
   from you.
 
-Both show the same lines: the app (**Desktop**, **Rex** or **Herdr**), the title, the
-folder and the state. The folder is left out when it is the title or when the title needs
-two lines.
+Both show the title, the project folder and the state. Quiet mark has the folder at the
+top. If no folder is known, or if it is the same as the title, the app is there instead:
+**Desktop**, **Rex** or **Herdr**. Status band always has the app at the top, and leaves
+out the folder when it is the title or when the title needs two lines.
 
 **Attention** names the agent it goes to. If that name looks like another one, it says
 **Other group**, the page or **Other agent** instead.
@@ -234,7 +235,8 @@ Mac never probes Herdr.
 **Herdr App’s data folder** is not the app. Leave it empty for the usual one,
 `~/.config/herdr-app`. If you moved it, enter the absolute path.
 
-- The logo identifies the provider. **Herdr** on the second line names the app.
+- The logo identifies the provider. Status band also names the app, **Herdr**. In Quiet
+  mark, an agent in a project folder can look like a desktop chat of the same provider.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
   A closed pane leaves a gap until **Collapse**.
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.

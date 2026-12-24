@@ -1425,14 +1425,16 @@ test('Quiet mark is the default, and a saved Signal becomes Quiet mark', async (
 });
 
 for (const macTheme of ['band', 'quiet'])
-  test(`${macTheme}: names the app and the folder, unless the folder is the title`, async () => {
+  test(`${macTheme}: names the folder, and the app where the theme has room`, async () => {
     const f = await themed(macTheme);
     f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
     await f.settle();
-    assert.deepEqual(f.text(0), ['Alpha', 'engine', 'Desktop', 'Working']);
-    assert.deepEqual(f.text(1).slice(0, 3), ['Gamma', 'site', 'Desktop']);
+    const app = macTheme === 'band' ? ['Desktop'] : [];
+    assert.deepEqual(f.text(0), ['Alpha', 'engine', ...app, 'Working']);
+    assert.deepEqual(f.text(1).slice(0, -1), ['Gamma', 'site', ...app]);
     assert.deepEqual(dots(f), [1]);
-    assert.deepEqual(f.text(2).slice(0, 2), ['Beta', 'Desktop']);
+    // The folder is the title, so Quiet mark names the app instead.
+    assert.deepEqual(f.text(2).slice(0, -1), ['Beta', 'Desktop']);
     await f.save({ macGroupByApp: true });
     assert.doesNotMatch(f.svg(0), /engine|Desktop/);
   });
@@ -1653,7 +1655,7 @@ async function rexDeck(options = {}) {
   const f = await deck({ rex });
   await f.save({ ...showRex, ...options });
   await flush();
-  assert.deepEqual(f.text(2), ['North', 'sample', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['North', 'sample', 'Done']);
   return { rex, f, bridge: rex.bridges.at(-1) };
 }
 
@@ -1933,7 +1935,7 @@ test('Mac Rex retires on the last hidden key and discards late reads until fresh
   rex.panes[0].title = 'Fresh';
   fresh.resolve();
   await flush();
-  assert.deepEqual(f.text(2), ['Fresh', 'sample', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['Fresh', 'sample', 'Done']);
   assert.notEqual(bridge, rex.bridges.at(-1));
 });
 
@@ -1963,13 +1965,13 @@ test('Mac Rex slow and offline reads keep slots without blocking Herdr or deskto
   f.h.tick(1200);
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(4), ['North', 'sample', 'Rex', 'Done']);
+  assert.deepEqual(f.text(4), ['North', 'sample', 'Done']);
   assert.equal(f.text(2)[0], 'Delta');
 });
 
 test('Mac Rex keeps the other panes while one has no process report yet', async () => {
   const { rex, f } = await rexDeck();
-  assert.deepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
+  assert.deepEqual(f.text(3), ['South', 'sample', 'Approval']);
   rex.panes.push({
     block: 'c',
     title: 'New',
@@ -1980,9 +1982,9 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   rex.unreported = ['b', 'c'];
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(2), ['North', 'sample', 'Rex', 'Done']);
+  assert.deepEqual(f.text(2), ['North', 'sample', 'Done']);
   // No proof that the pane closed, so its slot is unavailable and not a gap.
-  assert.notDeepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
+  assert.notDeepEqual(f.text(3), ['South', 'sample', 'Approval']);
   assert.notEqual(f.text(6)?.[0], 'Collapse');
   await f.press(3);
   assert.deepEqual(rex.writes, []);
@@ -1991,8 +1993,8 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   rex.unreported = [];
   await f.settle();
   await flush();
-  assert.deepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
-  assert.deepEqual(f.text(4), ['New', 'sample', 'Rex', 'Idle']);
+  assert.deepEqual(f.text(3), ['South', 'sample', 'Approval']);
+  assert.deepEqual(f.text(4), ['New', 'sample', 'Idle']);
 });
 
 test('Mac Rex refuses a changed client or title during native focus preflight', async () => {
@@ -2312,7 +2314,7 @@ test('Mac Rex reading another tile cannot advance dwell on a cached finish', asy
 });
 
 for (const macTheme of ['band', 'quiet']) {
-  test(`${macTheme}: Rex keys name the app and Attention names the Rex agent`, async () => {
+  test(`${macTheme}: Rex keys name the folder and Attention names the Rex agent`, async () => {
     const { rex, f } = await rexDeck();
     rex.process = ({ block }) => ({
       cwd: block === 'a' ? '/private/engine' : undefined,
@@ -2320,11 +2322,11 @@ for (const macTheme of ['band', 'quiet']) {
     await f.save({ macTheme });
     await flush();
     await f.settle();
-    // Without a folder, the line stays empty and never repeats the provider.
+    // Without a folder the key names the app, and never repeats the provider.
     assert.deepEqual(
       [f.text(2), f.text(3)],
       [
-        ['North', 'engine', 'Rex', 'Done'],
+        ['North', 'engine', ...(macTheme === 'band' ? ['Rex'] : []), 'Done'],
         ['South', 'Rex', 'Approval'],
       ],
     );

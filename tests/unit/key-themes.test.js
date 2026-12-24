@@ -234,27 +234,35 @@ for (const style of THEMES) {
 }
 
 for (const style of THEMES) {
-  test(`${style}: shows the app, the title, the project and the state, whole`, () => {
-    for (const app of ['Rex', 'Herdr', 'Desktop'])
-      assert.deepEqual(texts(agent(style, 'working', { app })), [
+  test(`${style}: shows the title, the project and the state, whole`, () => {
+    // Quiet mark has the project at the top, where Status band has the app.
+    const band = style === 'band';
+    for (const app of ['Rex', 'Herdr', 'Desktop']) {
+      assert.deepEqual(
+        texts(agent(style, 'working', { app })),
+        band
+          ? [app, 'Build', 'engine', 'Working']
+          : ['engine', 'Build', 'Working'],
+      );
+      // Without a project, both name the app.
+      assert.deepEqual(texts(agent(style, 'working', { app, project: '' })), [
         app,
         'Build',
-        'engine',
         'Working',
       ]);
-    // Deck only and the second line of a title each take the project's place.
+    }
     assert.deepEqual(
       texts(
         agent(style, 'working', { app: 'Herdr', modeCaption: 'Deck only' }),
       ),
-      ['Herdr', 'Build', 'Deck only', 'Working'],
+      [band ? 'Herdr' : 'engine', 'Build', 'Deck only', 'Working'],
     );
     const long = {
       lines: ['Fix login', 'form errors', 'Working'],
       longTitle: true,
     };
     assert.deepEqual(texts(agent(style, 'working', long)), [
-      'Rex',
+      band ? 'Rex' : 'engine',
       'Fix login',
       'form errors',
       'Working',
@@ -290,7 +298,7 @@ for (const style of THEMES) {
       assert.ok(contrast(selected, dot, '#f9fbff') >= 4.5, state);
       // It covers no text, even beside the longest app name.
       const [app] = /<text\b[^>]*>Desktop<\/text>/.exec(
-        agent(style, state, { app: 'Desktop' }),
+        agent(style, state, { app: 'Desktop', project: '' }),
       );
       const canvas = selected.slice(0, selected.indexOf('>') + 1);
       const [name, mark] = [textBox(app), dot].map((x) =>
