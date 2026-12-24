@@ -98,6 +98,11 @@ export async function build({ universal = false } = {}) {
         ],
         ['-lbsm'],
       ],
+      [
+        'mac-control-hook',
+        ['mac-control-hook.swift', 'mac-control-hook-trust.swift'],
+        ['-lbsm'],
+      ],
     ]) {
       for (const architecture of architectures)
         run('swiftc', [
@@ -146,13 +151,16 @@ export async function build({ universal = false } = {}) {
     ],
     ['src/plugin/doctor-entry.ts', 'bin/doctor.js'],
   ];
+  const helperSha256 = (name) =>
+    createHash('sha256')
+      .update(fs.readFileSync(path.join(destination, 'bin', name)))
+      .digest('hex');
   for (const [entry, output, options] of entries) {
     if (!fs.existsSync(path.join(root, entry))) continue;
     await bundle(path.join(root, entry), path.join(destination, output), {
       ...options,
-      peerHelperSha256: createHash('sha256')
-        .update(fs.readFileSync(path.join(destination, 'bin/herdr-app-peer')))
-        .digest('hex'),
+      peerHelperSha256: helperSha256('herdr-app-peer'),
+      controlHookSha256: helperSha256('mac-control-hook'),
     });
     // Stable standalone source-install paths are also generated, never tracked.
     fs.mkdirSync(path.dirname(path.join(source, output)), { recursive: true });

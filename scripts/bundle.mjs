@@ -51,6 +51,11 @@ export async function bundle(input, file, options = {}) {
           )
             code = `export const packagedPeerHelperSha256 = ${JSON.stringify(options.peerHelperSha256)};`;
           if (
+            id.endsWith('/src/mac/control-hook-pin.ts') &&
+            options.controlHookSha256
+          )
+            code = `export const packagedControlHookSha256 = ${JSON.stringify(options.controlHookSha256)};`;
+          if (
             id.includes('node_modules') ||
             id.startsWith('\0') ||
             !/\.[cm]?ts$/.test(id)

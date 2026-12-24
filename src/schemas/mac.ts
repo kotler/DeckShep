@@ -27,6 +27,15 @@ export const macSchemas = {
     .max(500),
   macCodexRoute: z.array(z.object({ route: z.string().max(4096) })).length(1),
   macHook: hookPayload,
+  // What the control hook says about the event that follows it.
+  macControlHeader: z.strictObject({
+    protocol: z.literal(1),
+    provider: z.enum(['claude', 'codex']),
+    bytes: z.number().int().positive().max(4_000_000),
+    // Claude's own marks, from the hook's environment.
+    entry: z.string().max(256).optional(),
+    chat: desktopConversation.claude.optional().catch(undefined),
+  }),
   macStatus: statusRecord,
   // The part of either provider's hook setup that allows desktop status.
   macHookSetup: z.object({

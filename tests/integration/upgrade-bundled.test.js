@@ -38,6 +38,10 @@ test(
       path.join(source, 'bin/codex-hook-process'),
       'fixture helper',
     );
+    fs.writeFileSync(
+      path.join(source, 'bin/mac-control-hook'),
+      'fixture helper',
+    );
     await bundle(
       path.resolve('src/plugin/configure-entry.ts'),
       path.join(source, 'configure-claude.js'),
