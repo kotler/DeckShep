@@ -2,7 +2,8 @@
 
 DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
 MK.2. Mac arrived in 1.5.0-beta.4, and its row 3 controls in
-1.5.0-beta.5.
+1.5.0-beta.5. Rex and Herdr App agents, themes and the microphone key joined it
+in 1.6.0-beta.1.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -265,7 +266,7 @@ settings after a downgrade and start with defaults and consent off.
 
 Row 3 acts on the chat with the dot. Controls are separate for each app. They turn on
 and off with status, which they need. Under **Advanced** you can turn them off on their
-own. If you turned on **Show status** in beta 4 or earlier, turn on controls there
+own. If you turned on **Show status** in 1.5.0-beta.4 or earlier, turn on controls there
 yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |

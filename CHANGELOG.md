@@ -5,6 +5,8 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.6.0-beta.1] — 2026-12-24
+
 ### Added
 
 - Mac profile: Rex and Herdr App agents beside the desktop chats, with one key each. In
@@ -37,8 +39,16 @@ preview artifacts use `-beta.N` release tags.
 - Rex and Herdr App settings: the prompt boxes show only on a key that uses them, and the
   checklist is under **Troubleshooting**. Herdr's Core socket shows only if you set it.
 - A new user's settings name Rex, Herdr App and the microphone key from the first start.
-  Beta 5 and earlier cannot read those, or a **Theme**, and use their defaults with
+  1.5.0-beta.5 and earlier cannot read those, or a **Theme**, and use their defaults with
   consent off.
+
+### Fixed
+
+- Rex and Mac profiles: Claude Code installed as an app bundle (2.1.356 and later) is
+  recognized. A custom Claude status line no longer hides a working screen, and Codex
+  0.180's **Esc** hint on its own row is recognized.
+- Herdr App and Mac profiles: Herdr's own notice, such as the one when an agent finishes,
+  no longer makes every Herdr key say **Unmatched** or refuse a press.
 
 ## [1.5.0-beta.5] — 2026-12-23
 

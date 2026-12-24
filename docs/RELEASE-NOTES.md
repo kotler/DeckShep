@@ -1,3 +1,30 @@
+## 1.6.0 beta 1 — every agent on one deck
+
+- The **Mac** profile now shows Rex and Herdr App agents beside your Claude and ChatGPT
+  chats, with one key each. **Next agent**, **Attention** and **Group by app** cover all
+  of them. The Rex and Herdr App profiles stay as they are.
+- A working Rex agent gets **Queue** and **Interrupt** in the bottom row, if you turn on
+  **Allow Rex controls**. Herdr App agents can only be opened.
+- **New look.** **Quiet mark** is the default theme, and **Status band** is the other.
+  The selected agent's key lights up, and **Attention** names the agent it goes to.
+- **Microphone key.** Hold it to talk, or tap it to start and stop dictation in Claude or
+  ChatGPT. Your words wait in the message box, unsent. It needs macOS 14.4 or later and
+  your permission. See [the microphone key](PROFILES.md#the-microphone-key).
+- **Less to set up.** A new user sees chats and agents right away. Hooks, the clipboard
+  and keys sent to Rex still start off. Each app has one line that says what is left to do.
+- Rex recognizes newer Claude Code installs, Claude with a custom status line and Codex
+  0.180. A Herdr notice no longer blocks the Herdr keys.
+- **If you upgrade:** nothing new turns on. **Use recommended settings** in the Mac key
+  settings turns on what you have not chosen yet.
+- **Before you downgrade:** 1.5.0 beta 5 and earlier cannot read settings that name Rex,
+  Herdr App, a theme or the microphone key. They start from defaults with consent off,
+  for every profile.
+- **Before you uninstall:** turn off status and controls for each app, and remove
+  **DeckShep Dictation** from the macOS list if you allowed it. See
+  [Uninstall](UNINSTALL.md).
+- The [release record](validation/2026-12-24-1.6.0-beta.1-release.md) lists what was
+  tested. The Herdr App, clean-Mac and Intel limits from 1.5.0 beta 1 are unchanged.
+
 ## 1.5.0 beta 5 — answer desktop chats from the deck
 
 - The bottom row of the **Mac** profile now answers the chat with the white dot.
