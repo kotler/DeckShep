@@ -1,3 +1,4 @@
+import type { ReplyAction, RexAction } from '../domain/chat-replies';
 import { selectionId } from '../domain/window-roster';
 import type {
   TerminalApp,
@@ -5,10 +6,11 @@ import type {
   WindowRef,
 } from '../domain/window-roster';
 import type { GuardContext } from '../guards/pipeline';
-import type { WindowPort } from './window-controller';
+import type { ReplyPort, WindowPort } from './window-controller';
 
 export interface TerminalSource {
   terminal: TerminalApp;
+  readonly replies?: ReplyPort<ReplyAction | RexAction>;
   readonly busy: boolean;
   readonly epoch: number;
   /** Retire the old endpoint immediately when consent or home changes. */
@@ -77,12 +79,32 @@ export class MacWindowPort implements WindowPort {
   get confirmWithin() {
     return this.desktop.confirmWithin;
   }
-  get replies() {
+  #repliesFor(target: WindowRef) {
+    const owner = this.#owner(target);
+    if (owner) return this.#sources.has(owner) ? owner.replies : undefined;
+    if (target.stableId === 'rex' || target.stableId === 'herdr') return;
     return this.desktop.replies;
   }
   get dictation() {
     return this.desktop.dictation;
   }
+  readonly replies: ReplyPort<ReplyAction | RexAction> = {
+    keys: (target, state, front) =>
+      this.#repliesFor(target)?.keys(target, state, front) ?? [],
+    press: async (...args) => {
+      const port = this.#repliesFor(args[0]);
+      if (!port) throw Error('Source disabled');
+      const result = await port.press(...args);
+      const owner = this.#owner(args[0]);
+      if (owner && this.#sources.has(owner)) this.pollTerminals(owner.terminal);
+      return result;
+    },
+    listen: (changed) => {
+      this.desktop.replies?.listen(changed);
+      for (const source of this.terminals)
+        source.replies?.listen(() => this.#publish?.(this.#combined()));
+    },
+  };
   toggleGroups(expected: boolean, check: () => void) {
     this.desktop.toggleGroups(expected, check);
   }

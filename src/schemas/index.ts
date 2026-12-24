@@ -81,6 +81,8 @@ const macPreferences = z
       .optional(),
     macShowRexAgents: bool,
     macRexVisiblePane: bool,
+    macRexControls: bool,
+    macRexClaudeControls: bool,
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
     macDictation: bool,

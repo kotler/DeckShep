@@ -291,7 +291,12 @@ test('inspector', () => {
       },
     }),
   });
-  for (const id of ['macShowRexAgents', 'macRexVisiblePane']) {
+  for (const id of [
+    'macShowRexAgents',
+    'macRexVisiblePane',
+    'macRexControls',
+    'macRexClaudeControls',
+  ]) {
     assert.equal(node(id).checked, false);
     node(id).checked = true;
     node(id).handlers.change();

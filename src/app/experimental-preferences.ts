@@ -161,6 +161,8 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macHerdrAppHome: '',
     macShowRexAgents: false,
     macRexVisiblePane: false,
+    macRexControls: false,
+    macRexClaudeControls: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
     macDictation: false,

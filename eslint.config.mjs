@@ -79,7 +79,7 @@ export default [
     languageOptions: { sourceType: 'commonjs' },
   },
   {
-    files: ['tests/e2e/virtual-deck/*.js', 'tests/live/mac-desktop/page.js'],
+    files: ['tests/e2e/virtual-deck/*.js', 'tests/live/deck-page/page.js'],
     languageOptions: { sourceType: 'script', globals: globals.browser },
   },
   {

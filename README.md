@@ -157,7 +157,7 @@ In Rex, if a key is blank or shows **Unavailable**, select it in the Stream Deck
 
 DeckShep runs locally. The Mac profile reads the apps’ local chat records only after you turn on **Show chats**. Before uninstalling, turn off **Show status** for each app, which also turns off **Allow controls**. In Rex, some controls read the visible terminal to verify the prompt or selection before sending input. Diagnostics omit prompt text, transcripts, and home paths. [Privacy and local processing](docs/PRIVACY.md)
 
-The macOS beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](CONTRIBUTING.md)
+The macOS beta has been exercised against live CLIs in Rex and on the MK.2. Physical coverage varies by control. Independent clean-Mac installation and Intel execution are still pending. [Beta checklist](docs/BETA-CHECKLIST.md) · [Compatibility](docs/COMPATIBILITY.md) · [Contributing](docs/CONTRIBUTING.md)
 
 ## License and attribution
 

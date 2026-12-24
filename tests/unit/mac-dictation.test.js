@@ -315,13 +315,13 @@ test('consent is checked at the start and again when the helper has opened', asy
 
 test('a dictation permit works once, for its own app launch and on the Mac profile', () => {
   const { GuardPipeline } = require('../../src/guards/pipeline');
-  const target = { instance: 'mac', stableId: 'claude', conversation: 'a' };
+  const chat = { instance: 'mac', stableId: 'claude', conversation: 'a' };
   const input = {
     kind: 'providerMutation',
     method: 'dictate',
     verificationKey: 'launch',
   };
-  const permit = (scope = 'mac', change = {}) => {
+  const permit = (scope = 'mac', change = {}, target = chat) => {
     const now = {
       visible: true,
       scope,
@@ -346,9 +346,14 @@ test('a dictation permit works once, for its own app launch and on the Mac profi
     return [guards, guards.issue(context, target, 1)];
   };
   const [guards, token] = permit();
-  guards.consume(token, target, 1, input);
-  assert.throws(() => guards.consume(token, target, 1, input), /expired/);
+  guards.consume(token, chat, 1, input);
+  assert.throws(() => guards.consume(token, chat, 1, input), /expired/);
   assert.throws(() => permit('omarchy'), /target changed/);
+  for (const stableId of ['rex', 'herdr'])
+    assert.throws(
+      () => permit('mac', {}, { ...chat, stableId }),
+      /target changed/,
+    );
   assert.throws(
     () => permit('mac', { verificationKey: undefined }),
     /target changed/,
@@ -359,11 +364,11 @@ test('a dictation permit works once, for its own app launch and on the Mac profi
     { ...input, kind: 'focus' },
   ]) {
     const [own, once] = permit();
-    assert.throws(() => own.consume(once, target, 1, wrong), /permit changed/);
+    assert.throws(() => own.consume(once, chat, 1, wrong), /permit changed/);
   }
   const [other, unused] = permit();
   assert.throws(
-    () => other.consume(unused, { ...target, conversation: 'b' }, 1, input),
+    () => other.consume(unused, { ...chat, conversation: 'b' }, 1, input),
     /target changed/,
   );
 });

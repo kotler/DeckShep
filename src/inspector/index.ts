@@ -45,6 +45,8 @@ const booleans: string[] = [
     'macGroupByApp',
     'macShowRexAgents',
     'macRexVisiblePane',
+    'macRexControls',
+    'macRexClaudeControls',
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
     'macDictation',

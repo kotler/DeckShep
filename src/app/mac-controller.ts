@@ -39,6 +39,7 @@ export interface MacDesktop {
 interface Options {
   base: Config;
   rex(config: Config): Bridge;
+  controls: import('./mac-rex-controls').ControlDependencies;
   backend: AppFocusBackendFactory;
   desktop: MacDesktop;
   preferences(): Required<MacPanelPreferences>;
@@ -81,6 +82,7 @@ export class MacController {
           preferences,
           clock,
           desktop.rexInFront,
+          options.controls,
         ),
         new MacHerdr(
           options.base,
