@@ -36,8 +36,16 @@ which adds a second hook that passes each prompt, tool call and request of that 
 the running plugin over a private socket on this Mac. DeckShep keeps a request in
 memory only while Claude waits for your answer, and never logs or stores it. Your
 **Queue message** is saved in Stream Deck's settings. A copy of the app's hook file
-from before each change is kept in the private plugin folder. DeckShep never asks for
-macOS Accessibility permission.
+from before each change is kept in the private plugin folder.
+
+The Mac profile's microphone key is off until you turn on **Allow the microphone key**.
+It then opens a small app, **DeckShep Dictation**, which needs your permission in macOS
+to press keys in Claude and ChatGPT. It presses only the app's own dictation shortcut,
+after a press on the deck. It checks whether these apps use the microphone, but never
+records sound, reads their windows or sees the dictated text. How the app turns speech
+into text is up to Claude or ChatGPT. DeckShep reads the dictation shortcut from each
+app's settings file. Claude's file can hold other private settings, which are neither
+kept nor logged. No other part of DeckShep asks for this permission.
 
 Preferences, custom configuration, integration setup records and upgrade backups
 stay on the Mac. Draft validation retains hashes and identity in memory. Public

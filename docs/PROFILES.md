@@ -127,8 +127,8 @@ How it behaves:
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
   chats that ask a question or approval, then errors, then finished replies.
-- Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
-  **Allow controls** is off.
+- Row 2 works as in Rex, with **Group by app** in column 4. While **Allow controls**
+  is off, row 3 has only the [microphone key](#the-microphone-key).
 
 ### Show Rex agents on Mac
 
@@ -192,7 +192,8 @@ controls** yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
-| Working | | Queue | | | Stop next step |
+| Ready, Done, Error | | | Microphone | | |
+| Working | | Queue | Microphone | | Stop next step |
 | Approve (Claude) | Approve | Deny | | | Deny and stop |
 | Asking (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |
 
@@ -215,8 +216,39 @@ controls** yourself: DeckShep never adds hooks without a preview.
 - **Check the app** means that DeckShep cannot tell whether an answer arrived. It
   never sends one twice.
 
+### The microphone key
+
+The key in column 3 uses the dictation of the Claude and ChatGPT apps. It does not need
+**Allow controls**. The [README](../README.md#talk-to-a-desktop-chat) has the setup.
+
+- **Hold it** for about half a second or longer to talk until you let go, or **tap it**
+  to start and tap again to stop.
+- Your words wait in the app's message box. DeckShep never sends them, sees them or
+  records sound. It only presses the app's dictation shortcut.
+- It works while the app with the dot is in front. If the key says **Chat not ready**,
+  press the chat's key first. ChatGPT does not always say which chat it shows, so check
+  that the right one is open.
+- It stops after two minutes, and when you open another chat, leave the app, or
+  Stream Deck closes.
+- While an app listens, the key stays in column 3 so that you can stop it, even when a
+  question would use that place.
+- **Finishing** ends when the microphone is off. The app may need a moment longer to
+  write your words.
+
+| The key says | What to do |
+| --- | --- |
+| Allow access | Turn on **Allow the microphone key**, then allow **DeckShep Dictation** in macOS. |
+| Set shortcut | Set a dictation shortcut in the app: one letter, digit or function key with Command or Control. |
+| Chat not ready | Bring the chat to the front. |
+| App not open | Open the app. |
+| Mic in use | The app already uses the microphone, such as for a voice chat. End that first. |
+| Did not start | The app did not listen. Check its microphone permission and the shortcut, then try again. |
+| Stop in app | The app still listens. Press the key once more, or stop it in the app. |
+| Unavailable | DeckShep could not start its helper or read the app's shortcuts. |
+
 Once you change a Mac setting, DeckShep 1.5.0-beta.3 or earlier cannot read the
-saved settings. Once you save a **Queue message**, beta 4 cannot either. After a
+saved settings. Once you save a **Queue message**, beta 4 cannot either, and
+once you change **Allow the microphone key**, neither can beta 5. After a
 downgrade they use their defaults with consent off.
 The [Mac profile plan](plans/MAC-PROFILE-PLAN.md) has the details.
 

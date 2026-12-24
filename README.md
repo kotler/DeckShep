@@ -67,13 +67,25 @@ The **Mac** profile works with local Claude Code chats in the Claude app and loc
 4. For Codex status, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
 5. To use **Queue**, write a **Queue message** in the same settings.
 
-Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on, and DeckShep doesn’t need Accessibility permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+Tap a chat to open it. **Attention** takes you to a chat that needs you, and **Group by app** lists each app with its number of chats. **Show chats** and **Show status** are off until you turn them on. Only the [microphone key](#talk-to-a-desktop-chat) needs a macOS permission. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
 The bottom row answers the chat with the white dot. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends your saved message when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
+#### Talk to a desktop chat
+
+Hold the microphone key and talk, or tap it to start and tap it again to stop. Claude or ChatGPT listens and puts your words in its message box. Nothing is sent until you send it. The key works while the app is in front, and stops after two minutes or when you leave the chat.
+
+It needs macOS 14.4 or later and is off until you set it up:
+
+1. Select a key of the **Mac** profile and turn on **Allow the microphone key**.
+2. Click **Show DeckShep Dictation in Finder**, then **Open macOS settings**. The setting is **System & App Protection Override** under **Privacy & Security**. Before macOS 27 it is called **Accessibility**.
+3. Click **+** and add **DeckShep Dictation**, not Stream Deck. Under **Choose Apps**, pick only Claude and ChatGPT. Older versions of macOS can’t limit it to some apps.
+
+The permission lets this small helper press keys in the apps you allow. DeckShep uses it only for the app’s dictation shortcut, and never records sound. To take it back, turn the key off and remove **DeckShep Dictation** from the same macOS list. [What each message on the key means](docs/PROFILES.md#the-microphone-key)
+
 **Upgrading from beta 4?** If **Show status** is already on, turn on **Allow controls** yourself. For Codex, trust the new entries with `/hooks` again.
 
-After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. Once you save a **Queue message**, beta 4 can’t either. If you downgrade, they start from defaults with every permission off.
+After you change a Mac setting or use Herdr App grouping, beta 3 and earlier can’t read your DeckShep settings. Once you save a **Queue message**, beta 4 can’t either, and once you change **Allow the microphone key**, neither can beta 5. If you downgrade, they start from defaults with every permission off.
 
 ## Using the deck in Rex
 

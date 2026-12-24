@@ -186,6 +186,14 @@ is the desktop app's own, and otherwise passes Rex's events on unchanged.
 hooks into a status are shared with Omarchy in `src/agents/shared/desktop-status.ts`.
 `src/app/mac-inspector.ts` answers the settings panel.
 
+The microphone key (ADR 0010) has three parts. `src/mac/dictation.ts` holds each app's
+phase and what the key shows, `dictation-helper.ts` opens the helper app and proves that
+it connected, and `dictation-shortcut.ts` reads the app's own shortcut. The helper in
+`native/mac-dictation.swift` presses the keys and decides alone when dictation ends, so
+that it still ends when the plugin is gone. `WindowController` sends a start through
+`deliver()` and a stop at once. Never start the helper with `spawn`: macOS would count it
+as Stream Deck.
+
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still
 supplies faces and press capture; `src/domain/space-groups.ts` summarizes a

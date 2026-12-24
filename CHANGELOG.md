@@ -5,6 +5,13 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: a microphone key in row 3. Hold it to talk, or tap it to start and stop
+  dictation in Claude or ChatGPT. The words wait in the message box, unsent. It is off
+  by default and needs a macOS permission for DeckShep's own helper app. See
+  [Profiles](docs/PROFILES.md#the-microphone-key).
+
 ## [1.5.0-beta.5] — 2026-12-23
 
 ### Added

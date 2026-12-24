@@ -60,6 +60,10 @@ files stay and only load the new ones, because removing them would break the
 hooks of existing users, and Codex trusts an exact command. A setup keeps its
 old name until its hooks are turned off and on again.
 
+The microphone key's helper is `bin/DeckShep Dictation.app`, with the bundle ID
+`com.kotl3r.deckshep.dictation`. macOS stores the user's permission under that ID and
+the app's signature, so changing either means that the user has to allow it again.
+
 The clipboard helper and Claude settings writers retain their shared legacy
 mutex filenames solely for cross-version exclusion. Renaming those locks would
 allow old and new tools to race over the clipboard or the same settings file.
