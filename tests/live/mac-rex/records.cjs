@@ -43,7 +43,9 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
     );
   // socketFor uses execFile directly. Keep both of its checks and route
   // only the listing through the same executor as the hook peer check.
+  const disconnected = new Set();
   async function endpoint(pid) {
+    disconnected.delete(pid);
     const listing = await record(() =>
       mac.run(
         '/usr/sbin/lsof',
@@ -55,7 +57,13 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
         },
       ),
     );
-    const peer = socketFromListing(listing, pid);
+    let peer;
+    try {
+      peer = socketFromListing(listing, pid);
+    } catch (error) {
+      disconnected.add(pid);
+      throw error;
+    }
     safeSocket(peer.socket);
     return peer;
   }
@@ -148,6 +156,13 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
         return result;
       };
       return reader;
+    },
+    codexHint(agent) {
+      if (disconnected.has(agent.pid))
+        return ' has no verified connection to the shared daemon. Start it with plain codex. Leave out -c and --no-daemon.';
+      if (agent.footerMissing)
+        return ' has no session ID in its status line and no verified hook record.';
+      return ' has no verified chat. Check the daemon and hook record or show the session ID in the footer.';
     },
     get observed() {
       return observed;

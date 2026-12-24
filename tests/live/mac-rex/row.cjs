@@ -97,12 +97,18 @@ function row(now) {
 
   function sessions() {
     const attached = bridge?.lastClient?.session_ids;
-    if (!bridge?.lastClient || attached?.length === 1) return '';
+    if (!bridge?.lastClient || attached?.length) return '';
     return attached
-      ? 'Rex has ' +
-          attached.length +
-          ' sessions attached. Row three needs exactly one, so it stays blank'
+      ? 'Rex has no attached session, so row three stays blank'
       : 'Rex did not list its attached sessions, so row three stays blank';
+  }
+  function note() {
+    const count = bridge?.lastClient?.session_ids?.length;
+    return count > 1
+      ? 'Rex has ' +
+          count +
+          " sessions attached. If the dot does not follow a window switch, press the agent's key first."
+      : '';
   }
   function why() {
     const working = bridge?.agents?.filter((a) => a.state === 'working');
@@ -112,7 +118,11 @@ function row(now) {
     if (!last.shown) return 'Rex is not clearly showing a trial agent';
     if (last.front === false)
       return 'Rex did not count as in front. Click in Rex, then come straight to this page';
-    if (!last.confirmed || !sameNavigationTarget(last.shown, last.confirmed))
+    if (
+      !bridge.lastClient.session_ids.includes(last.shown.session) ||
+      (bridge.lastClient.session_ids.length === 1 &&
+        !sameNavigationTarget(last.shown, last.confirmed))
+    )
       return 'The Rex pane changed during the check';
     const raw = live(last.shown);
     if (raw?.state !== 'working') return '';
@@ -123,7 +133,7 @@ function row(now) {
       return 'The agent has not been read yet';
     if (read.failed) return 'Reading the agent failed at its ' + read.step;
     if (read.end === undefined)
-      return read.raw.statusAt === raw.statusAt
+      return raw.app === 'claude-code' || read.raw.statusAt === raw.statusAt
         ? 'Still reading the agent, at its ' + read.step
         : 'Rex changed the status time before the read finished';
     const a = read.agent;
@@ -143,11 +153,12 @@ function row(now) {
     connect,
     metadata,
     sessions,
+    note,
     why,
     front(result) {
       if (!sample || sample === last) return;
       sample.front = result;
-      if (!result) finish();
+      if (!result || bridge.lastClient.session_ids?.length !== 1) finish();
     },
     /** Once a poll, while an agent works. */
     tally(blank) {

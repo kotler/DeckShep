@@ -158,11 +158,13 @@ mind stopping. The command refuses in CI. Default tests use a made-up Mac.
    or the session ID in its footer. It also checks the loaded chat and turn
    with the Codex daemon. Queue needs a verified working turn. Interrupt can
    sometimes work without a bound chat.
-2. Use one Rex app with one attached session. With more, row three stays blank
-   and the page says so. Create `~/deckshep-rex-trial`
-   as a directory you own. The directory itself cannot be a link. Start
-   Codex or Claude there inside Rex. The foreground process must be in that
-   exact folder. A link to it works. Subfolders do not.
+2. Use one Rex app with one or more attached sessions. With several, press
+   the agent's key first if the dot misses a window switch. Start Codex with
+   plain `codex`. Leave out `-c` and `--no-daemon` so it can use the shared
+   daemon. Create `~/deckshep-rex-trial` as a directory you own. The directory
+   itself cannot be a link. Start Codex or Claude there inside Rex. The
+   foreground process must be in that exact folder. A link to it works.
+   Subfolders do not.
 3. Keep Rex and the browser visible side by side. From the repository root,
    run the following in a separate terminal.
 

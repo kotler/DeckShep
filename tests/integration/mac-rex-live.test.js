@@ -842,17 +842,62 @@ test('missing Claude record leaves Queue blank, while Codex may use its footer',
       s.trouble,
       bound ? /uses the footer session ID/ : /Queue stays blank/,
     );
+    if (name === 'codex' && !bound)
+      assert.match(
+        s.trouble,
+        /no session ID in its status line and no verified hook record/,
+      );
     if (bound) assert.match((await f.press(11)).text, /Queue — sent/);
     const text = await f.finish();
     assert.ok(text.includes(s.trouble));
   }
 });
 
+test('Multiple attachments explain a missed switch and still allow Queue', async (t) => {
+  for (const name of ['codex', 'claude']) {
+    const f = await fake(t, name);
+    f.attached.push('session:' + uuid(8));
+    await live(f);
+    const s = await f.until(queue);
+    assert.match(
+      s.trouble,
+      /Rex has 2 sessions attached.*press the agent's key first/,
+    );
+    assert.doesNotMatch(s.trouble, /blank/);
+    assert.equal(s.keys[0].dot, true);
+    assert.match((await f.press(11)).text, /Queue — sent/);
+    assert.equal(f.writes.length, 1);
+    assert.ok((await f.finish()).includes(s.trouble));
+  }
+});
+
+test('Codex distinguishes a missing daemon connection from a later failure', async (t) => {
+  for (const disconnected of [true, false]) {
+    const f = await fake(t);
+    f.disconnected = disconnected;
+    f.connector = () => {
+      throw Error('raw error');
+    };
+    await live(f);
+    const s = await f.until((s) => s.keys[14].lines[0] === 'Interrupt');
+    assert.match(
+      s.trouble,
+      disconnected
+        ? /shared daemon.*plain codex.*-c and --no-daemon/
+        : /has no verified chat/,
+    );
+    assert.match(s.trouble, /Queue stays blank/);
+    assert.ok((await f.finish()).includes(s.trouble));
+  }
+});
+
 test('a blank row three names the condition that failed, on both outputs', async (t) => {
   const cases = {
-    sessions: /Rex has 2 sessions attached\. Row three needs exactly one/,
+    sessions: /Rex has no attached session/,
+    missing: /Rex did not list its attached sessions/,
     pane: /Rex is not clearly showing a trial agent/,
     front: /Rex did not count as in front/,
+    multiFront: /Rex did not count as in front/,
     process: /The process check failed/,
     slow: /Still reading the agent, at its chat record/,
   };
@@ -867,9 +912,12 @@ test('a blank row three names the condition that failed, on both outputs', async
         condition === 'process' ? 'footer' : 'hook',
       );
       const held = Promise.withResolvers();
-      if (condition === 'sessions') f.attached.push('session:' + uuid(8));
+      if (condition === 'sessions') f.attached = [];
+      if (condition === 'missing') f.attached = undefined;
+      if (condition === 'multiFront') f.attached.push('session:' + uuid(8));
       if (condition === 'pane') f.shown = 'block:' + uuid(9);
-      if (condition === 'front') f.front = 'com.apple.finder';
+      if (condition === 'front' || condition === 'multiFront')
+        f.front = 'com.apple.finder';
       const request = f.connector;
       if (condition === 'slow')
         f.connector = (file) => ({
@@ -911,7 +959,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
   const said = [];
   const bridge = {
     agents,
-    lastClient: { session_ids: ['s', 't'] },
+    lastClient: { session_ids: [] },
     config: { controlVerified: { codex: true } },
     claude: { prune() {} },
     displayedAgent: async () => agents[0],
@@ -926,7 +974,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
     await bridge.discover();
     three.tally(true);
   }
-  bridge.lastClient.session_ids.pop();
+  bridge.lastClient.session_ids.push('s');
   await bridge.displayedAgent();
   three.front(true);
   await bridge.displayedAgent('confirm');
@@ -943,7 +991,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
   );
   assert.deepEqual(said, [
     'Row three — 4 checks while an agent worked. The status time changed in 2 of 3 comparisons. 0 agent reads, no samples.',
-    'Row three was blank in 4 checks: Rex has 2 sessions attached. Row three needs exactly one, so it stays blank.',
+    'Row three was blank in 4 checks: Rex has no attached session, so row three stays blank.',
   ]);
 });
 

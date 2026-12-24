@@ -68,7 +68,8 @@ function connect(config, wire, provider, log) {
   bridge.displayedAgent = async (fresh) => {
     provider.selected = undefined;
     const agent = await displayed(fresh);
-    if (fresh === 'confirm') provider.selected = agent;
+    if (fresh === 'confirm' || bridge.lastClient.session_ids?.length > 1)
+      provider.selected = agent;
     return agent;
   };
   const discover = bridge.discover.bind(bridge);
@@ -201,10 +202,9 @@ function deck(mac, log, { now, stopped, connector }) {
   function guidance() {
     const tiles = keys.slice(0, 5);
     if (!bridge?.agents) return 'Waiting for Rex. Open it if it is closed.';
+    if (three.sessions()) return three.sessions() + '.';
     if (!bridge.agents.length)
       return 'No trial agent yet. Start Codex or Claude inside Rex in ~/deckshep-rex-trial.';
-    // Say this before an agent works, so that nobody waits for a blank row.
-    if (three.sessions()) return three.sessions() + '.';
     const reason = blankRow() && three.why();
     if (reason) return 'Row three is blank. ' + reason + '.';
     const key = tiles.findIndex((k) => k.dot);
@@ -220,7 +220,7 @@ function deck(mac, log, { now, stopped, connector }) {
     const name = (codex ? 'Codex' : 'Claude') + ' on key ' + (key + 1);
     if (!a.chatId) {
       const hint = codex
-        ? ' has no verified chat. Check the daemon and hook record or show the session ID in the footer.'
+        ? provider.codexHint(a)
         : ' has no verified provider record. Check the Claude hooks.';
       return name + hint + (keys[11].lines.length ? '' : ' Queue stays blank.');
     }
@@ -251,7 +251,9 @@ function deck(mac, log, { now, stopped, connector }) {
         busy,
       })),
       presses: log.presses,
-      trouble: [warning, guidance()].filter(Boolean).join(' ') || undefined,
+      trouble:
+        [warning, guidance(), three.note()].filter(Boolean).join(' ') ||
+        undefined,
     }),
     down(key) {
       const { app: agent, lines } = keys[key];

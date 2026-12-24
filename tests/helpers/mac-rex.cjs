@@ -103,7 +103,11 @@ async function fake(t, name = 'codex', binding = 'hook') {
         ],
       };
     if (args[0] === 'ls')
-      return { sessions: f.attached.map((id) => ({ session_id: id })) };
+      return {
+        sessions: (f.attached?.length ? f.attached : [session]).map((id) => ({
+          session_id: id,
+        })),
+      };
     if (args[0] === 'session' && args[2] !== session)
       return { active_window_id: null, windows: [] };
     if (args[0] === 'session')
@@ -202,6 +206,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
         (name === 'claude' ? claude : codex)
       );
     if (file === '/usr/sbin/lsof') {
+      if (args.includes('-U') && f.disconnected) return '';
       if (args.includes('-U'))
         return (
           'codex ' +
