@@ -1,63 +1,11 @@
-import { textWidth } from './metrics';
+import { esc, fitLine, MIN_TEXT, TEXT_WIDTH, wrapCaptions } from './fit';
+import type { Caption } from './fit';
+import { glyphs } from './glyphs';
 import { TITLE_TEXT } from './title';
 type AgentSnapshot = import('../domain/types').AgentSnapshot;
 type Config = import('../domain/types').Config;
 type PressContext = import('../domain/types').PressContext;
 ('use strict');
-const { assetDirectory: pluginDirectory } = require('./assets');
-const fs = require('node:fs'),
-  path = require('node:path');
-const icons: {
-  steer: string;
-  queue: string;
-  reviewer: string;
-  permissions: string;
-  model: string;
-  effort: string;
-  collapse: string;
-  next: string;
-  previous: string;
-  interrupt: string;
-  stopTerminals: string;
-  zoom: string;
-  more: string;
-  review: string;
-  tests: string;
-  continue: string;
-  send: string;
-  up: string;
-  down: string;
-  left: string;
-  right: string;
-  escape: string;
-  bankprev: string;
-  banknext: string;
-} = {
-  steer: 'corner-up-right',
-  queue: 'list-plus',
-  reviewer: 'user-cog',
-  permissions: 'corner-down-left',
-  model: 'cpu',
-  effort: 'brain',
-  collapse: 'fold-horizontal',
-  next: 'arrow-right',
-  previous: 'arrow-left',
-  interrupt: 'square',
-  stopTerminals: 'square',
-  zoom: 'maximize',
-  more: 'ellipsis',
-  review: 'scan-search',
-  tests: 'check-check',
-  continue: 'play',
-  send: 'send',
-  up: 'arrow-up',
-  down: 'arrow-down',
-  left: 'arrow-left',
-  right: 'arrow-right',
-  escape: 'undo-2',
-  bankprev: 'chevrons-left',
-  banknext: 'panels-top-left',
-};
 type AgentFaceState = import('./spec').AgentFaceState;
 interface SignalInput {
   icon: string;
@@ -80,25 +28,6 @@ interface SignalInput {
   classic?: boolean;
   legacyPaths: Record<string, string>;
 }
-const glyphs: Record<string, string> = Object.fromEntries(
-  Object.entries(icons).map(([name, file]: [string, string]) => [
-    name,
-    (
-      fs
-        .readFileSync(
-          path.join(pluginDirectory, 'assets', 'lucide', file + '.svg'),
-          'utf8',
-        )
-        .match(/<svg[^>]*>([\s\S]*?)<\/svg>/) as RegExpMatchArray
-    )[1],
-  ]),
-);
-const esc: (s: unknown) => string = (s: unknown) =>
-  String(s ?? '')
-    .replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
 function blend(color: string, other: string, t: number) {
   const rgb: (c: string) => number[] = (c: string) =>
     /^#[a-f0-9]{6}$/i.test(c)
@@ -141,78 +70,6 @@ function controlAccent(action: string, color: string) {
   )
     return '#b16bf2';
   return '#389ed7';
-}
-// Own-drawn 24x24 stroke glyph (circle with an exclamation mark).
-glyphs.attention =
-  '<circle cx="12" cy="12" r="10"/><path d="M12 7v6"/><path d="M12 16.8v.2"/>';
-// Own-drawn: two stacked rows for grouping, and a grid for the flat row.
-glyphs.groupSessions =
-  '<rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/>';
-glyphs.flatAgents =
-  '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>';
-const MIN_TEXT = 20,
-  TEXT_WIDTH = 120,
-  ELLIPSIS = '…';
-/** Size and text for one line: shrink to MIN_TEXT, then shorten with an ellipsis. */
-function fitLine(
-  raw: string,
-  nominal: number,
-  maxWidth: number,
-  bold: boolean,
-  floor: number = MIN_TEXT,
-): { size: number; text: string; squeeze: boolean } {
-  const chars = Array.from(raw);
-  const width = textWidth(chars, nominal, bold);
-  if (width <= maxWidth) return { size: nominal, text: raw, squeeze: false };
-  const shrunk = Math.floor((nominal * maxWidth) / width);
-  if (shrunk >= floor) return { size: shrunk, text: raw, squeeze: true };
-  const size = Math.min(nominal, floor);
-  if (textWidth(chars, size, bold) <= maxWidth)
-    return { size, text: raw, squeeze: false };
-  let kept = chars.slice();
-  while (kept.length && textWidth([...kept, ELLIPSIS], size, bold) > maxWidth)
-    kept = kept.slice(0, -1);
-  return { size, text: kept.join('').trimEnd() + ELLIPSIS, squeeze: false };
-}
-interface Caption {
-  text: string;
-  /** Lines from the key's first caption are drawn bold at the heading size. */
-  lead: boolean;
-}
-/**
- * A control caption that would have to be cut is broken at a space instead,
- * while the key still has a free line: "Approve for me" becomes two whole
- * lines rather than "Approve fo…".
- */
-function wrapCaptions(lines: string[]): Caption[] {
-  const captions: Caption[] = lines
-    .slice(0, 3)
-    .map((text: string, i: number) => ({ text, lead: i === 0 }));
-  const fits = (text: string, bold: boolean) =>
-    textWidth(Array.from(text), MIN_TEXT, bold) <= TEXT_WIDTH;
-  for (let i = 0; i < captions.length && captions.length < 3; i++) {
-    const { text, lead } = captions[i];
-    if (fits(text, lead)) continue;
-    const words = text.split(' ');
-    let best: [string, string] | undefined,
-      bestWidth = Infinity;
-    for (let cut = 1; cut < words.length; cut++) {
-      const head = words.slice(0, cut).join(' '),
-        tail = words.slice(cut).join(' ');
-      const width = Math.max(
-        textWidth(Array.from(head), MIN_TEXT, lead),
-        textWidth(Array.from(tail), MIN_TEXT, lead),
-      );
-      if (head && tail && width < bestWidth) {
-        best = [head, tail];
-        bestWidth = width;
-      }
-    }
-    if (!best) continue;
-    captions.splice(i, 1, { text: best[0], lead }, { text: best[1], lead });
-    i++;
-  }
-  return captions;
 }
 const WHITE = 'fill="white"';
 const RING = 'fill="none" stroke="white" stroke-width="3"';
