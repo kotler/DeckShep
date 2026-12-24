@@ -192,8 +192,14 @@ a verified visible turn. Each focus check verifies the raw status, provider
 identity, chat, turn and process before the composer check. Rex must be in
 front with the same visible pane. With several sessions, each check also
 verifies the client, attached sessions, active window and focused block.
-One write consumes both
-the Mac and Rex permits. Navigation has a separate list of allowed writes.
+A press looks twice. The final look starts only after every read of the first
+has settled. It proves the client, sessions, visible pane, process, status,
+chat, turn and front app again before the write. Queue and Claude's Interrupt
+also check the message box again. `mac-rex-reads.ts` runs independent reads
+together, at most three Rex commands at a time. It takes the Codex chat ID,
+cursor and message from one screen capture. The Rex profile keeps its serial
+reads. One write consumes both the Mac and Rex permits. Navigation has a
+separate list of allowed writes.
 The row clears until the next ordinary poll and rearms after 350 ms.
 
 Desktop chat status comes from the provider hooks. Each provider has one installed

@@ -96,7 +96,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
         clients: [
           {
             client_id: client,
-            session_ids: f.attached,
+            session_ids: f.attached?.slice(),
             connection_state: 'connected',
             info: { kind: 'app', platform: 'macos', name: 'Rex' },
           },
@@ -116,7 +116,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
         windows: [
           {
             window_id: f.windowId ?? windowId,
-            focused_block_id: f.shown,
+            focused_block_id: f.focus ?? f.shown,
             layers: [
               {
                 blocks: f.panes.map((p) => ({
@@ -184,9 +184,53 @@ async function fake(t, name = 'codex', binding = 'hook') {
     }
     throw Error('raw error');
   }
+  // Let all runnable promise continuations start work before advancing time.
+  const pending = [];
+  function advance() {
+    pending.sort((a, b) => a.end - b.end);
+    f.clock = Math.max(f.clock, pending[0].end);
+    while (pending[0]?.end <= f.clock) pending.shift().resolve();
+    if (pending.length) queueMicrotask(() => process.nextTick(advance));
+  }
+  function delay(cost) {
+    return new Promise((resolve) => {
+      if (!pending.length) queueMicrotask(() => process.nextTick(advance));
+      pending.push({ end: f.clock + cost, resolve });
+    });
+  }
+  f.running = f.rexRunning = f.peak = 0;
+  f.atWrite = [];
+  async function timed(label, cost, work, isRex = false) {
+    f.running++;
+    if (isRex) f.peak = Math.max(f.peak, ++f.rexRunning);
+    try {
+      f.onStart?.(label);
+      await delay(cost);
+      const result = await work();
+      f.onEnd?.(label);
+      return result;
+    } finally {
+      if (isRex) f.rexRunning--;
+      f.running--;
+    }
+  }
   const run = async (file, args, options) => {
-    f.clock += f.cost?.(file, args) ?? 2;
     f.calls.push([file, ...args]);
+    const label =
+      file === binary
+        ? args[9] && args[3] === 'block'
+          ? args[9]
+          : args[3]
+        : path.basename(file);
+    if (label === 'send-key') f.atWrite.push(f.running);
+    return timed(
+      label,
+      f.cost?.(file, args) ?? 2,
+      () => answer(file, args, options),
+      file === binary,
+    );
+  };
+  const answer = async (file, args, options) => {
     await f.onCall?.(file, args);
     if (file === '/usr/bin/mdfind') return application;
     if (file === '/usr/bin/lsappinfo') {
@@ -245,34 +289,35 @@ async function fake(t, name = 'codex', binding = 'hook') {
     if (file !== socket) f.errors.push('Unexpected socket');
     return {
       async connect() {
-        f.clock++;
+        await timed('connect', 1, () => {});
       },
       close() {},
       async request(method) {
         f.rpc.push(method);
-        f.clock += 3;
-        if (method === 'thread/loaded/list') return { data: [chat] };
-        if (method === 'thread/read')
-          return {
-            thread: {
-              id: chat,
-              cwd,
-              status: { type: 'active', activeFlags: [] },
-            },
-          };
-        if (method === 'thread/turns/list')
-          return {
-            data: [
-              {
-                id: f.turn ?? 'hidden-turn',
-                items: [],
-                itemsView: 'notLoaded',
-                status: 'inProgress',
+        return timed(method, 3, () => {
+          if (method === 'thread/loaded/list') return { data: [chat] };
+          if (method === 'thread/read')
+            return {
+              thread: {
+                id: chat,
+                cwd,
+                status: f.status ?? { type: 'active', activeFlags: [] },
               },
-            ],
-          };
-        f.errors.push('Unexpected request');
-        throw Error('raw error');
+            };
+          if (method === 'thread/turns/list')
+            return {
+              data: [
+                {
+                  id: f.turn ?? 'hidden-turn',
+                  items: [],
+                  itemsView: 'notLoaded',
+                  status: 'inProgress',
+                },
+              ],
+            };
+          f.errors.push('Unexpected request');
+          throw Error('raw error');
+        });
       },
     };
   };

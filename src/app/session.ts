@@ -57,6 +57,7 @@ const focusError: (message: string) => Error & {
 class Bridge {
   declare generation: number;
   declare backendKey: string;
+  declare workingReads?: import('./mac-rex-reads').MacRexReads;
   /** A combined profile can retire a reader between two native calls. */
   declare checkSource?: () => void;
   // Run extra source checks before the native composer digest.
@@ -177,7 +178,12 @@ class Bridge {
       return this.#delivery.run(
         args,
         input,
-        (beforeIO: () => void) => this.#transport(args, input, beforeIO),
+        (beforeIO: () => void) =>
+          this.workingReads && isRexRead(args)
+            ? this.workingReads.run(() =>
+                this.#transport(args, input, beforeIO),
+              )
+            : this.#transport(args, input, beforeIO),
         target,
       );
     if (!this.#fixture && !isRexRead(args)) this.requireGuardedMutation();
@@ -268,6 +274,7 @@ class Bridge {
     t: any,
     terminalOnly = false,
     unreported?: { session: string; block: string }[],
+    includeTitle = false,
   ) {
     let p: any = await this.method(t, 'process');
     if (!p || !Object.hasOwn(p, 'foreground')) {
@@ -306,9 +313,19 @@ class Bridge {
     let status: {
       state: string;
     } = { state: 'unknown' };
+    let title: { title?: string } | undefined;
     try {
+      const report = this.method(t, 'program_status');
+      const [result, caption] =
+        includeTitle && this.workingReads
+          ? await this.workingReads.together(
+              report,
+              this.method(t, 'title').catch(() => undefined),
+            )
+          : [await report];
+      title = caption;
       status = state(
-        (await this.method(t, 'program_status')).records || [],
+        result.records || [],
         a,
         Date.now(),
         this.config.statusMaxAgeMs,
@@ -318,6 +335,7 @@ class Bridge {
       ...t,
       ...a,
       ...status,
+      ...(typeof title?.title === 'string' && { terminalTitle: title.title }),
       project: path.basename(a.cwd || '') || a.app,
     };
     return !terminalOnly && a.app === 'claude-code'
@@ -333,8 +351,11 @@ class Bridge {
     const pane = await this.agent(
       { session, block, window, sessionLabel },
       true,
+      undefined,
+      !!this.workingReads,
     );
     if (!pane) throw Error('Agent closed');
+    if (this.workingReads) return navigationSnapshot(pane);
     const title = await this.method(pane, 'title').catch(() => undefined);
     if (typeof title?.title === 'string') pane.terminalTitle = title.title;
     return navigationSnapshot(pane);
@@ -456,29 +477,37 @@ class Bridge {
     if (!this.config.allowClipboardFocus)
       throw new Error('Clipboard focus query not authorized; input disabled');
     const c: any = await this.client();
-    const block: any = await this.readVisible(c.client_id);
+    const parallel =
+      this.workingReads && (await this.workingReads.topology(c.client_id));
+    const block = parallel
+      ? parallel.block
+      : await this.readVisible(c.client_id);
     this.displayFocus.observed(c.client_id, block);
-    const { sessions = [] } = await this.run(['ls', '--json']);
+    const { sessions = [] } = parallel ?? (await this.run(['ls', '--json']));
     const matches: any[] = [];
     for (const session of sessions) {
-      const ins: any = await this.run([
-        'session',
-        'inspect',
-        session.session_id,
-        '--json',
-      ]);
+      const ins = parallel
+        ? session.view
+        : await this.run(['session', 'inspect', session.session_id, '--json']);
       for (const w of ins.windows || [])
         for (const l of w.layers || [])
           for (const b of l.blocks || [])
             if (
               b.block_id === block &&
               b.creator_name === 'com.superlogical.terminal'
-            )
+            ) {
+              if (
+                parallel &&
+                (ins.active_window_id !== w.window_id ||
+                  w.focused_block_id !== block)
+              )
+                throw focusError('Rex pane changed');
               matches.push({
                 session: session.session_id,
                 window: w.window_id,
                 block,
               });
+            }
     }
     if (matches.length !== 1)
       throw focusError('Visible pane is closed or ambiguous');
@@ -522,13 +551,15 @@ class Bridge {
   async contextPreflight() {
     return this.focused();
   }
-  async withContext(context: any, action: () => any) {
+  async withContext(context: any, action: () => any, observed?: AgentSnapshot) {
     if (this.actionContext) throw Error('Another action is in progress');
     this.actionContext = context;
     try {
-      this.actionPreflight = await (
-        this.contextPreflight as (...args: any[]) => Promise<any>
-      )(context);
+      this.actionPreflight =
+        observed ??
+        (await (this.contextPreflight as (...args: any[]) => Promise<any>)(
+          context,
+        ));
       return await action();
     } catch (error: unknown) {
       if (
@@ -986,7 +1017,9 @@ class Bridge {
     else this.picker = null;
   }
   async interrupt() {
-    const a: any = await this.focused();
+    const observed: AgentSnapshot | undefined =
+      this.workingReads && this.actionPreflight;
+    const a: any = observed ?? (await this.focused());
     if (a.app === 'claude-code') return this.claude.interrupt();
     if (a.state !== 'working') throw new Error('Interrupt only while working');
     if (
@@ -1006,7 +1039,8 @@ class Bridge {
           ).interrupt(a));
       return;
     }
-    if (a.app === 'codex')
+    // The Mac final focus verifies the bound thread and turn around a fresh identity pair.
+    if (a.app === 'codex' && !observed)
       await ((
         (this as any).verifyRunning
           ? (this as any).verifyRunning(a)
@@ -1110,13 +1144,15 @@ class Bridge {
     ]);
   }
   async submitRunning(kind: string) {
+    const observed: AgentSnapshot | undefined =
+      this.workingReads && this.actionPreflight;
     if (!['steer', 'queue'].includes(kind))
       throw Error('Unsupported running action');
     const running: (a: any) => boolean = (a: any) =>
       a.app === 'codex' &&
       this.config.controlVerified?.codex &&
       a.state === 'working';
-    const agent: any = await this.focused();
+    const agent: any = observed ?? (await this.focused());
     if (agent.app === 'claude-code') return this.claude.running(kind);
     if (!running(agent)) throw Error('Agent is not running');
     const read: any =

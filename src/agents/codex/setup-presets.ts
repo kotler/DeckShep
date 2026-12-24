@@ -15,8 +15,7 @@ class Setup {
     this.b = bridge;
   }
   async screen(a: any) {
-    const size: any = await this.b.method(a, 'size');
-    const result: any = await this.b.run([
+    const text = [
       'block',
       'call',
       '-s',
@@ -30,7 +29,11 @@ class Setup {
         unwrap: false,
         max_bytes: 960000,
       }),
-    ]);
+    ];
+    const rows = this.b.method(a, 'size');
+    const [size, result] = this.b.workingReads
+      ? await this.b.workingReads.together(rows, this.b.run(text))
+      : [await rows, await this.b.run(text)];
     if (
       result.id ||
       typeof result.content !== 'string' ||

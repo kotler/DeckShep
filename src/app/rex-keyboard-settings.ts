@@ -118,7 +118,11 @@ export async function observeSettings(b: any, agent: AgentSnapshot) {
 }
 
 /** Pane-scoped keyboard settings and the foreground working turn's Escape. */
-export async function performRexKeyboard(b: any, display: any) {
+export async function performRexKeyboard(
+  b: any,
+  display: any,
+  observed?: AgentSnapshot,
+) {
   const { target, action } = display;
   const claude = target?.app === 'claude-code';
   const interrupt =
@@ -223,14 +227,14 @@ export async function performRexKeyboard(b: any, display: any) {
     }
   }
   if (interrupt) {
-    const a = await check(true);
+    const a = observed ?? (await check(true));
     if (claude) {
       const key = 'rex-interrupt:' + target.rexSettings.process;
       if (b.claude.submissions.has(key))
         throw Error('Interrupt already requested');
       // Bracket both composer reads with the same working pane and busy CLI
       // registration. Streaming can hide the spinner while the mode stays visible.
-      for (const pane of [() => a, check]) {
+      for (const pane of [() => a, observed ? () => check(true) : check]) {
         const obstacle = claudeInterruptObstacle(
           await b.readKeyboardText(await pane()),
           'verified-busy-registration',
@@ -238,7 +242,7 @@ export async function performRexKeyboard(b: any, display: any) {
         if (obstacle)
           throw Object.assign(Error('Check Claude activity'), { obstacle });
       }
-      await check(true);
+      if (!observed) await check(true);
       b.claude.submissions.set(key, Date.now());
     } else {
       // A running timer can repaint between frames. Retry only the observation.

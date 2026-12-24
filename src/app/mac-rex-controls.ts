@@ -7,6 +7,7 @@ import { modeOf } from '../domain/layout';
 import { sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot, PressContext } from '../domain/types';
 import { snapshot } from '../guards/context';
+import { together } from './mac-rex-reads';
 import { observeSettings, performRexKeyboard } from './rex-keyboard-settings';
 import {
   refreshRexClaudeMetadata,
@@ -90,6 +91,7 @@ export class MacRexControls {
   #focus?: AgentSnapshot;
   #shown?: AgentSnapshot;
   #pending = false;
+  readonly #passive = new Set<Promise<unknown>>();
   constructor(
     private readonly bridge: Bridge,
     private readonly deps: ControlDependencies,
@@ -115,16 +117,21 @@ export class MacRexControls {
     };
     const focus = this.#focus;
     const current = () => this.#focus === focus;
-    await refreshRexClaudeMetadata(source, current);
-    this.bridge.checkSource?.();
-    if (!current()) throw Error('Rex changed');
-    await this.#reader.refresh(source.agents, force);
+    const metadata = async () => {
+      await refreshRexClaudeMetadata(source, current);
+      this.bridge.checkSource?.();
+      if (!current()) throw Error('Rex changed');
+      await this.#reader.refresh(source.agents, force);
+    };
+    // Working settings read only the native process or busy registration.
+    const [, settings] = force
+      ? await together(metadata(), observeSettings(this.bridge, raw))
+      : [await metadata()];
     this.bridge.checkSource?.();
     if (!current()) throw Error('Rex changed');
     if (rexDisplayAgent(agent).state !== 'working' || agent.backgroundOnly)
       return;
-    // For Working, observeSettings checks only the native process.
-    agent.rexSettings = await observeSettings(this.bridge, raw);
+    agent.rexSettings = settings ?? (await observeSettings(this.bridge, raw));
     this.bridge.checkSource?.();
     return agent;
   }
@@ -137,7 +144,15 @@ export class MacRexControls {
     const focus = { ...raw };
     this.#focus = focus;
     try {
-      const agent = await this.#read(focus, fresh);
+      // A passive read can still be updating the same metadata cache.
+      if (fresh && this.#passive.size) {
+        await Promise.allSettled(this.#passive);
+        this.bridge.checkSource?.();
+        if (this.#focus !== focus) throw Error('Rex changed');
+      }
+      const reading = this.#read(focus, fresh);
+      if (!fresh) this.#passive.add(reading);
+      const agent = await reading.finally(() => this.#passive.delete(reading));
       if (this.#focus !== focus) throw Error('Rex changed');
       this.#shown = agent;
       this.changed();
@@ -212,28 +227,35 @@ export class MacRexControls {
       throw Error('Rex agent changed');
   }
 
-  async dispatch(press: PressContext) {
+  async dispatch(press: PressContext, observed: AgentSnapshot) {
     const { bridge } = this;
     if (press.action === 'interrupt' && !press.target?.chatId)
-      return performRexKeyboard(bridge, press);
+      return performRexKeyboard(
+        bridge,
+        press,
+        observed.app === 'claude-code' ? observed : undefined,
+      );
     const provider = this.deps.providers.find((p) =>
       p.matches(press.target ?? {}),
     );
     const backend = bridge.delivery?.backend;
     if (!provider || !backend) throw Error('Rex unavailable');
-    return bridge.withContext(press, () =>
-      provider.perform(press.action, {
-        press,
-        backend,
-        operations: {
-          execute: async (action) => {
-            if (action !== press.action) throw Error('Rex control changed');
-            if (action === 'queue') return bridge.submitRunning('queue');
-            if (action === 'interrupt') return bridge.interrupt();
-            throw Error('Unsupported Rex control');
+    return bridge.withContext(
+      press,
+      () =>
+        provider.perform(press.action, {
+          press,
+          backend,
+          operations: {
+            execute: async (action) => {
+              if (action !== press.action) throw Error('Rex control changed');
+              if (action === 'queue') return bridge.submitRunning('queue');
+              if (action === 'interrupt') return bridge.interrupt();
+              throw Error('Unsupported Rex control');
+            },
           },
-        },
-      }),
+        }),
+      observed,
     );
   }
 }

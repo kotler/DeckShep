@@ -4,10 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { once } = require('node:events');
-const {
-  setImmediate: flush,
-  setTimeout: pause,
-} = require('node:timers/promises');
+const { setImmediate: flush } = require('node:timers/promises');
 const { WebSocket } = require('ws');
 const { main } = require('../live/mac-rex.cjs');
 const { report } = require('../live/mac-rex/report.cjs');
@@ -170,6 +167,7 @@ for (const name of ['codex', 'claude']) {
       ])
         assert.match(q.text, new RegExp(kind + ' [1-9]'));
       await f.until(queue);
+      if (name === 'claude') f.typed = ''; // Queue emptied the composer.
       const interrupt = await f.press(14);
       assert.match(interrupt.text, /Interrupt — sent/);
       assert.deepEqual(f.writes, [
@@ -631,7 +629,7 @@ test('early, empty, edited and repeated Queue presses give fixed reasons', async
         f.onCall = (file, args) => {
           if (
             args[9] === 'format' &&
-            JSON.parse(args[10]).format === 'text' &&
+            JSON.parse(args[10]).format === 'vt' &&
             ++count === 2
           )
             f.typed = 'changed';
@@ -1059,15 +1057,81 @@ test('Next, its hold and Attention each target one trial pane through the page',
   await f.finish();
 });
 
+test('Rex profile keeps its serial focus, footer, turn and composer reads', async (t) => {
+  const { Bridge } = require('../../src/app/session');
+  const f = await fake(t, 'codex', 'footer');
+  const provider = records(f, report(f.now), f.connector);
+  const calls = [];
+  f.onStart = (name) => {
+    assert.equal(f.running, 1);
+    calls.push(
+      name === 'format' ? JSON.parse(f.calls.at(-1).at(-1)).format : name,
+    );
+  };
+  const bridge = new Bridge(
+    { allowClipboardFocus: true, controlVerified: { codex: true } },
+    async (args) =>
+      JSON.parse((await f.run(f.binary, [...flags, ...args])) || 'null'),
+    undefined,
+    async () => {
+      calls.push('clipboard');
+      return block;
+    },
+    provider.footer,
+  );
+  provider.install(bridge);
+  const target = { ...f.pane };
+  await provider.metadataFactory(bridge).refresh([target], true);
+  const id = ['vt', 'size', 'text', 'vt'];
+  const daemon = ['lsof', 'connect'];
+  const turn = ['thread/read', 'thread/turns/list'];
+  assert.deepEqual(calls, [
+    ...daemon,
+    ...id,
+    'thread/loaded/list',
+    'thread/read',
+    ...id,
+    'thread/turns/list',
+  ]);
+  const focus = [
+    'client',
+    'clipboard',
+    'ls',
+    'session',
+    'process',
+    'program_status',
+    ...id,
+  ];
+  const box = [...id, ...daemon, ...turn, 'vt', 'size', 'text'];
+  const context = { target, verifyChat: true };
+  calls.length = 0;
+  await bridge.withContext(context, () => bridge.submitRunning('queue'));
+  assert.deepEqual(calls, [
+    ...focus,
+    ...focus,
+    ...box,
+    ...focus,
+    ...box,
+    'send-key',
+  ]);
+  calls.length = 0;
+  await bridge.withContext(context, () => bridge.interrupt());
+  const running = [...daemon, ...id, ...turn, ...id];
+  assert.deepEqual(calls, [
+    ...focus,
+    ...focus,
+    ...running,
+    ...focus,
+    'send-key',
+  ]);
+});
+
 // Everything an agent repaints while it works. In the second trial the Codex
 // title changed on each 140 ms sample, one status time lasted a whole turn, and
 // a Rex command took up to 31 ms.
 const measured = { rex: 30, clipboard: 105, other: 15 };
-const quick = { rex: 5, clipboard: 20, other: 3 };
+const slow = { ...measured, rex: 50 };
 function moving(f, name, cost) {
-  const started = performance.now();
-  // Native pauses take real time, so count it as well as the made-up cost.
-  f.now = () => f.clock + performance.now() - started;
   f.cost = (file) =>
     file === f.binary
       ? cost.rex
@@ -1075,6 +1139,7 @@ function moving(f, name, cost) {
         ? cost.clipboard
         : cost.other;
   const outputMs = 400;
+  let paint = 0;
   const reported = Date.now();
   // Rex can refresh the report of a working Claude. Codex kept one time.
   if (name === 'claude')
@@ -1091,11 +1156,13 @@ function moving(f, name, cost) {
     return frame + ' ' + f.name;
   };
   f.screen = () => {
+    paint++;
     const at = f.now(),
-      seconds = Math.floor(at / 1000);
+      seconds = Math.floor(at / 1000),
+      frame = f.repaint ? paint : Math.floor(at / outputMs);
     const output = Array.from(
       { length: 12 },
-      (_, i) => 'secret line ' + (Math.floor(at / outputMs) + i),
+      (_, i) => 'secret line ' + (frame + i),
     );
     const rows =
       name === 'codex'
@@ -1105,7 +1172,7 @@ function moving(f, name, cost) {
             '',
             '› ' + f.draft,
             '',
-            '  ' + (f.chat ?? uuid(3)) + ' · gpt-6.3-astra high',
+            '  ' + (f.chat ?? uuid(3)) + ' · gpt-6.3-astra high · ' + frame,
           ]
         : [
             ...output,
@@ -1120,30 +1187,29 @@ function moving(f, name, cost) {
             border,
             '❯ ' + f.draft,
             border,
-            '  Haiku 5.5 | project',
+            '  Haiku 5.5 | project ' + frame,
             '  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt',
           ];
     const row = rows.findIndex((line) => /^[›❯]/.test(line)) + 1;
-    return { text: rows.join('\n'), row, column: 3 + f.draft.length };
+    return {
+      text: rows.join('\n'),
+      row,
+      column: f.column ?? 3 + f.draft.length,
+    };
   };
   return f;
 }
 const working = [
-  ['codex', 11, 'Queue', 'footer', ['tab'], quick],
-  ['codex', 14, 'Interrupt', 'footer', ['escape'], quick],
-  ['claude', 14, 'Interrupt', 'none', ['escape'], measured],
+  ['codex', 11, 'Queue', 'footer', ['tab']],
+  ['codex', 14, 'Interrupt', 'footer', ['escape']],
+  ['claude', 14, 'Interrupt', 'none', ['escape']],
 ];
-async function movingDeck(t, name, key, label, binding, cost) {
+async function movingDeck(t, name, key, label, binding, cost = measured) {
   const f = moving(await fake(t, name, binding), name, cost);
   f.attached.push('session:' + uuid(8));
   await live(f);
-  // Footer reads pause between attempts while the screen is moving.
-  for (let i = 0; i < 100; i++) {
-    const { keys } = await f.send('state');
-    if (keys[key].lines[0] === label) return f;
-    await pause(20);
-  }
-  assert.fail(label + ' never appeared');
+  await f.until((s) => s.keys[key].lines[0] === label);
+  return f;
 }
 /** Change something once the press has passed its first pane check. */
 function during(f, change) {
@@ -1152,65 +1218,235 @@ function during(f, change) {
     if (file.endsWith('visible-pane') && ++seen === 2) change();
   };
 }
-async function sentWhileMoving(t, [name, key, label, binding, chord], cost) {
+async function sentWhileMoving(
+  t,
+  [name, key, label, binding, chord],
+  cost,
+  repaint = false,
+) {
   const f = await movingDeck(t, name, key, label, binding, cost);
   // Codex names a new chat soon after its first turn starts.
   f.name = 'Secret two';
+  f.repaint = repaint;
+  f.peak = 0;
+  const trace = [];
+  f.onStart = (event) => trace.push(event);
   during(f, () => (f.name = 'Secret three'));
   const { text } = await f.press(key);
-  t.diagnostic(text.split('\n')[1]);
+  t.diagnostic(text.split('\n').slice(1, 3).join(' '));
+  assert.ok(f.peak <= 3);
+  const press = trace.slice(0, trace.indexOf('send-key'));
+  assert.equal(press.filter((x) => x === 'visible-pane').length, 2);
+  const commands = press.filter((x) =>
+    [
+      'client',
+      'ls',
+      'session',
+      'process',
+      'program_status',
+      'title',
+      'format',
+      'size',
+    ].includes(x),
+  );
+  assert.equal(commands.length, key === 11 ? 34 : name === 'codex' ? 26 : 20);
+  if (name === 'codex') {
+    const pair = [
+      'format',
+      'thread/loaded/list',
+      'thread/read',
+      'thread/turns/list',
+      'format',
+    ];
+    for (const look of [
+      press.slice(0, press.indexOf('ls')),
+      press.slice(press.indexOf('ls')),
+    ]) {
+      assert.deepEqual(look.filter((x) => pair.includes(x)).slice(0, 5), pair);
+    }
+  }
+  assert.deepEqual(f.atWrite, [0]);
   assert.match(text, new RegExp(label + ' — sent'), text);
   assert.deepEqual(f.writes, [[f.binary, ...flags, ...send(...chord)]]);
-  assert.ok(Number(/To last write (\d+) ms/.exec(text)[1]) < 2000, text);
+  assert.ok(
+    Number(/To last write (\d+) ms/.exec(text)[1]) <
+      (cost.rex === 30 ? 1100 : 2000),
+    text,
+  );
   assert.match(text, name === 'codex' ? /Codex, \d+ chat id/ : /\nClaude\.$/);
   if (name === 'codex') assert.ok(f.frames.size > 1);
   await f.finish();
 }
 for (const row of working) {
-  const [name, key, label, binding, , cost] = row;
+  const [name, key, label, binding] = row;
   test(
     name + ' ' + label + ' is sent on the first press while everything moves',
-    (t) => sentWhileMoving(t, row, cost),
+    (t) => sentWhileMoving(t, row, measured),
   );
   test(
-    name + ' ' + label + ' still refuses another chat, process or turn',
+    name + ' ' + label + ' fits the 2 second limit at 50 ms per command',
+    (t) => sentWhileMoving(t, row, slow),
+  );
+  if (name === 'codex')
+    test('Codex ' + label + ' while every frame changes', (t) =>
+      sentWhileMoving(t, row, measured, true),
+    );
+
+  test(
+    name +
+      ' ' +
+      label +
+      ' refuses changes between looks and during repeated final reads',
     async (t) => {
-      const changes = {
-        process: (f) => (f.pane.pid = pid + 1),
+      const changes = [
+        [
+          'pane',
+          (f) => {
+            f.focus = block;
+            f.shown = 'block:' + uuid(9);
+          },
+        ],
+        ['focus', (f) => (f.focus = 'block:' + uuid(9)), 'session'],
+        ['process', (f) => f.pane.pid++, 'process'],
+        ['status', (f) => (f.pane.state = 'done'), 'program_status'],
+        ['attachments', (f) => f.attached.pop(), 'client'],
+        ['front', (f) => (f.front = 'other.app'), 'lsappinfo'],
         ...(name === 'codex'
-          ? {
-              chat: (f) => (f.chat = uuid(6)),
-              turn: (f) => (f.turn = 'hidden-next-turn'),
+          ? [
+              ['chat', (f) => (f.chat = uuid(6)), 'format'],
+              [
+                'turn',
+                (f) => (f.turn = 'hidden-next-turn'),
+                key === 11 && 'thread/turns/list',
+              ],
+              [
+                'missing flags',
+                (f) => (f.status = { type: 'active' }),
+                key === 11 && 'thread/read',
+              ],
+              [
+                'invalid flags',
+                (f) =>
+                  (f.status = { type: 'active', activeFlags: { length: 0 } }),
+              ],
+              [
+                'waiting',
+                (f) =>
+                  (f.status = {
+                    type: 'active',
+                    activeFlags: ['waitingOnApproval'],
+                  }),
+              ],
+            ]
+          : [
+              ['turn', (f) => f.register({ statusUpdatedAt: 1 }), 'ps', 4],
+              ['chat', (f) => f.register({ sessionId: uuid(6) }), 'ps', 4],
+              ['draft', (f) => (f.draft = 'changed')],
+            ]),
+        ...(key === 11
+          ? [
+              ['text', (f) => (f.draft = 'changed'), 'format'],
+              ['cursor', (f) => (f.column = 4), 'format'],
+            ]
+          : []),
+      ];
+      for (const [what, change, again, n = 1] of changes) {
+        const moments = ['between looks'];
+        if (['chat', 'process', 'turn'].includes(what)) moments.push('at copy');
+        if (again) moments.push('after read');
+        for (const moment of moments) {
+          const f = await movingDeck(t, name, key, label, binding);
+          const scenario = what + ' ' + moment;
+          let clients = 0,
+            seen = 0,
+            changed = false;
+          const apply = () => {
+            changed = true;
+            change(f);
+          };
+          // The first two client reads belong to the controller's source recheck.
+          f.onStart = (event) => {
+            if (event === 'client' && ++clients === 3) {
+              assert.equal(f.running, 1, scenario);
+              if (moment === 'between looks') apply();
             }
-          : {
-              // A new turn or chat rewrites Claude's own registration.
-              turn: (f) => f.register({ statusUpdatedAt: Date.now() + 5 }),
-              chat: (f) => f.register({ sessionId: uuid(6) }),
-            }),
-      };
-      for (const [what, change] of Object.entries(changes)) {
-        const f = await movingDeck(t, name, key, label, binding, cost);
-        during(f, () => change(f));
-        const { text } = await f.press(key);
-        assert.match(text, new RegExp(label + ' — refused'), what);
-        assert.doesNotMatch(text, /2 second limit/, what);
-        assert.deepEqual(f.writes, [], what);
-        f.stop.abort();
-        await f.ended;
+          };
+          if (moment === 'at copy') during(f, apply);
+          f.onEnd = (event) => {
+            if (
+              moment === 'after read' &&
+              clients >= 3 &&
+              event === again &&
+              ++seen === n
+            )
+              apply();
+          };
+          const { text } = await f.press(key);
+          assert.ok(changed, scenario);
+          assert.match(text, new RegExp(label + ' — refused'), scenario);
+          assert.doesNotMatch(text, /2 second limit/, scenario);
+          assert.deepEqual(f.writes, [], scenario);
+          f.stop.abort();
+          await f.ended;
+        }
       }
     },
   );
 }
-for (const row of working.slice(0, 2))
-  test(
-    row[0] + ' ' + row[2] + ' fits the 2 second limit at the measured speed',
-    { todo: 'needs about 90 Rex commands when the chat ID is in the footer' },
-    (t) => sentWhileMoving(t, row, measured),
-  );
+
+test('Mac bounds parallel session inspections and drains failures before dispatch returns', async (t) => {
+  const { MacRexControls } = require('../../src/app/mac-rex-controls');
+  const dispatch = MacRexControls.prototype.dispatch;
+  const remaining = [];
+  let f;
+  t.mock.method(MacRexControls.prototype, 'dispatch', async function (...args) {
+    try {
+      return await dispatch.apply(this, args);
+    } finally {
+      remaining.push(f.running);
+    }
+  });
+  for (const fail of [false, true]) {
+    f = moving(await fake(t, 'codex', 'footer'), 'codex', measured);
+    for (let i = 4; i <= 9; i++) f.attached.push('session:' + uuid(i));
+    await live(f);
+    await f.until(queue);
+    f.peak = 0;
+    let inspections = 0;
+    f.onCall = (_, args) => {
+      if (args[3] === 'session' && ++inspections === 1 && fail)
+        throw Error('raw error');
+    };
+    const result = await f.press(11);
+    assert.match(result.text, fail ? /refused/ : /sent/);
+    assert.equal(f.peak, 3);
+    assert.deepEqual(f.atWrite, fail ? [] : [0]);
+    assert.equal(f.writes.length, fail ? 0 : 1);
+    await f.finish();
+  }
+  assert.deepEqual(remaining, [0, 0]);
+});
+
+test('A hook-bound Claude Interrupt also refuses a draft', async (t) => {
+  const f = await live(await fake(t, 'claude'));
+  await f.until(queue);
+  assert.match((await f.press(14)).text, /refused/);
+  assert.deepEqual(f.writes, []);
+  await f.finish();
+});
+
+test('Claude refuses another Interrupt on the same busy registration', async (t) => {
+  const f = await movingDeck(t, 'claude', 14, 'Interrupt', 'none');
+  assert.match((await f.press(14)).text, /sent/);
+  await f.until((s) => s.keys[14].lines[0] === 'Interrupt');
+  assert.match((await f.press(14)).text, /refused/);
+  assert.equal(f.writes.length, 1);
+  await f.finish();
+});
 
 test('an animated Codex title keeps its key, and a rename still refuses it', async (t) => {
   for (const rename of [false, true]) {
-    const f = moving(await fake(t), 'codex', quick);
+    const f = moving(await fake(t), 'codex', measured);
     await live(f);
     const { keys } = await f.until(queue);
     assert.equal(keys[0].lines[0], 'Secret');
@@ -1238,7 +1474,7 @@ test('an Interrupt refused by the Claude screen names the failed check', async (
       'no spinner or interrupt hint',
     ],
   ]) {
-    const f = await movingDeck(t, 'claude', 14, 'Interrupt', 'none', quick);
+    const f = await movingDeck(t, 'claude', 14, 'Interrupt', 'none', measured);
     const { screen } = f;
     f.screen = () => {
       const view = screen();

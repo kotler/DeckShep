@@ -98,6 +98,8 @@ class AgentMetadata {
       rpc: any = await this.connect(endpoint);
     try {
       const id: any = await this.footer(this.b, agent);
+      const epoch = agent.codexHookEpoch;
+      const working = this.b.workingReads && agent.state === 'working';
       let cursor: any = null,
         found: boolean = false;
       for (let page: number = 0; page < 20; page++) {
@@ -125,7 +127,7 @@ class AgentMetadata {
         thread?.id !== id ||
         typeof thread.cwd !== 'string' ||
         thread.cwd !== agent.cwd ||
-        (await this.footer(this.b, agent)) !== id
+        (!working && (await this.footer(this.b, agent)) !== id)
       )
         throw Error('Chat identity changed');
       let runId: any = null,
@@ -161,7 +163,10 @@ class AgentMetadata {
             status: any;
           } = await latestTurn(rpc, id);
           if (turn.status === 'inProgress' && thread.status?.type === 'active')
-            runId = flags?.length ? null : turn.id;
+            runId =
+              flags?.length || (working && !Array.isArray(flags))
+                ? null
+                : turn.id;
           else {
             if (
               agent.state === 'working' &&
@@ -181,6 +186,14 @@ class AgentMetadata {
             }
           }
         } catch {}
+      // On Mac the same proof also authorizes Interrupt. Bracket the turn
+      // as well as the thread and reject a switch of identity source.
+      if (
+        working &&
+        ((await this.footer(this.b, agent)) !== id ||
+          agent.codexHookEpoch !== epoch)
+      )
+        throw Error('Chat identity changed');
       let collaborationMode: any = null,
         reviewer: any = null;
       if (thread.status?.type === 'idle')

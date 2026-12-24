@@ -2115,7 +2115,9 @@ async function rexRow(
       hash: 'one',
       cursor: { row: 1, column: 3 },
     });
-    b.claude.view = async () => ({ text: 'esc to interrupt' });
+    b.claude.view = async () => ({
+      text: '────────────\n❯\n────────────\nesc to interrupt',
+    });
     b.verifyRunning = async () => {};
   };
   const f = await deck({ rex: r });
@@ -2225,10 +2227,9 @@ test('Mac Rex consumes separate single-use permits and bounds runner reads per p
       );
       for (const grant of grants) assert.throws(grant.replay, /expired/);
       // One session with two panes. The fixture supplies provider and composer facts.
-      // Eight target reads, then nine per native focus check.
-      const focuses = provider === 'claude' ? 5 : 3;
-      assert.equal(r.clipboard, focuses);
-      assert.ok(before <= 8 + 9 * focuses, String(before));
+      // The source recheck and the final focus each copy the visible pane.
+      assert.equal(r.clipboard, 2);
+      assert.equal(before, 8 + 9);
       assert.ok(r.reads.length - before <= 11);
       assert.deepEqual(f.row(), workingRow);
     }
@@ -2333,8 +2334,8 @@ test('Mac Rex checks both attachments and the visible pane at every focus check'
   };
   for (const provider of providers)
     for (const [index, key] of [11, 14].entries()) {
-      const checks = provider === 'claude' ? 5 : 3;
-      for (let at = 0; at <= checks; at++)
+      // Before the press, at the source copy, and at the final copy.
+      for (const at of [0, 1, 2])
         for (const [name, change] of Object.entries(changes)) {
           const { r, f, bridge } = await rexRow(provider, {
             attached: ['s/1', 's/2'],
@@ -2346,17 +2347,17 @@ test('Mac Rex checks both attachments and the visible pane at every focus check'
           const visible = bridge.readVisible;
           let calls = 0;
           bridge.readVisible = async (id) => {
-            if (++calls === at + 1 && at) change(r);
+            if (++calls === at) change(r);
             return visible(id);
           };
           if (!at) change(r);
           const label = [provider, key, at, name].join(' ');
           await f.press(key);
           await flush();
-          if (at) assert.ok(calls >= at + 1, label);
+          if (at) assert.ok(calls >= at, label);
           if (name === 'order') {
             assert.deepEqual(r.writes, [chords[provider][index]], label);
-            assert.equal(r.clipboard - 1, checks + 1, label);
+            assert.equal(r.clipboard - 1, 2, label);
           } else assert.deepEqual(r.writes, [], label);
         }
     }
@@ -2538,23 +2539,23 @@ test('Mac Rex checks raw and provider proof inside each focus check before readi
         'attachments',
       ]) {
         const { r, f, bridge } = await rexRow(provider);
-        const last = provider === 'claude' ? 5 : 3;
         let checks = 0,
           digests = 0;
         const read = bridge.readComposer;
         bridge.claude.readComposer = bridge.readComposer = async () => {
           digests++;
-          assert.equal(checks, digests + (provider === 'claude' ? 2 : 1));
+          assert.equal(checks, digests - 1);
           return read();
         };
         // Only the final independent recheck can see this change. The native
         // focus and process sample immediately before it still matched.
         during = () => {
-          if (++checks === last) rexChanges[change](r);
+          checks++;
+          rexChanges[change](r);
         };
         await f.press(key);
-        assert.equal(checks, last, change);
-        assert.equal(digests, key !== 11 ? 0 : provider === 'claude' ? 2 : 1);
+        assert.equal(checks, 1, change);
+        assert.equal(digests, key === 11 ? 1 : 0);
         assert.deepEqual(r.writes, [], change);
       }
 });
@@ -2801,8 +2802,8 @@ test('Mac Rex restores cached turns on fresh panes and forces only press checks'
   await f.press(11);
   await flush();
   assert.deepEqual(r.writes, ['tab']);
-  // Observation, context preflight and both composer focus checks.
-  assert.equal(forced, 4);
+  // Both looks force fresh reads, even inside the cache lifetime.
+  assert.equal(forced, 2);
   assert.equal(reads, 3 + forced);
 });
 test('WindowController excludes Herdr even with a permissive reply port', async () => {

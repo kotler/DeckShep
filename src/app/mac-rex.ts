@@ -27,6 +27,7 @@ import {
 } from './mac-rex-controls';
 import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
+import { MacRexReads, together } from './mac-rex-reads';
 
 const digest = (...fields: unknown[]) =>
   createHash('sha256').update(JSON.stringify(fields)).digest('base64url');
@@ -135,39 +136,24 @@ export class MacRex implements TerminalSource {
         if (
           !sameNavigationTarget(pane, focused) ||
           focused.window !== pane.window ||
-          focused.cwd !== pane.cwd
+          focused.cwd !== pane.cwd ||
+          focused.state !== 'working' ||
+          !focused.statusAt ||
+          (pane.app === 'codex' &&
+            (focused.statusAt !== raw.statusAt || focused.kind !== raw.kind))
         )
           throw Error('Rex pane changed');
         await controls.verify(context);
-        if (!(await this.front?.())) throw Error('Rex changed');
-        if (sessions.length === 1) {
-          if (
-            !sameNavigationTarget(
-              pane,
-              await bridge.displayedAgent('confirm'),
-            ) ||
-            !sameClient(
-              bridge.lastClient.client_id,
-              bridge.lastClient.session_ids,
-            )
-          )
-            throw Error('Rex changed');
-        } else {
-          // focused() just copied the visible block. Server focus alone
-          // cannot distinguish between attached sessions.
-          const fresh = await bridge.client();
-          if (!sameClient(fresh.client_id, fresh.session_ids))
-            throw Error('Rex client changed');
-          const view = await bridge.run([
-            'session',
-            'inspect',
-            session,
-            '--json',
-          ]);
-          const focus = sessionFocus(session, view);
-          if (focus.window !== pane.window || focus.block !== pane.block)
-            throw Error('Rex pane changed');
-        }
+        const [front, fresh, view] = await together(
+          this.front?.(),
+          bridge.client(),
+          bridge.run(['session', 'inspect', session, '--json']),
+        );
+        if (!front || !sameClient(fresh.client_id, fresh.session_ids))
+          throw Error('Rex client changed');
+        const focus = sessionFocus(session, view);
+        if (focus.window !== pane.window || focus.block !== pane.block)
+          throw Error('Rex pane changed');
         check();
         request.verified = request.writes;
       };
@@ -179,7 +165,7 @@ export class MacRex implements TerminalSource {
         bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
           sameNavigationTarget(a, pane) ? refreshed : a,
         );
-        await controls.dispatch(context);
+        await controls.dispatch(context, refreshed);
         bridge.checkSource?.();
         if (!request.writes) throw Error('No Rex input');
       } catch (error) {
@@ -277,6 +263,7 @@ export class MacRex implements TerminalSource {
       daemonControls: { enabled: false, permissionsEnabled: false },
     };
     const bridge = this.create(config);
+    bridge.workingReads = new MacRexReads(bridge);
     if (controls)
       this.#controls = new MacRexControls(
         bridge,
@@ -354,7 +341,12 @@ export class MacRex implements TerminalSource {
       const old = this.#panes.get(tile);
       if (!old) throw Error('Rex pane changed');
       const client = await bridge.client();
-      if (client.client_id !== bridge.lastClient.client_id)
+      if (
+        client.client_id !== bridge.lastClient.client_id ||
+        (press?.verificationKey &&
+          JSON.stringify(attachments(client.session_ids)) !==
+            JSON.stringify(attachments(bridge.lastClient.session_ids)))
+      )
         throw Error('Rex client changed');
       const fresh = await bridge.navigationPane(old);
       discovered = Array.from(this.#panes, ([id, a]) =>
@@ -381,6 +373,11 @@ export class MacRex implements TerminalSource {
       bridge.checkSource?.();
       if (sessions.length > 1) selected = paneId(shown);
       else {
+        if (
+          press?.verificationKey &&
+          (await bridge.readVisible(client)) !== shown.block
+        )
+          throw Error('Rex pane changed');
         const confirmed: AgentSnapshot | undefined = await bridge
           .displayedAgent('confirm')
           .catch(() => undefined);
