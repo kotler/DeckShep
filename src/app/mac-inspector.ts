@@ -1,4 +1,5 @@
 import type { WindowProvider } from '../domain/window-roster';
+import type { DictationPort } from './window-controller';
 import type { macPreferences } from './experimental-preferences';
 
 export type MacPanelPreferences = ReturnType<typeof macPreferences> & {
@@ -20,6 +21,11 @@ export interface DesktopControlSetup {
   enabled(): boolean;
   preview(enable: boolean): { before: string; after: string };
   apply(): void;
+}
+/** Neither changes a setting: DeckShep cannot allow itself. */
+export interface DictationHelp {
+  openSettings(): Promise<unknown>;
+  showHelper(): Promise<unknown>;
 }
 const names = { claude: 'Claude', codex: 'Codex' };
 const applied: Record<WindowProvider, string> = {
@@ -46,6 +52,8 @@ export function macInspectorRequest(
     running: WindowProvider[];
     setup: Record<WindowProvider, DesktopStatusSetup>;
     controls: Record<WindowProvider, DesktopControlSetup>;
+    dictation?: Pick<DictationPort, 'setup'>;
+    dictationHelp?: DictationHelp;
     save(patch: unknown): void;
     emit(
       event: string,
@@ -73,6 +81,10 @@ export function macInspectorRequest(
         claude: controls.claude.enabled(),
         codex: controls.codex.enabled(),
       },
+      dictation: options.dictation && {
+        claude: options.dictation.setup('claude'),
+        codex: options.dictation.setup('codex'),
+      },
       setupBusy: false,
       message: message.slice(0, 160),
     });
@@ -84,6 +96,13 @@ export function macInspectorRequest(
     } catch {
       return status('Preferences not saved; try again');
     }
+  }
+  if (kind === 'dictationSettings' || kind === 'dictationHelper') {
+    const { dictationHelp: help } = options;
+    void (
+      kind === 'dictationSettings' ? help?.openSettings() : help?.showHelper()
+    )?.catch(() => status('Could not open it. Follow the steps by hand.'));
+    return status();
   }
   if (provider !== 'claude' && provider !== 'codex') return status();
   const target = setup[provider];

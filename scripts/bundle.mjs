@@ -65,6 +65,11 @@ export async function bundle(input, file, options = {}) {
           )
             code = `export const packagedControlHookSha256 = ${JSON.stringify(options.controlHookSha256)};`;
           if (
+            id.endsWith('/src/mac/dictation-pin.ts') &&
+            options.dictationSha256
+          )
+            code = `export const packagedDictationSha256 = ${JSON.stringify(options.dictationSha256)};`;
+          if (
             id.includes('node_modules') ||
             id.startsWith('\0') ||
             !/\.[cm]?ts$/.test(id)

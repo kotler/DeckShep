@@ -6,10 +6,11 @@ const { promisify } = require('node:util');
 const run = promisify(execFile);
 const root = path.resolve(__dirname, '../..');
 const hook = 'native/mac-control-hook.swift';
+const check = 'native/mac-plugin-check.swift';
 const programs = {
-  shipped: [hook, 'native/mac-control-hook-trust.swift'],
+  shipped: [hook, check, 'native/mac-control-hook-trust.swift'],
   // Accepts a plugin that macOS's own bash started, instead of Stream Deck.
-  trusting: [hook, 'tests/fixtures/mac-control-hook-trust.swift'],
+  trusting: [hook, check, 'tests/fixtures/mac-control-hook-trust.swift'],
   peer: [
     'native/herdr-app-peer.swift',
     'native/herdr-app-session.swift',

@@ -38,7 +38,7 @@ chats. This replaces the first version of this table, which also had **Model**,
 - The settings are rarely changed, and no desktop chat has them on the deck. All six
   keys stay in the Rex profile. If that profile stops shipping, they leave the deck,
   so that decision has to cover them.
-- The microphone key is ADR 0010's. It is not built, and its trial has to cover Rex
+- The microphone key is ADR 0010's. It is built for desktop chats only, and its trial has to cover Rex
   before it appears for a Rex agent.
 - **Interrupt** has the position of **Stop next step** but keeps its own name, because it
   stops a Rex agent at once instead of before the next step.

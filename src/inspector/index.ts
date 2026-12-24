@@ -49,6 +49,7 @@ const booleans: string[] = [
     'macRexClaudeControls',
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
+    'macDictation',
   ],
   /** The buttons that preview and apply hook changes, by element prefix. */
   macHooks = [
@@ -56,6 +57,19 @@ const booleans: string[] = [
     { id: 'macCodexStatus', provider: 'codex', setting: 'Status' },
     { id: 'macClaudeControls', provider: 'claude', setting: 'Controls' },
     { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
+  ],
+  /** The setup of the microphone key, one list per app. */
+  dictationSteps = [
+    {
+      id: 'macClaudeDictation',
+      provider: 'claude',
+      menu: 'Keep a dictation shortcut in Claude’s settings',
+    },
+    {
+      id: 'macCodexDictation',
+      provider: 'codex',
+      menu: 'Keep a Dictation shortcut in ChatGPT’s keyboard shortcuts',
+    },
   ],
   macTexts: string[] = ['macQueueMessage', 'macHerdrAppHome'],
   promptNames: string[] = ['review', 'tests', 'continue'];
@@ -174,6 +188,18 @@ function fillMac(status: any) {
     const change = `${setting.toLowerCase()} ${on ? 'off' : 'on'}`;
     byId(id + 'Preview').textContent = 'Preview turning ' + change;
     byId(id + 'Apply').textContent = 'Turn ' + change;
+  }
+  for (const { id, provider, menu } of dictationSteps) {
+    const { shortcut, allowed } = status.dictation?.[provider] ?? {};
+    byId(id).textContent = [
+      `${shared.macDictation ? '✓' : '○'} Turn on Allow the microphone key`,
+      allowed === undefined && shared.macDictation
+        ? '○ Open the app, so DeckShep can check it'
+        : `${allowed ? '✓' : '○'} Allow DeckShep Dictation to control the app`,
+      shortcut === 'unknown'
+        ? '○ DeckShep cannot read the app’s shortcuts'
+        : `${shortcut === 'set' ? '✓' : '○'} ${menu}`,
+    ].join('\n');
   }
   for (const key of macTexts) {
     byId(key).disabled = status.setupBusy;
@@ -354,6 +380,10 @@ for (const { id, provider, setting } of macHooks)
       byId(id + 'Apply').disabled = true;
       byId(id + 'Diff').textContent = '';
     });
+for (const kind of ['dictationHelper', 'dictationSettings'])
+  byId(kind).addEventListener('click', () =>
+    send('sendToPlugin', { kind }, actionContext),
+  );
 byId('useSession').addEventListener('click', () => {
   byId('herdrSocketPath').value = byId('sessions').value;
   save('herdrSocketPath');

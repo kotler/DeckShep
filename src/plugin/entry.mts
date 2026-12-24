@@ -1,3 +1,4 @@
+import './no-debugger.ts';
 import streamDeck, {
   SingletonAction,
   type KeyAction,

@@ -7,6 +7,7 @@ import { copyDependencyLicenses } from './dependency-licenses.mjs';
 import { createHash } from 'node:crypto';
 import { tree } from './archive.mjs';
 import { bundle, writeOldHookNames } from './bundle.mjs';
+import { dictationApp, dictationProgram } from './native-helpers.mjs';
 import { buildBackends, profileArchive, PROFILE_NAMES } from './profiles.mjs';
 export const root = fileURLToPath(new URL('..', import.meta.url));
 export const pluginName = 'com.kotl3r.deckshep.sdPlugin';
@@ -86,7 +87,7 @@ export async function build({ universal = false } = {}) {
     const architectures = universal
       ? ['arm64', 'x86_64']
       : [os.arch() === 'arm64' ? 'arm64' : 'x86_64'];
-    for (const [name, sources, flags] of [
+    for (const [name, sources, flags, oldest = '13.0'] of [
       ['visible-pane', ['visible-pane.swift'], []],
       ['deckshep-codex-hook-process', ['codex-hook-process.swift'], []],
       [
@@ -100,15 +101,32 @@ export async function build({ universal = false } = {}) {
       ],
       [
         'deckshep-mac-control-hook',
-        ['mac-control-hook.swift', 'mac-control-hook-trust.swift'],
+        [
+          'mac-control-hook.swift',
+          'mac-plugin-check.swift',
+          'mac-control-hook-trust.swift',
+        ],
         ['-lbsm'],
       ],
+      [
+        dictationProgram,
+        [
+          'mac-dictation.swift',
+          'mac-dictation-keeper.swift',
+          'mac-plugin-check.swift',
+          'mac-control-hook-trust.swift',
+        ],
+        ['-lbsm'],
+        // The first macOS that says which process uses the microphone.
+        '14.4',
+      ],
     ]) {
+      const app = name === dictationProgram;
       for (const architecture of architectures)
         run('swiftc', [
           '-O',
           '-target',
-          architecture + '-apple-macosx13.0',
+          architecture + '-apple-macosx' + oldest,
           '-module-cache-path',
           path.join(out, 'swift-cache'),
           ...sources.map((source) => path.join(root, 'native', source)),
@@ -117,6 +135,12 @@ export async function build({ universal = false } = {}) {
           path.join(temporary, architecture),
         ]);
       const helper = path.join(destination, 'bin', name);
+      fs.mkdirSync(path.dirname(helper), { recursive: true });
+      if (app)
+        fs.copyFileSync(
+          path.join(root, 'native/mac-dictation-Info.plist'),
+          path.join(destination, 'bin', dictationApp, 'Contents/Info.plist'),
+        );
       if (universal)
         run('lipo', [
           '-create',
@@ -130,8 +154,11 @@ export async function build({ universal = false } = {}) {
         '--force',
         '--sign',
         identity,
-        ...(identity === '-' ? [] : ['--options', 'runtime', '--timestamp']),
-        helper,
+        // Without the hardened runtime another program could load its code into
+        // the helper and use the permission that the user gave it.
+        ...(app || identity !== '-' ? ['--options', 'runtime'] : []),
+        ...(identity === '-' ? [] : ['--timestamp']),
+        app ? path.join(destination, 'bin', dictationApp) : helper,
       ]);
     }
   } finally {
@@ -161,6 +188,7 @@ export async function build({ universal = false } = {}) {
       ...options,
       peerHelperSha256: helperSha256('herdr-app-peer'),
       controlHookSha256: helperSha256('deckshep-mac-control-hook'),
+      dictationSha256: helperSha256(dictationProgram),
     });
     // Stable standalone source-install paths are also generated, never tracked.
     fs.mkdirSync(path.dirname(path.join(source, output)), { recursive: true });

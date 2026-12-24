@@ -33,6 +33,10 @@ app in the same panel. If the plugin is already gone, remove the entries whose c
 ends a path with `deckshep-mac-control-hook` from `~/.claude/settings.json` and
 `~/.codex/hooks.json`.
 
+If you allowed the microphone key, remove **DeckShep Dictation** from **System & App
+Protection Override** in macOS's **Privacy & Security** settings (**Accessibility** before
+macOS 27). Deleting the plugin leaves that entry behind.
+
 Then remove DeckShep from Stream Deck and delete its profiles if wanted.
 The App peer helper is inside DeckShep's plugin folder and is removed with it;
 this focus-request path installs no Herdr mod or layout changes.
