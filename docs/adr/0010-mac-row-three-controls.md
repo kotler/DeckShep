@@ -149,8 +149,11 @@ A control that fails in one app stays grey there, unless the owner decides other
 
 ### Hooks and consent
 
-- Each app gets an **Allow controls** setting, off by default and separate from
-  **Show status**, which it needs. DeckShep previews the hook changes first.
+- Each app gets an **Allow controls** setting. It turns on with **Show status**, which it
+  needs, and can be turned off on its own. The owner decided this on 2026-12-23. One
+  preview shows both sets of hooks. **Show status** itself stays off by default, so
+  nothing is added to an app's settings unasked. Users who already have **Show status**
+  on turn controls on themselves.
 - Controls use their own hook entries, so turning them on or off leaves the status
   entries unchanged. In Codex the new entries must be trusted once with `/hooks`.
 - The waiting hook connects to a private socket that the plugin owns. If nobody
