@@ -86,7 +86,7 @@ function setupMode(dir: string = pluginDirectory): string | null {
     return null;
   }
 }
-/** A native Claude Code install runs from `claude/versions/<x.y.z>`. Any such
+/** Native Claude Code can link a version to its app bundle. Any such
  * release is accepted; no version is pinned here. The version still names the
  * process: records from another executable are refused. */
 function nativeRelease(version: unknown): boolean {
@@ -94,7 +94,13 @@ function nativeRelease(version: unknown): boolean {
 }
 function nativeVersion(file: string) {
   const resolved: string = fs.realpathSync(file);
-  return /\/claude\/versions\/(\d+\.\d+\.\d+)$/.exec(resolved)?.[1] || null;
+  return (
+    /\/claude\/versions\/(\d+\.\d+\.\d+)$/.exec(resolved)?.[1] ??
+    /\/claude\/versions\/bundles\/(\d+\.\d+\.\d+)@[a-f0-9]{12}\.[a-f0-9]{8}\/claude\.app\/Contents\/MacOS\/claude$/.exec(
+      resolved,
+    )?.[1] ??
+    null
+  );
 }
 const processRead: (file: string, args: string[]) => Promise<string> = (
   file: string,

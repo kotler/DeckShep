@@ -5,6 +5,91 @@ const assert = require('node:assert/strict'),
   os = require('node:os'),
   path = require('node:path');
 const S = require('../../src/agents/claude/state');
+test('Claude checks the resolved release or bundle against its CLI registration', async (t) => {
+  const {
+    claudeKeyboardIdentity,
+  } = require('../../src/agents/claude/keyboard-identity');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-release-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const versions = 'claude/versions/';
+  const version = '2.1.358';
+  const suffix = '2e91923ba1d1.c83b3603';
+  const bundle =
+    versions +
+    'bundles/' +
+    version +
+    '@' +
+    suffix +
+    '/claude.app/Contents/MacOS/claude';
+  function file(relative) {
+    const name = path.join(root, relative);
+    fs.mkdirSync(path.dirname(name), { recursive: true });
+    fs.writeFileSync(name, '');
+    return name;
+  }
+  assert.equal(S.nativeVersion(file(versions + '2.1.319')), '2.1.319');
+  for (const hash of [suffix, 'ba0af4e8fa90.fc96b9c3', '72a7498efce8.6f3f0cb4'])
+    assert.equal(S.nativeVersion(file(bundle.replace(suffix, hash))), version);
+  const link = path.join(root, versions, version);
+  fs.symlinkSync(path.join(root, bundle), link);
+  assert.equal(S.nativeVersion(link), version);
+  const elsewhere = file('elsewhere/claude');
+  const wrong = path.join(root, versions, '2.1.357');
+  fs.symlinkSync(elsewhere, wrong);
+  assert.equal(S.nativeVersion(wrong), null);
+  assert.equal(
+    S.nativeVersion(path.join(root, versions) + '/../../elsewhere/claude'),
+    null,
+  );
+  for (const [i, relative] of [
+    bundle.replace('claude.app', 'other.app'),
+    bundle.replace('bundles', 'bundle'),
+    bundle.replace('Contents', 'extra/Contents'),
+    bundle.replace(version, ''),
+    bundle.replace('@' + suffix, ''),
+    bundle.replace(suffix, suffix.slice(1)),
+    bundle.replace(suffix, suffix + '0'),
+    bundle.replace(suffix, suffix.toUpperCase()),
+    bundle + '/extra',
+    bundle + '-other',
+  ].entries())
+    assert.equal(S.nativeVersion(file(i + '/' + relative)), null, relative);
+
+  const agent = {
+    app: 'claude-code',
+    pid: 42,
+    cwd: '/sample',
+    state: 'working',
+  };
+  const inspect = async () => ({
+    pid: 42,
+    startedAt: 'start',
+    executable: link,
+    version: S.nativeVersion(link),
+  });
+  const registration = file('sessions/42.json');
+  const check = (release) => {
+    fs.writeFileSync(
+      registration,
+      JSON.stringify({
+        pid: 42,
+        pidDomain: 'darwin',
+        kind: 'interactive',
+        entrypoint: 'cli',
+        version: release,
+        cwd: agent.cwd,
+        sessionId: 'chat-one',
+        procStart: 'start',
+        status: 'busy',
+        statusUpdatedAt: 1,
+      }),
+    );
+    return claudeKeyboardIdentity(agent, inspect, root);
+  };
+  assert.ok(await check(version));
+  await assert.rejects(check('2.1.357'), /Check Claude CLI/);
+});
+
 test('claude state', async () => {
   const own = await S.processInfo(process.pid);
   assert.equal(own.pid, process.pid);
