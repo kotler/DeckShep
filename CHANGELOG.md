@@ -5,6 +5,26 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: inside an app that **Group by app** opened, the same key now offers
+  **Group by session** for Rex and **Group by space** for Herdr App when there are several.
+  DeckShep remembers the choice for each app.
+- Mac profile: **Sort by** takes the place of **Collapse** while there are no gaps. Each
+  press sorts the agents once: by app, status, age or time in Done, and inside groups
+  also by project, session or space. See
+  [Profiles](docs/PROFILES.md#group-and-sort-agents-on-mac).
+
+### Changed
+
+- Mac profile: inside a group, **Back** takes the place of **Next agent** instead of
+  **Group by app**. On the app list, **Next agent** goes to the next agent and
+  shows all agents again.
+- Mac profile: row 3 is blank while row 1 lists apps, sessions or spaces, because no key
+  there shows which agent it would act on.
+- Once **Group by session** or **Group by space** is pressed, 1.6.0-beta.1 cannot read the
+  saved settings. After a downgrade it uses its defaults with consent off.
+
 ### Fixed
 
 - Mac profile: after you quit Rex or Herdr App, its keys say **Closed** instead of

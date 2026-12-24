@@ -53,6 +53,9 @@ export class MacHerdr implements TerminalSource {
   #stamp?: AppSourceStamp;
   #panes = new Map<string, AppPaneStatus>();
   #activity = new Map<string, WindowActivity>();
+  /** When each finished reply was first seen, as Herdr gives no time. Outlives
+   * `retire`, because a look at another profile does not restart the wait. */
+  #finished = new Map<string, number>();
   #sequence = 0;
   #request?: { current(): AppFocusState; consume(): void };
 
@@ -63,6 +66,7 @@ export class MacHerdr implements TerminalSource {
     private readonly now: () => number,
     private readonly front?: (pid: number) => Promise<boolean>,
     private readonly raise?: (app: string) => Promise<void>,
+    private readonly wallClock: () => number = Date.now,
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -163,6 +167,7 @@ export class MacHerdr implements TerminalSource {
     this.#stamp = stamp;
     const panes = new Map<string, AppPaneStatus>();
     const activity = new Map<string, WindowActivity>();
+    const finished = new Map<string, number>();
     const selected = paneKey(snapshot.selected);
     const requestDisabled = !this.preferences().macHerdrFocusRequestEnabled;
     let shown: string | undefined;
@@ -174,10 +179,16 @@ export class MacHerdr implements TerminalSource {
         panes.set(id, pane);
         const status = this.#status(id, pane);
         activity.set(id, status);
+        const doneAt =
+          status.state === 'done'
+            ? (this.#finished.get(id) ?? this.wallClock())
+            : undefined;
+        if (doneAt !== undefined) finished.set(id, doneAt);
         const provider =
           appProvider(pane.reportedApp) === 'codex' ? 'codex' : 'claude';
         return {
           ...status,
+          doneAt,
           provider,
           id,
           terminal: this.terminal,
@@ -187,6 +198,10 @@ export class MacHerdr implements TerminalSource {
           pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
           project: pane.name || pane.folderName || destinationName(pane),
           folder: pane.folderName,
+          place: {
+            id: 'herdr/' + opaque(pane.target.space),
+            name: pane.spaceName?.trim() || pane.folderName,
+          },
           members: [id],
           requestDisabled,
         };
@@ -194,6 +209,7 @@ export class MacHerdr implements TerminalSource {
     );
     this.#panes = panes;
     this.#activity = activity;
+    this.#finished = finished;
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',

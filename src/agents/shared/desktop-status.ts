@@ -82,6 +82,8 @@ export function hookMeaning(
 }
 export interface DesktopReport {
   chat?: string;
+  /** When a finished reply was stored, in epoch milliseconds. */
+  doneAt?: number;
   activity:
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };

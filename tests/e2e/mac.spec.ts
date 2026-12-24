@@ -175,8 +175,28 @@ test('Group by app lists each app, opens one and comes back', async ({
     'No agent',
   ]);
   await command(page, 'advance', 500);
-  await command(page, 'tap', 1, 3);
+  expect(await labels(page, 1, 0)).toEqual(['Back', 'Codex']);
+  await command(page, 'tap', 1, 0);
   expect((await row(page))[0][0]).toBe('Claude');
+  expect(await trace(page)).toEqual([]);
+});
+
+test('Sort by orders the chats once for each press', async ({ page }) => {
+  await mac(page);
+  const status = async () =>
+    (await row(page)).map((lines) => lines.at(-1)?.replace('Approval', 'Asks'));
+  expect(await labels(page, 1, 2)).toEqual(['Sort by', 'App']);
+  await key(page, 1, 2).click();
+  await expect.poll(() => labels(page, 1, 2)).toEqual(['Sort by', 'Status']);
+  await command(page, 'advance', 500);
+  await key(page, 1, 2).click();
+  await expect.poll(() => labels(page, 1, 2)).toEqual(['Sort by', 'Age']);
+  expect(await status()).toEqual(['Asking', 'Asks', 'Done', 'Working', 'Idle']);
+  await command(page, 'changeApps', {
+    states: { ['local_' + id(3)]: 'approval' },
+  });
+  // The new request stays where it is. Attention leads to it.
+  expect((await status()).at(-1)).toBe('Asks');
   expect(await trace(page)).toEqual([]);
 });
 

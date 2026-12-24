@@ -100,6 +100,16 @@ export class MacController {
       () => preferences().macGroupByApp,
       clock,
       desktop.hasQuit,
+      {
+        rex: {
+          on: () => preferences().macGroupRexSessions,
+          save: (on) => save({ macGroupRexSessions: on }),
+        },
+        herdr: {
+          on: () => preferences().macGroupHerdrSpaces,
+          save: (on) => save({ macGroupHerdrSpaces: on }),
+        },
+      },
     );
     this.#app = new WindowController(
       this.#port,

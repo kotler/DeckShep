@@ -1294,6 +1294,37 @@ test('Mac Herdr IDs are opaque and attention changes only on a new state', async
   );
 });
 
+test('a finished Herdr reply keeps its wait while another profile is on the deck', async () => {
+  const { MacHerdr } = require('../../src/app/mac-herdr');
+  const { macPreferences } = require('../../src/app/experimental-preferences');
+  const base = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const h = terminalFixture();
+  let time = 100;
+  const source = new MacHerdr(
+    base,
+    h.backend,
+    () => ({ ...macPreferences(), ...allowHerdr }),
+    () => 0,
+    undefined,
+    undefined,
+    () => time,
+  );
+  const waits = async () =>
+    (await source.snapshot()).agents.map(({ doneAt }) => doneAt);
+  const [first, second] = h.view.panes;
+  first.reportedStatus = 'done';
+  assert.deepEqual(await waits(), [100, undefined]);
+  time = 200;
+  second.reportedStatus = 'done';
+  source.retire();
+  assert.deepEqual(await waits(), [100, 200]);
+  time = 300;
+  first.reportedStatus = 'working';
+  assert.deepEqual(await waits(), [undefined, 200]);
+  first.reportedStatus = 'done';
+  assert.deepEqual(await waits(), [300, 200], 'a new reply starts a new wait');
+});
+
 test('Deck only panes keep their state but Next, Previous and Attention skip them', async () => {
   const herdr = terminalFixture(),
     f = await deck({ herdr });
@@ -1690,6 +1721,7 @@ function rexFixture() {
             return {
               sessions: (r.attached ?? ['s/1']).map((session_id) => ({
                 session_id,
+                label: r.labels?.[session_id],
               })),
             };
           if (cmd === 'session')
@@ -1729,7 +1761,7 @@ function rexFixture() {
                 {
                   owner: { pid, name },
                   app: name === 'claude' ? 'claude-code' : 'codex',
-                  updated_at: r.statusAt,
+                  updated_at: pane.statusAt ?? r.statusAt,
                   state,
                   kind: r.kind ?? 'permission',
                 },
@@ -2459,6 +2491,88 @@ test('A finished Rex reply clears once new copies prove its pane was in view, wi
   assert.equal(f.text(2).at(-1), 'Idle');
 });
 
+test('Group by app lists the sessions of Rex and the spaces of Herdr App', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  rex.attached = twoSessions;
+  rex.labels = { 's/1': 'Web' };
+  const [delta, echo] = herdr.view.panes;
+  delta.spaceName = 'Shop';
+  echo.target.space = 's/2';
+  echo.folderName = 'blog';
+  await f.save({ ...allowHerdr, ...showRex, macGroupByApp: true });
+  await flush();
+  await f.settle();
+  const row = (n) => Array.from({ length: n }, (_, k) => f.text(k).join('|'));
+  assert.deepEqual(row(4), [
+    'Claude|1 agent|Unknown',
+    'Codex|1 agent|Unknown',
+    'Herdr|2 agents|Asking',
+    'Rex|2 agents|Approval',
+  ]);
+  await f.press(3);
+  // The choice inside an app is its own, and off at first.
+  assert.deepEqual([f.text(0)[0], f.text(1)[0]], ['North', 'South']);
+  assert.deepEqual(f.text(5), ['Back', 'Rex']);
+  assert.deepEqual(f.text(8), ['Group', 'by session']);
+  await f.press(8);
+  assert.deepEqual(row(2), ['Web|1 agent|Done', 'Session 2|1 agent|Approval']);
+  assert.deepEqual(f.text(8), ['Show all', 'Rex agents']);
+  const { mac } = f.settings().profiles;
+  assert.equal(mac.macGroupRexSessions, true);
+  assert.equal(mac.macGroupHerdrSpaces, undefined);
+  await f.press(1);
+  assert.equal(f.text(0)[0], 'South');
+  assert.deepEqual(f.text(5), ['Back', 'Session 2']);
+  await f.press(5);
+  await f.press(5);
+  assert.deepEqual(f.text(5), ['Next agent']);
+  await f.press(3);
+  assert.equal(f.text(0)[0], 'Web', 'the choice is remembered');
+  await f.press(5);
+  await f.press(2);
+  assert.equal(f.text(0)[0], 'Delta');
+  assert.deepEqual(f.text(8), ['Group', 'by space']);
+  await f.press(8);
+  assert.deepEqual(row(2), ['Shop|1 agent|Idle', 'blog|1 agent|Asking']);
+  // Both choices are made on the deck alone.
+  await f.press(7);
+  assert.deepEqual(f.text(7), ['Sort by', 'Space']);
+  await f.press(7);
+  assert.deepEqual(row(2), ['blog|1 agent|Asking', 'Shop|1 agent|Idle']);
+  await f.press(0);
+  assert.equal(f.text(0)[0], 'Echo');
+  assert.deepEqual([rex.writes, herdr.writes, f.opened], [[], [], []]);
+  await f.press(0);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  f.h.tick(1300); // Requested goes away.
+  // The Group key works inside a space too.
+  await f.press(8);
+  assert.deepEqual([0, 1].map((k) => f.text(k)[0]).sort(), ['Delta', 'Echo']);
+  assert.equal(f.settings().profiles.mac.macGroupHerdrSpaces, false);
+});
+
+test('Time in Done uses the time that Rex reports', async () => {
+  const rex = rexFixture(),
+    f = await deck({ rex });
+  Object.assign(rex.panes[1], { state: 'done' });
+  const [a, b] = rex.panes;
+  const at = (minutes) => new Date(Date.now() - minutes * 6e4).toISOString();
+  a.statusAt = at(1);
+  b.statusAt = at(5);
+  await f.save({ ...showRex });
+  await flush();
+  const titles = () => [2, 3].map((k) => f.text(k)[0]);
+  assert.deepEqual(titles(), ['North', 'South']);
+  for (const order of ['App', 'Status', 'Age', 'Time in Done']) {
+    assert.deepEqual(f.text(7), ['Sort by', order]);
+    await f.press(7);
+  }
+  const names = [0, 1, 2, 3].map((k) => f.text(k)[0]);
+  assert.deepEqual(names.slice(0, 2), ['South', 'North']);
+});
+
 test('A Rex reply stays Done while another session is in view, and copies stay few', async () => {
   const proof = rexPublisher();
   const { rex, f, poll } = await observedRex(proof, true, twoSessions);
@@ -2825,6 +2939,24 @@ test('a key that listens can always be stopped, even during a request', async ()
   await f.settle();
   assert.equal(f.row()[2], 'Listening');
   // At once: neither the arming delay nor another press holds it up.
+  await f.press(MIC, 0);
+  assert.equal(f.commands.at(-1), 'retry claude');
+});
+
+test('the app list leaves row 3 blank, except to stop a key that listens', async () => {
+  const f = await microphone();
+  assert.equal(f.row()[2], 'Dictate');
+  await f.press(8);
+  assert.deepEqual(f.text(8), ['Show all', 'agents']);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
+  await f.press(0);
+  assert.equal(f.row()[2], 'Dictate', 'the row lists chats again');
+  await f.press(MIC);
+  f.helper.phase('claude', 'listening');
+  await f.press(5);
+  assert.deepEqual(f.row(), ['', '', 'Listening', '', '']);
   await f.press(MIC, 0);
   assert.equal(f.commands.at(-1), 'retry claude');
 });

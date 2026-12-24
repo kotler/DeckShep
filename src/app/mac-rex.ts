@@ -37,6 +37,12 @@ const digest = (...fields: unknown[]) =>
 const paneId = (a: { session?: string; block?: string }) =>
   'rex/' + digest(a.session, a.block);
 
+/** Claude's hooks replace a status time with an ID, which counts from now. */
+const finishedAt = (statusAt: string) => {
+  const at = /^\d{4}-\d\d-\d\dT/.test(statusAt) ? Date.parse(statusAt) : NaN;
+  return Number.isNaN(at) ? Date.now() : at;
+};
+
 function attachments(ids?: string[]): string[] {
   return Array.isArray(ids) &&
     ids.every((id) => typeof id === 'string' && id) &&
@@ -198,6 +204,9 @@ export class MacRex implements TerminalSource {
     },
   };
   #panes = new Map<string, AgentSnapshot>();
+  /** When each finished reply arrived. Outlives `retire`, because a look at
+   * another profile does not restart the wait. */
+  #finished = new Map<string, { statusAt: string; at: number }>();
   readonly replacesReads = true;
   /** Marks the calls of each snapshot and of the chat read it starts. */
   readonly #reads = new AsyncLocalStorage<number>();
@@ -437,6 +446,7 @@ export class MacRex implements TerminalSource {
     }
     bridge.checkSource?.();
     const panes = new Map<string, AgentSnapshot>();
+    const replies = new Map<string, { statusAt: string; at: number }>();
     const agents = discovered.map((raw): WindowAgent => {
       const a = navigationSnapshot({
         ...raw,
@@ -455,6 +465,15 @@ export class MacRex implements TerminalSource {
       )
         throw Error('Invalid Rex pane');
       panes.set(id, a);
+      const { statusAt = '' } = a;
+      const known = this.#finished.get(id);
+      const finished =
+        a.state !== 'done'
+          ? undefined
+          : known?.statusAt === statusAt
+            ? known
+            : { statusAt, at: finishedAt(statusAt) };
+      if (finished) replies.set(id, finished);
       return {
         ...activity(a),
         provider: a.app === 'codex' ? 'codex' : 'claude',
@@ -464,6 +483,11 @@ export class MacRex implements TerminalSource {
         id,
         project: a.chatName!,
         folder: clean(path.basename(a.cwd || '')).slice(0, 64),
+        place: {
+          id: 'rex/' + digest(a.session),
+          name: clean(a.sessionLabel).trim().slice(0, 64),
+        },
+        doneAt: finished?.at,
         binding: digest(a.pid, a.app, a.name),
         pressStamp: digest(this.epoch, client, sessions, a.window),
         viewStamp: digest(shown && paneId(shown)),
@@ -471,6 +495,7 @@ export class MacRex implements TerminalSource {
       };
     });
     this.#panes = panes;
+    this.#finished = replies;
     if (this.#active !== selected) this.#controls?.clear();
     this.#active = selected ?? undefined;
     const raw = selected ? panes.get(selected) : undefined;

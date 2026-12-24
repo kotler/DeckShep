@@ -189,6 +189,8 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macShowClaudeChats: false,
     macShowCodexChats: false,
     macGroupByApp: false,
+    macGroupRexSessions: false,
+    macGroupHerdrSpaces: false,
     macTheme: 'quiet',
     macQueueMessage: '',
     macHerdrAppHome: '',

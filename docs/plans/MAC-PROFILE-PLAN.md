@@ -53,7 +53,7 @@ An app gets a single key when its chats cannot be listed, or before you opt in. 
 
 ### Rows two and three
 
-Row two matches Rex and Omarchy: Next, Page, Collapse, Group by app and Attention. Grouping is off by default. Row three is blank.
+Row two matches Rex and Omarchy: Next, Page, Collapse, Group by app and Attention. Since 2026-12-24 the Collapse key sorts while there are no gaps ([ADR 0011](../adr/0011-attention-and-press-feedback.md#sort-by-shares-the-collapse-key)). Grouping is off by default. Row three is blank.
 
 ## Setup and consent
 

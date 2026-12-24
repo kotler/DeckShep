@@ -15,7 +15,8 @@ Showing agents and opening Herdr agents start on for new users since
 Rex and Herdr App agents join the Mac profile that [ADR 0009](0009-mac-profile.md)
 started. Rows one and two treat every agent alike. **Rex agents use the Mac profile's
 row three**, as the owner decided on 2026-12-24, so that a key does not change meaning
-when the dot moves to another app.
+when the dot moves to another app. Row three is blank while row one lists apps, sessions
+or spaces, because the dot is then on a group (ADR 0010).
 
 Herdr App agents stay navigation only, under ADRs
 [0004](0004-herdr-app-backend.md), [0007](0007-herdr-app-0.1.14-source-review.md) and
@@ -66,6 +67,15 @@ trial needs the owner's authorization for live tests.
 
 - An agent has a provider, Claude or Codex, and may have a terminal app, Rex or Herdr.
   The logo shows the provider. **Group by app** and the key's second line use the app.
+- Inside an app that **Group by app** opened, the grouping key stays and offers **Group by
+  session** for Rex or **Group by space** for Herdr App when there are several, as the owner
+  asked on 2026-12-24. Each session or space key opens its agents. It is off at first and
+  saved for each app. Only a press adds or removes the level, so a new session never
+  replaces the row by itself.
+- **Back** goes one level up. Inside an app it takes the place of **Next agent**, which the
+  owner finds the least important key of row two. On the app list, **Next agent**
+  goes to the next agent and shows all agents again, as the owner asked, so repeated
+  presses keep stepping. A jump that fails keeps the groups.
 - Each app is read on its own schedule, so that a slow or failed read in one cannot hold
   up or blank the others.
 - The Mac settings get their own switches for Rex and Herdr, all off at first. Consent
@@ -84,8 +94,8 @@ trial needs the owner's authorization for live tests.
 
 - Choices such as "Yes, and don't ask again" and questions with several answers are
   answered in Rex.
-- Grouping by Rex session, grouping by Herdr space and per-key overrides are not in the
-  Mac profile.
+- Per-key overrides are not in the Mac profile. Rex sessions and Herdr spaces are groups
+  inside their app only.
 - Until the trial passes, a Rex request can be answered from the deck only in the Rex
   profile.
 - New Mac settings follow the existing downgrade rule: an older DeckShep starts from

@@ -283,7 +283,7 @@ export class HookStatus implements StatusReader {
       fresh,
     );
     const newest = new Map<string, DesktopReport>();
-    for (const { record, desktop } of records.sort((a, b) => b.at - a.at)) {
+    for (const { at, record, desktop } of records.sort((a, b) => b.at - a.at)) {
       const activity = reportedActivity(record);
       // A reply stays unread after its worker exits. Anything else needs one.
       if (
@@ -294,7 +294,12 @@ export class HookStatus implements StatusReader {
         continue;
       const chat = provider === 'codex' ? record.session : desktop.chat;
       const key = chat ?? record.session;
-      if (!newest.has(key)) newest.set(key, { chat, activity });
+      if (!newest.has(key))
+        newest.set(key, {
+          chat,
+          activity,
+          ...(activity.state === 'done' ? { doneAt: at } : {}),
+        });
     }
     return [...newest.values()];
   }
