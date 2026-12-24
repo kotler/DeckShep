@@ -92,12 +92,36 @@ function svg({
   appNavigation,
   modeCaption,
   longTitle,
+  app,
+  project,
+  attention,
 }: Partial<KeySpec>) {
   // Stream Deck receives individual images, so rotate the arc in each frame.
   const busyRing =
     busyFrame === undefined
       ? ''
       : `<g id="busy-ring" transform="rotate(${busyFrame * 90} 123 19)" fill="none" stroke="white" stroke-width="3"><circle cx="123" cy="19" r="10" opacity=".3"/><path d="M123 9a10 10 0 0 1 10 10" stroke-linecap="round"/></g>`;
+  // The App's faces carry a mode caption that the themes have no place for.
+  if (isTheme(style) && !appNavigation)
+    return themeSvg(
+      {
+        icon,
+        lines,
+        style,
+        badge,
+        agent,
+        accent,
+        state,
+        dim,
+        hold,
+        longTitle,
+        app,
+        project,
+        attention,
+      },
+      { codex: codexMark, 'claude-code': claudeMark },
+      busyRing,
+    );
   if (style === 'signal' || appNavigation)
     return require('./signal').signalSvg({
       icon,
@@ -148,4 +172,5 @@ function pulse(state: any, elapsed: number, config: Record<string, any>) {
 }
 module.exports = { svg, pulse, paths };
 
-export {};
+import { isTheme } from './spec';
+import { themeSvg } from './themes';

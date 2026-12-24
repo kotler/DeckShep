@@ -31,6 +31,15 @@ export const attentionFaces: Record<
   done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
 };
 
+/** Key styles from ADR 0011 that a profile can offer beside Signal. */
+export const themeNames = {
+  band: 'Status band',
+  quiet: 'Quiet mark',
+} as const;
+export type ThemeStyle = keyof typeof themeNames;
+export const isTheme = (style: string | undefined): style is ThemeStyle =>
+  style !== undefined && Object.hasOwn(themeNames, style);
+
 export interface KeySpec {
   /** Lucide glyph id, 'codex' | 'claude-code', 'blank' or 'empty'. */
   icon: string;
@@ -59,6 +68,13 @@ export interface KeySpec {
   dim?: boolean;
   /** Wave 2: key has a long-press action and shows a corner tick. */
   hold?: boolean;
+  /** Themes only: the app an agent runs in, such as Rex. Status band names it
+   * beside the provider's mark. */
+  app?: string;
+  /** Themes only: the agent's project, on Status band's third line. */
+  project?: string;
+  /** Themes only: where Attention goes. Without it the key draws `lines`. */
+  attention?: { to: string; kind: AttentionKind; total: number };
   /** Quarter turn of the ring while a button press is pending. */
   busyFrame?: number;
 }
