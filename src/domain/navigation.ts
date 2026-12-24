@@ -17,6 +17,12 @@ export function sameNavigationTarget(
   );
 }
 
+// Codex 0.180 cycles these at the start of its terminal title while it works.
+const spinner = /^[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏](?: |$)/u;
+/** The title without an animation frame. A rename still changes it. */
+export const settledTitle = (app: string | undefined, title?: string) =>
+  app === 'codex' ? title?.replace(spinner, '') : title;
+
 /** Explicit allowlist: navigation never carries a provider identity or permit. */
 export function navigationSnapshot(agent: AgentSnapshot): AgentSnapshot {
   return {

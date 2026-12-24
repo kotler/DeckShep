@@ -7,6 +7,7 @@ const { state, token } = require('../domain/identity');
 const {
   sameNavigationTarget,
   navigationSnapshot,
+  settledTitle,
 } = require('../domain/navigation');
 const { isRexRead } = require('../domain/transport');
 const { pluginDirectory } = require('../platform/paths.ts');
@@ -590,7 +591,8 @@ class Bridge {
         typeof title.title === 'string'
           ? title.title
           : undefined;
-      if (current !== t.terminalTitle) throw Error('Rex title changed');
+      if (settledTitle(t.app, current) !== settledTitle(t.app, t.terminalTitle))
+        throw Error('Rex title changed');
     }
     await this.run(
       [

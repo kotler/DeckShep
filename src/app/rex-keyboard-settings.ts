@@ -18,7 +18,7 @@ import {
   effortFrameIdentity,
   highlightedEffort,
 } from '../agents/claude/effort-slider';
-import { hasClaudeInterruptCue } from '../agents/claude/interrupt-cue';
+import { claudeInterruptObstacle } from '../agents/claude/interrupt-cue';
 import { claudeFooter, nativeEffort } from '../agents/claude/keyboard-mode';
 import { setTimeout as pause } from 'node:timers/promises';
 const { assertContext } = require('../guards/context');
@@ -230,17 +230,14 @@ export async function performRexKeyboard(b: any, display: any) {
         throw Error('Interrupt already requested');
       // Bracket both composer reads with the same working pane and busy CLI
       // registration. Streaming can hide the spinner while the mode stays visible.
-      if (
-        !hasClaudeInterruptCue(
-          await b.readKeyboardText(a),
+      for (const pane of [() => a, check]) {
+        const obstacle = claudeInterruptObstacle(
+          await b.readKeyboardText(await pane()),
           'verified-busy-registration',
-        ) ||
-        !hasClaudeInterruptCue(
-          await b.readKeyboardText(await check()),
-          'verified-busy-registration',
-        )
-      )
-        throw Error('Check Claude activity');
+        );
+        if (obstacle)
+          throw Object.assign(Error('Check Claude activity'), { obstacle });
+      }
       await check(true);
       b.claude.submissions.set(key, Date.now());
     } else {

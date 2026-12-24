@@ -1587,7 +1587,8 @@ test('Mac Rex title changes cancel a captured press without changing completion 
   const b = await read();
   assert.equal(b.binding, a.binding);
   assert.equal(b.attentionId, a.attentionId);
-  assert.notEqual(b.pressStamp, a.pressStamp);
+  assert.equal(b.pressStamp, a.pressStamp);
+  assert.notEqual(b.navigationStamp, a.navigationStamp);
   rex.statusAt = new Date(Date.parse(rex.statusAt) + 1000).toISOString();
   assert.notEqual((await read()).attentionId, a.attentionId);
 });

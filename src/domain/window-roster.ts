@@ -50,6 +50,8 @@ export type WindowAgent = WindowActivity & {
   terminal?: TerminalApp;
   requestDisabled?: boolean;
   pressStamp?: string;
+  /** Also checked before navigation, but not before a row three key. */
+  navigationStamp?: string;
   project: string;
   nickname?: string;
   surface?: 'app' | 'chat';

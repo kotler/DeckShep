@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { RexAction } from '../domain/chat-replies';
-import { navigationSnapshot, sameNavigationTarget } from '../domain/navigation';
+import {
+  navigationSnapshot,
+  sameNavigationTarget,
+  settledTitle,
+} from '../domain/navigation';
 import type { AgentSnapshot, Config, PressContext } from '../domain/types';
 import {
   selectionId,
@@ -10,6 +14,7 @@ import {
   type WindowRef,
 } from '../domain/window-roster';
 import { GuardPipeline, type GuardContext } from '../guards/pipeline';
+import type { InterruptObstacle } from '../agents/claude/interrupt-cue';
 import { sessionFocus } from '../terminals/rex/display-focus';
 import { attachBridge } from './bridge-runtime';
 import type { MacPanelPreferences } from './mac-inspector';
@@ -179,6 +184,11 @@ export class MacRex implements TerminalSource {
         if (!request.writes) throw Error('No Rex input');
       } catch (error) {
         if (request.writes) return 'Check Rex';
+        const { obstacle } = error as { obstacle?: InterruptObstacle };
+        if (obstacle)
+          return obstacle === 'unknown-footer' || obstacle === 'no-activity'
+            ? 'Check Claude'
+            : 'Check input box';
         throw error;
       } finally {
         bridge.verifyFocus = undefined;
@@ -384,7 +394,10 @@ export class MacRex implements TerminalSource {
     }
     const panes = new Map<string, AgentSnapshot>();
     const agents = discovered.map((raw): WindowAgent => {
-      const a = navigationSnapshot(raw);
+      const a = navigationSnapshot({
+        ...raw,
+        terminalTitle: settledTitle(raw.app, raw.terminalTitle),
+      });
       const id = paneId(a);
       if (
         panes.has(id) ||
@@ -412,9 +425,9 @@ export class MacRex implements TerminalSource {
           client,
           sessions,
           a.window,
-          a.chatName,
           shown && paneId(shown),
         ),
+        navigationStamp: a.chatName,
       };
     });
     this.#panes = panes;
