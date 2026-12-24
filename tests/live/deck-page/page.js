@@ -60,7 +60,9 @@ function render(next) {
         (label || 'Blank key') +
         ': ' +
         (chat
-          ? `opened ${chat}, link ${linkMs} ms, on screen ${shownMs ?? '?'} ms`
+          ? `opened ${chat}` +
+            (linkMs === undefined ? '' : `, link ${linkMs} ms`) +
+            `, on screen ${shownMs ?? '?'} ms`
           : `opened nothing, then showed ${said || 'nothing'}`) +
         (front ? `, in front: ${front}` : ''),
     )
