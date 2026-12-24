@@ -640,6 +640,24 @@ test('Mac defaults ignore another profile’s home and consent and leave every f
   assert.deepEqual(dots(f), [2]);
 });
 
+test('an empty App home means the usual Herdr folder, only once agents are shown', async () => {
+  const { appSocket } = require('../../src/terminals/herdr-app/endpoint');
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  await f.save({ macHerdrFocusRequestEnabled: true });
+  assert.equal(herdr.checks, 0);
+  assert.deepEqual(herdr.configs, []);
+  await f.save({ macShowHerdrAgents: true });
+  assert.deepEqual(
+    herdr.configs.map(({ home }) => home),
+    [require('node:path').dirname(appSocket())],
+  );
+  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking']);
+  // A saved folder replaces it, and an unusable one never falls back.
+  await f.save({ macHerdrAppHome: '/sample/mac' });
+  assert.equal(herdr.configs.at(-1).home, '/sample/mac');
+});
+
 test('Mac requests once through both permits, never treating acknowledgement as selection', async () => {
   const herdr = terminalFixture(),
     f = await deck({ herdr });

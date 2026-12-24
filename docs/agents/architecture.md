@@ -157,7 +157,8 @@ advance the two-second dwell. A press refreshes only the target source and
 `WindowController` checks the displayed action against the combined roster.
 
 `src/app/mac-herdr.ts` owns a separate `HerdrAppSource` and `AppFocusAuthority`.
-Only the Mac profile's Show agents opt-in and absolute App home enable reads.
+Only the Mac profile's Show agents opt-in enables reads. An empty App home means
+Herdr's own default folder, resolved by `appSocket()`.
 The packaged peer verifier supplies the PID compared with the frontmost app.
 The dot follows the App's reported selection there. Acknowledgement alone never
 moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.

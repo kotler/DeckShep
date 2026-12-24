@@ -158,10 +158,13 @@ when **Allow visible-pane checks** is on.
 
 ### Show Herdr App agents on Mac
 
-In the Mac key settings, enter the absolute **App home** for your local Herdr
-App instance and turn on **Show agents**. Mac checks the connected publisher
-before showing the roster. These settings start empty or off, independently of
-the Herdr App and Rex profiles. With **Show agents** off, Mac never probes Herdr.
+In the Mac key settings, turn on **Show agents**. Mac checks the connected
+publisher before showing the roster. These settings start empty or off,
+independently of the Herdr App and Rex profiles. With **Show agents** off, Mac
+never probes Herdr.
+
+**App home** is Herdr App's data folder, not the app. Leave it empty for the
+usual one, `~/.config/herdr-app`. If you moved it, enter the absolute path.
 
 - The logo identifies the provider. **Herdr** on the second line names the app.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
