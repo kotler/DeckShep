@@ -815,9 +815,10 @@ export class WindowController {
         return blank;
     }
   }
-  /** One key of row 3: an answer to the chat with the dot. */
+  /** One key of row 3: an answer to the chat with the dot. While row 1 lists apps,
+   * sessions or spaces, the dot is on a group and does not say which chat. */
   private reply(position: number): ReturnType<WindowController['control']> {
-    const id = this.dot?.id;
+    const id = this.roster.listing ? undefined : this.dot?.id;
     const agent = this.roster.slots.find((slot) => slot.id === id)?.agent;
     const instance = this.roster.snapshot?.instance;
     const keys =
@@ -1080,6 +1081,20 @@ export class WindowController {
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
+  /** Next leaves the app list, as the owner asked. Opening the agent's app instead
+   * would put Back under a finger that steps with Next. */
+  private async leaveList({ action }: GuardContext): Promise<void> {
+    const { grouped, open } = this.roster;
+    if (!this.source.groupInside || !grouped || open) return;
+    if (action !== 'next' && action !== 'previous') return;
+    try {
+      // The jump has changed the key's face, so its stamp no longer matches.
+      this.source.toggleGroups(true, () => {});
+    } catch {
+      return; // The jump itself succeeded.
+    }
+    await this.refresh(true);
+  }
   private async act(key: Key, press: GuardContext, talk?: Talk): Promise<void> {
     const guards = new GuardPipeline(
       () => ({
@@ -1264,7 +1279,7 @@ export class WindowController {
       }
       let fresh = await this.refresh(true, target);
       // An unavailable observation cannot undo an acknowledged request.
-      if (requestOnly && !fresh) return;
+      if (requestOnly && !fresh) return await this.leaveList(press);
       const { confirmWithin } = this.source;
       const deadline = performance.now() + (confirmWithin ?? 1000);
       while (
@@ -1297,6 +1312,7 @@ export class WindowController {
       this.#stepFrom =
         requestOnly && target.stableId === 'rex' ? jump.to : undefined;
       if (press.action === 'attention') r.lastAttention = jump.to;
+      await this.leaveList(press);
       if (press.action !== 'tile' && (!requestOnly || this.arrived(jump))) {
         const shown = r.slots.find(
           (slot) =>
@@ -1305,9 +1321,7 @@ export class WindowController {
               slot.agent?.surface &&
               slot.id.split('/')[0] === jump.window),
         );
-        // Opening the group would put Back under a finger that steps with Next.
-        const opens = press.action === 'attention' || !this.source.groupInside;
-        if (shown) r.reveal(shown.id, opens);
+        if (shown) r.reveal(shown.id, true);
       }
       if (requested && !requestOnly)
         this.#requested = { id: jump.to, until: this.now() + REQUESTED_MS };

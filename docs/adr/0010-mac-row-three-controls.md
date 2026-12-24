@@ -19,7 +19,9 @@ program to change a desktop chat's model, effort or permissions.
 ## Decision
 
 Row three acts on the chat with the dot, and only through documented hooks. A key
-without such a route stays blank. The optional
+without such a route stays blank. Row three is also blank while row one lists apps,
+sessions or spaces, as the owner asked on 2026-12-24: the dot is then on a group, so
+nobody can tell which chat a key would act on. The optional
 [microphone key](#the-microphone-key) is the one exception, and the only key that
 needs a macOS permission to control other apps.
 
@@ -96,8 +98,8 @@ DeckShep cannot read, and a crash could have left the key down.
 - **The shortcut goes to that app alone**, never to whatever is in front. It is sent to
   start only while that app is in front.
 - **It is grey while anything blocks it**, with a crossed-out microphone so that colour
-  is not the only sign. It never disappears from a state that has it. Pressing the grey
-  key starts nothing and says what is missing.
+  is not the only sign. It never disappears from a state that has it, except while row
+  one lists groups. Pressing the grey key starts nothing and says what is missing.
 - **It needs a macOS permission**, because macOS requires one to press a key for the
   user. The key is off until the user turns it on, and the rest of row three works
   without it.
@@ -112,9 +114,10 @@ DeckShep cannot read, and a crash could have left the key down.
   say which chat it shows, so there only the app is checked then. The key does not open the
   chat itself. Press the chat first.
 - **Stopping is never refused**, so the key stays in column 3 while an app listens, even
-  over **Option 3**. Starting needs every check to pass, but the press or
-  release that stops always works. The one exception is a microphone that is already
-  off: the shortcut is a toggle there, and sending it would start listening again.
+  over **Option 3** and while row one lists groups. Starting needs every check to pass,
+  but the press or release that stops always works. The one exception is a microphone
+  that is already off: the shortcut is a toggle there, and sending it would start
+  listening again.
 
 | What blocks it                                       | Grey key says  |
 | ---------------------------------------------------- | -------------- |

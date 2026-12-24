@@ -2943,6 +2943,24 @@ test('a key that listens can always be stopped, even during a request', async ()
   assert.equal(f.commands.at(-1), 'retry claude');
 });
 
+test('the app list leaves row 3 blank, except to stop a key that listens', async () => {
+  const f = await microphone();
+  assert.equal(f.row()[2], 'Dictate');
+  await f.press(8);
+  assert.deepEqual(f.text(8), ['Show all', 'agents']);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
+  await f.press(0);
+  assert.equal(f.row()[2], 'Dictate', 'the row lists chats again');
+  await f.press(MIC);
+  f.helper.phase('claude', 'listening');
+  await f.press(5);
+  assert.deepEqual(f.row(), ['', '', 'Listening', '', '']);
+  await f.press(MIC, 0);
+  assert.equal(f.commands.at(-1), 'retry claude');
+});
+
 test('opening another chat, losing the key or leaving the profile stops it', async () => {
   for (const act of [
     (f) => f.press(1),

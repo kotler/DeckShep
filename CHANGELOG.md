@@ -18,7 +18,10 @@ preview artifacts use `-beta.N` release tags.
 ### Changed
 
 - Mac profile: inside a group, **Back** takes the place of **Next agent** instead of
-  **Group by app**. On the app list, **Next agent** no longer opens the app.
+  **Group by app**. On the app list, **Next agent** goes to the next agent and
+  shows all agents again.
+- Mac profile: row 3 is blank while row 1 lists apps, sessions or spaces, because no key
+  there shows which agent it would act on.
 - Once **Group by session** or **Group by space** is pressed, 1.6.0-beta.1 cannot read the
   saved settings. After a downgrade it uses its defaults with consent off.
 

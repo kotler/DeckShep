@@ -312,16 +312,64 @@ test('a grouped app with one session left can still show all its agents', async 
   assert.deepEqual(f.source.nested, []);
 });
 
-test('Next steps through every agent from the app list without opening an app', async () => {
+test('Next on the app list shows all agents again and keeps stepping', async () => {
   const f = deck('mac', inTerminals);
   await f.app.refresh();
   await f.tap(8);
-  for (let n = 0; n < 3; n++) {
-    shows(f, 5, 'Next agent');
-    await f.tap(5);
-    shows(f, 0, 'Claude', '2 agents');
-  }
+  shows(f, 0, 'Claude', '2 agents');
+  const { focus } = f.source;
+  f.source.focus = async () => {
+    throw Error('Focus refused');
+  };
+  await f.tap(5);
+  assert.equal(f.source.grouped, true, 'a refused jump keeps the groups');
+  shows(f, 0, 'Claude', '2 agents');
+  f.source.focus = focus;
+  f.wait(2000);
+  await f.app.refresh();
+  await f.tap(5);
+  assert.equal(f.source.grouped, false);
+  assert.equal(f.calls.length, 1);
+  shows(f, 5, 'Next agent');
+  shows(f, 8, 'Group', 'by app');
+  const name = f.calls[0].split('/')[1];
+  const dot = [0, 1, 2, 3, 4].filter((key) =>
+    /selected/.test(f.frames.get('k' + key)),
+  );
+  assert.equal(dot.length, 1);
+  shows(f, dot[0], name);
+  await f.tap(5);
+  await f.tap(5);
   assert.equal(new Set(f.calls).size, 3, f.calls.join());
+});
+
+test('Next still reports its jump when the groups cannot be saved or read', async () => {
+  const f = deck('mac', inTerminals);
+  await f.app.refresh();
+  await f.tap(8);
+  const { toggleGroups, focus, snapshot } = f.source;
+  f.source.toggleGroups = () => {
+    throw Error('Settings locked');
+  };
+  await f.tap(5);
+  assert.equal(f.calls.length, 1);
+  assert.doesNotMatch(f.frames.get('k5'), />unknown</);
+  await f.tap(5); // Back, because the agent's app is open.
+  f.source.toggleGroups = toggleGroups;
+  // An accepted request ungroups even if the next reading fails.
+  f.source.focus = async (...args) => {
+    await focus(...args);
+    f.source.snapshot = async () => {
+      f.source.snapshot = snapshot;
+      throw Error('Unavailable');
+    };
+    return 'requested';
+  };
+  await f.tap(5);
+  assert.equal(f.calls.length, 2);
+  assert.equal(f.source.grouped, false);
+  await f.app.refresh();
+  shows(f, 8, 'Group', 'by app');
 });
 
 test('a second tap on Back never jumps to the next agent', async () => {
@@ -332,6 +380,24 @@ test('a second tap on Back never jumps to the next agent', async () => {
   f.app.keyDown('k5');
   await f.app.keyUp('k5');
   assert.deepEqual(f.calls, []);
+});
+
+test('a list of sessions shows no control of the agent with the dot', async () => {
+  const f = await inPlaces();
+  f.source.active = 'rex/four';
+  f.source.replies = {
+    keys: () => [
+      { action: 'queue', key: 'a', icon: 'queue', lines: ['Queue'] },
+    ],
+  };
+  f.app.appear('k10', 10);
+  await f.app.refresh();
+  assert.match(f.frames.get('k0'), /selected/, 'the dot is on its session');
+  assert.doesNotMatch(f.frames.get('k10'), /<text/);
+  await f.tap(0);
+  shows(f, 10, 'Queue');
+  await f.tap(5);
+  assert.doesNotMatch(f.frames.get('k10'), /<text/);
 });
 
 test('Omarchy keeps Back on the Group key', async () => {

@@ -15,7 +15,8 @@ Showing agents and opening Herdr agents start on for new users since
 Rex and Herdr App agents join the Mac profile that [ADR 0009](0009-mac-profile.md)
 started. Rows one and two treat every agent alike. **Rex agents use the Mac profile's
 row three**, as the owner decided on 2026-12-24, so that a key does not change meaning
-when the dot moves to another app.
+when the dot moves to another app. Row three is blank while row one lists apps, sessions
+or spaces, because the dot is then on a group (ADR 0010).
 
 Herdr App agents stay navigation only, under ADRs
 [0004](0004-herdr-app-backend.md), [0007](0007-herdr-app-0.1.14-source-review.md) and
@@ -73,7 +74,8 @@ trial needs the owner's authorization for live tests.
   replaces the row by itself.
 - **Back** goes one level up. Inside an app it takes the place of **Next agent**, which the
   owner finds the least important key of row two. On the app list, **Next agent**
-  moves the dot and does not open the app, so repeated presses keep stepping.
+  goes to the next agent and shows all agents again, as the owner asked, so repeated
+  presses keep stepping. A jump that fails keeps the groups.
 - Each app is read on its own schedule, so that a slow or failed read in one cannot hold
   up or blank the others.
 - The Mac settings get their own switches for Rex and Herdr, all off at first. Consent

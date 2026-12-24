@@ -154,7 +154,8 @@ How it behaves:
 
 **Group by app** gives each app one key with its count and most urgent status. Press it
 to see that app's agents. Inside an app, **Back** takes the place of **Next agent**. It
-goes one level up and names the open group.
+goes one level up and names the open group. **Next agent** on the list of apps goes to the
+next agent and shows all agents again, like **Show all agents**.
 
 If your Rex agents are in several sessions, column 4 then says **Group by session**. Press
 it to give each session one key, and press a session to see its agents. **Show all Rex
@@ -299,7 +300,9 @@ settings after a downgrade and start with defaults and consent off.
 
 ### Row 3: answer a desktop chat
 
-Row 3 acts on the chat with the dot. Controls are separate for each app. They turn on
+Row 3 acts on the chat with the dot. It is blank while row 1 lists apps, sessions or
+spaces, because the dot then does not show which chat it is. Only a microphone key that is
+listening stays, so that you can stop it. Controls are separate for each app. They turn on
 and off with status, which they need. Under **Advanced** you can turn them off on their
 own. If you turned on **Show status** in 1.5.0-beta.4 or earlier, turn on controls there
 yourself: DeckShep never adds hooks without a preview.
