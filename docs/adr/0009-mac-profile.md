@@ -1,6 +1,7 @@
 # 0009 — One Mac-wide profile, starting with desktop chats
 
-Status: accepted, 2026-12-22. Part of the packaged profiles since 2026-12-23,
+Status: accepted, 2026-12-22. Chat lists start on for new users since
+[ADR 0013](0013-recommended-mac-settings.md). Part of the packaged profiles since 2026-12-23,
 after the [deck trial](../validation/2026-12-23-mac-profile-deck.md).
 
 ## Decision

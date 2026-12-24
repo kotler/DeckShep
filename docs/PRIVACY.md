@@ -15,8 +15,9 @@ accessing prompt or terminal content.
 Optional Rex visible-pane checks temporarily use the clipboard and restore its
 formats. Status polling does not use clipboard focus. Optional Claude metadata
 hooks and native controls require explicit setup. Fresh installs keep those
-integrations, clipboard checks, Herdr title matching, **Show chats** and
-**Show status** off.
+integrations, clipboard checks, Herdr title matching, and status and controls for
+desktop chats off. The Mac profile shows chats and agents from the start for a new user.
+An upgrade turns nothing on.
 
 Claude hooks read each event's JSON in memory. DeckShep stores only session,
 model and effort captions, process identity, lifecycle epochs and hashed request
@@ -26,20 +27,26 @@ Claude Code or Codex status line. The Codex footer check only reads the pane, an
 the only status-line write is restoring your recorded original for older setups,
 when you choose removal or **Restore your original status line**.
 
-The Mac profile reads local records of the Claude and ChatGPT desktop apps only after
-you turn on **Show chats** for that app. It uses each chat's ID, title, folder, times,
-origin, archived flag and which chat is on screen. Titles appear on your keys, and
-none of these records is copied to disk. **Show status** stores session and chat IDs,
+While a key of the Mac profile is on the deck, DeckShep reads local records of the Claude
+and ChatGPT desktop apps, unless you turn off **Show Claude chats** or **Show ChatGPT
+chats** under **Advanced**. These start on for a new user. It uses each chat's ID, title, folder, times,
+origin, archived flag and which chat is on screen. Titles appear on
+your keys, and none of these records is copied to disk.
+**Turn on status and controls** adds hooks to that app. Status stores session and chat IDs,
 process identity, the reported state and hashed tool identifiers in the private plugin
-folder. It also turns on **Allow controls**, which you can turn off on its own and
-which adds a second hook that passes each prompt, tool call and request of that app to
+folder. Controls, which you can turn off on their own, add
+a second hook that passes each prompt, tool call and request of that app to
 the running plugin over a private socket on this Mac. DeckShep keeps a request in
 memory only while Claude waits for your answer, and never logs or stores it. Your
 **Queue message** is saved in Stream Deck's settings. A copy of the app's hook file
 from before each change is kept in the private plugin folder.
 
-The Mac profile's microphone key is off until you turn on **Allow the microphone key**.
-It then opens a small app, **DeckShep Dictation**, which needs your permission in macOS
+In the same way, the Mac profile shows agents of Rex and Herdr App if they run on this
+Mac. Their titles, folders and status are not saved, and nothing is sent to a pane until
+you press a key. **Allow Rex controls** starts off.
+
+The Mac profile's microphone key does nothing until you allow it in macOS. It uses a small
+app, **DeckShep Dictation**, which needs your permission in macOS
 to press keys in Claude and ChatGPT. It presses only the app's own dictation shortcut,
 after a press on the deck. It checks whether these apps use the microphone, but never
 records sound, reads their windows or sees the dictated text. How the app turns speech

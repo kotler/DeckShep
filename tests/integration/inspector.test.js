@@ -131,7 +131,12 @@ test('inspector', () => {
   assert.equal(frames.at(-1).event, 'setSettings');
   assert.equal(frames.at(-1).payload.profileScope, 'herdr');
   assert.equal(frames.at(-1).payload.custom, 'preserved');
-  assert.equal(node('backend').disabled, true);
+  assert.equal(node('promptShortcuts').hidden, true);
+  node('action').value = 'tests';
+  node('action').handlers.change();
+  assert.equal(node('promptShortcuts').hidden, false);
+  assert.equal(node('testsPrompt').hidden, false);
+  assert.equal(node('reviewPrompt').hidden, true);
   socket.onmessage({
     data: JSON.stringify({
       event: 'sendToPropertyInspector',
@@ -149,6 +154,8 @@ test('inspector', () => {
     }),
   });
   assert.equal(node('setup').disabled, false);
+  assert.equal(node('footerCheck').hidden, false);
+  assert.equal(node('bringToFront').hidden, true, 'on, so no longer offered');
   node('setup').handlers.click();
   assert.equal(frames.at(-1).payload.kind, 'setupFooter');
   assert.equal(node('message').scrolledIntoView, true);
@@ -180,7 +187,6 @@ test('inspector', () => {
   assert.equal(node('rexSetup').hidden, true);
   assert.equal(node('allowClipboardFocus').disabled, true);
   assert.equal(node('setup').disabled, true);
-  assert.equal(node('backend').value, 'herdr');
   assert.equal(node('herdrSocketPath').value, '/tmp/named-session.sock');
   assert.equal(node('herdrTitleIdentity').checked, false);
   assert.equal(node('herdrTitleIdentity').disabled, false);
@@ -208,6 +214,8 @@ test('inspector', () => {
   assert.equal(node('herdrAppSetup').hidden, false);
   assert.equal(node('providerSetup').hidden, true);
   assert.equal(node('promptShortcuts').hidden, true);
+  assert.equal(node('footerCheck').hidden, true);
+  assert.equal(node('herdrAppCore').hidden, true);
   assert.equal(node('herdrSessionChoices').hidden, true);
   assert.equal(node('rexSetup').hidden, true);
   assert.equal(node('claudeEnabled').disabled, true);
@@ -262,7 +270,12 @@ test('inspector', () => {
         profileScope: 'herdr-app',
         profileName: 'Herdr App',
         backend: 'herdr-app',
-        preferences: { ...P.view(defaults), herdrAppHome: '/sample/app' },
+        preferences: {
+          ...P.view(defaults),
+          bringToFront: false,
+          herdrAppHome: '/sample/app',
+          herdrAppReadbackEnabled: true,
+        },
         offline: false,
         agents: 2,
         selected: null,
@@ -273,35 +286,79 @@ test('inspector', () => {
   });
   assert.equal(node('message').textContent, 'App status refreshed');
   assert.equal(timers.size, 0);
-  socket.onmessage({
-    data: JSON.stringify({
-      event: 'sendToPropertyInspector',
-      payload: {
-        kind: 'status',
-        profileScope: 'mac',
-        backend: 'mac',
-        running: [],
-        showStatus: {},
-        allowControls: {},
-        setupBusy: false,
-        preferences: {
-          macHerdrAppHome: '/sample/mac',
-          macShowHerdrAgents: true,
-        },
-      },
-    }),
-  });
-  for (const id of [
-    'macShowRexAgents',
+  // Whoever changed a setting that is no longer offered can still change it.
+  assert.equal(node('herdrAppCore').hidden, false);
+  assert.equal(node('bringToFront').hidden, false);
+  const rexControls = [
     'macRexVisiblePane',
     'macRexControls',
     'macRexClaudeControls',
-  ]) {
-    assert.equal(node(id).checked, false);
-    node(id).checked = true;
-    node(id).handlers.change();
-    assert.deepEqual(frames.at(-1).payload.preferences, { [id]: true });
-  }
+  ];
+  const mac = (preferences, status) =>
+    socket.onmessage({
+      data: JSON.stringify({
+        event: 'sendToPropertyInspector',
+        payload: {
+          kind: 'status',
+          profileScope: 'mac',
+          backend: 'mac',
+          running: ['claude'],
+          counts: { claude: 1, codex: 0, rex: 2, herdr: 0 },
+          codexReports: false,
+          openChoices: 0,
+          showStatus: { claude: true, codex: false },
+          allowControls: { claude: true, codex: false },
+          dictation: {
+            claude: { shortcut: 'set', allowed: false },
+            codex: { shortcut: 'set' },
+          },
+          setupBusy: false,
+          preferences: {
+            macHerdrAppHome: '/sample/mac',
+            macShowClaudeChats: true,
+            macShowHerdrAgents: true,
+            ...preferences,
+          },
+          ...status,
+        },
+      }),
+    });
+  const all = (on) => Object.fromEntries(rexControls.map((key) => [key, on]));
+  const quiet = frames.length;
+  mac({}, { openChoices: 3 });
+  assert.equal(node('macRecommended').hidden, false);
+  assert.equal(
+    node('macClaudeState').textContent,
+    '1 chat. Status and controls are on.',
+  );
+  assert.match(node('macCodexState').textContent, /^Not open\./);
+  assert.match(node('macRexState').textContent, /^Hidden\./);
+  assert.equal(node('macRexAll').disabled, true);
+  assert.match(node('macDictationState').textContent, /^Off\./);
+  assert.equal(node('macDictationHelp').hidden, true);
+  mac({ macShowRexAgents: true, macDictation: true, macRexControls: true });
+  assert.equal(node('macRecommended').hidden, true);
+  assert.match(node('macRexState').textContent, /^2 agents\. .*partly on/);
+  assert.equal(node('macRexAll').checked, false);
+  assert.match(
+    node('macDictationState').textContent,
+    /○ Allow DeckShep Dictation to control Claude\n○ Open ChatGPT/,
+  );
+  assert.equal(node('macDictationHelp').hidden, false);
+  assert.equal(frames.length, quiet, 'showing the settings saves nothing');
+  node('macRexAll').handlers.change();
+  assert.equal(frames.length, quiet, 'partly on is not a new choice');
+  node('macRexAll').checked = true;
+  node('macRexAll').handlers.change();
+  assert.deepEqual(frames.at(-1).payload.preferences, all(true));
+  mac({ macShowRexAgents: true, ...all(true) });
+  assert.equal(node('macRexAll').checked, true);
+  assert.match(node('macRexState').textContent, /Controls are on\.$/);
+  node('macRexAll').checked = false;
+  node('macRexAll').handlers.change();
+  assert.deepEqual(frames.at(-1).payload.preferences, all(false));
+  node('macUseRecommended').handlers.click();
+  assert.deepEqual(frames.at(-1).payload, { kind: 'macRecommended' });
   assert.equal(node('macHerdrAppHome').value, '/sample/mac');
   assert.equal(node('macShowHerdrAgents').checked, true);
   assert.equal(node('macHerdrFocusRequestEnabled').checked, false);

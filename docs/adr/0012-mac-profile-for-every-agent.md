@@ -7,6 +7,8 @@ Working. Herdr row three stays blank. Rex answers, the microphone key, the live
 Rex trial and the physical deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
+Showing agents and opening Herdr agents start on for new users since
+[ADR 0013](0013-recommended-mac-settings.md).
 
 ## Decision
 

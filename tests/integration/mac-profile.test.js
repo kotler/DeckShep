@@ -293,6 +293,88 @@ test('Show chats works per app from the panel, and is saved', async () => {
   assert.equal(f.lists.claude, reads);
 });
 
+/** What Stream Deck returns when the plugin asks for its saved settings. */
+const load = async (f, settings) => {
+  f.emit('didReceiveGlobalSettings', 0, { settings });
+  await flush();
+  await f.settle();
+};
+const recommended = {
+  macShowClaudeChats: true,
+  macShowCodexChats: true,
+  macShowRexAgents: true,
+  macShowHerdrAgents: true,
+  macHerdrFocusRequestEnabled: true,
+  macDictation: true,
+};
+
+test('a new user sees every agent at once, and nothing that needs a click is on', async () => {
+  const rex = rexFixture();
+  const f = await deck({ rex, microphone: true });
+  assert.deepEqual(f.lists, { claude: 0, codex: 0 }, 'nothing before the load');
+  assert.equal(f.helper, undefined);
+  assert.equal(rex.bridges.length, 1, 'only the separate Rex profile');
+  await load(f, {});
+  const { macQueueMessage, ...choices } = f.settings().profiles.mac;
+  assert.deepEqual(choices, recommended);
+  assert.match(macQueueMessage, /^Continue the current agreed task/);
+  assert.ok(f.lists.claude > 0 && f.lists.codex > 0);
+  assert.ok(f.helper);
+  const names = Array.from({ length: 5 }, (_, k) => f.text(k)[0]);
+  for (const name of ['Alpha', 'Beta', 'Gamma', 'North', 'South'])
+    assert.ok(names.includes(name), name);
+  const { config } = rex.bridges.at(-1);
+  assert.equal(config.allowClipboardFocus, false);
+  assert.equal(config.claude.enabled, false);
+  const status = f.panel({});
+  assert.deepEqual(status.counts, { claude: 2, codex: 1, rex: 2, herdr: 0 });
+  assert.equal(status.openChoices, 0);
+  assert.deepEqual(status.showStatus, { claude: false, codex: false });
+  assert.deepEqual(status.allowControls, { claude: false, codex: false });
+  assert.deepEqual(f.setups, [], 'no hook was touched');
+  // The Rex profile's own consent is not part of it.
+  assert.deepEqual(f.settings().profiles.rex, {});
+});
+
+test('an upgrade or unreadable settings turn nothing on', async () => {
+  const { migrateV3 } = require('../../src/app/experimental-preferences');
+  for (const settings of [
+    { version: 1, preferences: { animationEnabled: false } },
+    { preferences: {} },
+    migrateV3(undefined),
+    { version: -1 },
+    { version: 3, revision: 9, profiles: { mac: { macFuture: true } } },
+  ]) {
+    const next = await deck({ microphone: true });
+    await load(next, settings);
+    assert.deepEqual(next.lists, { claude: 0, codex: 0 });
+    assert.equal(next.helper, undefined);
+    assert.equal(next.panel({}).openChoices, 6);
+    assert.equal(next.settings()?.profiles.mac, undefined);
+  }
+});
+
+test('Use recommended settings keeps every choice that was made', async () => {
+  const f = await deck();
+  await f.save({ macShowCodexChats: false, macQueueMessage: '' });
+  assert.equal(f.panel({}).openChoices, 5);
+  const status = f.panel({ kind: 'macRecommended' });
+  await f.settle();
+  assert.equal(status.openChoices, 0);
+  assert.deepEqual(f.settings().profiles.mac, {
+    ...recommended,
+    macShowCodexChats: false,
+    macQueueMessage: '',
+  });
+  assert.equal(f.lists.codex, 0);
+  assert.ok(f.lists.claude > 0);
+  // Stream Deck returns them to a restarted plugin, which changes nothing.
+  const next = await deck();
+  await load(next, f.settings());
+  assert.equal(next.lists.codex, 0);
+  assert.equal(next.panel({}).openChoices, 0);
+});
+
 test('a changed choice shows on the keys at once', async () => {
   const f = await deck();
   const choose = async (preferences) => {
@@ -456,17 +538,26 @@ test('a long chat title takes two lines, and chats without a status say so', asy
 test('Allow controls needs Show status, a preview, and its own choice', async () => {
   const f = await deck();
   const ask = (kind, provider = 'claude') => f.panel({ kind, provider });
-  assert.match(ask('desktopControlsPreview').message, /Show status for Claude/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Turn on status for Claude/,
+  );
   assert.deepEqual(f.setups, []);
   f.enabled.claude = true;
-  assert.match(ask('desktopControlsPreview').message, /Turn controls on/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Apply to turn controls on/,
+  );
   assert.deepEqual(f.setups, [['claude', 'controls', true]]);
   const on = ask('desktopControlsApply');
   assert.deepEqual(on.allowControls, { claude: true, codex: false });
   assert.ok(on.message.length <= 160);
   // It can be turned off after Show status, which it is then no use without.
   f.enabled.claude = false;
-  assert.match(ask('desktopControlsPreview').message, /Turn controls off/);
+  assert.match(
+    ask('desktopControlsPreview').message,
+    /Apply to turn controls off/,
+  );
   assert.equal(ask('desktopControlsApply').allowControls.claude, false);
   f.enabled.codex = true;
   assert.match(ask('desktopControlsApply', 'codex').message, /\/hooks/);

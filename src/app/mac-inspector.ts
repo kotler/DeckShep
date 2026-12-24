@@ -1,4 +1,4 @@
-import type { WindowProvider } from '../domain/window-roster';
+import type { TerminalApp, WindowProvider } from '../domain/window-roster';
 import type { DictationPort } from './window-controller';
 import type { macPreferences } from './experimental-preferences';
 
@@ -27,6 +27,11 @@ export interface DictationHelp {
   openSettings(): Promise<unknown>;
   showHelper(): Promise<unknown>;
 }
+/** Recommended settings that this user has neither turned on nor off. */
+export interface MacChoices {
+  open(): number;
+  accept(): void;
+}
 const names = { claude: 'Claude', codex: 'Codex' };
 const applied: Record<WindowProvider, string> = {
   claude:
@@ -50,6 +55,11 @@ export function macInspectorRequest(
     preferences(): MacPanelPreferences;
     /** Apps that are running now. */
     running: WindowProvider[];
+    /** Chats or agents on the deck now. */
+    counts: Record<WindowProvider | TerminalApp, number>;
+    /** Codex trusts the hooks: a chat has reported something. */
+    codexReports: boolean;
+    choices: MacChoices;
     setup: Record<WindowProvider, DesktopStatusSetup>;
     controls: Record<WindowProvider, DesktopControlSetup>;
     dictation?: Pick<DictationPort, 'setup'>;
@@ -73,6 +83,9 @@ export function macInspectorRequest(
       backend: 'mac',
       preferences: options.preferences(),
       running: options.running,
+      counts: options.counts,
+      codexReports: options.codexReports,
+      openChoices: options.choices.open(),
       showStatus: {
         claude: setup.claude.enabled(),
         codex: setup.codex.enabled(),
@@ -89,9 +102,10 @@ export function macInspectorRequest(
       message: message.slice(0, 160),
     });
   const { kind, provider, preferences } = event.payload ?? {};
-  if (kind === 'preferences') {
+  if (kind === 'preferences' || kind === 'macRecommended') {
     try {
-      options.save(preferences);
+      if (kind === 'preferences') options.save(preferences);
+      else options.choices.accept();
       return status('Preferences saved');
     } catch {
       return status('Preferences not saved; try again');
@@ -111,10 +125,10 @@ export function macInspectorRequest(
     if (kind === 'desktopControlsPreview') {
       const on = controls[provider].enabled();
       if (!on && !target.enabled())
-        return status(`Turn on Show status for ${name} first`);
+        return status(`Turn on status for ${name} first`);
       emit({ kind, provider, ...controls[provider].preview(!on) });
       return status(
-        `Review the exact changes below, then click Turn controls ${on ? 'off' : 'on'}`,
+        `Review the exact change below, then click Apply to turn controls ${on ? 'off' : 'on'}`,
       );
     }
     if (kind === 'desktopControlsApply') {
@@ -134,7 +148,7 @@ export function macInspectorRequest(
           ...target.preview(!target.enabled()),
         });
         return status(
-          `This also turns controls ${before ? 'off' : 'on'}. Review the exact changes below, then click Turn status ${before ? 'off' : 'on'}`,
+          `Review the exact change below, then click Apply to turn status and controls ${before ? 'off' : 'on'}`,
         );
       case 'desktopStatusApply':
         target.apply();
