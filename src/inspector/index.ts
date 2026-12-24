@@ -43,6 +43,8 @@ const booleans: string[] = [
     'macShowClaudeChats',
     'macShowCodexChats',
     'macGroupByApp',
+    'macShowHerdrAgents',
+    'macHerdrFocusRequestEnabled',
   ],
   /** The buttons that preview and apply hook changes, by element prefix. */
   macHooks = [
@@ -51,7 +53,7 @@ const booleans: string[] = [
     { id: 'macClaudeControls', provider: 'claude', setting: 'Controls' },
     { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
   ],
-  macTexts: string[] = ['macQueueMessage'],
+  macTexts: string[] = ['macQueueMessage', 'macHerdrAppHome'],
   promptNames: string[] = ['review', 'tests', 'continue'];
 for (const action of [
   'collapse',

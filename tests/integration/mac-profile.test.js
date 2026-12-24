@@ -6,7 +6,7 @@ const { MacSource } = require('../../src/mac/source');
 
 const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
 /** The plugin with the Mac profile over made-up apps. Nothing real is read. */
-async function deck({ appear = true } = {}) {
+async function deck({ appear = true, herdr } = {}) {
   const now = 1.8e12;
   const f = {
     opened: [],
@@ -48,6 +48,10 @@ async function deck({ appear = true } = {}) {
     apply: () => (allowed[provider] = !allowed[provider]),
   });
   const mac = {
+    peerInFront: async (pid) => {
+      herdr.probes.push(pid);
+      return f.front === 'herdr';
+    },
     controls: { claude: controls('claude'), codex: controls('codex') },
     source: (settings) =>
       (f.source = new MacSource(
@@ -135,11 +139,18 @@ async function deck({ appear = true } = {}) {
   f.timers = [];
   f.h = harness({
     experimentalHerdrApp: true,
+    appFocusBackend: herdr?.backend,
     mac,
     setInterval: (work, ms) => f.timers.push([work, ms]),
   });
   const { h } = f;
   const context = (k) => `mac:${Math.floor(k / 5)},${k % 5}`;
+  f.press = async (k, age = 400) => {
+    h.tick(age);
+    const c = h.controller('mac');
+    c.keyDown(context(k));
+    await c.keyUp(context(k));
+  };
   f.emit = (event, k = 0, payload) =>
     h.socket.emit(
       'message',
@@ -505,4 +516,642 @@ test('a press that waited too long is refused', async () => {
   f.h.tick(2001);
   await f.settle();
   assert.deepEqual(f.answers, []);
+});
+
+const showHerdr = { macShowHerdrAgents: true, macHerdrAppHome: '/sample/mac' };
+const allowHerdr = { ...showHerdr, macHerdrFocusRequestEnabled: true };
+
+function terminalFixture() {
+  const { matchesAppTarget } = require('../../src/domain/app-navigation');
+  const panes = ['idle', 'blocked'].map((reportedStatus, i) => ({
+    target: { space: 's/1', tab: 'a', pane: 'p' + i, terminal: 't' + (i + 1) },
+    name: ['Delta', 'Echo'][i],
+    reportedApp: i ? 'claude-code' : 'codex',
+    reportedStatus,
+  }));
+  const h = {
+    probes: [],
+    writes: [],
+    configs: [],
+    reads: 0,
+    checks: 0,
+    view: {
+      provenance: 'app-model',
+      endpointGeneration: 1,
+      panes,
+      selected: panes[0].target,
+      verifiedFocus: false,
+    },
+    backend: {
+      recordCount: 1,
+      helperAvailable() {
+        h.checks++;
+        return !h.missing;
+      },
+      create(config, authority) {
+        h.configs.push(config.herdrApp);
+        return (h.port = {
+          generation: 1,
+          peerPid: 42,
+          peerKey: 'verified',
+          recordKey: 'signed',
+          dispose() {},
+          async observe() {
+            h.reads++;
+            await h.wait;
+            if (h.offline) throw Error('App unavailable');
+            return structuredClone(h.view);
+          },
+          async deliver(input, permit) {
+            const lease = authority.begin(permit);
+            h.reuse = () => authority.begin(permit);
+            const { target, conditions } = lease.context;
+            h.beforeWrite?.();
+            if (!matchesAppTarget(h.view, target, conditions))
+              throw Error('Changed');
+            lease.consume(this.peerKey, this.recordKey, this.generation);
+            h.writes.push([input.kind, target.pane]);
+            if (h.lost) throw Error('Focus uncertain');
+            lease.postflight();
+            return {
+              status: 'requested',
+              verifiedFocus: false,
+              preflight: h.view,
+            };
+          },
+        });
+      },
+    },
+  };
+  return h;
+}
+const dots = (f) =>
+  [0, 1, 2, 3, 4].filter((k) => f.svg(k).includes('selected-agent'));
+
+test('Mac defaults ignore another profile’s home and consent and leave every frame alone', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  const before = Array.from({ length: 15 }, (_, k) => f.svg(k));
+  await f.save({ macGroupByApp: false });
+  const settings = f.settings();
+  settings.profiles['herdr-app'] = {
+    herdrAppHome: '/sample/app',
+    herdrAppFocusRequestEnabled: true,
+  };
+  f.h.socket.emit(
+    'message',
+    JSON.stringify({
+      event: 'didReceiveGlobalSettings',
+      payload: { settings },
+    }),
+  );
+  await f.settle();
+  assert.deepEqual(
+    before.map((_, k) => f.svg(k)),
+    before,
+  );
+  assert.equal(herdr.checks, 0);
+  assert.deepEqual(herdr.probes, []);
+  assert.deepEqual(f.h.calls, []);
+  assert.match(
+    f.panel({
+      kind: 'preferences',
+      preferences: { macHerdrAppHome: 'relative' },
+    }).message,
+    /not saved/,
+  );
+  await f.save(showHerdr);
+  assert.deepEqual(herdr.configs, [
+    {
+      home: '/sample/mac',
+      focusRequestEnabled: false,
+      readbackEnabled: false,
+      inputEnabled: false,
+      coreSocketPath: '',
+    },
+  ]);
+  assert.match(f.svg(3), /Deck only/);
+  await f.press(3);
+  assert.deepEqual(f.text(3), ['?', 'Focus', 'off', 'Deck only']);
+  assert.deepEqual(herdr.writes, []);
+  assert.deepEqual(dots(f), [2]);
+});
+
+test('Mac requests once through both permits, never treating acknowledgement as selection', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(allowHerdr);
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking']);
+  const snapshot = f.source.snapshot;
+  let reads = 0;
+  f.source.snapshot = function () {
+    reads++;
+    return snapshot.call(this);
+  };
+  await f.press(5);
+  assert.equal(reads, 0);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p0']]);
+  assert.throws(herdr.reuse, /expired/);
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.text(5), ['Requested']);
+  herdr.lost = true;
+  await f.press(9);
+  assert.deepEqual(herdr.writes, [
+    ['requestFocus', 'p0'],
+    ['requestFocus', 'p1'],
+  ]);
+  assert.deepEqual(f.text(9), ['Focus', 'unknown']);
+  assert.equal(reads, 0);
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.opened, []);
+  assert.deepEqual(
+    require('../../src/domain/capabilities').backendCapabilities['herdr-app'],
+    [],
+  );
+});
+
+test('Mac uses the foreground peer and App selection for dwell and never exposes terminal replies', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  herdr.view.panes[0].reportedStatus = 'done';
+  f.front = 'claude';
+  await f.save(allowHerdr);
+  assert.deepEqual(dots(f), [0]);
+  f.front = null;
+  await f.press(2);
+  f.h.tick(3000);
+  await f.settle();
+  assert.deepEqual(dots(f), [0]);
+  assert.equal(f.text(2).at(-1), 'Done');
+  f.source.replies.keys = () => [{ key: 'bad', icon: 'blank', lines: ['Bad'] }];
+  f.front = 'herdr';
+  await f.settle();
+  assert.deepEqual(dots(f), [2]);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+  assert.ok(herdr.probes.length && herdr.probes.every((pid) => pid === 42));
+  f.h.tick(2000);
+  await f.settle();
+  assert.equal(f.text(2).at(-1), 'Ready');
+  herdr.view.selected = herdr.view.panes[1].target;
+  await f.settle();
+  assert.deepEqual(dots(f), [3]);
+  assert.equal(f.text(2).at(-1), 'Ready');
+  herdr.view.panes[0].reportedStatus = 'working';
+  await f.settle();
+  herdr.view.panes[0].reportedStatus = 'done';
+  await f.settle();
+  assert.equal(f.text(2).at(-1), 'Done');
+});
+
+test('Mac refuses rearming, stale queue, pane, selection, ranking, peer and visibility changes', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  await f.save(allowHerdr);
+  await f.press(2, 349);
+  const stale = f.press(2);
+  f.h.tick(2001);
+  await stale;
+  herdr.view.panes[0].target.terminal = 't9';
+  await f.press(2);
+  assert.equal(f.text(2)[0], 'Press');
+  f.h.tick(1500);
+  await f.settle();
+  assert.equal(f.text(2)[0], 'Closed');
+  assert.equal(f.text(3)[1], 'Echo');
+  await f.press(7);
+  assert.equal(f.text(2)[1], 'Echo');
+  herdr.view.selected = herdr.view.panes[1].target;
+  await f.press(2);
+  herdr.beforeWrite = () => {
+    herdr.view.panes[1].reportedStatus = 'idle';
+  };
+  await f.press(9);
+  assert.equal(herdr.view.panes[1].reportedStatus, 'idle');
+  herdr.beforeWrite = () => {
+    herdr.port.peerKey = 'other';
+  };
+  await f.press(3);
+  await f.settle();
+  herdr.beforeWrite = () => f.h.hide('mac');
+  await f.press(3);
+  assert.equal(f.h.controller('mac').keys.size, 0);
+  assert.deepEqual(herdr.writes, []);
+});
+
+test('Mac polls independently and keeps unavailable keys in place until recovery', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  await f.save(allowHerdr);
+  const gate = Promise.withResolvers();
+  herdr.wait = gate.promise;
+  await f.settle();
+  f.h.tick(1600);
+  await f.settle();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  const reads = herdr.reads;
+  await f.press(0);
+  assert.equal(herdr.reads, reads);
+  assert.deepEqual(f.opened, ['/Applications/claude.app']);
+  gate.resolve();
+  await f.settle();
+  assert.equal(f.text(2)[0], 'Delta');
+  herdr.offline = true;
+  await f.settle();
+  assert.deepEqual(f.text(3), ['Unmatched']);
+  assert.equal(f.text(1)[0], 'Codex app');
+  herdr.offline = false;
+  await f.settle();
+  assert.equal(f.text(3)[1], 'Echo');
+  const desktop = Promise.withResolvers();
+  f.source.snapshot = () => desktop.promise;
+  const pending = f.h.controller('mac').refresh();
+  await f.press(3);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  desktop.reject(Error('Desktop unavailable'));
+  await pending;
+  assert.deepEqual(f.text(0), ['Unmatched']);
+});
+
+test('a Herdr press expires at one second and rechecks consent and endpoint at the write', async () => {
+  for (const change of [
+    'deadline',
+    'consent',
+    'generation',
+    'home',
+    'helper',
+  ]) {
+    const herdr = terminalFixture(),
+      f = await deck({ herdr });
+    await f.save(allowHerdr);
+    let reached = false;
+    herdr.beforeWrite = () => {
+      reached = true;
+      if (change === 'deadline') f.h.tick(1000);
+      if (change === 'generation') herdr.port.generation++;
+      if (change === 'helper') herdr.missing = true;
+      if (change === 'home' || change === 'consent')
+        f.panel({
+          kind: 'preferences',
+          preferences:
+            change === 'home'
+              ? { macHerdrAppHome: '/sample/replacement' }
+              : { macHerdrFocusRequestEnabled: false },
+        });
+    };
+    await f.press(2);
+    assert.ok(reached, change);
+    assert.deepEqual(herdr.writes, [], change);
+    assert.throws(herdr.reuse, /expired/);
+  }
+});
+
+test('only the verified foreground PID can mark a Herdr pane active', async () => {
+  const { peerInFront } = require('../../src/mac/system');
+  const run = async (file, args) => {
+    assert.equal(file, '/usr/bin/lsappinfo');
+    if (args[0] === 'front') return 'ASN:0x0-0x7:';
+    assert.deepEqual(args, ['info', '-only', 'pid', 'ASN:0x0-0x7']);
+    return 'App ASN:0x0-0x7:\n    pid = 42 !signalled';
+  };
+  assert.equal(await peerInFront(42, run), true);
+  assert.equal(await peerInFront(43, run), false);
+  assert.equal(await peerInFront(42, async () => ''), false);
+});
+
+test('the Mac path verifies the peer and command before a single socket write', async (t) => {
+  const { senderFixture } = require('../helpers/herdr-app-focus');
+  const {
+    GuardedAppFocusSender,
+  } = require('../../src/terminals/herdr-app/focus-sender');
+  const { AppPeerVerifier } = require('../../src/terminals/herdr-app/peer');
+  const fixture = await senderFixture(t);
+  const { build, peer, commands, focusCalls } = fixture;
+  const herdr = terminalFixture();
+  herdr.backend.create = (config, authority) => {
+    assert.equal(config.herdrApp.home, peer.directory);
+    const verifier = new AppPeerVerifier(
+      async () => structuredClone(build.evidence),
+      [build.record],
+      build.decoder,
+    );
+    const sender = new GuardedAppFocusSender(verifier, authority, {
+      appHome: config.herdrApp.home,
+    });
+    t.after(() => sender.dispose());
+    return sender;
+  };
+  const f = await deck({ herdr });
+  await f.save({ ...allowHerdr, macHerdrAppHome: peer.directory });
+  for (let i = 0; i < 100 && !f.text(2).includes('Herdr'); i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.deepEqual(herdr.probes, [build.evidence.pid]);
+  await f.press(2);
+  assert.deepEqual(focusCalls(), [{ do: 'pane.focus', args: { pane: 'p1' } }]);
+  commands[0].args.pop();
+  await f.press(2);
+  assert.equal(focusCalls().length, 1);
+  build.evidence.pidVersion++;
+  await f.press(2);
+  assert.equal(focusCalls().length, 1);
+});
+
+test('Mac timers and disabled settings never poll a hidden or retired peer', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  const tick = async (ms) => {
+    for (const [run, interval] of f.timers) if (interval === ms) run();
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  await f.save({ ...allowHerdr, macShowHerdrAgents: false });
+  await tick(750);
+  assert.equal(herdr.checks, 0);
+  await f.save(allowHerdr);
+  const reads = herdr.reads;
+  await tick(1500);
+  assert.equal(herdr.reads, reads);
+  await tick(750);
+  assert.equal(herdr.reads, reads + 1);
+  const gate = Promise.withResolvers();
+  herdr.wait = gate.promise;
+  await tick(750);
+  await f.save({ macShowHerdrAgents: false });
+  const stopped = herdr.checks;
+  gate.resolve();
+  await tick(750);
+  assert.equal(herdr.checks, stopped);
+  assert.equal(f.text(2)[0], 'Closed');
+  await f.save(allowHerdr);
+  f.h.hide('mac');
+  const last = herdr.reads;
+  await tick(750);
+  assert.equal(herdr.reads, last);
+});
+
+test('a background App report cannot move the initial dot or count as a visit', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  herdr.view.panes[1].reportedStatus = 'done';
+  await f.save(allowHerdr);
+  assert.deepEqual(dots(f), [2]);
+  herdr.view.selected = herdr.view.panes[1].target;
+  f.h.tick(2500);
+  await f.settle();
+  assert.deepEqual(dots(f), [2]);
+  assert.equal(f.text(3).at(-1), 'Done');
+  f.front = 'herdr';
+  await f.settle();
+  assert.deepEqual(dots(f), [3]);
+  f.h.tick(2500);
+  await f.h.controller('mac').refresh();
+  assert.equal(
+    f.text(3).at(-1),
+    'Done',
+    'a desktop poll cannot confirm the pane',
+  );
+  await f.settle();
+  assert.equal(f.text(3).at(-1), 'Ready');
+});
+
+test('Mac Herdr IDs are opaque and attention changes only on a new state', async () => {
+  const { MacHerdr } = require('../../src/app/mac-herdr');
+  const { macPreferences } = require('../../src/app/experimental-preferences');
+  const base = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const h = terminalFixture();
+  const source = new MacHerdr(
+    base,
+    h.backend,
+    () => ({ ...macPreferences(), ...allowHerdr }),
+    () => 0,
+  );
+  const read = async () => (await source.snapshot()).agents;
+  const [first, second] = await read();
+  assert.match(first.id, /^herdr\/[A-Za-z0-9_-]+$/);
+  assert.equal(first.terminal, 'herdr');
+  assert.equal(first.surface, 'chat');
+  assert.equal(first.provider, 'codex');
+  assert.equal(second.provider, 'claude');
+  assert.ok(second.attentionId);
+  const pane = h.view.panes[1];
+  h.view.selected = pane.target;
+  pane.name = 'Other';
+  assert.equal((await read())[1].attentionId, second.attentionId);
+  pane.reportedStatus = 'error';
+  const error = (await read())[1];
+  assert.equal(error.state, 'error');
+  assert.ok(error.attentionId);
+  assert.notEqual(error.attentionId, second.attentionId);
+  pane.reportedStatus = 'blocked';
+  assert.notEqual((await read())[1].attentionId, second.attentionId);
+  pane.reportedStatus = null;
+  assert.deepEqual(
+    (await read()).map((a) => a.id),
+    [first.id],
+  );
+});
+
+test('Deck only panes keep their state but Next, Previous and Attention skip them', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(showHerdr);
+  f.reports.claude = [
+    { chat: 'local_b', activity: { state: 'approval', attentionId: 'beta' } },
+  ];
+  await f.save(both);
+  assert.deepEqual(f.text(3), ['?', 'Echo', 'Herdr', 'Asking', 'Deck only']);
+  assert.ok(f.text(4).includes('Beta'));
+  assert.deepEqual(f.text(9), ['Waiting', '1 agent']);
+  await f.press(9);
+  assert.deepEqual(dots(f), [4]);
+  assert.deepEqual(f.text(9), ['Waiting', 'In focus']);
+  f.h.tick(400);
+  f.emit('keyDown', 5);
+  await new Promise((resolve) => setTimeout(resolve, 475));
+  await f.h.controller('mac').keyUp('mac:1,0');
+  assert.deepEqual(dots(f), [1]);
+  await f.press(5);
+  assert.deepEqual(dots(f), [4]);
+  assert.deepEqual(f.opened, [
+    'claude://code/continue?session=local_b',
+    'codex://threads/' + uuid(1),
+    'claude://code/continue?session=local_b',
+  ]);
+  assert.deepEqual(herdr.writes, []);
+  f.reports.claude = [];
+  await f.settle();
+  assert.deepEqual(f.text(9), []);
+  f.front = 'herdr';
+  await f.settle();
+  assert.deepEqual(dots(f), [2]);
+  await f.press(5);
+  assert.deepEqual(dots(f), [4]);
+});
+
+test('renaming a seen pane preserves Ready but invalidates the displayed Next target', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  const pane = herdr.view.panes[0];
+  pane.reportedStatus = 'done';
+  f.front = 'herdr';
+  await f.save(allowHerdr);
+  f.h.tick(2000);
+  await f.settle();
+  assert.equal(f.text(2).at(-1), 'Ready');
+  f.front = 'codex';
+  await f.settle();
+  f.h.tick(400);
+  f.emit('keyDown', 5);
+  pane.name = 'Renamed';
+  await f.h.controller('mac').keyUp('mac:1,0');
+  assert.deepEqual(herdr.writes, []);
+  assert.deepEqual(f.text(2), ['Renamed', 'Herdr', 'Ready']);
+  await f.press(5);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p0']]);
+});
+
+const flush = () => new Promise((resolve) => setImmediate(resolve));
+test('the last hidden key retires Herdr and old reads cannot restore the previous pane', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'herdr';
+  await f.save(allowHerdr);
+  assert.deepEqual(dots(f), [2]);
+  let disposed = 0;
+  herdr.port.dispose = () => disposed++;
+  const old = Promise.withResolvers(),
+    fresh = Promise.withResolvers();
+  herdr.port.observe = () => old.promise;
+  await f.settle();
+  f.emit('willDisappear', 0);
+  assert.equal(disposed, 0);
+  f.h.hide('mac');
+  assert.equal(disposed, 1);
+  const stale = structuredClone(herdr.view);
+  herdr.view.selected = herdr.view.panes[1].target;
+  herdr.view.panes[1].reportedStatus = 'working';
+  herdr.wait = fresh.promise;
+  await f.h.appear('mac');
+  await f.settle();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  assert.deepEqual(dots(f), []);
+  old.resolve(stale);
+  await flush();
+  assert.deepEqual(f.text(3), ['Unmatched']);
+  assert.deepEqual(dots(f), []);
+  fresh.resolve();
+  await flush();
+  assert.deepEqual(f.text(3), ['Echo', 'Herdr', 'Working']);
+  assert.deepEqual(dots(f), [3]);
+});
+
+test('a failed observation after acknowledgement keeps Requested, a lost reply stays uncertain', async () => {
+  for (const lost of [false, true]) {
+    const herdr = terminalFixture(),
+      f = await deck({ herdr });
+    await f.save(allowHerdr);
+    herdr.lost = lost;
+    herdr.beforeWrite = () => {
+      herdr.offline = true;
+    };
+    await f.press(5);
+    assert.deepEqual(f.text(5), lost ? ['Focus', 'unknown'] : ['Requested']);
+    assert.equal(herdr.writes.length, 1);
+    if (!lost) assert.deepEqual(f.text(2), ['Unmatched']);
+  }
+});
+
+function combinedFixture() {
+  const { MacWindowPort } = require('../../src/app/mac-window-port');
+  const view = (active) => ({
+    instance: 'mac',
+    active,
+    agents: [],
+    windows: new Set(),
+    live: new Set(),
+    focusable: new Set(['herdr/a']),
+    unmatched: 0,
+  });
+  const terminal = {
+    terminal: 'herdr',
+    epoch: 1,
+    configure: () => true,
+    snapshot: async () => view(null),
+  };
+  const desktop = { snapshot: async () => view('claude') };
+  const port = new MacWindowPort(
+    desktop,
+    [terminal],
+    () => false,
+    () => 0,
+  );
+  const events = [];
+  port.listen((next) => events.push(next.active));
+  return { port, terminal, events, view };
+}
+test('an older foreground result cannot steal the newer desktop selection', async () => {
+  const { port, terminal, events, view } = combinedFixture();
+  const gate = Promise.withResolvers();
+  terminal.snapshot = () => gate.promise;
+  port.pollTerminals();
+  assert.equal((await port.snapshot()).active, 'claude');
+  gate.resolve(view('herdr/a'));
+  await flush();
+  assert.equal(events.at(-1), 'claude');
+});
+
+test('a retired foreground read cannot invalidate a still current desktop selection', async () => {
+  const { port, terminal, events, view } = combinedFixture();
+  await port.snapshot();
+  const gate = Promise.withResolvers();
+  terminal.snapshot = () => gate.promise;
+  port.pollTerminals();
+  terminal.epoch++;
+  port.configure();
+  gate.resolve(view('herdr/a'));
+  await flush();
+  terminal.snapshot = async () => view(null);
+  port.pollTerminals();
+  await flush();
+  assert.equal(events.at(-1), 'claude');
+});
+
+test('the combined port waits for a passive observation then reads again for the press', async () => {
+  const { port, terminal, view } = combinedFixture();
+  const gate = Promise.withResolvers(),
+    reads = [];
+  terminal.snapshot = async (press) => {
+    reads.push(press);
+    if (!press) return gate.promise;
+    throw Error('Fresh read failed');
+  };
+  port.pollTerminals();
+  const press = { pressedAt: 0 };
+  const pending = port.recheck({ stableId: 'herdr', conversation: 'a' }, press);
+  assert.deepEqual(reads, [undefined]);
+  gate.resolve(view('herdr/a'));
+  assert.equal(await pending, false);
+  assert.deepEqual(reads, [undefined, press]);
+});
+
+test('a Herdr press requires the displayed peer and generation before accepting a fresh observation', async () => {
+  const { MacHerdr } = require('../../src/app/mac-herdr');
+  const base = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
+  const h = terminalFixture();
+  const source = new MacHerdr(
+    base,
+    h.backend,
+    () => allowHerdr,
+    () => 0,
+  );
+  await source.snapshot();
+  const press = { pressedAt: 0 };
+  h.port.peerKey = 'changed';
+  await assert.rejects(source.snapshot(press), /App changed/);
+  assert.equal(h.reads, 1);
+  h.port.peerKey = 'verified';
+  h.view.endpointGeneration++;
+  await assert.rejects(source.snapshot(press), /App changed/);
+  assert.equal(h.reads, 2);
 });

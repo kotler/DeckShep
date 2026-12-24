@@ -279,11 +279,14 @@ function createApplication(dependencies: Record<string, any>) {
     return controllers.get(scope);
   }
   function createMac(desktop: MacDesktop) {
-    const { animation } = boundary.parse(
+    const base: Config = boundary.parse(
       'config',
       fs.readFileSync(path.join(pluginDirectory, 'config.json')),
     );
-    return new MacController({
+    const { animation } = base;
+    const controller = new MacController({
+      base,
+      backend: dependencies.appFocusBackend || appFocusBackend,
       desktop,
       preferences: () => ({
         ...macPreferences(saved),
@@ -299,6 +302,8 @@ function createApplication(dependencies: Record<string, any>) {
       emit,
       clock: focusClock,
     });
+    schedule(() => controller.refreshTerminals(), 750);
+    return controller;
   }
   function applyAllSettings() {
     for (const runtime of controllers.values()) runtime.applySettings();

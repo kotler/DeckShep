@@ -13,6 +13,7 @@ export type AppPeerProbe = (
   signal?: AbortSignal,
 ) => Promise<unknown>;
 export interface AppPeerBinding {
+  readonly pid: number;
   readonly key: string;
   readonly recordKey: string;
   assertUnchanged(): void;
@@ -172,6 +173,7 @@ export class AppPeerVerifier {
       } else if (matches.length !== 1) throw Error();
       this.#lastBuild = { file: before.executable, image: build };
       return Object.freeze({
+        pid: before.pid,
         key: createHash('sha256')
           .update(JSON.stringify([endpoint, before, recordKey]))
           .digest('hex'),

@@ -192,6 +192,28 @@
     id="macCodexControlsDiff"
     style="white-space: pre-wrap; overflow-wrap: anywhere"
   ></pre>
+  <h2>Herdr App</h2>
+  <label
+    >App home (absolute path)<input
+      type="text"
+      id="macHerdrAppHome"
+      maxlength="1024"
+      disabled
+  /></label>
+  <sdpi-checkbox
+    id="macShowHerdrAgents"
+    disabled
+    label="Show agents"
+  ></sdpi-checkbox>
+  <sdpi-checkbox
+    id="macHerdrFocusRequestEnabled"
+    disabled
+    label="Allow plain focus requests"
+  ></sdpi-checkbox>
+  <p class="note">
+    Show agents reads the local Herdr roster. Without focus permission, keys
+    show Deck only. A request cannot confirm keyboard focus. Row 3 stays blank.
+  </p>
   <h2>Queue message</h2>
   <label
     >Sent when the current reply ends<textarea

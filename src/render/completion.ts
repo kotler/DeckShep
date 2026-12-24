@@ -5,6 +5,7 @@ interface FinishedTurn {
   key: string;
   statusAt?: string;
   selected: boolean;
+  cached?: boolean;
 }
 class CompletionDisplay {
   private readonly entries = new Map<
@@ -43,7 +44,7 @@ class CompletionDisplay {
     presentKeys?: ReadonlySet<string>,
   ) {
     const live = new Set<string>();
-    for (const { key, statusAt, selected } of turns) {
+    for (const { key, statusAt, selected, cached } of turns) {
       live.add(key);
       let entry = this.entries.get(key);
       if (!entry || entry.statusAt !== statusAt) {
@@ -51,6 +52,7 @@ class CompletionDisplay {
         this.entries.set(key, entry);
       }
       if (!entry.acknowledged) {
+        if (selected && cached) continue;
         if (selected) {
           entry.since ??= now;
           if (now - entry.since >= this.dwellMs) entry.acknowledged = true;

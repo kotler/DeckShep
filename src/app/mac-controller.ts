@@ -1,3 +1,7 @@
+import type { Config } from '../domain/types';
+import type { AppFocusBackendFactory } from './herdr-app-backend';
+import { MacHerdr } from './mac-herdr';
+import { MacWindowPort } from './mac-window-port';
 import type { WindowProvider } from '../domain/window-roster';
 import type { HostFrame } from './host-frame';
 import {
@@ -19,11 +23,14 @@ interface MacSettingsPort {
 }
 /** The real desktop apps. Only the plugin entry supplies them. */
 export interface MacDesktop {
+  peerInFront?(pid: number): Promise<boolean>;
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
 }
 interface Options {
+  base: Config;
+  backend: AppFocusBackendFactory;
   desktop: MacDesktop;
   preferences(): Required<MacPanelPreferences>;
   save(patch: unknown): void;
@@ -38,10 +45,11 @@ interface Attached {
 export class MacController {
   readonly keys = new Map<string, Attached>();
   readonly setupBusy = false;
+  readonly #port: MacWindowPort;
   readonly #app: WindowController;
   constructor(private readonly options: Options) {
     const { desktop, preferences, save, emit, clock } = options;
-    this.#app = new WindowController(
+    this.#port = new MacWindowPort(
       desktop.source({
         read: () => {
           const saved = preferences();
@@ -56,6 +64,20 @@ export class MacController {
         },
         setGroupByApp: (value) => save({ macGroupByApp: value }),
       }),
+      [
+        new MacHerdr(
+          options.base,
+          options.backend,
+          preferences,
+          clock,
+          desktop.peerInFront,
+        ),
+      ],
+      () => preferences().macGroupByApp,
+      clock,
+    );
+    this.#app = new WindowController(
+      this.#port,
       {
         deliver: ({ event, context, payload }: HostFrame) => {
           if (context) emit(event, context, { ...payload });
@@ -70,10 +92,12 @@ export class MacController {
     const { row, column } = payload.coordinates ?? { row: -1, column: 0 };
     this.#app.appear(context, row * 5 + column);
     void this.refresh();
+    this.refreshTerminals();
   }
   detach(context: string): void {
     this.keys.delete(context);
     this.#app.disappear(context);
+    if (!this.#app.visible) this.#port.retireTerminals();
   }
   keyDown(context: string): void {
     this.#app.keyDown(context);
@@ -84,6 +108,9 @@ export class MacController {
   render(): void {
     this.#app.animate();
   }
+  refreshTerminals(): void {
+    if (this.#app.visible) this.#port.pollTerminals();
+  }
   refresh(): Promise<boolean> {
     return this.#app.refresh();
   }
@@ -92,9 +119,12 @@ export class MacController {
   }
   /** Reads again even if a read is under way: consent may have changed. */
   applySettings(): void {
+    this.#port.configure();
     void this.#app.refresh(true);
+    this.refreshTerminals();
   }
   async settled(): Promise<void> {
+    this.refreshTerminals();
     await this.refresh();
   }
   inspectorRequest(event: Parameters<typeof macInspectorRequest>[0]): void {

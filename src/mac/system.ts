@@ -113,3 +113,18 @@ function parseApp(entry: string, front?: string): RunningApp | undefined {
     front: serial === front,
   };
 }
+
+/** Only the process already verified on the App socket can own the dot. */
+export async function peerInFront(pid: number, run = exec): Promise<boolean> {
+  const front = await run('/usr/bin/lsappinfo', ['front']);
+  const serial = /ASN:0x[0-9a-f]+-0x[0-9a-f]+/.exec(front)?.[0];
+  if (!serial) return false;
+  const info = await run('/usr/bin/lsappinfo', [
+    'info',
+    '-only',
+    'pid',
+    serial,
+  ]);
+  const reported = [...info.matchAll(/^\s+pid = (\d+)\b/gm)];
+  return reported.length === 1 && Number(reported[0][1]) === pid;
+}

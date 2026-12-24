@@ -1,0 +1,242 @@
+import { selectionId } from '../domain/window-roster';
+import type {
+  TerminalApp,
+  WindowObservation,
+  WindowRef,
+} from '../domain/window-roster';
+import type { GuardContext } from '../guards/pipeline';
+import type { WindowPort } from './window-controller';
+
+export interface TerminalSource {
+  terminal: TerminalApp;
+  readonly busy: boolean;
+  readonly epoch: number;
+  /** Retire the old endpoint immediately when consent or home changes. */
+  configure(): boolean;
+  retire(): void;
+  snapshot(press?: GuardContext): Promise<WindowObservation>;
+  focus(
+    target: WindowRef,
+    beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
+  ): Promise<void | 'requested'>;
+}
+
+interface Reading {
+  epoch?: number;
+  view?: WindowObservation;
+  pending?: Promise<boolean>;
+  started?: number;
+  order?: number;
+}
+
+function unavailable(view?: WindowObservation): WindowObservation {
+  return {
+    instance: 'mac',
+    groupByApp: view?.groupByApp ?? false,
+    active: null,
+    agents: [],
+    windows: new Set(),
+    live: new Set(),
+    focusable: new Set(),
+    unmatched: 0,
+    uncertain: new Set([...(view?.windows ?? []), ...(view?.uncertain ?? [])]),
+  };
+}
+
+/** Each reader publishes independently. A press waits for its own reader only. */
+export class MacWindowPort implements WindowPort {
+  readonly scope = 'mac';
+  readonly keepsDot = true;
+  readonly longTitles = true;
+  readonly reopens = true;
+  readonly #desktop: Reading = {};
+  readonly #sources = new Map<TerminalSource, Reading>();
+  #publish?: (view: WindowObservation) => void;
+  #sequence = 0;
+  #front = 0;
+  constructor(
+    private readonly desktop: WindowPort,
+    private readonly terminals: TerminalSource[],
+    private readonly grouped: () => boolean,
+    private readonly now: () => number,
+  ) {}
+  get addresses() {
+    return this.desktop.addresses;
+  }
+  get generation() {
+    return this.desktop.generation;
+  }
+  get revision() {
+    return this.desktop.revision;
+  }
+  get confirmWithin() {
+    return this.desktop.confirmWithin;
+  }
+  get replies() {
+    return this.desktop.replies;
+  }
+  toggleGroups(expected: boolean, check: () => void) {
+    this.desktop.toggleGroups(expected, check);
+  }
+
+  retireTerminals() {
+    for (const source of this.#sources.keys()) source.retire();
+    // Replace pending readings and retain their slots as unavailable.
+    this.configure();
+  }
+
+  configure() {
+    let changed = false;
+    for (const source of this.terminals) {
+      const previous = this.#sources.get(source);
+      if (!source.configure()) {
+        if (this.#sources.delete(source)) changed = true;
+      } else if (previous?.epoch !== source.epoch) {
+        this.#sources.set(source, {
+          epoch: source.epoch,
+          view: previous && unavailable(previous.view),
+        });
+        changed = true;
+      }
+    }
+    if (changed) this.#publish?.(this.#combined());
+  }
+  #combined(updated?: Reading): WindowObservation {
+    const desktop = this.#desktop.view ?? unavailable();
+    const views = [this.#desktop, ...this.#sources.values()];
+    const current = views.find((r) => r.order === this.#front)?.view;
+    const all = views.flatMap((r) => r.view ?? []);
+    const union = (key: 'windows' | 'focusable' | 'live' | 'uncertain') =>
+      new Set(all.flatMap((v) => [...(v[key] ?? [])]));
+    return {
+      ...desktop,
+      groupByApp: this.grouped(),
+      active: current?.active ?? null,
+      agents: all.flatMap((v) => v.agents),
+      displayed: new Map(all.flatMap((v) => [...(v.displayed ?? [])])),
+      windows: union('windows'),
+      focusable: union('focusable'),
+      live: union('live'),
+      uncertain: union('uncertain'),
+      // Another source's poll cannot prove two seconds of uninterrupted viewing.
+      cached: new Set(
+        views
+          .filter((r) => r !== updated)
+          .flatMap((r) => [...(r.view?.windows ?? [])]),
+      ),
+    };
+  }
+
+  listen(publish: (view: WindowObservation) => void) {
+    this.#publish = publish;
+  }
+
+  #read(r: Reading, source?: TerminalSource, press?: GuardContext) {
+    if (r.pending) return r.pending;
+    r.started = this.now();
+    const order = ++this.#sequence;
+    const work = source ? source.snapshot(press) : this.desktop.snapshot();
+    r.pending = work
+      .then(
+        (view) => {
+          if (source && this.#sources.get(source) !== r) return false;
+          r.view = view;
+          r.order = order;
+          // A slow older foreground observation cannot steal the dot back.
+          if (view.active) this.#front = Math.max(this.#front, order);
+          return true;
+        },
+        () => {
+          r.view = unavailable(r.view);
+          return false;
+        },
+      )
+      .finally(() => {
+        r.pending = undefined;
+      });
+    return r.pending;
+  }
+
+  pollTerminals() {
+    this.configure();
+    if (!this.#sources.size) return;
+    for (const reading of [this.#desktop, ...this.#sources.values()]) {
+      if (
+        reading.pending &&
+        this.now() - reading.started! >= 1500 &&
+        reading.view?.agents.length
+      ) {
+        reading.view = unavailable(reading.view);
+        this.#publish?.(this.#combined());
+      }
+    }
+    for (const [source, reading] of this.#sources) {
+      if (source.busy || reading.pending) continue;
+      void this.#read(reading, source).then(() => {
+        if (this.#sources.get(source) === reading)
+          this.#publish?.(this.#combined(reading));
+      });
+    }
+  }
+
+  async snapshot() {
+    const ok = await this.#read(this.#desktop);
+    if (!this.#sources.size && !ok) throw Error('Desktop unavailable');
+    return this.#combined(this.#desktop);
+  }
+
+  #owner(target: WindowRef) {
+    return this.terminals.find((s) => s.terminal === target.stableId);
+  }
+
+  /** Bypass the desktop read queue only while composing independent sources. */
+  get recheck() {
+    return this.#sources.size ? this.#recheck.bind(this) : undefined;
+  }
+
+  async #recheck(target?: WindowRef, press?: GuardContext) {
+    // Local layout changes use the same combined slots that the keys show.
+    if (!target) return true;
+    const owner = this.#owner(target);
+    const r = owner ? this.#sources.get(owner) : this.#desktop;
+    if (!r) return false;
+    const deadline = (press?.pressedAt ?? this.now()) + 2000;
+    const read = async () => {
+      // A passive observation is never the press's fresh evidence.
+      while (r.pending) await r.pending;
+      if (this.now() > deadline || (owner && this.#sources.get(owner) !== r))
+        return false;
+      const ok = await this.#read(r, owner, press);
+      if (owner && this.#sources.get(owner) !== r) return false;
+      this.#publish?.(this.#combined(r));
+      return ok && !!r.view?.focusable.has(selectionId(target));
+    };
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      return await Promise.race([
+        read(),
+        new Promise<false>((resolve) => {
+          timer = setTimeout(
+            () => resolve(false),
+            Math.max(0, deadline - this.now()),
+          );
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  async focus(
+    target: WindowRef,
+    beforeWrite: () => void,
+    press: GuardContext,
+    check: () => void,
+  ) {
+    const source = this.#owner(target);
+    if (!source) return this.desktop.focus(target, beforeWrite, press, check);
+    if (!this.#sources.has(source)) throw Error('Source disabled');
+    return source.focus(target, beforeWrite, press, check);
+  }
+}

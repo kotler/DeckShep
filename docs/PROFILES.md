@@ -130,6 +130,29 @@ How it behaves:
 - Row 2 works as in Rex, with **Group by app** in column 4. Row 3 is blank while
   **Allow controls** is off.
 
+### Show Herdr App agents on Mac
+
+In the Mac key settings, enter the absolute **App home** for your local Herdr
+App instance and turn on **Show agents**. Mac checks the connected publisher
+before showing the roster. These settings start empty or off, independently of
+the Herdr App and Rex profiles. With **Show agents** off, Mac never probes Herdr.
+
+- The logo identifies the provider. **Herdr** on the second line names the app.
+  **Group by app** keeps its agents together. An unavailable pane keeps its key.
+  A closed pane leaves a gap until **Collapse**.
+- **Deck only** means a press shows **Focus off** and leaves the dot alone.
+  Next, Previous and Attention skip these agents. Attention counts only agents
+  it can visit. Turn on **Allow plain focus requests** to let an agent key, Next, Previous or
+  Attention request a pane once. **Requested** means Herdr acknowledged it.
+  Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
+  DeckShep never retries the request.
+- The dot follows the pane Herdr reports selected while its verified process is
+  in front. With another unrelated app in front the last dot stays put. Only a
+  foreground selection can clear **Done** after two seconds. Row 3 stays blank.
+
+Older versions that do not recognize the new Mac settings reject the saved
+settings after a downgrade and start with defaults and consent off.
+
 ### Row 3: answer a desktop chat
 
 Row 3 acts on the chat with the dot. **Allow controls** is separate for each app. It

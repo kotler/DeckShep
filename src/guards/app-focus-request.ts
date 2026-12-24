@@ -80,6 +80,8 @@ export class AppFocusAuthority {
   constructor(
     private readonly current: () => AppFocusState,
     private readonly now: () => number = () => performance.now(),
+    // A composed controller must also consume its own permit at the write edge.
+    private readonly beforeWrite?: () => void,
   ) {}
   issue(context: AppFocusContext): AppFocusPermit {
     const current = this.assertCurrent(context);
@@ -130,6 +132,7 @@ export class AppFocusAuthority {
           generation !== context.endpointGeneration
         )
           throw Error('App changed');
+        this.beforeWrite?.();
       },
       postflight: () => {
         if (!consumed) throw Error('Request expired');
