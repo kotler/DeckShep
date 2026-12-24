@@ -73,6 +73,8 @@ export class MacRex implements TerminalSource {
   #bridge?: Bridge;
   #controls?: MacRexControls;
   #active?: string;
+  /** Rex Beta was read last. Its bundle ID is not known here. */
+  untraceable = false;
   #sight = new MacRexSight();
   #changed = () => {};
   readonly replies: ReplyPort<RexAction> = {
@@ -386,6 +388,7 @@ export class MacRex implements TerminalSource {
     bridge.checkSource?.();
     const client: unknown = bridge.lastClient?.client_id;
     if (typeof client !== 'string' || !client) throw Error('Rex unavailable');
+    this.untraceable = bridge.lastClient.info?.name !== 'Rex';
     let shown: AgentSnapshot | undefined = bridge.config.allowClipboardFocus
       ? await bridge.displayedAgent(!!tile).catch(() => undefined)
       : undefined;

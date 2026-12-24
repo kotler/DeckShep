@@ -66,6 +66,7 @@ export function macDesktop(): MacDesktop {
     peerInFront,
     bringForward,
     rexInFront: () => system.rexInFront(),
+    hasQuit: (app) => system.hasQuit(app),
     source: (settings) =>
       new MacSource(
         settings,

@@ -360,6 +360,20 @@ test('running apps come from LaunchServices and must carry their publisher’s s
   ]);
 });
 
+test('an app has quit only when macOS answers and does not list it', async () => {
+  const quit = (front, entries = []) =>
+    services({ entries, front }).system.hasQuit('rex');
+  assert.equal(await quit('ASN:0x0-0x9:'), true);
+  assert.equal(await quit('ASN:0x0-0x9:', [claudeEntry(1)]), false);
+  assert.equal(await quit('[ NULL ] '), false);
+  assert.equal(await quit(''), false);
+  const f = services({ entries: [] });
+  await f.system.hasQuit('herdr');
+  assert.deepEqual(f.calls, [
+    ['lsappinfo', 'front', 'find', 'bundleid=dev.herdr.app'],
+  ]);
+});
+
 test('an app counts as in front only when macOS names it', async () => {
   for (const front of ['ASN:0x0-0x9:', '[ NULL ] ', '']) {
     const { system } = services({

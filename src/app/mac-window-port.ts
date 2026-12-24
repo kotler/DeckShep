@@ -15,6 +15,8 @@ export interface TerminalSource {
   /** Asks for one read before the next timer. */
   due?(): boolean;
   readonly epoch: number;
+  /** This build of the app cannot be looked up, so it never counts as quit. */
+  readonly untraceable?: boolean;
   /** A press's snapshot ends this source's older reads, so it need not wait. */
   readonly replacesReads?: true;
   /** Retire the old endpoint immediately when consent or home changes. */
@@ -73,6 +75,7 @@ export class MacWindowPort implements WindowPort {
     private readonly terminals: TerminalSource[],
     private readonly grouped: () => boolean,
     private readonly now: () => number,
+    private readonly hasQuit?: (app: TerminalApp) => Promise<boolean>,
   ) {}
   get addresses() {
     return this.desktop.addresses;
@@ -171,6 +174,13 @@ export class MacWindowPort implements WindowPort {
     this.#publish = publish;
   }
 
+  /** A failed read alone can be a slow or restarting app. */
+  async #quit({ view }: Reading, source?: TerminalSource) {
+    if (!source || source.untraceable) return false;
+    if (!view?.windows.size && !view?.uncertain?.size) return false;
+    return (await this.hasQuit?.(source.terminal).catch(() => false)) ?? false;
+  }
+
   #read(
     r: Reading,
     source?: TerminalSource,
@@ -195,8 +205,11 @@ export class MacWindowPort implements WindowPort {
             this.#front = Math.max(this.#front, order);
           return true;
         },
-        () => {
-          if (r.latest === reading) r.view = unavailable(r.view);
+        async () => {
+          const quit = await this.#quit(r, source);
+          // Nothing is left to wait for, so the keys become gaps.
+          if (r.latest === reading)
+            r.view = unavailable(quit ? undefined : r.view);
           return false;
         },
       )

@@ -5,6 +5,11 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac profile: after you quit Rex or Herdr App, its keys say **Closed** instead of
+  **Unmatched**, and **Collapse** frees them.
+
 ## [1.6.0-beta.1] — 2026-12-24
 
 ### Added

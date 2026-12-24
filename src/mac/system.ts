@@ -1,4 +1,4 @@
-import type { WindowProvider } from '../domain/window-roster';
+import type { TerminalApp, WindowProvider } from '../domain/window-roster';
 import { exec } from '../platform/exec';
 
 /** Read on 2026-12-24 from an installed Rex whose signature Apple's chain
@@ -8,6 +8,10 @@ const REX = { bundle: 'com.superlogical.rex', team: 'AG92C3PT77' };
 const APPS: Record<WindowProvider, { bundle: string; team: string }> = {
   claude: { bundle: 'com.anthropic.claudefordesktop', team: 'Q6L2SF6YDW' },
   codex: { bundle: 'com.openai.codex', team: '2DC432GLL2' },
+};
+const TERMINALS: Record<TerminalApp, string> = {
+  rex: REX.bundle,
+  herdr: 'dev.herdr.app',
 };
 const providers: WindowProvider[] = ['claude', 'codex'];
 
@@ -51,6 +55,18 @@ export class LaunchServices implements MacSystem {
     } catch {
       return false;
     }
+  }
+
+  /** True only when LaunchServices answers and lists no such app. */
+  async hasQuit(app: TerminalApp): Promise<boolean> {
+    const found = await this.run('/usr/bin/lsappinfo', [
+      'front',
+      'find',
+      'bundleid=' + TERMINALS[app],
+    ]);
+    const [front, ...matches] = found.split('\n');
+    // Some app is always in front, so a missing line is a failed answer.
+    return /^ASN:0x/.test(front) && !matches.join('').includes('ASN:');
   }
 
   async apps(): Promise<RunningApp[]> {

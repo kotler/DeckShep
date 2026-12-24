@@ -19,6 +19,8 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
     reports: {},
   };
   f.commands = [];
+  f.looks = [];
+  f.quit = () => false;
   const chats = {
     claude: [
       { id: 'local_a', label: 'Alpha', activeAt: now - 1 },
@@ -51,6 +53,10 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
   });
   const mac = {
     rexInFront: rex?.front,
+    hasQuit: async (app) => {
+      f.looks.push(app);
+      return f.quit(app);
+    },
     bringForward: async (app) => {
       herdr.opened.push([app, herdr.writes.length]);
       await herdr.onOpen?.();
@@ -994,6 +1000,114 @@ test('Mac polls independently and keeps unavailable keys in place until recovery
   assert.deepEqual(f.text(0), ['Unmatched']);
 });
 
+test('quitting Rex and Herdr frees their keys for Collapse, a failed read does not', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  await f.save(allowHerdr);
+  await f.save(showRex);
+  await flush();
+  const row = () => [0, 1, 2, 3, 4].map((k) => f.text(k)[0]);
+  assert.deepEqual(row(), [
+    'Claude app',
+    'Codex app',
+    'Delta',
+    'Echo',
+    'North',
+  ]);
+  assert.deepEqual(f.looks, []);
+  rex.offline = herdr.offline = true;
+  // Still running, or macOS gave no answer.
+  for (const answer of [
+    () => false,
+    () => {
+      throw Error('No answer');
+    },
+  ]) {
+    f.quit = answer;
+    await f.settle();
+    await flush();
+    assert.deepEqual(row().slice(2), ['Unmatched', 'Unmatched', 'Unmatched']);
+    assert.notEqual(f.text(7)[0], 'Collapse');
+  }
+  // One app quits. The other one's keys still wait for it.
+  f.quit = (app) => app === 'herdr';
+  await f.settle();
+  await flush();
+  assert.deepEqual(row().slice(2), ['Closed', 'Closed', 'Unmatched']);
+  f.quit = () => true;
+  await f.settle();
+  await flush();
+  assert.deepEqual(row().slice(2), ['Closed', 'Closed', 'Closed']);
+  assert.deepEqual(f.text(7), ['Collapse', '4 gaps']);
+  // Nothing is left to ask about.
+  f.looks.length = 0;
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.looks, []);
+  // An app that comes back before Collapse gets its keys back.
+  herdr.offline = false;
+  await f.settle();
+  await flush();
+  assert.deepEqual(row().slice(2), ['Delta', 'Echo', 'Closed']);
+  await f.press(7);
+  assert.deepEqual(row(), [
+    'Claude app',
+    'Codex app',
+    'Delta',
+    'Echo',
+    'No agent',
+  ]);
+  rex.offline = false;
+  await f.settle();
+  await flush();
+  assert.deepEqual(row(), [
+    'Claude app',
+    'Codex app',
+    'Delta',
+    'Echo',
+    'North',
+  ]);
+});
+
+test('Rex Beta never counts as quit, even after the last key was hidden', async () => {
+  const rex = Object.assign(rexFixture(), { app: 'Rex Beta' }),
+    f = await deck({ rex });
+  f.quit = () => true;
+  await f.save(showRex);
+  await flush();
+  assert.equal(f.text(2)[0], 'North');
+  rex.offline = true;
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  f.h.hide('mac');
+  await f.h.appear('mac');
+  await f.settle();
+  await flush();
+  assert.deepEqual(f.text(2), ['Unmatched']);
+  assert.deepEqual(f.looks, []);
+});
+
+test('a late answer about a quit app cannot clear the keys of a newer read', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  await f.save(allowHerdr);
+  const gate = Promise.withResolvers();
+  f.quit = () => gate.promise;
+  herdr.offline = true;
+  await f.settle();
+  assert.deepEqual(f.looks, ['herdr']);
+  herdr.offline = false;
+  f.h.hide('mac');
+  await f.h.appear('mac');
+  await f.settle();
+  assert.equal(f.text(2)[0], 'Delta');
+  gate.resolve(true);
+  await flush();
+  assert.equal(f.text(2)[0], 'Delta');
+});
+
 test('a Herdr press expires at one second and rechecks consent and endpoint at the write', async () => {
   for (const change of [
     'deadline',
@@ -1565,7 +1679,7 @@ function rexFixture() {
                   info: {
                     kind: 'app',
                     platform: 'macos',
-                    name: 'Rex',
+                    name: r.app ?? 'Rex',
                     label: config.clientLabel,
                   },
                 },
