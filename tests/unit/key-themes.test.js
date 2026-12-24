@@ -48,8 +48,9 @@ const faces = (style) => [
   ...Object.keys(LIVE).map((state) =>
     agent(style, state, { app: 'Herdr', modeCaption: 'Deck only' }),
   ),
-  ...Object.keys(LIVE).map((state) =>
-    agent(style, state, { badge: '', muted: true }),
+  ...Object.keys(LIVE).map((state) => agent(style, state, { badge: '' })),
+  ...[...Object.keys(LIVE), undefined].map((state) =>
+    control(style, { state, badge: 'selected', lines: ['Focus', 'off'] }),
   ),
   ...Object.keys(EMPTY).map((state) => slot(style, state)),
   ...['waiting', 'error', 'done'].map((kind) => attention(style, kind)),
@@ -115,15 +116,19 @@ for (const style of THEMES) {
   test(`${style}: state shapes have 3 to 1 contrast and differ from each other`, () => {
     const seen = new Map();
     for (const state of [...Object.keys(LIVE), ...Object.keys(EMPTY)]) {
-      const image = LIVE[state] ? agent(style, state) : slot(style, state);
-      const [glyph] = image.match(
-        new RegExp(`<g id="state-${state}"[^>]*>.*?</g>`),
-      );
-      const color = /(?:fill|stroke)="(#[0-9a-f]{6})"/.exec(glyph)[1];
-      // The sign in the approval triangle is cut out in the key's own colour.
-      const outline = glyph.replace(/<path d="M12 8\.6.*(?=<\/g>)/, '');
-      const drawn = image.replace(glyph, outline);
-      assert.ok(contrast(drawn, outline, color) >= 3, state);
+      let glyph;
+      for (const image of LIVE[state]
+        ? [agent(style, state, { badge: '' }), agent(style, state)]
+        : [slot(style, state)]) {
+        [glyph] = image.match(
+          new RegExp(`<g id="state-${state}"[^>]*>.*?</g>`),
+        );
+        const color = /(?:fill|stroke)="(#[0-9a-f]{6})"/.exec(glyph)[1];
+        // The sign in the approval triangle is cut out in the key's own colour.
+        const outline = glyph.replace(/<path d="M12 8\.6.*(?=<\/g>)/, '');
+        const drawn = image.replace(glyph, outline);
+        assert.ok(contrast(drawn, outline, color) >= 3, state);
+      }
       const shape = glyph
         .replace(/<g[^>]*>/, '')
         .replaceAll(/#[0-9a-f]{6}/g, '');
@@ -243,61 +248,66 @@ for (const style of THEMES) {
     ]);
   });
 
-  test(`${style}: the mark is solid, and the selected key has a white top`, () => {
+  test(`${style}: the mark is solid and stands out on every key`, () => {
     for (const state of Object.keys(LIVE))
-      for (const icon of ['codex', 'claude-code']) {
-        const plain = agent(style, state, { icon, badge: '' });
-        const selected = agent(style, state, { icon });
-        const mark = (image) =>
-          new RegExp(`<g id="agent-mark-${icon}"[^>]*>.*?</g></g>`).exec(
-            image,
-          )[0];
-        assert.doesNotMatch(mark(plain) + mark(selected), /opacity/);
-        // The mark is 34 units wide, so 17 pixels on a key.
-        assert.match(mark(plain), /scale\(1\.416667\)/);
-        // White on the key's colour, and the key's colour on the white top.
-        for (const image of [plain, selected]) {
-          const color = /fill="(#[0-9a-f]{6})"/.exec(mark(image))[1];
-          assert.ok(contrast(image, mark(image), color) >= 4.5, state);
+      for (const icon of ['codex', 'claude-code'])
+        for (const badge of ['', 'selected']) {
+          const image = agent(style, state, { icon, badge });
+          const [mark] = new RegExp(
+            `<g id="agent-mark-${icon}"[^>]*>.*?</g></g>`,
+          ).exec(image);
+          assert.doesNotMatch(mark, /opacity/);
+          // The mark is 34 units wide, so 17 pixels on a key.
+          assert.match(mark, /scale\(1\.416667\)/);
+          const color = /fill="(#[0-9a-f]{6})"/.exec(mark)[1];
+          assert.ok(contrast(image, mark, color) >= 4.5, state);
         }
-        const brightness = (image) => {
-          const all = pixels(image);
-          let white = 0;
-          for (let i = 0; i < all.length; i += 4)
-            if (all[i] > 240 && all[i + 1] > 240 && all[i + 2] > 240) white++;
-          return white;
-        };
-        // More than a seventh of the key changes, so it shows at a glance.
-        assert.ok(brightness(selected) - brightness(plain) > (72 * 72) / 7);
+  });
+
+  test(`${style}: only the selected key is lit, in its state's colour`, () => {
+    const bare = (image) => image.replace(/<text\b[^>]*>[^<]*<\/text>/g, '');
+    for (const state of Object.keys(LIVE)) {
+      const plain = agent(style, state, { badge: '' });
+      const selected = agent(style, state);
+      assert.deepEqual(texts(plain), texts(selected));
+      const [a, b] = [plain, selected].map((image) => pixels(bare(image)));
+      let changed = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        const [x, y] = [a, b].map((p) => luminance(p[i], p[i + 1], p[i + 2]));
+        if ((y + 0.05) / (x + 0.05) >= 3) changed++;
       }
-    // A group of both providers has no mark, but is still marked as selected.
+      // The top of the key in Status band, and nearly all of it in Quiet mark.
+      const share = changed / (72 * 72);
+      assert.ok(share > (style === 'quiet' ? 0.6 : 0.2), `${state} ${share}`);
+      // Nothing is white but the marks and the text.
+      const [lit] = /<rect id="selected-agent"[^>]*>/.exec(selected);
+      const color = /fill="(#[0-9a-f]{6})"/.exec(lit)[1];
+      assert.ok(ofHex(color) < 0.2, `${state} ${color}`);
+      if (style === 'band')
+        assert.match(
+          selected,
+          new RegExp(`<rect id="state-band"[^>]*fill="${color}"`),
+        );
+    }
+    // A group of both providers has no mark, but is still lit.
     assert.match(
       agent(style, 'working', { icon: 'blank' }),
       /<rect id="selected-agent"/,
     );
   });
 
-  test(`${style}: other keys dim only while they need nothing`, () => {
-    const calm = ['ready', 'working', 'background', 'unknown'];
-    for (const state of Object.keys(LIVE)) {
-      const full = agent(style, state, { badge: '' });
-      const muted = agent(style, state, { badge: '', muted: true });
-      assert.equal(muted !== full, calm.includes(state), state);
-      assert.deepEqual(texts(muted), texts(full));
-      // The selected key never dims, whatever a caller says.
-      assert.equal(agent(style, state, { muted: true }), agent(style, state));
-    }
-  });
-
-  test(`${style}: a message on the selected key keeps its white top clear`, () => {
+  test(`${style}: a message on the selected key keeps it lit`, () => {
     const message = control(style, {
       icon: 'blank',
       lines: ['See', 'key', 'setup'],
+      state: 'working',
       badge: 'selected',
       busyFrame: 1,
     });
-    assert.match(message, /<rect id="selected-agent"/);
-    assert.match(message, /id="busy-ring"[^>]*stroke="#101822"/);
+    const lit = (image) =>
+      /id="selected-agent".*?fill="([^"]*)"/.exec(image)[1];
+    assert.equal(lit(message), lit(agent(style, 'working')));
+    assert.match(message, /id="busy-ring"/);
     assert.doesNotMatch(control(style, {}), /selected-agent/);
   });
 }

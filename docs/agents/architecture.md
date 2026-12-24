@@ -61,7 +61,7 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   nothing. `src/render/signal.ts` draws every other profile. `src/render/themes.ts`
   draws the Mac profile, in one of the two themes of ADR 0011: **Quiet mark** (`quiet`,
   the default) or **Status band** (`band`), saved as `macTheme`. They ignore `pulse`,
-  and mark the selected agent with a white top instead of a dot. A controller that sets `app`,
+  and light the selected agent's key in its state's colour instead of drawing a dot. A controller that sets `app`,
   `project` or `attention` must put them in the press stamp too.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).

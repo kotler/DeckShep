@@ -536,7 +536,6 @@ export class WindowController {
       pulse: this.themed ? 0 : this.pulse(group ? group.app : agent.id, agent),
       ...(this.themed && !group ? this.place(agent) : {}),
       badge: selected ? 'selected' : '',
-      ...(this.themed && !selected && this.dot ? { muted: true } : {}),
     };
     return group
       ? { action: 'app:' + group.app, face }

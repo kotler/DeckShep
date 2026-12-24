@@ -5,8 +5,9 @@ import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 
 /**
  * The two themes of ADR 0011. Both are still: they ignore `pulse`. They share
- * every key except an agent's, which is dark with a coloured band in Status
- * band, and coloured all over in Quiet mark.
+ * every key except an agent's. The selected agent's key is lit in its state's
+ * colour: all of it in Quiet mark, its top and its band in Status band. Every other
+ * agent's key is dark.
  */
 export type ThemeInput = Pick<KeySpec, 'icon' | 'lines'> &
   Partial<Omit<KeySpec, 'style'>> & { style: ThemeStyle };
@@ -17,23 +18,51 @@ const WHITE = '#f9fbff';
 const DETAIL = '#ccd7e7';
 const LABEL = '#c7d4e3';
 
-/** Status band's strip and glyph colours, and Quiet mark's surface. */
+/**
+ * A state's colours. `lit` is as bright as white text allows, `dark` is almost
+ * black, and `band` lies between them for an agent that needs the user.
+ */
 const palette: Record<
   AgentFaceState,
-  { band: string; glyph: string; surface: string }
+  { glyph: string; lit: string; dark: string; band: string }
 > = {
-  ready: { band: '#2f3e54', glyph: '#c7d4e3', surface: '#344155' },
-  working: { band: '#113d68', glyph: '#88d4ff', surface: '#12508d' },
-  background: { band: '#0f4a55', glyph: '#8ce3ee', surface: '#105e6a' },
-  question: { band: '#6b4007', glyph: '#ffde81', surface: '#794804' },
-  approval: { band: '#6b4007', glyph: '#ffde81', surface: '#794804' },
-  done: { band: '#0e4b39', glyph: '#8ff5ce', surface: '#146342' },
-  error: { band: '#71273a', glyph: '#ffb2bc', surface: '#8f293e' },
-  unknown: { band: '#3a3f52', glyph: '#d3d8e6', surface: '#3a3f4f' },
-  // Slots without an agent have no strip.
-  closed: { band: '', glyph: '#c7d4e3', surface: '' },
-  empty: { band: '', glyph: '#9babc0', surface: '' },
-  offline: { band: '', glyph: '#ffb2bc', surface: '' },
+  ready: { glyph: '#c7d4e3', lit: '#66758c', dark: '#10151d', band: '#10151d' },
+  working: {
+    glyph: '#88d4ff',
+    lit: '#1a72cc',
+    dark: '#081a2e',
+    band: '#081a2e',
+  },
+  background: {
+    glyph: '#8ce3ee',
+    lit: '#0d7f8f',
+    dark: '#062021',
+    band: '#062021',
+  },
+  question: {
+    glyph: '#ffd060',
+    lit: '#a56200',
+    dark: '#291a02',
+    band: '#794804',
+  },
+  approval: {
+    glyph: '#ffd060',
+    lit: '#a56200',
+    dark: '#291a02',
+    band: '#794804',
+  },
+  done: { glyph: '#7df0c2', lit: '#16804f', dark: '#06231a', band: '#146342' },
+  error: { glyph: '#ffa0ae', lit: '#c93a55', dark: '#2e0c14', band: '#8f293e' },
+  unknown: {
+    glyph: '#d3d8e6',
+    lit: '#6d7188',
+    dark: '#14161d',
+    band: '#14161d',
+  },
+  // Slots without an agent are never selected and have no band.
+  closed: { glyph: '#c7d4e3', lit: '', dark: '', band: '' },
+  empty: { glyph: '#9babc0', lit: '', dark: '', band: '' },
+  offline: { glyph: '#ffb2bc', lit: '', dark: '', band: '' },
 };
 interface Tone {
   top: string;
@@ -194,21 +223,11 @@ const pending = (
   color: string,
 ) =>
   `<g id="busy-ring" transform="rotate(${turn * 90} ${x} ${y})" fill="none" stroke="${color}" stroke-width="3"><circle cx="${x}" cy="${y}" r="${r}" opacity=".3"/><path d="M${x} ${y - r}a${r} ${r} 0 0 1 ${r} ${r}" stroke-linecap="round"/></g>`;
-/**
- * The selected agent's key has a white top. It is far larger than a dot, and no
- * state's shape looks like it.
- */
-const selectedTop = (low: number) =>
-  `<rect id="selected-agent" x="2" y="2" width="140" height="${low - 2}" fill="${WHITE}"/>`;
-/** States that need nothing from the user. Only these may dim. */
+/** The lit part of the selected agent's key. No state's shape looks like it. */
+const selectedFill = (color: string, height = 140) =>
+  `<rect id="selected-agent" x="2" y="2" width="140" height="${height}" fill="${color}"/>`;
+/** States that need nothing from the user. Their text is quieter. */
 const calm: AgentFaceState[] = ['ready', 'working', 'background', 'unknown'];
-/** A colour at 64%, the darkest that keeps every line of text at 4.5 to 1. */
-const darker = (color: string) =>
-  '#' +
-  [1, 3, 5]
-    .map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * 0.64))
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('');
 /**
  * Agent keys keep the same places in both themes: the provider's mark and the app,
  * the title, the project, and the state's shape and word.
@@ -222,27 +241,26 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
   const word = state === 'approval' ? 'Approval' : status;
   const banded = style === 'band';
   const selected = spec.badge === 'selected';
-  const shade = (color: string) =>
-    spec.muted && !selected && calm.includes(state) ? darker(color) : color;
-  const white = shade(WHITE);
-  const surface = shade(colors.surface);
-  const band = shade(colors.band);
-  const top = selected ? (banded ? plain.low : surface) : white;
+  const quiet = !selected && calm.includes(state);
+  const surface = banded ? '#0b1017' : colors.dark;
+  const band = selected ? colors.lit : banded ? colors.band : surface;
+  const heading = quiet ? '#aebccd' : WHITE;
+  const main = quiet ? '#c9d4e2' : WHITE;
   const mark = Object.hasOwn(marks, spec.icon) ? marks[spec.icon] : '';
-  const title = { x: 13, size: MIN_TEXT, width: 122, color: white, bold: true };
+  const title = { x: 13, size: MIN_TEXT, width: 122, color: main, bold: true };
   return {
-    surface: banded ? fill(shade(plain.top), shade(plain.low)) : fill(surface),
+    surface: fill(surface),
     clipped:
-      (selected ? selectedTop(46) : '') +
+      (selected ? selectedFill(colors.lit, banded ? 44 : 140) : '') +
       (banded
         ? `<rect id="state-band" x="2" y="97" width="140" height="45" fill="${band}"/>`
         : ''),
     body:
       (mark
-        ? `<g id="agent-mark-${spec.icon}" transform="translate(13 7) scale(1.416667)">${mark.replaceAll('fill="white"', `fill="${top}"`)}</g>`
+        ? `<g id="agent-mark-${spec.icon}" transform="translate(13 7) scale(1.416667)">${mark.replaceAll('fill="white"', `fill="${heading}"`)}</g>`
         : '') +
       // "Desktop" just fits beside the mark.
-      `<g id="agent-app">${text(app, { x: 59, y: 31, size: MIN_TEXT, width: 76, color: top })}</g>` +
+      `<g id="agent-app">${text(app, { x: 59, y: 31, size: MIN_TEXT, width: 76, color: heading })}</g>` +
       (longTitle
         ? text(name, { ...title, y: 69 }) + text(second, { ...title, y: 91 })
         : text(name, { ...title, y: 71, size: 26, width: 120 }) +
@@ -252,26 +270,21 @@ function agentFace(spec: ThemeInput, marks: Marks): Face {
             y: 91,
             size: MIN_TEXT,
             width: 120,
-            color: banded ? shade(DETAIL) : white,
+            color: quiet ? '#97a6b9' : selected && !banded ? WHITE : DETAIL,
           })) +
-      stateGlyph(
-        state,
-        12,
-        107,
-        banded ? shade(colors.glyph) : white,
-        banded ? band : surface,
-      ) +
+      stateGlyph(state, 12, 107, selected ? WHITE : colors.glyph, band) +
       text(word, {
         x: 40,
         y: 127,
         size: 24,
         width: 96,
-        color: white,
+        // Status band names the state on its own colour, Quiet mark in it.
+        color: selected || banded ? main : colors.glyph,
         bold: true,
       }) +
       (spec.busyFrame === undefined
         ? ''
-        : pending(30, 24, 20, spec.busyFrame, top)),
+        : pending(30, 24, 20, spec.busyFrame, heading)),
   };
 }
 /** Attention names its destination, why it needs the user, and how many do. */
@@ -320,7 +333,13 @@ function attentionFace({
 function controlFace(spec: ThemeInput): Face {
   const captions = wrapCaptions(spec.lines);
   if (!captions.length) return { surface: fill('#10151e'), body: '' };
-  const tone = spec.dim ? dimmed : (spec.accent && tones[spec.accent]) || plain;
+  // A message in the selected agent's place keeps its key lit.
+  const lit = spec.badge === 'selected' && palette[spec.state ?? 'unknown'].lit;
+  const tone = lit
+    ? { ...plain, accent: WHITE, detail: WHITE }
+    : spec.dim
+      ? dimmed
+      : (spec.accent && tones[spec.accent]) || plain;
   const glyph = ['interrupt', 'stopTerminals'].includes(spec.icon)
     ? square(tone.accent)
     : (ownGlyphs[spec.icon] ?? glyphs[spec.icon]);
@@ -328,9 +347,11 @@ function controlFace(spec: ThemeInput): Face {
   const ys = three ? [62, 86, 109] : [79, 107];
   return {
     surface: fill(tone.top, tone.low),
-    clipped: spec.hold
-      ? `<g id="hold-hint"><path d="M122 2H142V22Z" fill="${tone.accent}"/></g>`
-      : '',
+    clipped:
+      (lit ? selectedFill(lit) : '') +
+      (spec.hold
+        ? `<g id="hold-hint"><path d="M122 2H142V22Z" fill="${tone.accent}"/></g>`
+        : ''),
     body:
       (glyph
         ? at(
@@ -367,12 +388,9 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
       : spec.attention
         ? attentionFace(spec.attention)
         : controlFace(spec);
-  // A message in an agent's place still shows which key is selected.
-  const selected = !slot && spec.badge === 'selected';
-  const top = selected ? selectedTop(38) : '';
   const ring =
     slot || busyFrame === undefined
       ? ''
-      : pending(123, 19, 10, busyFrame, selected ? plain.low : WHITE);
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${top}${face.clipped ?? ''}</g>${face.body}${ring}</svg>`;
+      : pending(123, 19, 10, busyFrame, WHITE);
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${ring}</svg>`;
 }

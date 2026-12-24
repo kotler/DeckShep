@@ -65,8 +65,12 @@ between switching sessions and answering a request.
   After trying both on the deck on 2026-12-24, the owner chose Quiet mark in place of
   Signal in the Mac profile, and found the provider's marks and the selection dot hard
   to see. The dot also had the same shape as **Ready**. So in both themes the mark is
-  solid and 17 pixels wide, a white top marks the selected agent, and Quiet mark has the
-  same lines as Status band. Other agents dim a little unless they need the user. A watermark faint enough for readable text cannot stand out.
+  solid and 17 pixels wide, and Quiet mark has the same lines as Status band. A
+  watermark faint enough for readable text cannot stand out.
+  The owner also found a white frame hard to see, a slightly dimmed key not distinct
+  enough and a white top jarring. So the selected agent's key is lit in its state's
+  color: all of it in Quiet mark, its top and band in Status band. Every other agent's
+  key is dark. This replaces the one white mark for selection in the Mac profile.
   The other profiles keep Signal and its dot.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.

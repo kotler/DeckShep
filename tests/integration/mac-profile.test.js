@@ -1354,23 +1354,16 @@ for (const macTheme of ['band', 'quiet']) {
     assert.deepEqual(f.text(9), ['Waiting', 'In focus']);
   });
 
-  test(`${macTheme}: agents that need nothing dim while another is selected`, async () => {
+  test(`${macTheme}: the lit key moves with the selection`, async () => {
     const f = await themed(macTheme);
-    f.reports.claude = [
-      { chat: 'local_a', activity: { state: 'working' } },
-      { chat: 'local_b', activity: { state: 'approval', attentionId: 'b' } },
-    ];
+    f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
     await f.settle();
-    const surface = (k) => /<stop stop-color="([^"]+)"/.exec(f.svg(k))[1];
     const keyOf = (title) => [0, 1, 2].find((k) => f.text(k)[0] === title);
-    const [alpha, beta] = ['Alpha', 'Beta'].map(keyOf);
+    const alpha = keyOf('Alpha');
     assert.deepEqual(dots(f), [keyOf('Gamma')]);
-    const dimmed = surface(alpha),
-      waiting = surface(beta);
     await f.press(alpha);
     assert.deepEqual(dots(f), [alpha]);
-    assert.notEqual(surface(alpha), dimmed);
-    assert.equal(surface(beta), waiting);
+    assert.match(f.svg(alpha), /id="selected-agent"[^>]*fill="#1a72cc"/);
   });
 
   test(`${macTheme}: a press refuses when the folder on the key has changed`, async () => {
