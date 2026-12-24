@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
+import path from 'node:path';
 import type { RexAction } from '../domain/chat-replies';
+import { clean } from '../domain/labels';
 import {
   navigationSnapshot,
   sameNavigationTarget,
@@ -457,6 +459,7 @@ export class MacRex implements TerminalSource {
         members: [id],
         id,
         project: a.chatName!,
+        folder: clean(path.basename(a.cwd || '')).slice(0, 64),
         binding: digest(a.pid, a.app, a.name),
         pressStamp: digest(this.epoch, client, sessions, a.window),
         viewStamp: digest(shown && paneId(shown)),

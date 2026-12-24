@@ -120,6 +120,7 @@ The line under each app says what it does now and what is left to do.
 | Microphone key | On, waits for macOS | As you left it |
 | Status and controls for Claude and for Codex | Off | As you left it |
 | Allow Rex controls | Off | As you left it |
+| Theme | Quiet mark | Quiet mark |
 | Animation | On | As you left it |
 
 After an upgrade, **Use recommended settings** turns on the first three rows where you
@@ -132,11 +133,11 @@ How it behaves:
 - Each chat active in the last 24 hours has its own key. With an app's chats turned
   off, the running app has one key, and a press brings it forward.
 - Status adds Working, Asking, Approve and Done. A chat that is not doing anything says
-  Ready. Until an app's hooks have reported once, its chats say **No status**.
-- A long chat title takes two lines, and the logo shows the app. Titles that
+  Idle. Until an app's hooks have reported once, its chats say **No status**.
+- A long chat title takes two lines. Status band then leaves out the folder. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
-- One dot marks the chat you looked at last, however you opened it. **Done**
+- The dot marks the chat you looked at last, however you opened it. **Done**
   clears after its chat has been on screen for two seconds, with its app in
   front. Both apps save which chat they show, but not officially. If DeckShep
   cannot read that for ChatGPT, the dot marks the Codex chat you last opened from
@@ -146,6 +147,31 @@ How it behaves:
   chats that ask a question or approval, then errors, then finished replies.
 - Row 2 works as in Rex, with **Group by app** in column 4. While controls
   are off, row 3 of a desktop chat has only the [microphone key](#the-microphone-key).
+
+### Choose a theme
+
+**Theme** in the Mac key settings changes how every Mac key looks. It changes no
+press.
+
+The selected agent has a white dot in the corner. Every other agent's key is dark.
+
+- **Quiet mark** is the default. It has a large logo behind the text and fills the
+  selected key with its state's color. Other keys show the state in color at the bottom.
+- **Status band** has the logo in the corner and the state's color in a band at the
+  bottom. The band is brightest on the selected key, and dark on others that need nothing
+  from you.
+
+Both show the title, the project folder and the state. Quiet mark has the folder at the
+top. If no folder is known, or if it is the same as the title, the app is there instead:
+**Desktop**, **Rex** or **Herdr**. Status band always has the app at the top, and leaves
+out the folder when it is the title or when the title needs two lines.
+
+**Attention** names the agent it goes to. If that name looks like another one, it says
+**Other group**, the page or **Other agent** instead.
+
+The three dots of a **Working** agent move twice a second. Turn off **Animate working
+keys** under **Advanced** to keep them still. The Rex and Herdr App profiles share this
+setting.
 
 ### Show Rex agents on Mac
 
@@ -170,7 +196,7 @@ DeckShep looks for it again every 15 seconds.
   and restore the clipboard. With this switch off Mac skips these checks.
 - The dot follows the visible pane when checks are on and signed Rex is in
   front. With several sessions attached, a switch Rex does not report can
-  leave the dot behind until a press. Press the agent's key first.
+  leave it behind until a press. Press the agent's key first.
   Viewing a pane for about two seconds clears **Done**, and takes a waiting
   request out of Attention. With several sessions, DeckShep checks this with
   two or three extra copies of the pane ID. While another pane is in view it
@@ -188,7 +214,7 @@ pane, its process and provider records. It can query a running Codex daemon.
 Earlier versions had three switches for this. If only some of them were on, the
 settings say **partly on** and DeckShep keeps to those until you use the new switch.
 
-Only the **Working** agent with the dot has keys. Rex must be in front with
+Only a **Working** agent with the dot has keys here. Rex must be in front with
 at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
@@ -215,7 +241,8 @@ Mac never probes Herdr.
 **Herdr App’s data folder** is not the app. Leave it empty for the usual one,
 `~/.config/herdr-app`. If you moved it, enter the absolute path.
 
-- The logo identifies the provider. **Herdr** on the second line names the app.
+- The logo identifies the provider. Status band also names the app, **Herdr**. In Quiet
+  mark, an agent in a project folder can look like a desktop chat of the same provider.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
   A closed pane leaves a gap until **Collapse**.
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.
@@ -226,7 +253,7 @@ Mac never probes Herdr.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
 - The dot follows the pane Herdr reports selected while its verified process is
-  in front. With another unrelated app in front the last dot stays put. Only a
+  in front. With another unrelated app in front it stays put. Only a
   foreground selection can clear **Done** after two seconds. Row 3 stays blank.
 
 Older versions that do not recognize the new Mac settings reject the saved
@@ -241,7 +268,7 @@ yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
-| Ready, Done, Error | | | Microphone | | |
+| Idle, Done, Error | | | Microphone | | |
 | Working | | Queue | Microphone | | Stop next step |
 | Approve (Claude) | Approve | Deny | | | Deny and stop |
 | Asking (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |
@@ -274,7 +301,7 @@ hooks. The [README](../README.md#talk-to-a-desktop-chat) has the setup.
   to start and tap again to stop.
 - Your words wait in the app's message box. DeckShep never sends them, sees them or
   records sound. It only presses the app's dictation shortcut.
-- It works while the app with the dot is in front. If the key says **Chat not ready**,
+- It works while the selected chat's app is in front. If the key says **Chat not ready**,
   press the chat's key first. ChatGPT does not always say which chat it shows, so check
   that the right one is open.
 - It stops after two minutes, and when you open another chat, leave the app, or
@@ -295,8 +322,8 @@ hooks. The [README](../README.md#talk-to-a-desktop-chat) has the setup.
 | Stop in app | The app still listens. Press the key once more, or stop it in the app if the key is grey. |
 | Unavailable | DeckShep could not start its helper or read the app's shortcuts. |
 
-DeckShep 1.5.0-beta.5 or earlier cannot read saved settings that name Rex, Herdr App
-or the microphone key. A new user's settings name them from the first start, and
+DeckShep 1.5.0-beta.5 or earlier cannot read saved settings that name Rex, Herdr App,
+a theme or the microphone key. A new user's settings name them from the first start, and
 an upgrade does so once you change one or click **Use recommended settings**. Beta 4
 cannot read a **Queue message** either, and beta 3 no Mac setting. After a downgrade they
 use their defaults with consent off, for every profile.

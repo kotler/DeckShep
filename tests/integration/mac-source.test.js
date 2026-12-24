@@ -50,6 +50,11 @@ test('Claude chats come from local records, without the fields DeckShep does not
   fs.writeFileSync(path.join(root, 'account/org/index.json'), '{}');
   const list = await new ClaudeChats(root).list();
   assert.deepEqual(labels(list), ['Chat a', 'Tidy up', 'b']);
+  assert.deepEqual(list.chats.map(({ folder }) => folder).sort(), [
+    'a',
+    'b',
+    'd',
+  ]);
   assert.equal(list.shown, 'local_a');
   assert.doesNotMatch(JSON.stringify(list), /private|work/);
 });
@@ -80,7 +85,15 @@ test('a Claude record that is being replaced keeps its last contents', async () 
   await chats.list();
   record('a', '{"sessionId":');
   assert.deepEqual(await chats.list(), {
-    chats: [{ id: 'local_a', label: 'Chat a', activeAt: NOW, shownAt: 3000 }],
+    chats: [
+      {
+        id: 'local_a',
+        label: 'Chat a',
+        folder: 'a',
+        activeAt: NOW,
+        shownAt: 3000,
+      },
+    ],
     shown: 'local_a',
     shownAt: 3000,
   });
@@ -157,9 +170,10 @@ test(
       list.chats.map(({ label }) => label),
       ['Named', 'folder1', 'Handoff', 'Old app'],
     );
+    assert.equal(list.chats[0].folder, 'folder0');
     assert.equal(list.chats[0].activeAt, NOW);
     assert.equal(list.shown, undefined);
-    assert.doesNotMatch(JSON.stringify(list), /private/);
+    assert.doesNotMatch(JSON.stringify(list), /private|work/);
   },
 );
 

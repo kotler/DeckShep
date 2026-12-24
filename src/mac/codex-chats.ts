@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { exec } from '../platform/exec';
 import { ownedDirectory } from '../platform/owned-files';
 import { parse } from '../schemas';
-import { chatLabel, type ChatList, type ChatReader } from './chats';
+import { chatLabel, folderName, type ChatList, type ChatReader } from './chats';
 
 // `title` repeats the first prompt, so it is never read: `name` is the title.
 // Review and helper threads have a JSON source. Terminal threads name another
@@ -44,6 +44,7 @@ export class CodexChats implements ChatReader {
       chats: threads.map(({ id, name, cwd, active }) => ({
         id,
         label: chatLabel(name, cwd),
+        folder: folderName(cwd),
         activeAt: active,
       })),
       shown,

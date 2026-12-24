@@ -58,7 +58,11 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends
-  nothing. `src/render/signal.ts` draws the default style.
+  nothing. `src/render/signal.ts` draws every other profile. `src/render/themes.ts`
+  draws the Mac profile, in one of the two themes of ADR 0011: **Quiet mark** (`quiet`,
+  the default) or **Status band** (`band`), saved as `macTheme`. They ignore `pulse`.
+  `workFrame` moves the dots of a working agent, and stays out of the press
+  stamp. A controller that sets `app`, `project` or `attention` must put them in the stamp.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).
 

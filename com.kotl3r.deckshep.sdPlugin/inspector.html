@@ -134,8 +134,8 @@
   <h2>Your apps</h2>
   <p class="note">
     Status and controls add DeckShep to the app’s hooks. Keys then show Working,
-    Asking, Approve and Done, and row three answers the chat with the dot. You
-    see the exact change first.
+    Asking, Approve and Done, and row three answers the selected chat. You see
+    the exact change first.
   </p>
   <h3>Claude</h3>
   <p id="macClaudeState"></p>
@@ -197,6 +197,19 @@
     One line. Press <strong>Queue</strong> again to take it back. In Rex, Queue
     sends the text you typed there.
   </p>
+  <h2>Theme</h2>
+  <label
+    >Key artwork<select id="macTheme" disabled>
+      <option value="quiet">Quiet mark</option>
+      <option value="band">Status band</option>
+    </select></label
+  >
+  <p class="note">
+    The selected agent has a white dot, and the other keys are dark.
+    <strong>Quiet mark</strong> has a large logo and fills the selected key with
+    its state's color. <strong>Status band</strong> puts the color in a band at
+    the bottom.
+  </p>
   <details id="macAdvanced">
     <summary>Advanced</summary>
     <p class="note">
@@ -248,7 +261,7 @@
     <sdpi-checkbox
       id="macAnimationEnabled"
       disabled
-      label="Animate working and waiting keys"
+      label="Animate working keys"
     ></sdpi-checkbox>
     <p id="macClaudeControlsState"></p>
     <sdpi-button id="macClaudeControlsPreview">Turn on controls</sdpi-button>

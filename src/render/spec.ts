@@ -31,6 +31,17 @@ export const attentionFaces: Record<
   done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
 };
 
+/** The key styles of ADR 0011, which the Mac profile offers. */
+export const themeNames = {
+  band: 'Status band',
+  quiet: 'Quiet mark',
+} as const;
+export type ThemeStyle = keyof typeof themeNames;
+/** Every style a window profile can have. Omarchy keeps Signal. */
+export type KeyStyle = 'signal' | ThemeStyle;
+export const isTheme = (style: string | undefined): style is ThemeStyle =>
+  style !== undefined && Object.hasOwn(themeNames, style);
+
 export interface KeySpec {
   /** Lucide glyph id, 'codex' | 'claude-code', 'blank' or 'empty'. */
   icon: string;
@@ -59,6 +70,14 @@ export interface KeySpec {
   dim?: boolean;
   /** Wave 2: key has a long-press action and shows a corner tick. */
   hold?: boolean;
+  /** Themes only: which of a working agent's three dots is up. Without it, none is. */
+  workFrame?: number;
+  /** Themes only: the app an agent runs in, such as Rex, beside the provider's mark. */
+  app?: string;
+  /** Themes only: the agent's project, below its title. */
+  project?: string;
+  /** Themes only: where Attention goes. Without it the key draws `lines`. */
+  attention?: { to: string; kind: AttentionKind; total: number };
   /** Quarter turn of the ring while a button press is pending. */
   busyFrame?: number;
 }
