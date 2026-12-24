@@ -73,7 +73,7 @@ test('Show chats and Show status are separate for each app', async ({
     'Working',
     'Window',
     'Asking',
-    'Ready',
+    'Idle',
     'No agent',
   ]);
   await command(page, 'showStatus', 'claude', false);
@@ -93,7 +93,7 @@ test('the consent button shows chats and status, however often it is clicked', a
     'Working',
     'Approval',
     'Asking',
-    'Ready',
+    'Idle',
     'Done',
   ]);
 });
@@ -142,7 +142,7 @@ test('Attention goes to each waiting chat, and answering clears it', async ({
   expect((await labels(page, 1, 4)).slice(2)).toEqual(['Done', '1 total']);
 });
 
-test('Done becomes Ready after its chat is on screen for two seconds', async ({
+test('Done becomes Idle after its chat is on screen for two seconds', async ({
   page,
 }) => {
   await mac(page);
@@ -152,7 +152,7 @@ test('Done becomes Ready after its chat is on screen for two seconds', async ({
   await command(page, 'advance', 1500);
   expect((await row(page))[4].at(-1)).toBe('Done');
   await command(page, 'advance', 1500);
-  expect((await row(page))[4].at(-1)).toBe('Ready');
+  expect((await row(page))[4].at(-1)).toBe('Idle');
 });
 
 test('Group by app lists each app, opens one and comes back', async ({

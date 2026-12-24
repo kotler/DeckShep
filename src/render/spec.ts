@@ -70,6 +70,8 @@ export interface KeySpec {
   dim?: boolean;
   /** Wave 2: key has a long-press action and shows a corner tick. */
   hold?: boolean;
+  /** Themes only: which of a working agent's three dots is up. Without it, none is. */
+  workFrame?: number;
   /** Themes only: the app an agent runs in, such as Rex, beside the provider's mark. */
   app?: string;
   /** Themes only: the agent's project, below its title. */

@@ -76,7 +76,7 @@ Tap a key to open its chat or agent. **Attention** takes you to one that needs y
 
 **Downgrading?** Beta 5 and earlier can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start. They then start from defaults with every permission off, for the Rex profile too.
 
-The selected chat has a white ribbon behind its logo, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends the message in your settings when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+The selected chat has a white dot, and the bottom row answers that chat. Claude chats get **Approve**, **Deny**, **Deny and stop** and answer options. Both apps get **Queue**, which sends the message in your settings when the reply ends, and **Stop next step**. Answer ChatGPT’s approvals and questions in ChatGPT. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
 #### Talk to a desktop chat
 

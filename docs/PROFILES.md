@@ -121,6 +121,7 @@ The line under each app says what it does now and what is left to do.
 | Status and controls for Claude and for Codex | Off | As you left it |
 | Allow Rex controls | Off | As you left it |
 | Theme | Quiet mark | Quiet mark |
+| Animation | On | As you left it |
 
 After an upgrade, **Use recommended settings** turns on the first three rows where you
 never made a choice. Anything you turned off stays off. The button goes away when nothing
@@ -132,14 +133,14 @@ How it behaves:
 - Each chat active in the last 24 hours has its own key. With an app's chats turned
   off, the running app has one key, and a press brings it forward.
 - Status adds Working, Asking, Approve and Done. A chat that is not doing anything says
-  Ready. Until an app's hooks have reported once, its chats say **No status**.
+  Idle. Until an app's hooks have reported once, its chats say **No status**.
 - A long chat title takes two lines instead of naming the folder. Titles that
   would look the same show the part where they differ, such as **…tests** and
   **…docs**.
-- The ribbon marks the chat you looked at last, however you opened it. **Done**
+- The dot marks the chat you looked at last, however you opened it. **Done**
   clears after its chat has been on screen for two seconds, with its app in
   front. Both apps save which chat they show, but not officially. If DeckShep
-  cannot read that for ChatGPT, the ribbon marks the Codex chat you last opened from
+  cannot read that for ChatGPT, the dot marks the Codex chat you last opened from
   the deck or sent a message in, and **Done** clears after you press its key or
   send another message.
 - Press **Attention** again to go to the next chat that needs you: first the
@@ -152,7 +153,7 @@ How it behaves:
 **Theme** in the Mac key settings changes how every Mac key looks. It changes no
 press.
 
-The selected agent has a white ribbon behind its logo. Every other agent's key is dark.
+The selected agent has a white dot in the corner. Every other agent's key is dark.
 
 - **Quiet mark** is the default. It fills the selected key with its state's color. Other
   keys show the state in color at the bottom.
@@ -164,8 +165,11 @@ Both show the same things in the same places: the logo and app (**Desktop**, **R
 title or when the title needs two lines.
 
 **Attention** names the agent it goes to. If that name looks like another one, it says
-**Other group**, the page or **Other agent** instead. 
-Keys do not pulse.
+**Other group**, the page or **Other agent** instead.
+
+The three dots of a **Working** agent move twice a second. Turn off **Animate working
+keys** under **Advanced** to keep them still. The Rex and Herdr App profiles share this
+setting.
 
 ### Show Rex agents on Mac
 
@@ -186,12 +190,12 @@ DeckShep looks for it again every 15 seconds.
 - **Allow Rex controls** also checks for a changed pane before a press.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
-- The ribbon follows the visible pane when checks are on and signed Rex is in
+- The dot follows the visible pane when checks are on and signed Rex is in
   front. With several sessions attached, a switch Rex does not report can
   leave it behind until a press. Press the agent's key first.
   Viewing a pane clears **Done** or a waiting request from Attention only
   when DeckShep confirms the pane with one session attached.
-  Next and Previous can continue from a requested pane without moving the ribbon.
+  Next and Previous can continue from a requested pane without moving the dot.
 
 ### Row 3 for Rex on Mac
 
@@ -202,7 +206,7 @@ pane, its process and provider records. It can query a running Codex daemon.
 Earlier versions had three switches for this. If only some of them were on, the
 settings say **partly on** and DeckShep keeps to those until you use the new switch.
 
-Only a **Working** agent with the ribbon has keys here. Rex must be in front with
+Only a **Working** agent with the dot has keys here. Rex must be in front with
 at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
@@ -232,14 +236,14 @@ Mac never probes Herdr.
 - The logo identifies the provider. **Herdr** on the second line names the app.
   **Group by app** keeps its agents together. An unavailable pane keeps its key.
   A closed pane leaves a gap until **Collapse**.
-- **Deck only** means a press shows **Focus off** and leaves the ribbon where it is.
+- **Deck only** means a press shows **Focus off** and leaves the dot alone.
   Next, Previous and Attention skip these agents. Attention counts only agents
   it can visit. **Open Herdr App agents from the deck** lets an agent key, Next, Previous or
   Attention request a pane once and then bring Herdr App forward.
   **Requested** means Herdr acknowledged the pane and macOS was asked to show the app.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
-- The ribbon follows the pane Herdr reports selected while its verified process is
+- The dot follows the pane Herdr reports selected while its verified process is
   in front. With another unrelated app in front it stays put. Only a
   foreground selection can clear **Done** after two seconds. Row 3 stays blank.
 
@@ -248,14 +252,14 @@ settings after a downgrade and start with defaults and consent off.
 
 ### Row 3: answer a desktop chat
 
-Row 3 acts on the chat with the ribbon. Controls are separate for each app. They turn on
+Row 3 acts on the chat with the dot. Controls are separate for each app. They turn on
 and off with status, which they need. Under **Advanced** you can turn them off on their
 own. If you turned on **Show status** in beta 4 or earlier, turn on controls there
 yourself: DeckShep never adds hooks without a preview.
 
 | The chat says | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
 | --- | --- | --- | --- | --- | --- |
-| Ready, Done, Error | | | Microphone | | |
+| Idle, Done, Error | | | Microphone | | |
 | Working | | Queue | Microphone | | Stop next step |
 | Approve (Claude) | Approve | Deny | | | Deny and stop |
 | Asking (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |

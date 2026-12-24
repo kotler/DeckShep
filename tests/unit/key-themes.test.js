@@ -277,30 +277,55 @@ for (const style of THEMES) {
         }
   });
 
-  test(`${style}: the selected key has a ribbon and is lit in its state's colour`, () => {
-    const bare = (image) => image.replace(/<text\b[^>]*>[^<]*<\/text>/g, '');
+  test(`${style}: the selected key has a large dot that no other shape repeats`, () => {
     for (const state of Object.keys(LIVE)) {
       const plain = agent(style, state, { badge: '' });
       const selected = agent(style, state);
       assert.deepEqual(texts(plain), texts(selected));
-      const [a, b] = [plain, selected].map((image) => pixels(bare(image)));
-      let changed = 0;
-      for (let i = 0; i < a.length; i += 4) {
-        const [x, y] = [a, b].map((p) => luminance(p[i], p[i + 1], p[i + 2]));
-        if ((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) >= 3) changed++;
-      }
-      // At least the ribbon in Status band, and nearly the whole key in Quiet mark.
-      const share = changed / (72 * 72);
-      assert.ok(share > (style === 'quiet' ? 0.6 : 0.08), `${state} ${share}`);
+      const [dot] = /<circle id="selected-agent"[^>]*>/.exec(selected);
+      // Ten pixels wide, where the dot that was hard to see had six.
+      assert.equal(/ r="(\d+)"/.exec(dot)[1], '10');
+      assert.ok(contrast(selected, dot, '#f9fbff') >= 4.5, state);
+      // It covers no text, even beside the longest app name.
+      const [app] = /<text\b[^>]*>Desktop<\/text>/.exec(
+        agent(style, state, { app: 'Desktop' }),
+      );
+      const canvas = selected.slice(0, selected.indexOf('>') + 1);
+      const [name, mark] = [textBox(app), dot].map((x) =>
+        pixels(canvas + x + '</svg>'),
+      );
+      for (let i = 3; i < name.length; i += 4)
+        assert.ok(
+          name[i] < 128 || mark[i] < 128,
+          'the dot touches the app name',
+        );
     }
-    // A group of both providers has no mark, but still has the ribbon.
+    // A group of both providers has no mark, but still has the dot.
     assert.match(
       agent(style, 'working', { icon: 'blank' }),
-      /<path id="selected-agent"/,
+      /<circle id="selected-agent"/,
     );
   });
 
-  test(`${style}: a message on the selected key keeps its ribbon and colour`, () => {
+  test(`${style}: the selected key is brighter than every other key`, () => {
+    for (const state of Object.keys(LIVE)) {
+      const [plain, selected] = ['', 'selected'].map((badge) => {
+        const all = pixels(
+          agent(style, state, { badge }).replace(
+            /<text\b[^>]*>[^<]*<\/text>/g,
+            '',
+          ),
+        );
+        let sum = 0;
+        for (let i = 0; i < all.length; i += 4)
+          sum += luminance(all[i], all[i + 1], all[i + 2]);
+        return sum;
+      });
+      assert.ok(selected > plain * 1.5, `${state} ${selected / plain}`);
+    }
+  });
+
+  test(`${style}: a message on the selected key keeps its dot and colour`, () => {
     const message = control(style, {
       icon: 'blank',
       lines: ['See', 'key', 'setup'],
@@ -308,10 +333,32 @@ for (const style of THEMES) {
       badge: 'selected',
       busyFrame: 1,
     });
-    assert.match(message, /<path id="selected-agent"/);
+    assert.match(message, /<circle id="selected-agent"/);
     assert.match(message, /<stop stop-color="#1a72cc"/);
     assert.match(message, /id="busy-ring"/);
     assert.doesNotMatch(control(style, {}), /selected-agent/);
+  });
+
+  test(`${style}: only the dots of a working agent move`, () => {
+    const frames = [undefined, 0, 1, 2].map((workFrame) =>
+      agent(style, 'working', { workFrame }),
+    );
+    assert.equal(new Set(frames).size, 4);
+    const still = (image) => image.replace(/<g id="state-working".*?<\/g>/, '');
+    assert.equal(new Set(frames.map(still)).size, 1);
+    // The three dots keep their size and colour, so every frame reads the same.
+    for (const image of frames) {
+      const [shape] = /<g id="state-working".*?<\/g>/.exec(image);
+      assert.equal(shape.match(/ r="3\.6" fill="#f9fbff"/g).length, 3);
+    }
+    assert.equal(
+      agent(style, 'ready', { workFrame: 1 }),
+      agent(style, 'ready'),
+    );
+  });
+
+  test(`${style}: an agent with nothing to do is Idle`, () => {
+    assert.equal(texts(agent(style, 'ready')).at(-1), 'Idle');
   });
 }
 

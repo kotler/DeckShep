@@ -452,7 +452,7 @@ test('the panel turns status on for one app, only through the Mac setup', async 
   ]);
 });
 
-test('Mac keys never pulse, and the shared animation setting is still saved', async () => {
+test('only a working key moves, twice a second, and the shared setting stops it', async () => {
   const f = await deck();
   f.reports.claude = [
     {
@@ -461,20 +461,28 @@ test('Mac keys never pulse, and the shared animation setting is still saved', as
     },
   ];
   await f.save(both);
-  const alpha = [0, 1, 2].find((k) => f.text(k)[0] === 'Alpha');
-  const frames = () => {
+  const keyOf = (title) => [0, 1, 2].find((k) => f.text(k)[0] === title);
+  const alpha = keyOf('Alpha'),
+    beta = keyOf('Beta');
+  /** How often a key's image changes in three seconds, and into how many. */
+  const changes = (key) => {
     const seen = new Set();
-    for (let n = 0; n < 8; n++) {
+    let count = 0,
+      last = f.svg(key);
+    for (let n = 0; n < 12; n++) {
       f.h.tick(250);
       f.h.controller('mac').render();
-      seen.add(f.svg(alpha));
+      if (f.svg(key) !== last) count++;
+      last = f.svg(key);
+      seen.add(last);
     }
-    return seen.size;
+    return [count, seen.size];
   };
   assert.equal(f.text(alpha).at(-1), 'Working');
-  assert.equal(frames(), 1);
+  assert.deepEqual(changes(alpha), [6, 3]);
+  assert.deepEqual(changes(beta), [0, 1]);
   await f.save({ animationEnabled: false });
-  assert.equal(frames(), 1);
+  assert.deepEqual(changes(alpha), [0, 1]);
   assert.equal(f.panel({ kind: 'status' }).preferences.animationEnabled, false);
 });
 
@@ -905,11 +913,11 @@ test('Mac uses the foreground peer and App selection for dwell and never exposes
   assert.ok(herdr.probes.length && herdr.probes.every((pid) => pid === 42));
   f.h.tick(2000);
   await f.settle();
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
   herdr.view.selected = herdr.view.panes[1].target;
   await f.settle();
   assert.deepEqual(dots(f), [3]);
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
   herdr.view.panes[0].reportedStatus = 'working';
   await f.settle();
   herdr.view.panes[0].reportedStatus = 'done';
@@ -1132,7 +1140,7 @@ test('a background App report cannot move the initial dot or count as a visit', 
     'a desktop poll cannot confirm the pane',
   );
   await f.settle();
-  assert.equal(f.text(3).at(-1), 'Ready');
+  assert.equal(f.text(3).at(-1), 'Idle');
 });
 
 test('Mac Herdr IDs are opaque and attention changes only on a new state', async () => {
@@ -1219,7 +1227,7 @@ test('renaming a seen pane preserves Ready but invalidates the displayed Next ta
   await f.save(allowHerdr);
   f.h.tick(2000);
   await f.settle();
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
   f.front = 'codex';
   await f.settle();
   f.h.tick(400);
@@ -1227,7 +1235,7 @@ test('renaming a seen pane preserves Ready but invalidates the displayed Next ta
   pane.name = 'Renamed';
   await f.h.controller('mac').keyUp('mac:1,0');
   assert.deepEqual(herdr.writes, []);
-  assert.deepEqual(f.text(2), ['Renamed', 'Herdr', 'Ready']);
+  assert.deepEqual(f.text(2), ['Renamed', 'Herdr', 'Idle']);
   await f.press(5);
   assert.deepEqual(herdr.writes, [['requestFocus', 'p0']]);
 });
@@ -1430,20 +1438,19 @@ for (const macTheme of ['band', 'quiet'])
   });
 
 for (const macTheme of ['band', 'quiet']) {
-  test(`${macTheme}: a working chat keeps still`, async () => {
+  test(`${macTheme}: a press on moving dots is as good as any other`, async () => {
     const f = await themed(macTheme);
     f.reports.claude = [{ chat: 'local_a', activity: { state: 'working' } }];
     await f.settle();
-    const frames = async () => {
-      const seen = new Set();
-      for (let n = 0; n < 6; n++) {
-        f.h.tick(250);
-        await f.settle();
-        seen.add(f.svg(0));
-      }
-      return seen.size;
-    };
-    assert.equal(await frames(), 1);
+    const alpha = [0, 1, 2].find((k) => f.text(k)[0] === 'Alpha');
+    f.h.tick(400);
+    const before = f.svg(alpha);
+    f.emit('keyDown', alpha);
+    f.h.tick(500);
+    f.h.controller('mac').render();
+    assert.notEqual(f.svg(alpha), before);
+    await f.h.controller('mac').keyUp('mac:0,' + alpha);
+    assert.deepEqual(f.opened, ['claude://code/continue?session=local_a']);
   });
 
   test(`${macTheme}: Herdr keys say Deck only, and a refused press says why`, async () => {
@@ -1985,7 +1992,7 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   await f.settle();
   await flush();
   assert.deepEqual(f.text(3), ['South', 'sample', 'Rex', 'Approval']);
-  assert.deepEqual(f.text(4), ['New', 'sample', 'Rex', 'Ready']);
+  assert.deepEqual(f.text(4), ['New', 'sample', 'Rex', 'Idle']);
 });
 
 test('Mac Rex refuses a changed client or title during native focus preflight', async () => {
@@ -2097,11 +2104,11 @@ test('Mac Rex signed foreground requires two matching pane samples and fresh dwe
   await f.h.controller('mac').refresh();
   assert.equal(f.text(2).at(-1), 'Done');
   await poll();
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
   assert.deepEqual(f.text(9), []);
   rex.panes[0].title = 'Rename';
   await poll();
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
   rex.panes[0].pid++;
   await poll();
   assert.equal(f.text(2).at(-1), 'Done');
@@ -2301,7 +2308,7 @@ test('Mac Rex reading another tile cannot advance dwell on a cached finish', asy
   assert.ok(!rex.reads.some((args) => args[5] === 'a'));
   assert.equal(f.text(2).at(-1), 'Done');
   await poll();
-  assert.equal(f.text(2).at(-1), 'Ready');
+  assert.equal(f.text(2).at(-1), 'Idle');
 });
 
 for (const macTheme of ['band', 'quiet']) {

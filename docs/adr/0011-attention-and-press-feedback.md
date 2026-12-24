@@ -68,12 +68,13 @@ between switching sessions and answering a request.
   solid and 17 pixels wide, and Quiet mark has the same lines as Status band. A
   watermark faint enough for readable text cannot stand out.
   The owner also found a white frame hard to see, a slightly dimmed key not distinct
-  enough and a white or colored top wrong, and asked for a selection glyph. So the
-  selected agent has a white ribbon behind the provider's mark, 23 pixels wide. Its key
-  is filled with its state's color in Quiet mark, and has the brightest band in Status
-  band. Every other agent's key is dark. A check mark is the usual sign for selected, but
-  it means **Done** here. **Working** is three dots, because a play triangle can read as
-  "press to start" and **Approval** is a triangle too.
+  enough and a white or colored top wrong. After seeing a ribbon, a pin and a pointer, the
+  owner kept the dot. It is now 10 pixels wide instead of 6, in the corner. The selected
+  key is filled with its state's color in Quiet mark, and has the brightest band in Status
+  band. Every other agent's key is dark.
+  In the Mac profile **Ready** became **Idle** with a coffee cup, so that the dot has a
+  shape of its own, and **Working** became three moving dots. The dots are an exception to
+  the motion rules below. Other profiles keep Ready and their own shapes.
   The other profiles keep Signal and its dot.
 - **Row two controls navigation and layout.** Use a bent arrow for Attention
   and distinct symbols for Next, Page, Collapse, Sort by, grouping and Back.
@@ -232,12 +233,18 @@ or Attention only if it represents the hidden event. A selected agent can
 signal its own wait. Leave no backlog. Seed the first observation silently.
 Trigger a cue once per observed state change or identifiable new request.
 Repainting, a timestamp change alone, paging or reconnecting cannot replay it.
+The owner made one exception on 2026-12-24: in the Mac profile's themes the three dots
+of every **Working** agent move, not one key per deck. They step twice a second, all
+together, so five keys send at most ten images a second. The key's color and text stay
+still, every frame keeps the contrast checks, and the animation switch stops the dots.
+The frame number is not part of the press stamp.
+
 When a new state arrives mid-cue, discard the remaining frames. A request
 that has already cleared never appears just to finish a sequence.
 
 | Event | Optional treatment to test | What remains |
 | --- | --- | --- |
-| Ready, Working or background | No continuous pulse | Name, state word and shape |
+| Ready, Working or background | No continuous pulse. Mac themes move the dots of Working | Name, state word and shape |
 | New question or approval | Amber edge brackets once, comparing 500 ms and 1 s | The request until its source clears it |
 | Error | Edges contract over 500 ms | Cross and Error |
 | New Done | Underline fades over 750 ms | Check and Done until two seconds of continuous Rex selection. Leaving early resets the dwell. |

@@ -46,6 +46,8 @@ const { controlAccent } = require('../render/signal');
 
 /** Matches the Rex profile's animation frame. */
 export const FRAME_MS = 250;
+/** A theme's working dots move twice a second, so five keys send ten images at most. */
+const WORK_FRAME_MS = 500;
 const LOADING_DELAY_MS = 200;
 /** Covers the two seconds a finished reply stays, at one reading per 1.5 s. */
 const REQUESTED_MS = 6000;
@@ -592,6 +594,10 @@ export class WindowController {
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
       pulse: this.themed ? 0 : this.pulse(group ? group.app : agent.id, agent),
+      // One clock for every key, so the dots move together.
+      ...(this.themed && agent.state === 'working' && this.animated()
+        ? { workFrame: Math.floor(this.now() / WORK_FRAME_MS) % 3 }
+        : {}),
       ...(this.themed && !group ? this.place(agent) : {}),
       badge: selected ? 'selected' : '',
     };
@@ -903,6 +909,7 @@ export class WindowController {
           icon: 'blank',
           accent: attentionFaces.waiting.accent,
           attention: undefined,
+          workFrame: undefined,
           dim: false,
           hold: false,
         });

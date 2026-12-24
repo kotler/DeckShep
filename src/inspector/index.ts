@@ -251,6 +251,7 @@ function fillMac(status: any) {
       byId(id + 'State').textContent =
         `${provider === 'claude' ? 'Claude' : 'ChatGPT'} controls: ${on ? 'on' : 'off'}`;
   }
+  check('macAnimationEnabled', !!shared.animationEnabled, status.setupBusy);
   for (const key of [...macTexts, ...macChoices]) {
     byId(key).disabled = status.setupBusy;
     if (document.activeElement !== byId(key))
@@ -408,6 +409,9 @@ changed('macRexAll', () => {
   if (on !== rexControls.every((key) => shared[key]))
     store(Object.fromEntries(rexControls.map((key) => [key, on])));
 });
+changed('macAnimationEnabled', () =>
+  store({ animationEnabled: checked('macAnimationEnabled') }),
+);
 byId('macUseRecommended').addEventListener('click', () =>
   send('sendToPlugin', { kind: 'macRecommended' }, actionContext),
 );

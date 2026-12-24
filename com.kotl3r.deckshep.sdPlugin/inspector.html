@@ -205,10 +205,9 @@
     </select></label
   >
   <p class="note">
-    The selected agent has a white ribbon behind its logo, and the other keys
-    are dark. <strong>Quiet mark</strong> fills the selected key with its
-    state's color. <strong>Status band</strong> puts the color in a band at the
-    bottom.
+    The selected agent has a white dot, and the other keys are dark.
+    <strong>Quiet mark</strong> fills the selected key with its state's color.
+    <strong>Status band</strong> puts the color in a band at the bottom.
   </p>
   <details id="macAdvanced">
     <summary>Advanced</summary>
@@ -258,6 +257,11 @@
       DeckShep only presses the app’s dictation shortcut. Your words stay in the
       app’s message box, unsent.
     </p>
+    <sdpi-checkbox
+      id="macAnimationEnabled"
+      disabled
+      label="Animate working keys"
+    ></sdpi-checkbox>
     <p id="macClaudeControlsState"></p>
     <sdpi-button id="macClaudeControlsPreview">Turn on controls</sdpi-button>
     <pre id="macClaudeControlsDiff" class="wrap"></pre>

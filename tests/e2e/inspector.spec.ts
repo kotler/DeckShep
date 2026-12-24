@@ -383,7 +383,7 @@ test('the Mac panel offers what is left to do, and one switch for Rex controls',
     { kind: 'macRecommended' },
   ]);
   await page.getByText('Advanced', { exact: true }).click();
-  await expect(page.locator('#macShowRexAgents')).toBeVisible();
+  await expect(page.locator('#macAnimationEnabled')).toBeVisible();
   if (process.env.MAC_PANEL_SHOT)
     await page.screenshot({
       path: process.env.MAC_PANEL_SHOT + '-advanced.png',
