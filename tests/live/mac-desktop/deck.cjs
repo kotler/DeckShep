@@ -53,7 +53,7 @@ function readFace(svg) {
         ? 'codex'
         : undefined,
     dot: svg.includes('id="selected-agent"'),
-    busy: /id="(busy-ring|press-(edge|arc))"|>(Checking|Pending)</.test(svg),
+    busy: /id="(busy-ring|press-(in|arc))"|>(Checking|Pending)</.test(svg),
   };
 }
 /** How long the page may take to say that it came in front. */

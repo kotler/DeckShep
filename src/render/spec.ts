@@ -83,7 +83,7 @@ export interface KeySpec {
   project?: string;
   /** Themes only: where Attention goes. Without it the key draws `lines`. */
   attention?: { to: string; kind: AttentionKind; total: number };
-  /** Themes only: what a press shows until its result, such as an edge. */
+  /** Themes only: what a press shows until its result. */
   press?: PressMark;
   /** Quarter turn of the ring while a button press is pending. Themes use `press`. */
   busyFrame?: number;

@@ -217,8 +217,9 @@ so an old callback cannot erase a newer request, refusal or selection.
 
 The Mac profile has this feedback since 2026-12-24, in both themes:
 
-- The edge is white and shows until the result, or until the arc takes its place. Each
-  later mark replaces the one before.
+- On key-down the whole key is drawn at nine tenths of its size, as if pressed in, until
+  the result or the arc. This replaces the inset edge above: the owner tried a white one
+  on 2026-12-24 and did not like it. Each later mark replaces the one before.
 - The arc stands still. It needs no animation and looks the same with motion off.
 - **Checking** and **Pending** take the key's top line, so the title, status and dot stay.
   **Checking** means that DeckShep reads and has sent nothing yet. **Pending** means that

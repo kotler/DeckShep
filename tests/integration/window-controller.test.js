@@ -485,8 +485,8 @@ test('a window press belongs to the scope that showed it', () => {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 /** What a themed key says about its press. */
 const mark = (image) =>
-  /press-edge/.test(image)
-    ? 'edge'
+  /press-in/.test(image)
+    ? 'in'
     : /press-arc/.test(image)
       ? 'arc'
       : (/>(Checking|Pending)</.exec(image)?.[1] ?? '');
@@ -526,9 +526,9 @@ test('a press is marked at once, then waits with an arc and with words', async (
   const read = f.hold('snapshot');
   f.app.keyDown('k1');
   // Synchronously, so no reading or animation can hold it up.
-  assert.deepEqual(f.sent(1), ['edge']);
+  assert.deepEqual(f.sent(1), ['in']);
   assert.equal(
-    f.frames.get('k1').replace(/<rect id="press-edge"[^>]*>/, ''),
+    f.frames.get('k1').replace(/<g id="press-in"[^>]*>(.*)<\/g>/s, '$1'),
     plain,
     'the title, state and dot stay',
   );
@@ -536,7 +536,7 @@ test('a press is marked at once, then waits with an arc and with words', async (
   await flush();
   f.pass(199);
   f.app.animate();
-  assert.equal(f.mark(1), 'edge');
+  assert.equal(f.mark(1), 'in');
   f.pass(2);
   assert.equal(f.mark(1), 'arc');
   // A second press of the same key does nothing and does not start the wait again.
@@ -562,7 +562,7 @@ test('a press is marked at once, then waits with an arc and with words', async (
   await done;
   assert.deepEqual(f.calls, ['claude-app/two']);
   // Each mark is one image, and the image with the dot has no mark.
-  assert.deepEqual(f.sent(1), ['edge', 'arc', 'Checking', 'Pending', '']);
+  assert.deepEqual(f.sent(1), ['in', 'arc', 'Checking', 'Pending', '']);
   assert.match(f.frames.get('k1'), /selected-agent/);
   const { length } = f.images;
   f.pass(5000);
@@ -595,7 +595,7 @@ test('an app that comes forward before its chat keeps the mark until the dot', a
     f.pass(60);
     await flush();
   }
-  assert.deepEqual(f.sent(1), ['edge', 'arc', 'Pending', '']);
+  assert.deepEqual(f.sent(1), ['in', 'arc', 'Pending', '']);
 });
 
 test('the dot of a Rex agent arrives in one image, without the mark', async (t) => {
@@ -608,19 +608,19 @@ test('the dot of a Rex agent arrives in one image, without the mark', async (t) 
   f.app.keyDown('k3');
   await f.app.keyUp('k3');
   assert.deepEqual(f.calls, ['rex/four']);
-  assert.deepEqual(f.sent(3), ['edge', '']);
+  assert.deepEqual(f.sent(3), ['in', '']);
   assert.match(f.frames.get('k3'), /selected-agent/);
 });
 
 test('a quick press sends its mark and its result, and nothing between', async (t) => {
   const f = await timed(t);
   await f.tap(8);
-  assert.deepEqual(f.sent(8), ['edge', '']);
+  assert.deepEqual(f.sent(8), ['in', '']);
   shows(f, 8, 'Show all', 'agents');
   f.images.length = 0;
   await f.tap(0);
   shows(f, 5, 'Back', 'Claude');
-  assert.deepEqual(f.sent(0), ['edge', '']);
+  assert.deepEqual(f.sent(0), ['in', '']);
 });
 
 test('a key with a hold is marked while it is held, and waits from its release', async (t) => {
@@ -628,16 +628,16 @@ test('a key with a hold is marked while it is held, and waits from its release',
   const read = f.hold('snapshot');
   f.app.keyDown('k5');
   f.pass(449);
-  assert.equal(f.mark(5), 'edge');
+  assert.equal(f.mark(5), 'in');
   const done = f.app.keyUp('k5');
   f.pass(199);
-  assert.equal(f.mark(5), 'edge');
+  assert.equal(f.mark(5), 'in');
   f.pass(2);
   assert.equal(f.mark(5), 'arc');
   read();
   await done;
   assert.equal(f.calls.length, 1);
-  assert.deepEqual(f.sent(5), ['edge', 'arc', '']);
+  assert.deepEqual(f.sent(5), ['in', 'arc', '']);
 });
 
 test('a refusal replaces the mark', async (t) => {
@@ -671,7 +671,7 @@ test('a newer state or another agent drops the mark for good', async (t) => {
       throw Error('Focus refused');
     };
     f.app.keyDown('k1');
-    assert.equal(f.mark(1), 'edge');
+    assert.equal(f.mark(1), 'in');
     await f.app.keyUp('k1');
     shows(f, 1, 'Press', 'again');
     t.mock.timers.reset();
@@ -686,7 +686,7 @@ test('a press that waits for another one is marked, and says Pending', async (t)
   await flush();
   f.app.keyDown('k8');
   const done = f.app.keyUp('k8');
-  assert.deepEqual([f.mark(0), f.mark(8)], ['edge', 'edge']);
+  assert.deepEqual([f.mark(0), f.mark(8)], ['in', 'in']);
   f.pass(1001);
   assert.deepEqual([f.mark(0), f.mark(8)], ['Checking', 'Pending']);
   read();

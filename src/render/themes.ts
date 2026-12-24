@@ -288,8 +288,9 @@ function emptyFace(lines: string[], state: AgentFaceState): Face {
       text(second, { ...line, y: 112 }),
   };
 }
-/** A key that was just pressed has this edge, inside its own. */
-const EDGE = `<rect id="press-edge" x="5" y="5" width="134" height="134" rx="12" fill="none" stroke="${WHITE}" stroke-width="6"/>`;
+/** A key that was just pressed looks pressed in. The owner did not like a white edge. */
+const pressedIn = (drawn: string) =>
+  `<g id="press-in" transform="translate(7.2 7.2) scale(.9)">${drawn}</g>`;
 /** An open arc, for a press that still waits. It stands still, so it promises nothing. */
 const arc = (x: number, y: number, r: number, color: string) =>
   `<path id="press-arc" d="M${x} ${y - r}a${r} ${r} 0 1 1 ${-r} ${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round"/>`;
@@ -528,5 +529,6 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
         : controlFace(spec);
   const mark =
     slot || press !== 'waiting' ? '' : cornerArc(spec.badge === 'selected');
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs><g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${press === 'received' ? EDGE : ''}</svg>`;
+  const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs>${press === 'received' ? pressedIn(drawn) : drawn}</svg>`;
 }

@@ -183,7 +183,7 @@ the agents inside each app are sorted. The order is not kept when Stream Deck re
 
 | When | The key shows |
 | --- | --- |
-| At once | A white edge: DeckShep has your press. |
+| At once | The key looks pressed in, a little smaller: DeckShep has your press. |
 | After 200 ms | A small open arc: the result is still to come. |
 | After one second | **Checking** while DeckShep reads the apps and has sent nothing yet, or **Pending** while it waits for an app or for another key's press. |
 

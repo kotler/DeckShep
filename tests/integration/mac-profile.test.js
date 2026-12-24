@@ -2969,9 +2969,9 @@ test('stopping dictation marks the key only while it is down', async () => {
   const c = f.h.controller('mac');
   c.keyDown('mac:2,2');
   assert.equal(f.commands.at(-1), 'retry claude');
-  assert.match(f.svg(MIC), /press-edge/);
+  assert.match(f.svg(MIC), /press-in/);
   await c.keyUp('mac:2,2');
-  assert.doesNotMatch(f.svg(MIC), /press-edge/);
+  assert.doesNotMatch(f.svg(MIC), /press-in/);
 });
 
 test('opening another chat, losing the key or leaving the profile stops it', async () => {

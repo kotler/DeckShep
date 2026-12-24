@@ -59,7 +59,8 @@ const faces = (style) => [
   ...['#389ed7', '#28ad82', '#d34263', '#d19c30'].map((accent) =>
     control(style, { accent, hold: true }),
   ),
-  ...MARKS.flatMap((press) => [
+  // A key that is pressed in is a whole face, only smaller.
+  ...MARKS.slice(1).flatMap((press) => [
     ...Object.keys(LIVE).flatMap((state) => [
       agent(style, state, { press }),
       agent(style, state, { press, badge: '', icon: 'claude-code' }),
@@ -400,12 +401,16 @@ for (const style of THEMES) {
   test(`${style}: a press marks its key and keeps the title, state and dot`, () => {
     const plain = agent(style, 'done');
     const [top, ...kept] = texts(plain);
-    const marks = /<(rect|path) id="press-(edge|arc)"[^>]*>/g;
-    for (const press of ['received', 'waiting']) {
-      const image = agent(style, 'done', { press });
-      assert.equal(image.match(marks).length, 1, press);
-      assert.equal(image.replace(marks, ''), plain, press);
-    }
+    const pressed = agent(style, 'done', { press: 'received' });
+    assert.notEqual(pressed, plain);
+    assert.equal(
+      pressed.replace(/<g id="press-in"[^>]*>(.*)<\/g>/s, '$1'),
+      plain,
+    );
+    const marks = /<path id="press-arc"[^>]*>/g;
+    const waiting = agent(style, 'done', { press: 'waiting' });
+    assert.equal(waiting.match(marks).length, 1);
+    assert.equal(waiting.replace(marks, ''), plain);
     for (const press of ['Checking', 'Pending']) {
       const image = agent(style, 'done', { press });
       assert.notEqual(top, press);
@@ -416,8 +421,8 @@ for (const style of THEMES) {
       assert.deepEqual(texts(key), [press, 'Model', 'gpt-6.3']);
     }
     // The arc takes the corner of the hold mark, and nothing turns.
-    const waiting = control(style, { press: 'waiting', hold: true });
-    assert.doesNotMatch(waiting, /hold-hint|rotate/);
+    const next = control(style, { press: 'waiting', hold: true });
+    assert.doesNotMatch(next, /hold-hint|rotate/);
   });
 
   test(`${style}: only the dots of a working agent move`, () => {
