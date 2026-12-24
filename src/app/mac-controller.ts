@@ -27,6 +27,7 @@ interface MacSettingsPort {
 export interface MacDesktop {
   rexInFront?(): Promise<boolean>;
   peerInFront?(pid: number): Promise<boolean>;
+  bringForward?(app: string): Promise<void>;
   source(settings: MacSettingsPort): WindowPort;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
@@ -82,6 +83,7 @@ export class MacController {
           preferences,
           clock,
           desktop.peerInFront,
+          desktop.bringForward,
         ),
       ],
       () => preferences().macGroupByApp,

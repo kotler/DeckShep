@@ -62,6 +62,7 @@ export class MacHerdr implements TerminalSource {
     private readonly preferences: () => MacPanelPreferences,
     private readonly now: () => number,
     private readonly front?: (pid: number) => Promise<boolean>,
+    private readonly raise?: (app: string) => Promise<void>,
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -248,8 +249,12 @@ export class MacHerdr implements TerminalSource {
         macView: appViewKey(snapshot),
       },
     };
+    let writes = 0;
     this.#request = {
-      consume: beforeWrite,
+      // One Mac permit covers the request. Each effect has its own App lease.
+      consume: () => {
+        if (!writes++) beforeWrite();
+      },
       current: () => {
         check();
         if (
@@ -276,6 +281,13 @@ export class MacHerdr implements TerminalSource {
         permit,
         AbortSignal.timeout(remaining),
       );
+      // Herdr accepted the pane. The same press may now show that same app.
+      const app = port.peerApp;
+      if (this.raise && app) {
+        const lease = this.#authority.begin(this.#authority.issue(context));
+        lease.consume(port.peerKey, port.recordKey, port.generation);
+        await this.raise(app);
+      }
       return 'requested' as const;
     } finally {
       this.#request = undefined;

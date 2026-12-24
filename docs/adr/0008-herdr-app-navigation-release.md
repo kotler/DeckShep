@@ -40,6 +40,22 @@ instead of session. This replaces the original taps-only rule.
   choice does not count, and retiring the App source forgets what was seen.
 - The third row stays blank and provider input stays deferred.
 
+### Amendment, 2026-12-24: bring Herdr App forward from the Mac profile
+
+The owner tried Herdr agents in the Mac profile and found that a press switched the
+pane while the app stayed behind other windows. In the Mac profile only, a press now
+does two things in order, under the same **Allow plain focus requests** consent:
+
+1. It sends the one plain pane request, as before.
+2. After Herdr acknowledges it, DeckShep asks macOS to open the app bundle of the
+   process that it verified on the socket, as it does for Rex.
+
+The second step has its own single-use lease and repeats every check, so a changed
+key, pane, process or consent stops it. Neither step is retried. A lost or refused
+request never brings the app forward. This still does not establish keyboard focus:
+the dot moves only when that process is in front and reports the pane as selected.
+Herdr's own `raise` command stays unused. The Herdr App profile is unchanged.
+
 ## Navigation trust and updates
 
 The production factory uses the native descriptor-based peer session and the

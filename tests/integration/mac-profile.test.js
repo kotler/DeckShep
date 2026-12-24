@@ -49,6 +49,10 @@ async function deck({ appear = true, herdr, rex } = {}) {
   });
   const mac = {
     rexInFront: rex?.front,
+    bringForward: async (app) => {
+      herdr.opened.push([app, herdr.writes.length]);
+      await herdr.onOpen?.();
+    },
     peerInFront: async (pid) => {
       herdr.probes.push(pid);
       return f.front === 'herdr';
@@ -535,6 +539,7 @@ function terminalFixture() {
   const h = {
     probes: [],
     writes: [],
+    opened: [],
     configs: [],
     reads: 0,
     checks: 0,
@@ -556,6 +561,7 @@ function terminalFixture() {
         return (h.port = {
           generation: 1,
           peerPid: 42,
+          peerApp: '/sample/Herdr.app',
           peerKey: 'verified',
           recordKey: 'signed',
           dispose() {},
@@ -691,6 +697,57 @@ test('Mac requests once through both permits, never treating acknowledgement as 
     require('../../src/domain/capabilities').backendCapabilities['herdr-app'],
     [],
   );
+});
+
+test('Mac brings the verified Herdr App forward once, only after it accepts the pane', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(showHerdr);
+  await f.press(3);
+  assert.deepEqual(herdr.opened, [], 'no focus consent');
+  await f.save(allowHerdr);
+  await f.press(3);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  assert.deepEqual(herdr.opened, [['/sample/Herdr.app', 1]]);
+  assert.ok(f.text(3).includes('Requested'));
+  // Opening the app is a request too: only the App's own report moves the dot.
+  assert.deepEqual(dots(f), [1]);
+  herdr.onOpen = () => {
+    throw Error('App did not open');
+  };
+  await f.press(3);
+  assert.equal(herdr.opened.length, 2);
+  assert.match(f.text(3).join(' '), /Focus unknown/);
+  herdr.lost = true;
+  await f.press(3);
+  assert.equal(herdr.writes.length, 3);
+  assert.equal(herdr.opened.length, 2, 'a lost reply opens nothing');
+});
+
+test('Mac leaves Herdr App behind when the press goes stale after the pane reply', async () => {
+  for (const change of ['consent', 'process', 'late', 'hidden']) {
+    const herdr = terminalFixture(),
+      f = await deck({ herdr });
+    await f.save(allowHerdr);
+    const { port } = herdr,
+      { deliver } = port;
+    port.deliver = async function (...args) {
+      const reply = await deliver.apply(this, args);
+      if (change === 'consent')
+        f.panel({
+          kind: 'preferences',
+          preferences: { macHerdrFocusRequestEnabled: false },
+        });
+      if (change === 'process') this.peerKey = 'replaced';
+      if (change === 'late') f.h.tick(1000);
+      if (change === 'hidden') f.emit('willDisappear', 3);
+      return reply;
+    };
+    await f.press(3);
+    assert.deepEqual(herdr.writes, [['requestFocus', 'p1']], change);
+    assert.deepEqual(herdr.opened, [], change);
+  }
 });
 
 test('Mac uses the foreground peer and App selection for dwell and never exposes terminal replies', async () => {
@@ -829,7 +886,7 @@ test('a Herdr press expires at one second and rechecks consent and endpoint at t
 });
 
 test('only the verified foreground PID can mark a Herdr pane active', async () => {
-  const { peerInFront } = require('../../src/mac/system');
+  const { bringForward, peerInFront } = require('../../src/mac/system');
   const run = async (file, args) => {
     assert.equal(file, '/usr/bin/lsappinfo');
     if (args[0] === 'front') return 'ASN:0x0-0x7:';
@@ -839,6 +896,11 @@ test('only the verified foreground PID can mark a Herdr pane active', async () =
   assert.equal(await peerInFront(42, run), true);
   assert.equal(await peerInFront(43, run), false);
   assert.equal(await peerInFront(42, async () => ''), false);
+  const opens = [];
+  await bringForward('/sample/Herdr.app', async (...args) => {
+    opens.push(args.slice(0, 2));
+  });
+  assert.deepEqual(opens, [['/usr/bin/open', ['-a', '/sample/Herdr.app']]]);
 });
 
 test('the Mac path verifies the peer and command before a single socket write', async (t) => {
@@ -870,6 +932,10 @@ test('the Mac path verifies the peer and command before a single socket write', 
   assert.deepEqual(herdr.probes, [build.evidence.pid]);
   await f.press(2);
   assert.deepEqual(focusCalls(), [{ do: 'pane.focus', args: { pane: 'p1' } }]);
+  assert.deepEqual(
+    herdr.opened.map(([app]) => app),
+    [build.evidence.executable.replace('/Contents/MacOS/Herdr', '')],
+  );
   commands[0].args.pop();
   await f.press(2);
   assert.equal(focusCalls().length, 1);

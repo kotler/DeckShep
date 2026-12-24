@@ -164,7 +164,8 @@ The dot follows the App's reported selection there. Acknowledgement alone never
 moves it or clears Done. Each local agent has a `herdr/<opaque id>` chat key.
 Plain requests need separate consent. The sender checks the App view that
 produced the cross-app ranking and consumes the App lease and Mac permit at
-the same write. Herdr has no reply keys or provider capabilities.
+the same write. After the acknowledgement a second lease lets macOS open the
+verified peer's app bundle (ADR 0008, 2026-12-24). Herdr has no reply keys or provider capabilities.
 
 `src/app/mac-rex.ts` owns a separate bridge and guard pipeline. The shared
 `bridge-runtime.ts` attaches a DeliveryKernel to each bridge. Mac consumes its

@@ -172,7 +172,8 @@ usual one, `~/.config/herdr-app`. If you moved it, enter the absolute path.
 - **Deck only** means a press shows **Focus off** and leaves the dot alone.
   Next, Previous and Attention skip these agents. Attention counts only agents
   it can visit. Turn on **Allow plain focus requests** to let an agent key, Next, Previous or
-  Attention request a pane once. **Requested** means Herdr acknowledged it.
+  Attention request a pane once and then bring Herdr App forward.
+  **Requested** means Herdr acknowledged the pane and macOS was asked to show the app.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
 - The dot follows the pane Herdr reports selected while its verified process is

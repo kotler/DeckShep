@@ -154,6 +154,14 @@ function parseApp(entry: string, front?: string): RunningApp | undefined {
   return provider && { ...app, provider };
 }
 
+/** Brings a running app forward by its verified path, never by its name. */
+export async function bringForward(app: string, run = exec): Promise<void> {
+  await run('/usr/bin/open', ['-a', app], {
+    timeout: 5000,
+    message: 'App did not open',
+  });
+}
+
 /** Only the process already verified on the App socket can own the dot. */
 export async function peerInFront(pid: number, run = exec): Promise<boolean> {
   const front = await run('/usr/bin/lsappinfo', ['front']);
