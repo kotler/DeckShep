@@ -10,7 +10,7 @@ preview artifacts use `-beta.N` release tags.
 - Mac profile: Rex and Herdr App agents beside the desktop chats, with one key each. In
   Rex, a **Working** agent also gets **Queue** and **Interrupt** in row 3, if you turn on
   **Allow Rex controls**. **Done** changes to **Idle** once you have looked at the agent.
-  An agent left open for days keeps its last **Idle** or **Done**. See
+  An agent left open for days after a reply shows **Idle**. See
   [Profiles](docs/PROFILES.md#show-rex-agents-on-mac).
 - Mac profile: new key artwork with a **Theme** setting. **Quiet mark**, the default,
   has a large logo behind the text and fills the selected key with its state's color.

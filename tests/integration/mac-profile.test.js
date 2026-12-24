@@ -1997,10 +1997,10 @@ test('Mac Rex keeps the other panes while one has no process report yet', async 
   assert.deepEqual(f.text(4), ['New', 'sample', 'Idle']);
 });
 
-test('A Rex agent left open for days keeps Idle or Done, and no other old status', async () => {
+test('A Rex agent left open for days shows Idle, and no other old status', async () => {
   for (const [state, shown] of [
     ['idle', 'Idle'],
-    ['done', 'Done'],
+    ['done', 'Idle'],
     ['working', 'Unknown'],
     ['blocked', 'Unknown'],
     ['error', 'Unknown'],
@@ -2012,6 +2012,7 @@ test('A Rex agent left open for days keeps Idle or Done, and no other old status
     await f.save(showRex);
     await flush();
     assert.equal(f.text(2).at(-1), shown, state);
+    assert.deepEqual(f.text(9), [], state + ' asks for no attention');
     // A report from an earlier process says nothing about this one.
     rex.process = () => ({ pid: 999 });
     await f.settle();

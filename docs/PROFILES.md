@@ -182,8 +182,8 @@ DeckShep looks for it again every 15 seconds.
 - **Show Rex agents** reads the connected app's panes, titles and process-owned
   status every two seconds without provider hooks or daemons. A tile press
   refreshes its own pane. Next, Previous and Attention refresh the roster.
-  An agent left open keeps its last **Idle** or **Done**. Other reports expire
-  after 24 hours.
+  Reports expire after 24 hours. An agent whose last one was **Idle** or
+  **Done** then shows **Idle** for as long as it stays open.
   **Group by app** groups both providers under Rex. Slow or offline panes
   keep their keys.
 - An agent key, Next, Previous or Attention

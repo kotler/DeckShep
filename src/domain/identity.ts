@@ -19,8 +19,8 @@ export function state(
   agent: Pick<AgentSnapshot, 'app' | 'pid' | 'name'>,
   now: number | undefined = Date.now(),
   maxAge: number | undefined = 86400000,
-  /** A waiting agent does not repeat its report, so its last one still holds. */
-  keepSettled = false,
+  /** An agent that rests does not repeat its report, so it is still idle. */
+  restsIdle = false,
 ): StatusResult {
   const own: StatusRecord[] = records.filter(
     (r: StatusRecord) =>
@@ -47,8 +47,9 @@ export function state(
   const last = own
     .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))
     .at(0);
-  if (keepSettled && (last?.state === 'idle' || last?.state === 'done'))
-    return { state: last.state, kind: last.kind, statusAt: last.updated_at };
+  // An old finish no longer asks for attention.
+  if (restsIdle && (last?.state === 'idle' || last?.state === 'done'))
+    return { state: 'idle', statusAt: last.updated_at };
   return { state: 'unknown' };
 }
 type TokenSource = Pick<

@@ -270,7 +270,7 @@ export class MacRex implements TerminalSource {
       ...this.base,
       backend: 'rex',
       bringToFront: true,
-      keepSettledStatus: true,
+      restsIdle: true,
       allowClipboardFocus: copy,
       claude: { ...this.base.claude, enabled: claude },
       daemonControls: { enabled: false, permissionsEnabled: false },
