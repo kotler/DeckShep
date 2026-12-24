@@ -574,3 +574,12 @@ test('a Claude turn that DeckShep ended is stored as over', async () => {
   fs.rmSync(path.join(state, 'claude-setup.json'));
   settleDesktopTurn('claude', uuid(1), state);
 });
+
+test('a finished reply tells when it arrived, and nothing else does', async () => {
+  allow('claude');
+  await send('claude', 'UserPromptSubmit');
+  assert.equal((await read('claude'))[0].doneAt, undefined);
+  await send('claude', 'Stop');
+  fs.utimesSync(path.join(directory(), files()[0]), 1e9, 1e9);
+  assert.equal((await read('claude'))[0].doneAt, 1e12);
+});

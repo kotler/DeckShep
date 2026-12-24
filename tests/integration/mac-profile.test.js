@@ -1690,6 +1690,7 @@ function rexFixture() {
             return {
               sessions: (r.attached ?? ['s/1']).map((session_id) => ({
                 session_id,
+                label: r.labels?.[session_id],
               })),
             };
           if (cmd === 'session')
@@ -1729,7 +1730,7 @@ function rexFixture() {
                 {
                   owner: { pid, name },
                   app: name === 'claude' ? 'claude-code' : 'codex',
-                  updated_at: r.statusAt,
+                  updated_at: pane.statusAt ?? r.statusAt,
                   state,
                   kind: r.kind ?? 'permission',
                 },
@@ -2457,6 +2458,68 @@ test('A finished Rex reply clears once new copies prove its pane was in view, wi
   assert.equal(f.text(2).at(-1), 'Done');
   await poll(2000);
   assert.equal(f.text(2).at(-1), 'Idle');
+});
+
+test('Group by app lists the sessions of Rex and the spaces of Herdr App', async () => {
+  const rex = rexFixture(),
+    herdr = terminalFixture(),
+    f = await deck({ rex, herdr });
+  rex.attached = twoSessions;
+  rex.labels = { 's/1': 'Web' };
+  const [delta, echo] = herdr.view.panes;
+  delta.spaceName = 'Shop';
+  echo.target.space = 's/2';
+  echo.folderName = 'blog';
+  await f.save({ ...allowHerdr, ...showRex, macGroupByApp: true });
+  await flush();
+  await f.settle();
+  const row = (n) => Array.from({ length: n }, (_, k) => f.text(k).join('|'));
+  assert.deepEqual(row(4), [
+    'Claude|1 agent|Unknown',
+    'Codex|1 agent|Unknown',
+    'Herdr|2 agents|Asking',
+    'Rex|2 agents|Approval',
+  ]);
+  await f.press(3);
+  assert.deepEqual(row(2), ['Web|1 agent|Done', 'Session 2|1 agent|Approval']);
+  assert.deepEqual(f.text(8), ['Back', 'Rex']);
+  await f.press(1);
+  assert.equal(f.text(0)[0], 'South');
+  assert.deepEqual(f.text(8), ['Back', 'Session 2']);
+  await f.press(8);
+  await f.press(8);
+  await f.press(2);
+  assert.deepEqual(row(2), ['Shop|1 agent|Idle', 'blog|1 agent|Asking']);
+  // Both choices are made on the deck alone.
+  await f.press(7);
+  assert.deepEqual(f.text(7), ['Sort by', 'Space']);
+  await f.press(7);
+  assert.deepEqual(row(2), ['blog|1 agent|Asking', 'Shop|1 agent|Idle']);
+  await f.press(0);
+  assert.equal(f.text(0)[0], 'Echo');
+  assert.deepEqual([rex.writes, herdr.writes, f.opened], [[], [], []]);
+  await f.press(0);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+});
+
+test('Time in Done uses the time that Rex reports', async () => {
+  const rex = rexFixture(),
+    f = await deck({ rex });
+  Object.assign(rex.panes[1], { state: 'done' });
+  const [a, b] = rex.panes;
+  const at = (minutes) => new Date(Date.now() - minutes * 6e4).toISOString();
+  a.statusAt = at(1);
+  b.statusAt = at(5);
+  await f.save({ ...showRex });
+  await flush();
+  const titles = () => [2, 3].map((k) => f.text(k)[0]);
+  assert.deepEqual(titles(), ['North', 'South']);
+  for (const order of ['App', 'Status', 'Age', 'Time in Done']) {
+    assert.deepEqual(f.text(7), ['Sort by', order]);
+    await f.press(7);
+  }
+  const names = [0, 1, 2, 3].map((k) => f.text(k)[0]);
+  assert.deepEqual(names.slice(0, 2), ['South', 'North']);
 });
 
 test('A Rex reply stays Done while another session is in view, and copies stay few', async () => {

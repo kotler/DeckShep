@@ -28,6 +28,7 @@ function deck(scope, terminals = []) {
   const ids = new Set(agents.map((agent) => agent.id));
   const source = {
     scope,
+    sorts: scope === 'mac',
     revision: 0,
     generation: 1,
     addresses: new Map(),
@@ -35,7 +36,7 @@ function deck(scope, terminals = []) {
     snapshot: async () => ({
       groupByApp: source.grouped,
       instance: 'desktop',
-      windows: ids,
+      windows: new Set(agents.map((agent) => agent.id)),
       focusable: ids,
       active: source.active,
       agents: agents.map((agent) => ({ ...agent })),
@@ -72,7 +73,8 @@ function deck(scope, terminals = []) {
     app.keyDown('k' + k);
     await app.keyUp('k' + k);
   };
-  return { app, agents, calls, frames, source, tap };
+  const wait = (ms = 351) => (clock += ms);
+  return { app, agents, calls, frames, source, tap, wait };
 }
 
 test('chats from two apps share one row on a desktop without window addresses', async () => {
@@ -138,6 +140,171 @@ test('grouping by app keeps a terminal app apart from the desktop apps', async (
   assert.equal(f.calls.at(-1), 'herdr/six');
   shows(f, 8, 'Back', 'Herdr');
   shows(f, 0, 'six');
+});
+
+const shown = (f, count = 5) =>
+  Array.from(
+    { length: count },
+    (_, k) => />([^<]*)<\/text>/.exec(f.frames.get('k' + k))[1],
+  );
+
+test('the Collapse key sorts while there are no gaps, one order per press', async () => {
+  const f = deck('mac', inTerminals.slice(0, 2));
+  f.agents.reverse();
+  f.agents[3].state = 'error';
+  await f.app.refresh();
+  assert.deepEqual(shown(f), ['five', 'four', 'three', 'two', 'one']);
+  shows(f, 7, 'Sort by', 'App');
+  await f.tap(7);
+  assert.deepEqual(shown(f), ['two', 'one', 'three', 'five', 'four']);
+  shows(f, 7, 'Sort by', 'Status');
+  // Later changes move nothing, and the next press sorts by what is true then.
+  f.agents[0].state = 'error';
+  f.agents[3].state = 'ready';
+  await f.app.refresh();
+  assert.deepEqual(shown(f), ['two', 'one', 'three', 'five', 'four']);
+  await f.tap(7);
+  assert.deepEqual(shown(f), ['five', 'two', 'one', 'three', 'four']);
+  shows(f, 7, 'Sort by', 'Age');
+  assert.deepEqual(f.calls, []);
+});
+
+test('Omarchy keeps a blank key where the Mac profile sorts', async () => {
+  const f = deck('omarchy');
+  await f.app.refresh();
+  assert.doesNotMatch(f.frames.get('k7'), /<text/);
+});
+
+test('a press meant to sort never collapses, and the other way round', async () => {
+  const f = deck('mac', inTerminals.slice(0, 2));
+  await f.app.refresh();
+  const press = async (change) => {
+    f.wait();
+    f.app.keyDown('k7');
+    change();
+    await f.app.refresh();
+    await f.app.keyUp('k7');
+    f.wait(2000);
+    await f.app.refresh();
+  };
+  let gone;
+  const before = shown(f);
+  await press(() => ([gone] = f.agents.splice(1, 1)));
+  assert.deepEqual(shown(f), before.with(1, 'Closed'));
+  shows(f, 7, 'Collapse', '1 gap');
+  await press(() => f.agents.splice(1, 0, gone));
+  assert.deepEqual(shown(f), before);
+  shows(f, 7, 'Sort by', 'App');
+});
+
+test('a press for one order never applies another, nor an old row', async () => {
+  const f = deck('mac', inTerminals.slice(0, 2));
+  f.agents.reverse();
+  await f.app.refresh();
+  const before = shown(f);
+  f.wait();
+  // The order on the key is captured when the key goes down.
+  f.app.keyDown('k7');
+  f.app.roster.sorted = 'app';
+  await f.app.refresh();
+  await f.app.keyUp('k7');
+  assert.deepEqual(shown(f), before);
+  f.app.roster.sorted = null;
+  await f.app.refresh();
+  f.wait(2000);
+  // An agent key pressed together with Sort must not open what replaced it.
+  f.app.keyDown('k7');
+  f.app.keyDown('k0');
+  await f.app.keyUp('k7');
+  await f.app.keyUp('k0');
+  assert.notEqual(shown(f)[0], before[0]);
+  assert.deepEqual(f.calls, []);
+  // The second half of a double tap is too early.
+  const sorted = f.app.roster.sorted;
+  f.wait(100);
+  f.app.keyDown('k7');
+  await f.app.keyUp('k7');
+  assert.equal(f.app.roster.sorted, sorted);
+});
+
+const inPlaces = async () => {
+  const f = deck('mac', [
+    ['rex', 'claude', 'four'],
+    ['rex', 'codex', 'five'],
+    ['rex', 'claude', 'six'],
+  ]);
+  for (const [n, id, name] of [
+    [3, 'rex/web', 'Web'],
+    [4, 'rex/api', 'Api'],
+    [5, 'rex/web', 'Web'],
+  ])
+    f.agents[n].place = { id, name };
+  await f.app.refresh();
+  await f.tap(8);
+  await f.tap(2);
+  return f;
+};
+
+test('Rex opens to its sessions, a session to its agents, and Back returns', async () => {
+  const f = await inPlaces();
+  shows(f, 0, 'Web', '2 agents');
+  shows(f, 1, 'Api', '1 agent');
+  shows(f, 2, 'No agent');
+  shows(f, 8, 'Back', 'Rex');
+  await f.tap(0);
+  assert.deepEqual(shown(f, 3), ['four', 'six', 'No agent']);
+  shows(f, 8, 'Back', 'Web');
+  assert.deepEqual(f.calls, [], 'opening a group moves no focus');
+  await f.tap(1);
+  assert.deepEqual(f.calls, ['rex/six']);
+  await f.tap(8);
+  assert.match(f.frames.get('k0'), /selected/, 'the dot is on its session');
+  assert.doesNotMatch(f.frames.get('k1'), /selected/);
+  // Attention opens the session of the agent it visits.
+  Object.assign(f.agents[4], { state: 'question', attentionId: 'request' });
+  await f.app.refresh();
+  await f.tap(9);
+  shows(f, 8, 'Back', 'Api');
+  shows(f, 0, 'five');
+  await f.tap(8);
+  await f.tap(8);
+  shows(f, 2, 'Rex', '3 agents');
+});
+
+test('the Sort key orders the sessions of the open app', async () => {
+  const f = await inPlaces();
+  shows(f, 7, 'Sort by', 'Project');
+  await f.tap(7);
+  shows(f, 7, 'Sort by', 'Session');
+  await f.tap(7);
+  assert.deepEqual(shown(f, 2), ['Api', 'Web']);
+  await f.tap(1);
+  assert.deepEqual(shown(f, 2), ['four', 'six']);
+});
+
+test('sessions can be grouped even when Rex is the only app', async () => {
+  const f = deck('mac', inTerminals.slice(0, 2));
+  f.agents.splice(0, 3);
+  await f.app.refresh();
+  assert.doesNotMatch(f.frames.get('k8'), /<text/);
+  for (const [n, agent] of f.agents.entries()) agent.place = { id: 'rex/' + n };
+  await f.app.refresh();
+  shows(f, 8, 'Group', 'by app');
+  await f.tap(8);
+  await f.tap(0);
+  shows(f, 0, 'Session 1', '1 agent');
+  shows(f, 1, 'Session 2', '1 agent');
+});
+
+test('a press on a session is refused once the row shows something else', async () => {
+  const f = await inPlaces();
+  f.wait();
+  f.app.keyDown('k0');
+  f.app.keyDown('k1');
+  await f.app.keyUp('k0');
+  await f.app.keyUp('k1');
+  assert.equal(f.app.roster.place, 'rex/web');
+  assert.deepEqual(f.calls, []);
 });
 
 test('a controller cannot focus anything until the guards allow its scope', async () => {
