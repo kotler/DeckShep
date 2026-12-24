@@ -41,6 +41,7 @@ before(async () => {
     ]),
     compile('arguments', [
       'native/mac-plugin-check.swift',
+      'native/mac-control-hook-trust.swift',
       'tests/fixtures/mac-plugin-arguments.swift',
     ]),
     compile('peer', [
@@ -207,7 +208,24 @@ test(
       return phases;
     };
     assert.deepEqual(await attempt(right), [['claude', 'ready']]);
+    // The rest of the peer is right, but another user runs it.
+    const probe = (name, script) => {
+      const own = path.join(shared, name);
+      fs.mkdirSync(own);
+      const file = path.join(own, 'herdr-app-peer');
+      const real = path.join(bin, 'herdr-app-peer');
+      fs.writeFileSync(file, `#!/bin/sh\n${script.replace('REAL', real)}\n`, {
+        mode: 0o700,
+      });
+      return { ...right, bin: own, peerHash: hashOf(file) };
+    };
+    assert.deepEqual(await attempt(probe('same', "'REAL'")), [
+      ['claude', 'ready'],
+    ]);
     const refused = [
+      probe('user', `'REAL' | sed 's/"uid":[0-9]*/"uid":0/'`),
+      // Changes while it is in use.
+      probe('changes', `'REAL'; echo '#' >> "$0"`),
       { ...right, program: '/bin/cat', hash: hashOf('/bin/cat') },
       { ...right, hash: '0'.repeat(64) },
       { ...right, peerHash: '0'.repeat(64) },
@@ -237,6 +255,43 @@ test('only Node started with the plugin itself may give commands', only, () => {
     ['--experimental-loader=/tmp/other.js', script],
     ['--inspect=127.0.0.1:1', script],
     ['-e', '1', script],
+    ['--title', script, '/tmp/other.js'],
+    ['--conditions', script, '/tmp/other.js'],
+    ['--experimental_loader=/tmp/other.js', script],
+    ['--test-reporter=/tmp/other.mjs', '--test', script],
+    ['--experimental-config-file=/tmp/other.json', script],
+    ['--no-warnings=/tmp/other.js', script],
+    ['--', script],
   ])
     assert.ok(!runs(...args), args.join(' '));
 });
+
+test(
+  'only the Node that Stream Deck brings counts as Node',
+  only,
+  async (t) => {
+    const versions = path.join(
+      os.homedir(),
+      'Library/Application Support/com.elgato.StreamDeck/NodeJS',
+    );
+    const nodes = (fs.existsSync(versions) ? fs.readdirSync(versions) : [])
+      .map((version) => path.join(versions, version, 'node'))
+      .filter((file) => fs.existsSync(file));
+    const accepted = async (program, args) => {
+      const child = spawn(program, args, { stdio: 'ignore' });
+      t.after(() => child.kill());
+      await new Promise((resolve) => child.once('spawn', resolve));
+      return (
+        spawnSync(
+          path.join(shared, 'arguments'),
+          ['--signed', String(child.pid)],
+          { encoding: 'utf8' },
+        ).stdout.trim() === 'true'
+      );
+    };
+    assert.equal(await accepted('/bin/sleep', ['30']), false);
+    if (!nodes.length) t.diagnostic('Stream Deck is not installed here');
+    for (const node of nodes)
+      assert.ok(await accepted(node, ['-e', 'setTimeout(() => {}, 30000)']));
+  },
+);

@@ -2238,6 +2238,50 @@ test('a second press or a lost key cancels a start that still waits', async () =
   }
 });
 
+test('a start uses its permit, and a refused permit starts nothing', async (t) => {
+  const { GuardPipeline } = require('../../src/guards/pipeline');
+  const { consume } = GuardPipeline.prototype;
+  const uses = t.mock.method(GuardPipeline.prototype, 'consume', consume);
+  const f = await microphone();
+  await f.press(MIC);
+  assert.deepEqual(f.commands.splice(0), [START]);
+  assert.equal(uses.mock.callCount(), 1);
+  assert.equal(uses.mock.calls[0].arguments[3].method, 'dictate');
+  f.helper.phase('claude', 'ready');
+  uses.mock.mockImplementation(() => {
+    throw Error('permit expired');
+  });
+  await f.press(MIC);
+  assert.deepEqual(f.commands, []);
+});
+
+test('an agent in a terminal app gets no microphone key', async () => {
+  const f = await deck({ herdr: terminalFixture(), microphone: true });
+  await f.save({ ...showHerdr, macDictation: true });
+  await f.settle();
+  assert.deepEqual(dots(f), [2]);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+});
+
+test('the helper closes with the last key, and a chat opens only after the stop', async () => {
+  const f = await microphone();
+  let closed = 0;
+  const { closed: ended } = f.helper;
+  f.helper.closed = () => {
+    closed++;
+    ended();
+  };
+  await f.press(MIC);
+  f.helper.phase('claude', 'listening');
+  f.stuck = true; // The app never says that it shows the other chat.
+  await f.press(1);
+  assert.equal(f.commands.at(-1), 'stop claude');
+  for (let k = 0; k < 14; k++) f.leave(k);
+  assert.equal(closed, 0);
+  f.leave(14);
+  assert.equal(closed, 1);
+});
+
 test('the last check comes just before the start', async () => {
   const f = await microphone();
   const { start } = MacDictation.prototype;

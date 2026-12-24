@@ -174,10 +174,13 @@ func recordingApps() -> Set<String>? {
     for object in objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size) {
         var on: UInt32 = 0
         var pid: pid_t = 0
-        guard audioProperty(object, kAudioProcessPropertyIsRunningInput, &on), on != 0,
-              audioProperty(object, kAudioProcessPropertyPID, &pid) else { continue }
+        // A program that has just ended has neither.
+        guard audioProperty(object, kAudioProcessPropertyPID, &pid) else { continue }
         let program = programPath(pid)
-        for (app, folder) in folders where program.hasPrefix(folder) { found.insert(app) }
+        for (app, folder) in folders where program.hasPrefix(folder) {
+            guard audioProperty(object, kAudioProcessPropertyIsRunningInput, &on) else { return nil }
+            if on != 0 { found.insert(app) }
+        }
     }
     return found
 }

@@ -24,6 +24,8 @@ function setup(t) {
     f.helper.on('data', (data) => (f.received += data));
     f.helper.on('error', () => {});
   };
+  // A failed test must not leave a connection that keeps the run waiting.
+  t.after(() => f.helper?.destroy());
   return f;
 }
 const until = async (done) => {
@@ -119,6 +121,7 @@ test(
       check: async () => {},
     });
     const second = net.connect(f.file);
+    t.after(() => second.destroy());
     second.on('error', () => {});
     second.write('{"app":"claude","phase":"ready"}\n');
     await until(() => second.destroyed);

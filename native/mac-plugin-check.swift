@@ -48,13 +48,13 @@ func arguments(_ pid: Int32) throws -> [String] {
     return found
 }
 
-/// Whether Node was started with this script. An option that loads other code could
-/// make another plugin look like this one.
+/// Whether Node was started with this script. Other options could load more code, or
+/// take the script's path as their value and run something else. Only plain switches,
+/// such as the ones that Stream Deck adds, do neither.
 func runsScript(_ arguments: [String], _ script: String) -> Bool {
-    let loading = ["--require", "--import", "--loader", "--experimental-loader", "--eval", "--print", "--env-file", "--inspect"]
     for argument in arguments.dropFirst() {
         guard argument.hasPrefix("-") else { return realPath(argument) == script }
-        guard argument.hasPrefix("--"), !loading.contains(where: { argument.hasPrefix($0) }) else { return false }
+        guard argument.range(of: "^--(no|enable)-[a-z-]+$", options: .regularExpression) != nil else { return false }
     }
     return false
 }
