@@ -5,6 +5,12 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Changed
+
+- Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
+  of at the next two-second check. DeckShep listens to Rex's own events for this, only
+  while a key can show a Rex agent. If Rex does not offer them, the check works as before.
+
 ### Fixed
 
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
