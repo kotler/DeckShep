@@ -3461,7 +3461,7 @@ test('Mac Rex keeps an answer key while a background read of the request is runn
     ['claude/command', '1'],
     ['codex/command', 'y'],
   ]) {
-    const { r, f } = await rexRequest(t, name);
+    const { r, f, bridge } = await rexRequest(t, name);
     const gate = Promise.withResolvers();
     const started = Promise.withResolvers();
     // Only the first read is held: the one that the timer starts.
@@ -3472,10 +3472,14 @@ test('Mac Rex keeps an answer key while a background read of the request is runn
     };
     void poll(f);
     await started.promise;
-    const press = f.press(10);
-    await flush();
-    gate.resolve();
-    await press;
+    // The held read ends while the press is still making its own checks.
+    const { displayedAgent } = bridge;
+    bridge.displayedAgent = async function (...args) {
+      gate.resolve();
+      await flush();
+      return displayedAgent.apply(this, args);
+    };
+    await f.press(10);
     assert.deepEqual(r.writes, [chord], name);
   }
 });
