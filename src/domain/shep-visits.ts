@@ -48,6 +48,10 @@ export class ShepVisits {
     for (const id of this.#runs.keys())
       if (!live.has(id)) this.#runs.delete(id);
   }
+  /** Nobody watched for a while, so no agent is known to have worked all along. */
+  interrupt(): void {
+    for (const run of this.#runs.values()) run.since = null;
+  }
   /** Cheap, so that the caller can skip the rest on most ticks. */
   due(now: number): boolean {
     return now - this.#last >= VISIT_GAP_MS;

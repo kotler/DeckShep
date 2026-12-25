@@ -907,6 +907,38 @@ test('a request of the agent that Shep visits arrives in one image', async (t) =
   assert.ok(!drawn(sent[0][1]));
 });
 
+for (const [what, away] of [
+  [
+    'the deck was hidden',
+    async (f) => {
+      for (let k = 0; k < 10; k++) f.app.disappear('k' + k);
+      f.wait(2 * MINUTE);
+      for (let k = 0; k < 10; k++) f.app.appear('k' + k, k);
+    },
+  ],
+  [
+    'a reading failed',
+    async (f) => {
+      const { snapshot } = f.source;
+      f.source.snapshot = async () => {
+        throw Error('gone');
+      };
+      await f.app.refresh();
+      f.source.snapshot = snapshot;
+      f.wait(2 * MINUTE);
+    },
+  ],
+])
+  test(`Shep's minute starts again after ${what}`, async (t) => {
+    const f = await working(t);
+    await away(f);
+    await f.app.refresh();
+    f.tick(MINUTE - 1);
+    assert.deepEqual(f.visible(), []);
+    f.tick(1);
+    assert.deepEqual(f.visible(), ['k0']);
+  });
+
 test("a press during Shep's visit opens the agent that the key names", async (t) => {
   const f = await working(t);
   f.tick(MINUTE);

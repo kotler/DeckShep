@@ -386,6 +386,7 @@ export class WindowController {
       this.#online = false;
       this.#stepFrom = undefined;
       this.#completion.interruptDwell();
+      this.#visits.interrupt();
       if (this.#jump) this.#jump.interrupted = true;
     }
   }
@@ -522,6 +523,7 @@ export class WindowController {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
       this.#completion.interruptDwell();
+      this.#visits.interrupt();
       if (this.#jump) this.#jump.interrupted = true;
     }
     if (address !== undefined) {
@@ -565,6 +567,7 @@ export class WindowController {
       .catch(() => {
         this.#online = false;
         this.#completion.interruptDwell();
+        this.#visits.interrupt();
         return false;
       })
       .finally(() => {
