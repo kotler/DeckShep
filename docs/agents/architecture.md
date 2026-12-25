@@ -63,8 +63,8 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   are ignored, because DeckShep's own commands connect clients. So are titles, which
   agents animate, `session_view_changed`, which follows almost every event, and repeated
   **Working** reports. A second passes after each look, and a waiting press goes first. An
-  ended stream is retried after 2 to 60 seconds. The event names come from Rex's
-  documentation and were not recorded from a running Rex.
+  ended stream is retried after 2 to 60 seconds. The event format was recorded
+  from Rex 1.0.1 (`docs/validation/2026-12-25-rex-events.md`).
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends

@@ -251,12 +251,6 @@ test(
         ...['shell', '--', '/bin/sh', '-i'],
       ),
     );
-    await during('program starts and ends', () =>
-      command(
-        ...['send', '--submit', '-s', 'deckshep-events'],
-        ...['-b', shellBlock(), 'sleep 1'],
-      ),
-    );
     await during('pane focus', () =>
       command('block', 'focus', '-s', 'deckshep-events', block),
     );

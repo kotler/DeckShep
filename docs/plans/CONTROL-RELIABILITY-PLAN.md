@@ -310,10 +310,10 @@ Done, with fixture tests and no live run:
 Still open:
 
 - **P0** has not run. It needs explicit authorization (D3).
-- **P2 event stream, live check.** It follows the documented format, but no
-  stream from a running Rex has been recorded. That recording must show the
-  format, whether DeckShep's own commands cause events it reacts to, and how a
-  stream ends when the server stops. Only then consider fewer regular checks.
+- **P2 event stream, real agents.** The format, DeckShep's own reads and the end
+  of a stream were recorded on an owned server
+  (`docs/validation/2026-12-25-rex-events.md`). How often real Codex and Claude
+  agents report was not. Record that before considering fewer regular checks.
 - **P3** (one Claude screen recogniser, hook read-back, recording
   `permission_mode`, single state source). Rewriting the readers without
   recorded frames would repeat the problem in section 1, so it waits for P0
