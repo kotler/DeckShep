@@ -5,6 +5,8 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.6.0-beta.2] — 2026-12-24
+
 ### Added
 
 - Mac profile: inside an app that **Group by app** opened, the same key now offers
@@ -29,7 +31,8 @@ preview artifacts use `-beta.N` release tags.
 - Mac profile: row 3 is blank while row 1 lists apps, sessions or spaces, because no key
   there shows which agent it would act on.
 - Once **Group by session** or **Group by space** is pressed, or **Occasional Shep
-  animations** is changed, 1.6.0-beta.1 cannot read the saved settings. After a downgrade it uses its defaults with consent off.
+  animations** is changed, 1.6.0-beta.1 cannot read the saved settings. After a downgrade
+  it uses its defaults with consent off.
 
 ### Fixed
 

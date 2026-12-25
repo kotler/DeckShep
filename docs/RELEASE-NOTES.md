@@ -1,3 +1,30 @@
+## 1.6.0 beta 2 — sort, group and meet Shep
+
+This beta changes the **Mac** profile. The Rex and Herdr App profiles stay as they are.
+
+- **Sort by.** The third key in row 2 now sorts your agents by app, status, age or time
+  in Done. Each press sorts once, and nothing moves until you press again. When there is a gap
+  to close, the key is **Collapse**, as before.
+- **Group by session or space.** After **Group by app**, open Rex or Herdr App and press
+  the same key to give each Rex session or Herdr space its own key. DeckShep remembers
+  this for each app. See [group and sort agents](PROFILES.md#group-and-sort-agents-on-mac).
+- **Back** has moved. Inside a group it takes the place of **Next agent**. On the list of
+  apps, **Next agent** goes to the next agent and shows all agents again.
+- **You can see your press.** A key looks pressed in at once. If the result takes longer,
+  the key shows a small arc and then says **Checking** or **Pending**.
+- **Shep.** Turn on **Occasional Shep animations** under **Advanced**, and a pixel art
+  Australian Shepherd, or a sheep, may look in on an agent that has worked for more than
+  a minute. It is off until you turn it on. See [Shep](PROFILES.md#shep).
+- Row 3 is blank while row 1 lists apps, sessions or spaces, so that a press never acts on
+  an agent you cannot see.
+- After you quit Rex or Herdr App, its keys say **Closed** and **Collapse** removes them.
+  They used to stay **Unmatched**.
+- **Before you downgrade:** once you press **Group by session** or **Group by space**, or
+  change **Occasional Shep animations**, 1.6.0 beta 1 cannot read the saved settings. It
+  starts from defaults with consent off, for every profile.
+- The [release record](validation/2026-12-24-1.6.0-beta.2-release.md) lists what was
+  tested. The other limits of 1.6.0 beta 1 are unchanged.
+
 ## 1.6.0 beta 1 — every agent on one deck
 
 - The **Mac** profile now shows Rex and Herdr App agents beside your Claude and ChatGPT

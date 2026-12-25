@@ -94,3 +94,10 @@ update README, tag build, publish”. That direction records exact-version beta 
 approval in `release/readiness.json`. It does not turn the open Herdr App, clean-Mac or
 Intel checks into passes. See
 [the release record](validation/2026-12-24-1.6.0-beta.1-release.md).
+
+## 1.6.0 beta 2 publication decision
+
+On December 24, 2026 the owner asked to merge pull request 78 and “then cut a 1.6.0
+beta 2 release with the recent changes”. The exact-version 1.6.0 record in
+`release/readiness.json` is unchanged from beta 1. The open checks stay open. See
+[the release record](validation/2026-12-24-1.6.0-beta.2-release.md).

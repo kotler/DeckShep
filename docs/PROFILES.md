@@ -3,7 +3,7 @@
 DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
 MK.2. Mac arrived in 1.5.0-beta.4, and its row 3 controls in
 1.5.0-beta.5. Rex and Herdr App agents, themes and the microphone key joined it
-in 1.6.0-beta.1.
+in 1.6.0-beta.1, and grouping by session or space, sorting and Shep in 1.6.0-beta.2.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
