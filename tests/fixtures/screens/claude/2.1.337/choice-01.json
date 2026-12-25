@@ -1,0 +1,13 @@
+{
+  "provider": "claude",
+  "version": "2.1.337",
+  "scenario": "choice",
+  "step": 1,
+  "after": "asked",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n ☐ Colour \n\nWhich colour?\n\n❯ 1. Red\n     Warm\n  2. Blue\n     Cool\n  3. Type something.\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  4. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel",
+  "expect": {
+    "question": "choice",
+    "ready": false
+  }
+}

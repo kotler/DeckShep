@@ -1,0 +1,16 @@
+{
+  "provider": "claude",
+  "version": "2.1.322",
+  "scenario": "queue",
+  "step": 1,
+  "after": "typed",
+  "cursor": {
+    "row": 38,
+    "column": 8
+  },
+  "text": "\n ▐▛███▛█   Claude Code v2.1.322\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n\n●\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n✻ Crafting… (0s · ↓ 4 tokens)\n                                                                                ◐ medium · /effort\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ Later\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on",
+  "expect": {
+    "draft": true,
+    "interruptCue": false
+  }
+}

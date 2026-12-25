@@ -1,0 +1,12 @@
+{
+  "provider": "claude",
+  "version": "2.1.358",
+  "scenario": "effort",
+  "step": 2,
+  "after": "moved",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.358\n▝▜██████▀  Opus 5.6 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔\n  Effort\n\n                   Faster                             Smarter\n                   ────────────────────▲─────────────────────      Ultracode  off\n                   low     medium     high     xhigh      max      tab to toggle\n\n\n  ←/→ to adjust · s to use this session only · enter to save · esc to cancel",
+  "expect": {
+    "effortSlider": "high"
+  }
+}

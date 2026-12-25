@@ -2,8 +2,17 @@ import type { KeyboardView as View } from '../../domain/backend';
 import { nativeEffort } from './keyboard-mode';
 
 const levels = ['low', 'medium', 'high', 'xhigh', 'max'];
-const footer =
-  '←/→ to adjust · Enter to confirm · s for this session only · Esc to cancel';
+// Each wording proves that "s" changes only this session: the one up to
+// 2.1.325 and the one since. Some releases write the key names with capitals.
+const footers = [
+  '←/→ to adjust · enter to confirm · s for this session only · esc to cancel',
+  '←/→ to adjust · s to use this session only · enter to save · esc to cancel',
+];
+const isFooter = (line: string | undefined) =>
+  footers.includes(line?.trim().toLowerCase() ?? '');
+// Up to 2.1.325, and since.
+const commandHelp =
+  /^\s*❯\s+\/effort\s+(?:Set effort level for model usage|Set the model's effort level)\s*$/;
 
 function slider(view: Pick<View, 'text'>) {
   const lines = view.text.trimEnd().split('\n');
@@ -12,10 +21,10 @@ function slider(view: Pick<View, 'text'>) {
   if (
     heading < 0 ||
     rows.length < 4 ||
-    rows.at(-1)?.trim() !== footer ||
+    !isFooter(rows.at(-1)) ||
     !/^\s*Faster\s+Smarter\s*$/.test(rows[0]) ||
     !/^\s*─*▲─*(?:\s+Ultracode\s+(?:off|on))?\s*$/.test(rows[1]) ||
-    !/^\s*(?:low|medium|high|xhigh|max)(?:\s+(?:low|medium|high|xhigh|max))+(?:\s+Tab to toggle)?\s*$/.test(
+    !/^\s*(?:low|medium|high|xhigh|max)(?:\s+(?:low|medium|high|xhigh|max))+(?:\s+[Tt]ab to toggle)?\s*$/.test(
       rows[2],
     )
   )
@@ -82,11 +91,7 @@ export async function cycleEffortSlider(
     !input ||
     view.cursor?.column !== input[1].length + 1 ||
     !/^[─━]{12,}\s*$/.test(lines[row + 1]?.trim() || '') ||
-    !lines
-      .slice(0, row)
-      .some((line) =>
-        /^\s*❯\s+\/effort\s+Set effort level for model usage\s*$/.test(line),
-      )
+    !lines.slice(0, row).some((line) => commandHelp.test(line))
   )
     throw Error('Check effort command');
   view = await send(view, 'enter', false, 'open-slider');
@@ -175,7 +180,7 @@ export function effortFrameIdentity(
   text: string,
   initialLevel?: string,
 ) {
-  if (!text.trimEnd().endsWith(footer)) return vt;
+  if (!isFooter(text.trimEnd().split('\n').at(-1))) return vt;
   const rows = vt.split('\n');
   // The startup badge expires even while a modal is open. Its absence paints
   // an equal-width divider. Only fold the level observed on this press.
@@ -199,7 +204,7 @@ export function effortFrameIdentity(
     (row) =>
       row.includes('low') &&
       row.includes('high') &&
-      (row.includes('Tab to toggle') || row.includes('\x1b[1m')),
+      (/tab to toggle/i.test(row) || row.includes('\x1b[1m')),
   );
   if (index < 0) return rows.join('\n');
   // Only this label on the verified catalog row may change its RGB runs.
@@ -209,7 +214,9 @@ export function effortFrameIdentity(
       .replace(/\x1b\[\d+C/g, ' ')
       .trim();
     if (
-      /^low(?:\s+(?:medium|high|xhigh|max))+(?:\s+Tab to toggle)?$/.test(plain)
+      /^low(?:\s+(?:medium|high|xhigh|max))+(?:\s+[Tt]ab to toggle)?$/.test(
+        plain,
+      )
     )
       rows[index] = rows[index].replace(
         shimmer,

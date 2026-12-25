@@ -3,6 +3,8 @@ type Config = import('../../domain/types').Config;
 type PressContext = import('../../domain/types').PressContext;
 ('use strict');
 const crypto = require('node:crypto');
+const { sessionPickerHint } =
+  require('./picker-hint') as typeof import('./picker-hint');
 const digest: (value: any) => string = (value: any) =>
   crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const levels: string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -24,9 +26,7 @@ function picker(
       /^\s*(Select|Choose) model\s*$/.test(line),
     ),
     end: number = lines.findLastIndex((line: any) =>
-      /Enter to set as default.*\bs to use this session only\b.*\bEsc to (cancel|exit)\b/.test(
-        line,
-      ),
+      sessionPickerHint.test(line),
     );
   if (
     start < 0 ||

@@ -629,42 +629,56 @@ test('native effort slider refuses a changed command, ambiguous marker, differen
   }
 });
 
-test('only the animated foreground colors of the native max slider label are interchangeable', () => {
-  const {
-    effortFrameIdentity,
-  } = require('../../src/agents/claude/effort-slider');
-  const footer =
-    '←/→ to adjust · Enter to confirm · s for this session only · Esc to cancel';
-  function frame(rgb, marker = '▲', style = '1') {
-    const animated = [...'max']
-      .map((c) => '\x1b[0m\x1b[' + style + 'm\x1b[38;2;' + rgb + 'm' + c)
-      .join('');
-    return (
-      marker +
-      '\nlow  medium  high  ' +
-      animated +
-      '   Tab to toggle\n' +
-      footer
-    );
-  }
-  const first = frame('145;200;130'),
-    second = frame('245;139;87');
-  assert.equal(
-    effortFrameIdentity(first, footer),
-    effortFrameIdentity(second, footer),
-  );
-  for (const different of [
-    frame('145;200;130', ' ▲'),
-    frame('145;200;130', '▲', '7'),
-    first.replace('high', 'xhigh'),
-    first.replace('toggle', 'enable'),
-  ])
-    assert.notEqual(
+// Claude reworded the slider between these releases. Both are in use.
+const sliderWordings = [
+  [
+    '2.1.322',
+    '←/→ to adjust · Enter to confirm · s for this session only · Esc to cancel',
+    'Tab to toggle',
+  ],
+  [
+    '2.1.358',
+    '←/→ to adjust · s to use this session only · enter to save · esc to cancel',
+    'tab to toggle',
+  ],
+];
+for (const [release, footer, toggle] of sliderWordings)
+  test(`only the animated foreground colors of the native max slider label are interchangeable (${release})`, () => {
+    const {
+      effortFrameIdentity,
+    } = require('../../src/agents/claude/effort-slider');
+    function frame(rgb, marker = '▲', style = '1') {
+      const animated = [...'max']
+        .map((c) => '\x1b[0m\x1b[' + style + 'm\x1b[38;2;' + rgb + 'm' + c)
+        .join('');
+      return (
+        marker +
+        '\nlow  medium  high  ' +
+        animated +
+        '   ' +
+        toggle +
+        '\n' +
+        footer
+      );
+    }
+    const first = frame('145;200;130'),
+      second = frame('245;139;87');
+    assert.equal(
       effortFrameIdentity(first, footer),
-      effortFrameIdentity(different, footer),
+      effortFrameIdentity(second, footer),
     );
-  assert.equal(effortFrameIdentity(first, '? for shortcuts'), first);
-});
+    for (const different of [
+      frame('145;200;130', ' ▲'),
+      frame('145;200;130', '▲', '7'),
+      first.replace('high', 'xhigh'),
+      first.replace('toggle', 'enable'),
+    ])
+      assert.notEqual(
+        effortFrameIdentity(first, footer),
+        effortFrameIdentity(different, footer),
+      );
+    assert.equal(effortFrameIdentity(first, '? for shortcuts'), first);
+  });
 
 test('only the captured effort badge may expire on the equal-width slider divider', () => {
   const {
@@ -913,81 +927,83 @@ test('Effort from an empty Claude prompt with a dim Try hint, including identica
   }
 });
 
-test('an open xhigh slider stays actionable across shimmer frames and applies once', async () => {
-  const { stableViewport } = require('../../src/terminals/rex/viewport');
-  const {
-    effortFrameIdentity,
-  } = require('../../src/agents/claude/effort-slider');
-  const reset = '\x1b[0m';
-  const paint = (text, rgb) => reset + '\x1b[1m\x1b[38;2;' + rgb + 'm' + text;
-  const base = '175;135;255',
-    bright = '208;180;255';
-  const phases = [
-    paint('xhigh', base),
-    paint('xhi', base) + paint('g', bright) + paint('h', base),
-    paint('x', bright) + paint('high', base),
-    paint('xhig', base) + paint('h', bright),
-  ];
-  const plain = [
-    'Effort',
-    'Faster                             Smarter',
-    '──────────────────────────────▲───────────',
-    'low     medium     high     xhigh      max',
-    '~2.8x the estimated cost of medium (the default)',
-    '←/→ to adjust · Enter to confirm · s for this session only · Esc to cancel',
-  ].join('\n');
-  const frame = (phase) => plain.replace('xhigh', phase + reset) + '\x1b[50;1H';
-  const first = effortFrameIdentity(frame(phases[0]), plain);
-  for (const phase of phases)
-    assert.equal(effortFrameIdentity(frame(phase), plain), first);
-  for (const changed of [
-    frame(phases[0]).replace('▲─', '─▲'),
-    frame(phases[0]).replace('medium', 'medium!'),
-    frame(phases[0]).replace('[1m', '[7m'),
-  ]) {
-    assert.notEqual(effortFrameIdentity(changed, plain), first);
-  }
-  let tick = 0;
-  const writes = [];
-  const pane = { ...agent, state: 'unknown' };
-  const ready = new ClaudeKeyboardScreen();
-  ready.nativeEffort = true;
-  ready.hideBadge = true;
-  const b = {
-    config: {
-      backend: 'rex',
-      allowClipboardFocus: true,
-      claude: { enabled: true },
-    },
-    agent: async () => pane,
-    focused: async () => pane,
-    assertDeliveryVisible() {},
-    inspectClaudeKeyboard: async () => 'registration',
-    readKeyboardView: async (_, identity) =>
-      writes.length
-        ? ready.view()
-        : stableViewport(
-            pane,
-            async () => ({ content: frame(phases[tick++ % phases.length]) }),
-            async () => plain,
-            identity,
-          ),
-    run: async (args) => {
-      writes.push(args.at(-1));
-    },
-  };
-  for (let i = 0; i < 3; i++) {
-    pane.rexSettings = await observeSettings(b, pane);
-    assert.equal(pane.rexSettings.effortSlider, true);
-    assert.equal(pane.rexSettings.effort, 'xhigh');
-  }
-  assert.deepEqual(
-    await performRexKeyboard(b, {
-      scope: 'rex',
-      action: 'effort',
-      target: pane,
-    }),
-    { label: 'xhigh' },
-  );
-  assert.deepEqual(writes, ['s']);
-});
+for (const [release, footer] of sliderWordings)
+  test(`an open xhigh slider stays actionable across shimmer frames and applies once (${release})`, async () => {
+    const { stableViewport } = require('../../src/terminals/rex/viewport');
+    const {
+      effortFrameIdentity,
+    } = require('../../src/agents/claude/effort-slider');
+    const reset = '\x1b[0m';
+    const paint = (text, rgb) => reset + '\x1b[1m\x1b[38;2;' + rgb + 'm' + text;
+    const base = '175;135;255',
+      bright = '208;180;255';
+    const phases = [
+      paint('xhigh', base),
+      paint('xhi', base) + paint('g', bright) + paint('h', base),
+      paint('x', bright) + paint('high', base),
+      paint('xhig', base) + paint('h', bright),
+    ];
+    const plain = [
+      'Effort',
+      'Faster                             Smarter',
+      '──────────────────────────────▲───────────',
+      'low     medium     high     xhigh      max',
+      '~2.8x the estimated cost of medium (the default)',
+      footer,
+    ].join('\n');
+    const frame = (phase) =>
+      plain.replace('xhigh', phase + reset) + '\x1b[50;1H';
+    const first = effortFrameIdentity(frame(phases[0]), plain);
+    for (const phase of phases)
+      assert.equal(effortFrameIdentity(frame(phase), plain), first);
+    for (const changed of [
+      frame(phases[0]).replace('▲─', '─▲'),
+      frame(phases[0]).replace('medium', 'medium!'),
+      frame(phases[0]).replace('[1m', '[7m'),
+    ]) {
+      assert.notEqual(effortFrameIdentity(changed, plain), first);
+    }
+    let tick = 0;
+    const writes = [];
+    const pane = { ...agent, state: 'unknown' };
+    const ready = new ClaudeKeyboardScreen();
+    ready.nativeEffort = true;
+    ready.hideBadge = true;
+    const b = {
+      config: {
+        backend: 'rex',
+        allowClipboardFocus: true,
+        claude: { enabled: true },
+      },
+      agent: async () => pane,
+      focused: async () => pane,
+      assertDeliveryVisible() {},
+      inspectClaudeKeyboard: async () => 'registration',
+      readKeyboardView: async (_, identity) =>
+        writes.length
+          ? ready.view()
+          : stableViewport(
+              pane,
+              async () => ({ content: frame(phases[tick++ % phases.length]) }),
+              async () => plain,
+              identity,
+            ),
+      run: async (args) => {
+        writes.push(args.at(-1));
+      },
+    };
+    for (let i = 0; i < 3; i++) {
+      pane.rexSettings = await observeSettings(b, pane);
+      assert.equal(pane.rexSettings.effortSlider, true);
+      assert.equal(pane.rexSettings.effort, 'xhigh');
+    }
+    assert.deepEqual(
+      await performRexKeyboard(b, {
+        scope: 'rex',
+        action: 'effort',
+        target: pane,
+      }),
+      { label: 'xhigh' },
+    );
+    assert.deepEqual(writes, ['s']);
+  });

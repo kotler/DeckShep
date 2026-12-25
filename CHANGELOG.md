@@ -7,6 +7,9 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Rex: **Model** and **Effort** work with current Claude Code again. Claude 2.1.326 and
+  2.1.327 reworded the hint lines that DeckShep checks before it presses a key, so both
+  keys refused. Claude questions with several choices are read again too.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
   at a time.
 

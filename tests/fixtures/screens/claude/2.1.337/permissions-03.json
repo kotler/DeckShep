@@ -1,0 +1,18 @@
+{
+  "provider": "claude",
+  "version": "2.1.337",
+  "scenario": "permissions",
+  "step": 3,
+  "after": "auto-mode",
+  "cursor": {
+    "row": 38,
+    "column": 3
+  },
+  "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                ◐ medium · /effort\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents",
+  "expect": {
+    "ready": true,
+    "settings": {
+      "permissions": "auto mode"
+    }
+  }
+}

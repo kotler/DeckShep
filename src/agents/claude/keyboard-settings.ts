@@ -47,7 +47,9 @@ function clippedModelPicker(before: View, after: View) {
   const start = lines.findLastIndex((line) => heading.test(line));
   if (
     start < 0 ||
-    !/^\s*Switch between Claude models\./.test(lines[start + 1] || '')
+    !/^\s*(?:Switch between Claude models|Your pick is the default for new sessions)\./.test(
+      lines[start + 1] || '',
+    )
   )
     return false;
   const catalog = lines.slice(start + 2);

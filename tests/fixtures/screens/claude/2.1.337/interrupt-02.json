@@ -1,0 +1,15 @@
+{
+  "provider": "claude",
+  "version": "2.1.337",
+  "scenario": "interrupt",
+  "step": 2,
+  "after": "stopped",
+  "cursor": {
+    "row": 38,
+    "column": 3
+  },
+  "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n\n● Working on it.\n\n∷ Interrupted · What should Claude do instead?\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                ◐ medium · /effort\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents",
+  "expect": {
+    "interruptCue": false
+  }
+}

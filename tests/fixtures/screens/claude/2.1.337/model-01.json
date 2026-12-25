@@ -1,0 +1,19 @@
+{
+  "provider": "claude",
+  "version": "2.1.337",
+  "scenario": "model",
+  "step": 1,
+  "after": "idle",
+  "cursor": {
+    "row": 38,
+    "column": 3
+  },
+  "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                                                                                ◐ medium · /effort\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents",
+  "expect": {
+    "ready": true,
+    "settings": {
+      "effort": "medium",
+      "permissions": "manual mode"
+    }
+  }
+}

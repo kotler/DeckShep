@@ -1,0 +1,15 @@
+{
+  "provider": "claude",
+  "version": "2.1.322",
+  "scenario": "model",
+  "step": 2,
+  "after": "highlighted",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.322\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  Select model\n  Switch between Claude models. Your pick becomes the default for new sessions. For other/previous\n  model names, specify with --model.\n\n    1. Default (recommended) ✔  Use the default model (currently Opus 5.5) · $4/$20 per Mtok\n  ❯ 2. Opus                     Opus 5.5 · Best for everyday, complex tasks · $4/$20 per Mtok\n    3. Fable                    Fable 5.2 · Most capable for your hardest and longest-running \n                                tasks · $8/$40 per Mtok\n    4. Sonnet                   Sonnet 5.5 · Efficient for routine tasks · $2/$10 per Mtok\n    5. Haiku                    Haiku 5.5 · Fastest for quick answers · $0.10/$0.50 per Mtok \n                                ($0.50/$2.50 for prompts over 100k)\n\n  ◐ Medium effort (default) ←/→ to adjust\n\n  Enter to set as default · s to use this session only · Esc to cancel",
+  "expect": {
+    "picker": {
+      "selected": "Opus",
+      "effort": "medium"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "provider": "claude",
+  "version": "2.1.337",
+  "scenario": "effort",
+  "step": 3,
+  "after": "applied",
+  "cursor": {
+    "row": 38,
+    "column": 3
+  },
+  "text": "\n ▐▛███▛█   Claude Code v2.1.337\n▝▜██████▀  Opus 5.5 with high effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ /effort                                                                                           \n  ⎿  Set effort level to high (this session only): Comprehensive implementation with extensive\n     testing and documentation\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n                   \n                                                                                  ● high · /effort\n────────────────────────────────────────────────────────────────────────────────────────────────────\n❯ \n────────────────────────────────────────────────────────────────────────────────────────────────────\n  ⏸ manual mode on · ? for shortcuts · ← for agents",
+  "expect": {
+    "ready": true,
+    "settings": {
+      "effort": "high"
+    }
+  }
+}
