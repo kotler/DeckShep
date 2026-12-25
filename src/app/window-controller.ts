@@ -240,9 +240,10 @@ interface Visit {
 /** A mark that moves once on one key (ADR 0011). */
 interface Cue {
   key: Key;
+  id: string;
   kind: CueKind;
-  /** The `subject` of the face it belongs to. */
-  subject: string;
+  /** The agent's process and state, which end the cue when they change. */
+  about: string;
   frame: number;
   at: number;
   timer?: NodeJS.Timeout;
@@ -349,8 +350,8 @@ export class WindowController {
   #visit?: Visit;
   readonly #cues = new MotionCues();
   #cue?: Cue;
-  /** Where Attention went, until the dot is there. */
-  #heading?: { id: string; until: number };
+  /** Where Attention went, until the dot is there. `from` is what was shown before. */
+  #heading?: { id: string; from?: string | null; until: number };
   #reading?: Promise<boolean>;
   #queue: Promise<void> = Promise.resolve();
   constructor(
@@ -524,10 +525,10 @@ export class WindowController {
     for (const id of this.#phases.keys())
       if (!live.has(id)) this.#phases.delete(id);
     const alerts = r.snapshot?.appAlerts ?? [];
-    const news = this.#cues.observe([
-      ...r.slots,
-      ...alerts.map((agent) => ({ id: agent.id, agent })),
-    ]);
+    const news = this.#cues.observe(
+      [...r.slots, ...alerts.map((agent) => ({ id: agent.id, agent }))],
+      next.cached,
+    );
     // One key at most. News that no key shows is dropped, and so is the rest.
     const first = news.find(({ id }) => this.keyOf(id));
     if (first) this.startCue(first.id, first.kind);
@@ -1103,7 +1104,7 @@ export class WindowController {
     };
     // The result, or a newer state, replaces the mark instead of following it.
     if (key.receipt?.subject !== face.subject) this.clearReceipt(key);
-    if (this.#cue?.key === key && !this.fits(this.#cue, face)) this.endCue();
+    if (this.#cue?.key === key && !this.fits(this.#cue)) this.endCue();
     this.publish(key);
   }
   /** Sends the key's face with the mark of its press, without reading it again. */
@@ -1263,8 +1264,23 @@ export class WindowController {
       ? at(ATTENTION)
       : undefined;
   }
-  private fits(cue: Cue, face = this.face(cue.key)): boolean {
-    return this.animated() && this.themed && face.subject === cue.subject;
+  private about(id: string): string | undefined {
+    const { slots, snapshot } = this.roster;
+    const agent =
+      slots.find((slot) => slot.id === id)?.agent ??
+      snapshot?.appAlerts?.find((alert) => alert.id === id);
+    return agent && JSON.stringify([agent.binding, agent.state]);
+  }
+  /** The key still stands for the agent, which is as it was. */
+  private fits({ key, id, kind, about }: Cue): boolean {
+    return (
+      this.#online &&
+      this.animated() &&
+      this.themed &&
+      this.keyOf(id) === key &&
+      this.about(id) === about &&
+      (kind !== 'arrived' || this.dot?.id === id)
+    );
   }
   /** Marks news on the agent's key, or drops it. The caller draws every key. */
   private startCue(id: string, kind: CueKind): void {
@@ -1281,8 +1297,8 @@ export class WindowController {
     )
       return;
     this.endCue();
-    const { subject } = this.face(key);
-    this.#cue = { key, kind, subject, frame: 0, at: this.now() };
+    const about = this.about(id)!;
+    this.#cue = { key, id, kind, about, frame: 0, at: this.now() };
     this.nextFrame(this.#cue);
   }
   private nextFrame(cue: Cue): void {
@@ -1302,10 +1318,17 @@ export class WindowController {
   private receiveArrival(): void {
     const heading = this.#heading;
     if (!heading) return;
-    if (this.now() > heading.until) this.#heading = undefined;
-    else if (this.roster.at(this.#active)?.id === heading.id) {
+    const { id, from, until } = heading;
+    const { shown } = this.roster.snapshot ?? {};
+    if (this.now() > until) this.#heading = undefined;
+    // Rex with several sessions reports only the pane that is shown. If that was the
+    // same before the press, it proves nothing.
+    else if (
+      this.roster.at(this.#active)?.id === id ||
+      (shown === id && from !== id)
+    ) {
       this.#heading = undefined;
-      this.startCue(heading.id, 'arrived');
+      this.startCue(id, 'arrived');
     }
   }
   private drawAll(): void {
@@ -1578,6 +1601,7 @@ export class WindowController {
     };
     this.#jump = jump;
     this.#heading = undefined;
+    const from = r.snapshot.shown;
     const revision = this.source.revision;
     const binding = target.conversation
       ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
@@ -1654,7 +1678,11 @@ export class WindowController {
         requestOnly && target.stableId === 'rex' ? jump.to : undefined;
       if (press.action === 'attention') {
         r.lastAttention = jump.to;
-        this.#heading = { id: jump.to, until: this.now() + REQUESTED_MS };
+        this.#heading = {
+          id: jump.to,
+          from,
+          until: this.now() + REQUESTED_MS,
+        };
       }
       await this.leaveList(press);
       if (press.action !== 'tile' && (!requestOnly || this.arrived(jump))) {

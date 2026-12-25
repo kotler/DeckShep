@@ -16,8 +16,8 @@ export interface News {
 interface Known {
   binding: string;
   state: WindowActivity['state'];
-  /** The last request or reply that had an ID, with its state. */
-  request: string | null;
+  /** The last requests or replies that had an ID, and the state they stood for. */
+  asked: { state: WindowActivity['state']; ids: string[] } | null;
 }
 const kinds: Partial<Record<WindowActivity['state'], AttentionKind>> = {
   question: 'waiting',
@@ -34,43 +34,60 @@ const RANK: Record<CueKind, number> = {
 /** Whether a cue may take the place of one that still runs. Otherwise it is dropped. */
 export const outranks = (next: CueKind, running: CueKind) =>
   RANK[next] <= RANK[running];
-/** Rex has no ID for a request, only the time of the status, which can change alone. */
-const isTime = (id: string) => /^\d{4}-\d\d-\d\dT/.test(id);
+/** Rex may know only the time of a status, and Herdr's numbers are DeckShep's own count.
+ * Either can change while the request is still the same. */
+const names = (id: string) => !/^(\d+$|\d{4}-\d\d-\d\dT)/.test(id);
+/** An app's key can stand for several chats, whose IDs then come as one list. */
+function members(id: string): string[] {
+  if (!id.startsWith('[')) return [id];
+  try {
+    const list: unknown = JSON.parse(id);
+    return Array.isArray(list) ? list.map(String) : [id];
+  } catch {
+    return [id];
+  }
+}
 
 /** Tells what is new since the last reading. It draws and sends nothing. */
 export class MotionCues {
   readonly #known = new Map<string, Known>();
 
-  /** Each new wait, error and finished reply once, most urgent first. */
-  observe(agents: readonly Seen[]): News[] {
+  /** Each new wait, error and finished reply once, most urgent first. An agent in
+   * `cached` was not read again, so it may be older than the time nobody watched. */
+  observe(agents: readonly Seen[], cached?: ReadonlySet<string>): News[] {
     const news: News[] = [];
     for (const { id, agent } of agents) {
       // A failed reading is no news, and what follows it is compared with what was
       // known before it.
       if (!agent || agent.state === 'unknown') continue;
       const { binding, state, attentionId } = agent;
-      const known = this.#known.get(id);
+      const before = this.#known.get(id);
+      if (!before && cached?.has(id)) continue;
+      const known = before?.binding === binding ? before : undefined;
       const kind = kinds[state];
       const changed = known?.state !== state;
-      const request =
-        attentionId === null ? null : JSON.stringify([state, attentionId]);
+      const ids = attentionId ? members(attentionId) : [];
+      const added =
+        known?.asked?.state === state
+          ? ids.filter((one) => !known.asked!.ids.includes(one))
+          : ids;
       if (
         kind &&
-        known?.binding === binding &&
-        (request === null || request !== known.request) &&
-        (changed ||
-          (request !== null && known.request !== null && !isTime(attentionId!)))
+        known &&
+        (changed
+          ? !ids.length || added.length
+          : known.asked && added.some(names))
       )
         news.push({ id, kind });
       this.#known.set(id, {
         binding,
         state,
         // Without an ID, a new wait or reply must not be compared with an older one.
-        request:
-          request ??
-          (known?.binding === binding && !(kind && changed)
-            ? known.request
-            : null),
+        asked: ids.length
+          ? { state, ids }
+          : kind && changed
+            ? null
+            : (known?.asked ?? null),
       });
     }
     const live = new Set(agents.map(({ id }) => id));

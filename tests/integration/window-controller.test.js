@@ -1046,6 +1046,62 @@ test('in the app list, the group key moves if it shows the agent', async (t) => 
   assert.deepEqual(f.cues(), [], 'its key and Attention show the question');
 });
 
+test('a group key drops its mark when the request is answered', async (t) => {
+  const f = await cued(t);
+  f.source.grouped = true;
+  await f.app.refresh();
+  await f.set(1, 'question');
+  f.step();
+  assert.deepEqual(f.cues(), ['k0 waiting']);
+  await f.set(1, 'working');
+  assert.deepEqual(f.cues(), []);
+});
+
+test('less urgent news leaves the mark on Attention alone, count or not', async (t) => {
+  const more = ['a', 'b', 'c', 'd'].map((name) => ['rex', 'claude', name]);
+  const f = await cued(t, more);
+  await f.set(6, 'approval');
+  f.step(2);
+  await f.set(0, 'done');
+  assert.match(f.frames.get('k9'), />2 total</);
+  assert.deepEqual(f.cues(), ['k9 waiting']);
+  f.step(6);
+  assert.deepEqual(f.cues(), []);
+});
+
+test('the mark on the dot goes when the dot goes', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'error');
+  f.step(4);
+  await f.tap(9);
+  assert.deepEqual(f.cues(), ['k1 arrived']);
+  f.source.active = 'claude-app/one';
+  await f.app.refresh();
+  assert.deepEqual(f.cues(), []);
+});
+
+test('with two Rex sessions, a newly shown pane marks the dot, an old one does not', async (t) => {
+  for (const before of [undefined, 'rex/four']) {
+    const f = await cued(t, [['rex', 'claude', 'four']]);
+    const { snapshot } = f.source;
+    let shown = before;
+    f.source.snapshot = async () => ({ ...(await snapshot()), shown });
+    f.source.keepsDot = true;
+    await f.set(3, 'error');
+    f.step(4);
+    f.source.focus = async (_target, check) => {
+      check();
+      return 'requested';
+    };
+    await f.tap(9);
+    assert.deepEqual(f.cues(), []);
+    shown = 'rex/four';
+    await f.app.refresh();
+    assert.deepEqual(f.cues(), before ? [] : ['k3 arrived']);
+    t.mock.timers.reset();
+  }
+});
+
 for (const [what, end] of [
   ['its answer', (f) => f.set(1, 'working')],
   ['a press on its key', (f) => f.app.keyDown('k1')],

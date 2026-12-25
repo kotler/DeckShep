@@ -305,9 +305,10 @@ them. What the table left open is settled like this:
   Without that report within six seconds there is no arc.
 - The cue is on the agent's own key, or on its group's key if that shows this agent, or on
   **Attention** if that goes to it. Otherwise there is none.
-- News is a new state, or a new request ID in the same state. Rex reports only a time, so
-  there a new time alone is no news. The first reading of an agent is silent, also after
-  the deck was hidden or a reading of the desktop failed.
+- News is a new state, or a new request ID in the same state. Rex may report only a time, and
+  Herdr has no ID at all, so there a second request in the same state may go unmarked.
+- The first reading of an agent is silent, also after the deck was hidden or a reading of
+  the desktop failed.
 - News of the same or a higher rank replaces a running cue. Lower news is dropped.
 - A press on the key ends its cue. A cue is no part of the press stamp and does not restart
   the arming time.

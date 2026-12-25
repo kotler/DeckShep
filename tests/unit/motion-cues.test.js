@@ -135,3 +135,35 @@ test('the most urgent news comes first, and equals keep their order', () => {
   assert.equal(outranks('error', 'arrived'), true);
   assert.equal(outranks('arrived', 'done'), false);
 });
+
+test('Herdr counts its states, so a new number alone is no news', () => {
+  assert.deepEqual(
+    readings('working', ['question', '1'], 'unknown', ['question', '2']),
+    ['waiting', '', ''],
+  );
+  assert.deepEqual(readings(['question', '1'], 'working', ['question', '2']), [
+    '',
+    'waiting',
+  ]);
+});
+
+test('an app with several waiting chats has news only when one joins', () => {
+  const list = (...ids) => ['question', JSON.stringify(ids)];
+  assert.deepEqual(
+    readings(list('a/1', 'b/1'), ['question', 'a/1'], list('a/1', 'c/1')),
+    ['', 'waiting'],
+  );
+  assert.deepEqual(readings(['question', 'a/1'], ['question', '[broken']), [
+    'waiting',
+  ]);
+});
+
+test('a reading from before nobody watched cannot make the next one news', () => {
+  const cues = new MotionCues();
+  const old = new Set(['a']);
+  assert.deepEqual(cues.observe([at('a', 'working')], old), []);
+  assert.deepEqual(cues.observe([at('a', 'question', 'q')]), []);
+  assert.deepEqual(cues.observe([at('a', 'question', 'r')], old), [
+    { id: 'a', kind: 'waiting' },
+  ]);
+});
