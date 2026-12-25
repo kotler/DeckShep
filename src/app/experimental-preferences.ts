@@ -201,6 +201,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
     macDictation: false,
+    macShep: false,
     ...migrateV3(saved).profiles.mac,
   };
 }

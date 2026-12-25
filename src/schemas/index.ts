@@ -93,6 +93,7 @@ const macPreferences = z
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
     macDictation: bool,
+    macShep: bool,
     // One plain line, because it is sent as the user's own message.
     macQueueMessage: z
       .string()

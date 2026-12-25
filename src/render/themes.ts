@@ -1,6 +1,7 @@
 import { esc, fitLine, MIN_TEXT, wrapCaptions } from './fit';
 import { glyphs } from './glyphs';
 import type { AttentionKind } from '../domain/navigation';
+import { shepPose } from './shep';
 import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 
 /**
@@ -518,7 +519,7 @@ function controlFace(spec: ThemeInput): Face {
 }
 /** One key in a theme. */
 export function themeSvg(spec: ThemeInput, marks: Marks): string {
-  const { press } = spec;
+  const { press, shep } = spec;
   const slot = spec.agent && spec.icon !== 'empty';
   const face = slot
     ? agentFace(spec, marks)
@@ -529,6 +530,11 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
         : controlFace(spec);
   const mark =
     slot || press !== 'waiting' ? '' : cornerArc(spec.badge === 'selected');
-  const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}`;
+  // Shep never covers the dot, and never shares a key with the mark of a press.
+  const visitor =
+    slot && shep && !press
+      ? `<g id="shep" clip-path="url(#key)">${shepPose(shep.scene, shep.pose)}${spec.badge === 'selected' ? DOT : ''}</g>`
+      : '';
+  const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${visitor}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs>${press === 'received' ? pressedIn(drawn) : drawn}</svg>`;
 }

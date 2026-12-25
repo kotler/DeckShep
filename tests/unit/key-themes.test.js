@@ -5,6 +5,8 @@ const { svg } = require('../../src/render/visuals');
 const { textWidth } = require('../../src/render/metrics');
 const { themeNames } = require('../../src/render/spec');
 
+const { shepScenes, SHEP_POSES } = require('../../src/render/shep');
+
 const THEMES = Object.keys(themeNames);
 const LIVE = {
   ready: 'Ready',
@@ -460,3 +462,32 @@ test('other styles draw exactly as before when theme fields are present', () => 
   for (const style of ['signal', 'classic'])
     assert.equal(svg({ ...spec, ...themed, style }), svg({ ...spec, style }));
 });
+
+for (const style of THEMES)
+  test(`${style}: Shep leaves the dot and every other mark of the key alone`, () => {
+    for (const scene of [...shepScenes, 'sheep'])
+      for (let pose = 0; pose < SHEP_POSES; pose++)
+        for (const badge of ['', 'selected']) {
+          const shep = { scene, pose };
+          const plain = agent(style, 'working', { badge });
+          const image = agent(style, 'working', { badge, shep });
+          const at = image.indexOf('<g id="shep"');
+          assert.equal(image.slice(0, at) + '</svg>', plain);
+          assert.doesNotMatch(image.slice(at), /NaN|undefined|<text|href/);
+          const drawn = pixels(image),
+            before = pixels(plain);
+          assert.notDeepEqual(drawn, before, `${scene} ${pose} shows nothing`);
+          // The middle of the dot, at 62,10 on the deck's 72 pixels.
+          const dot = (10 * 72 + 62) * 4;
+          if (badge)
+            assert.deepEqual(
+              drawn.subarray(dot, dot + 4),
+              before.subarray(dot, dot + 4),
+            );
+        }
+    // The mark of a press, and any key but an agent's, never share it.
+    const shep = { scene: 'wave', pose: 5 };
+    for (const press of MARKS)
+      assert.doesNotMatch(agent(style, 'working', { press, shep }), /"shep"/);
+    assert.doesNotMatch(control(style, { shep }), /"shep"/);
+  });
