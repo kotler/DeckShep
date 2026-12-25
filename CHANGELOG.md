@@ -5,6 +5,17 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: a key points out once that its agent asks, needs approval, has an error or is
+  done, and the dot is marked when **Attention** has reached its agent. **Animate working
+  keys** turns this off. See [Profiles](docs/PROFILES.md#what-moves-on-mac).
+
+### Changed
+
+- Mac profile: **Page** and the other keys that only change the layout no longer wait for a
+  reading of the apps.
+
 ### Fixed
 
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one

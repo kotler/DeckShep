@@ -11,6 +11,8 @@ const {
   SHEP_POSES,
 } = require('../../src/render/shep');
 
+const { cueFrames } = require('../../src/render/cues');
+
 const THEMES = Object.keys(themeNames);
 const LIVE = {
   ready: 'Ready',
@@ -494,6 +496,70 @@ for (const style of THEMES)
     for (const press of MARKS)
       assert.doesNotMatch(agent(style, 'working', { press, shep }), /"shep"/);
     assert.doesNotMatch(control(style, { shep }), /"shep"/);
+  });
+
+for (const style of THEMES)
+  test(`${style}: a mark that moves once leaves the text, state and dot alone`, () => {
+    const all = Object.entries(cueFrames).flatMap(([kind, count]) =>
+      Array.from({ length: count }, (_, frame) => ({ kind, frame })),
+    );
+    const states = {
+      waiting: ['question', 'approval'],
+      error: ['error'],
+      done: ['done'],
+      arrived: ['question', 'approval', 'error', 'done'],
+    };
+    const check = (plain, image, cue) => {
+      const [layer] = image.match(/<g id="cue-.*?<\/g>/) ?? [''];
+      assert.ok(layer, JSON.stringify(cue));
+      assert.doesNotMatch(layer, /NaN|undefined|<text/);
+      assert.equal(image.replace(layer, ''), plain, 'it only adds its layer');
+      const drawn = pixels(image),
+        before = pixels(plain),
+        text = pixels(
+          plain.slice(0, plain.indexOf('>') + 1) +
+            [...plain.matchAll(/<text\b[^>]*>[^<]*<\/text>/g)]
+              .map(([element]) => textBox(element))
+              .join('') +
+            (/<circle id="selected-agent"[^>]*>/.exec(plain)?.[0] ?? '') +
+            '</svg>',
+        );
+      let moved = 0;
+      for (let i = 0; i < drawn.length; i += 4) {
+        if (drawn.subarray(i, i + 4).equals(before.subarray(i, i + 4)))
+          continue;
+        moved++;
+        assert.ok(text[i + 3] < 128, `${cue.kind} ${cue.frame} covers text`);
+      }
+      assert.ok(moved > 8, `${cue.kind} ${cue.frame} shows nothing`);
+    };
+    for (const cue of all) {
+      for (const state of states[cue.kind])
+        for (const badge of cue.kind === 'arrived'
+          ? ['selected']
+          : ['', 'selected'])
+          check(
+            agent(style, state, { badge }),
+            agent(style, state, { badge, cue }),
+            cue,
+          );
+      if (cue.kind !== 'arrived')
+        check(
+          attention(style, cue.kind),
+          svg({
+            style,
+            icon: 'attention',
+            lines: ['Waiting', '3 agents'],
+            attention: { to: 'Deploy', kind: cue.kind, total: 3 },
+            cue,
+          }),
+          cue,
+        );
+    }
+    const cue = { kind: 'waiting', frame: 0 };
+    for (const press of MARKS)
+      assert.doesNotMatch(agent(style, 'question', { press, cue }), /"cue-/);
+    assert.doesNotMatch(control(style, { cue }), /"cue-/);
   });
 
 test("Shep's art matches its strips", () => {

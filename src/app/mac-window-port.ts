@@ -66,6 +66,7 @@ export class MacWindowPort implements WindowPort {
   readonly keepsDot = true;
   readonly longTitles = true;
   readonly sorts = true;
+  readonly localLayout = true;
   readonly reopens = true;
   readonly #desktop: Reading = {};
   readonly #sources = new Map<TerminalSource, Reading>();
@@ -289,9 +290,7 @@ export class MacWindowPort implements WindowPort {
     return this.#sources.size ? this.#recheck.bind(this) : undefined;
   }
 
-  async #recheck(target?: WindowRef, press?: GuardContext) {
-    // Local layout changes use the same combined slots that the keys show.
-    if (!target) return true;
+  async #recheck(target: WindowRef, press?: GuardContext) {
     const owner = this.#owner(target);
     const r = owner ? this.#sources.get(owner) : this.#desktop;
     if (!r) return false;

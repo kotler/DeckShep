@@ -2,8 +2,11 @@
 
 Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
 on the 15-key Stream Deck MK.2. The Mac profile has its key themes, its named Attention
-destination, **Sort by**, [press feedback](#how-a-key-responds) and
-[Shep](#shep-and-the-occasional-sheep). The rest changes no shipped behavior.
+destination, **Sort by**, [press feedback](#how-a-key-responds), [motion cues](#when-motion-earns-a-place)
+and [Shep](#shep-and-the-occasional-sheep). That is all of this proposal that can be built for it.
+The Rex and Herdr App profiles stay unchanged until the owner decides whether they stay
+([ADR 0012](0012-mac-profile-for-every-agent.md)). The trials with people under
+[Scope and acceptance](#scope-and-acceptance) have not been run.
 
 ## Decision
 
@@ -229,8 +232,9 @@ The Mac profile has this feedback since 2026-12-24, in both themes:
   image without it. An app that comes forward before its chat does not end the mark.
 - A press that is refused still shows its reason. There was no host alert to keep.
 
-Rex, Herdr App and Omarchy keep the turning ring. The Mac profile does not yet page before
-its reading ends.
+Rex, Herdr App and Omarchy keep the turning ring. Since 2026-12-25 **Page** and the other Mac
+keys that only change the layout act on the slots that the keys show, without a reading. A
+press still waits for an earlier one.
 
 Keep three delays separate.
 
@@ -288,6 +292,25 @@ After ten seconds of work, someone should be able to leave and return to
 the same name and status. Show a known step only when observed. Never infer
 a stall from elapsed time. With motion off, retain static press feedback,
 text and shape. Drop decorative frames first when several things change at once.
+
+The Mac profile has these cues since 2026-12-25, in both themes. The animation switch stops
+them. What the table left open is settled like this:
+
+- They play at eight images a second. The dots of every **Working** agent stand still
+  meanwhile, as during a visit of Shep, and a cue ends a visit.
+- The brackets of a question or approval take one second, the longer of the two times above.
+  They are amber on the selected key too, because the owner did not like white edges. The
+  edges of an error are pink.
+- A confirmed jump draws a small arc over the dot, once, when the dot itself has arrived.
+  Without that report within six seconds there is no arc.
+- The cue is on the agent's own key, or on its group's key if that shows this agent, or on
+  **Attention** if that goes to it. Otherwise there is none.
+- News is a new state, or a new request ID in the same state. Rex reports only a time, so
+  there a new time alone is no news. The first reading of an agent is silent, also after
+  the deck was hidden or a reading of the desktop failed.
+- News of the same or a higher rank replaces a running cue. Lower news is dropped.
+- A press on the key ends its cue. A cue is no part of the press stamp and does not restart
+  the arming time.
 
 ### Shep and the occasional sheep
 

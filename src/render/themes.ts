@@ -1,6 +1,7 @@
 import { esc, fitLine, MIN_TEXT, wrapCaptions } from './fit';
 import { glyphs } from './glyphs';
 import type { AttentionKind } from '../domain/navigation';
+import { cueMark } from './cues';
 import { shepPose } from './shep';
 import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 
@@ -517,6 +518,22 @@ function controlFace(spec: ThemeInput): Face {
       rail(tone.accent),
   };
 }
+/** News about the agent that a key shows or goes to. A press mark replaces it. */
+function cueLayer(spec: ThemeInput): string {
+  const { agent, attention, badge, cue, icon, press, state } = spec;
+  if (!cue || press || !(attention || (agent && icon !== 'empty'))) return '';
+  const color =
+    cue.kind === 'arrived'
+      ? WHITE
+      : attention
+        ? attentionTones[attention.kind].tone.accent
+        : badge === 'selected' && state === 'error'
+          ? '#ffd5dc' // The usual pink is too close to the lit key.
+          : palette[state ?? 'unknown'].glyph;
+  // Attention has its reason in the middle, an agent has its state at the bottom.
+  const under = agent ? 135 : 91;
+  return `<g id="cue-${cue.kind}" clip-path="url(#key)">${cueMark(cue.kind, cue.frame, color, under)}</g>`;
+}
 /** One key in a theme. */
 export function themeSvg(spec: ThemeInput, marks: Marks): string {
   const { press, shep } = spec;
@@ -535,6 +552,7 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
     slot && shep && !press
       ? `<g id="shep" clip-path="url(#key)">${shepPose(shep.scene, shep.pose)}${spec.badge === 'selected' ? DOT : ''}</g>`
       : '';
-  const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${visitor}`;
+  const cue = cueLayer(spec);
+  const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${cue}${visitor}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs>${press === 'received' ? pressedIn(drawn) : drawn}</svg>`;
 }

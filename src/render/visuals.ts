@@ -97,6 +97,7 @@ function svg({
   project,
   attention,
   press,
+  cue,
   shep,
 }: Partial<KeySpec>) {
   // Stream Deck receives individual images, so rotate the arc in each frame.
@@ -124,6 +125,7 @@ function svg({
         project,
         attention,
         press,
+        cue,
         shep,
       },
       { codex: codexMark, 'claude-code': claudeMark },

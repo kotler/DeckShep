@@ -145,6 +145,10 @@ not part of the subject, because it can change before the agent itself shows. Si
 With `macShep` on, `src/domain/shep-visits.ts` decides when Shep may visit a working agent's
 key, and `WindowController` keeps the one visit. `around()` lists what a visit must not
 outlast. Any change to it ends the visit before the next image, without an exit or a replay.
+`src/domain/motion-cues.ts` tells which wait, error or reply is new since the last reading.
+`WindowController` marks one key for it (`KeySpec.cue`, drawn by `src/render/cues.ts`) as long
+as the key keeps the same `subject`. Like `press` and `shep`, it stays out of the stamp.
+A port with `localLayout` (Mac) runs presses without a target on the published slots, without a read.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by
