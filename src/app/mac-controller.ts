@@ -149,6 +149,16 @@ export class MacController {
   refreshTerminals(terminal?: 'herdr' | 'rex'): void {
     if (this.#app.visible) this.#port.pollTerminals(terminal);
   }
+  /** The Rex to listen to while a key shows and Rex agents are on. */
+  get followedRex(): string | undefined {
+    const { base, preferences } = this.options;
+    return this.#app.visible && preferences().macShowRexAgents
+      ? (base.rexPath ?? '')
+      : undefined;
+  }
+  rexChanged(): void {
+    if (this.#app.visible) this.#port.terminalChanged('rex');
+  }
   refresh(): Promise<boolean> {
     return this.#app.refresh();
   }

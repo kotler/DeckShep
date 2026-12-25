@@ -71,6 +71,7 @@ const { Controller } = require('./profile-controller');
 const { CodexProvider } = require('../agents/codex/provider.ts');
 const { ClaudeProvider } = require('../agents/claude/provider.ts');
 import { keyFace } from './key-face';
+import type { RexEvents } from '../terminals/rex/events';
 import { RexSettingsObservations } from './rex-settings-observations';
 import { holdActionOf } from '../domain/layout';
 import { controlBlocker } from '../domain/blockers';
@@ -198,6 +199,20 @@ function createApplication(dependencies: Record<string, any>) {
     appearanceSequence: number = 0;
   const controllers: Map<any, any> = new Map(),
     owners: Map<any, any> = new Map();
+  /** Supplied by the plugin entry. Without it, only the regular checks run. */
+  const rexEvents: RexEvents | undefined = dependencies.rexEvents?.(() => {
+    controllers.get('rex')?.rexChanged();
+    controllers.get('mac')?.rexChanged();
+  });
+  /** Listens to Rex only while a key can show one of its agents. */
+  function followRex() {
+    if (!rexEvents) return;
+    const path: string | undefined =
+      controllers.get('rex')?.followedRex ??
+      controllers.get('mac')?.followedRex;
+    if (path === undefined) rexEvents.stop();
+    else rexEvents.follow(path);
+  }
   async function settled() {
     let pending: any;
     do {
@@ -319,6 +334,8 @@ function createApplication(dependencies: Record<string, any>) {
   }
   function applyAllSettings() {
     for (const runtime of controllers.values()) runtime.applySettings();
+    // Turning Rex agents off ends the stream now, not at the next check.
+    followRex();
   }
   function createRuntime(scope: any) {
     const configPath: string = path.join(pluginDirectory, 'config.json');
@@ -993,6 +1010,16 @@ function createApplication(dependencies: Record<string, any>) {
         if (bridge.claude) bridge.claude.picker = null;
       }
     }
+    let changePending = false;
+    /** Rex reported a change. A read under way can have missed it, so another
+     * follows. A press ends with its own refresh and needs none. */
+    async function rexChanged() {
+      if (changePending) return;
+      changePending = true;
+      while (busy) await refreshDone;
+      changePending = false;
+      if (keys.size) await refresh();
+    }
     let discoveryMisses = 0;
     async function refresh(
       forceMetadata: any = false,
@@ -1617,6 +1644,10 @@ function createApplication(dependencies: Record<string, any>) {
       mapping,
       render,
       refresh,
+      rexChanged,
+      get followedRex() {
+        return keys.size ? (config.rexPath ?? '') : undefined;
+      },
       refreshMetadata,
       press,
       selected,
@@ -1721,7 +1752,10 @@ function createApplication(dependencies: Record<string, any>) {
           const k: any = runtime.keys.get(e.context);
           if (k) k.settings = e.payload.settings || {};
           runtime.render();
-        } else runtime.attach(e.context, e.payload);
+        } else {
+          runtime.attach(e.context, e.payload);
+          followRex();
+        }
         return;
       }
       const scope: any = owners.get(e.context);
@@ -1820,6 +1854,7 @@ function createApplication(dependencies: Record<string, any>) {
     for (const runtime of controllers.values())
       if (!['herdr-app', 'mac'].includes(runtime.scope) && runtime.keys.size)
         void runtime.refresh();
+    followRex();
   }, 2000);
   if (dependencies.experimentalHerdrApp === true)
     schedule(() => {

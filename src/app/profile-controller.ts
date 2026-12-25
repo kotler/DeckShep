@@ -37,6 +37,12 @@ class Controller {
   get keys() {
     return this.runtime.keys;
   }
+  get followedRex(): string | undefined {
+    return this.runtime.followedRex;
+  }
+  rexChanged(): void {
+    void this.runtime.rexChanged();
+  }
   mapping(...args: any[]) {
     return this.runtime.mapping(...args);
   }

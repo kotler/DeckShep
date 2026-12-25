@@ -55,6 +55,15 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   fresh pane evidence. Before its first verified Codex view, a torn passive
   read gets one recovery read after 50 ms, with focus and lifetime rechecked
   before and after it. A failed recovery exposes no digest and grants no input.
+- `src/terminals/rex/events.ts` follows `rex events --all --json` while a Rex key, or a
+  Mac key with **Show Rex agents**, is on the deck. An event only starts the ordinary
+  read early. Its content is never evidence about a pane, moves no dot and permits no
+  input, so press guards do not know about it. The two-second check stays: Rex sends no
+  event for the app in front, the captions from providers or a lost stream. Client events
+  are ignored, because DeckShep's own commands connect clients. So are titles, which
+  agents animate, and repeated **Working** reports. Looks are at least a second apart. An
+  ended stream is retried after 2 to 60 seconds. The event names come from Rex's
+  documentation and were not recorded from a running Rex.
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends

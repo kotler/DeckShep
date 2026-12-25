@@ -691,8 +691,10 @@ test('release builds ship Rex, Herdr App and Mac navigation, with Herdr TUI only
     { herdr: false, herdrApp: false, mac: false },
   );
   const { applicationDependencies } = require('../../src/plugin/dependencies');
-  const { experimentalHerdrApp, mac, ...others } = applicationDependencies();
+  const { experimentalHerdrApp, mac, rexEvents, ...others } =
+    applicationDependencies();
   assert.equal(experimentalHerdrApp, true);
   assert.equal(typeof mac?.source, 'function');
+  assert.equal(typeof rexEvents(() => {}).follow, 'function');
   assert.deepEqual(others, {});
 });

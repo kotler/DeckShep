@@ -42,6 +42,10 @@ interface Reading {
   /** Only the newest read may publish. */
   latest?: Promise<boolean>;
   started?: number;
+  /** How long the read may take before its slots count as unavailable. */
+  grace?: number;
+  /** Another read follows the one under way. */
+  again?: boolean;
   order?: number;
 }
 
@@ -207,6 +211,7 @@ export class MacWindowPort implements WindowPort {
   ) {
     if (r.pending && !(press && source?.replacesReads)) return r.pending;
     r.started = this.now();
+    r.grace = 1500;
     const order = ++this.#sequence;
     const work = source
       ? source.snapshot(press, target)
@@ -257,19 +262,44 @@ export class MacWindowPort implements WindowPort {
     ]) {
       if (
         reading.pending &&
-        this.now() - reading.started! >= 1500 &&
+        this.now() - reading.started! >= reading.grace! &&
         reading.view?.agents.length
       ) {
         reading.view = unavailable(reading.view);
         this.#publish?.(this.#combined());
       }
     }
-    for (const [source, reading] of scheduled) {
-      if (source.busy || reading.pending) continue;
-      const read = this.#read(reading, source);
-      void read.then(() => {
-        if (this.#sources.get(source) === reading && reading.latest === read)
-          this.#publish?.(this.#combined(reading));
+    for (const [source, reading] of scheduled) this.#poll(source, reading);
+  }
+
+  #poll(source: TerminalSource, reading: Reading) {
+    if (source.busy || reading.pending) return;
+    const read = this.#read(reading, source);
+    void read.then(() => {
+      if (this.#sources.get(source) === reading && reading.latest === read)
+        this.#publish?.(this.#combined(reading));
+    });
+  }
+
+  /** The terminal reported a change. A read under way can have missed it, so
+   * another follows. It starts between two ticks, so it gets a whole one. */
+  terminalChanged(terminal: TerminalApp) {
+    this.configure();
+    const look = (source: TerminalSource, reading: Reading) => {
+      if (source.busy || reading.pending) return;
+      this.#poll(source, reading);
+      reading.grace = 2000;
+    };
+    for (const [source, reading] of this.#sources) {
+      if (source.terminal !== terminal || reading.again) continue;
+      if (!reading.pending) {
+        look(source, reading);
+        continue;
+      }
+      reading.again = true;
+      void reading.pending.then(() => {
+        reading.again = false;
+        if (this.#sources.get(source) === reading) look(source, reading);
       });
     }
   }

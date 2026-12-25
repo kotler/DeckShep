@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 
 export type ExecFailureKind =
   | 'timeout'
@@ -49,6 +49,15 @@ function failureKind(
   return typeof error.code === 'number' ? 'exit' : 'other';
 }
 
+/** A child must never act on the pane that DeckShep itself was started from. */
+const childEnvironment = (env?: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...process.env,
+  ...env,
+  REX_SESSION: '',
+  REX_BLOCK: '',
+  REX_CLIENT: '',
+});
+
 /** Bounded, non-shell execution. Error text never includes arguments or output. */
 export function exec(
   file: string,
@@ -62,13 +71,7 @@ export function exec(
       {
         timeout: options.timeout ?? 1800,
         maxBuffer: options.maxBuffer ?? 32768,
-        env: {
-          ...process.env,
-          ...options.env,
-          REX_SESSION: '',
-          REX_BLOCK: '',
-          REX_CLIENT: '',
-        },
+        env: childEnvironment(options.env),
         encoding: 'utf8',
       },
       (error, stdout, stderr) => {
@@ -92,4 +95,57 @@ export function exec(
     child.stdin?.on('error', () => {});
     if (options.input !== undefined) child.stdin?.end(options.input);
   });
+}
+
+export interface LineStream {
+  /** One line of output, without its newline. A longer one is dropped whole. */
+  line: (text: string) => void;
+  /** Once, unless `stop` came first. */
+  ended: () => void;
+  maxLine: number;
+}
+/** Follows the output of one long-lived, non-shell reader. It gets no input,
+ * its errors are discarded, and it ends with DeckShep. */
+export function streamLines(
+  file: string,
+  args: readonly string[],
+  { line, ended, maxLine }: LineStream,
+): { stop: () => void } {
+  const child = spawn(file, [...args], {
+    env: childEnvironment(),
+    stdio: ['ignore', 'pipe', 'ignore'],
+  });
+  const kill = () => void child.kill();
+  let open = true,
+    rest = '',
+    dropping = false;
+  const close = () => {
+    if (!open) return false;
+    open = false;
+    rest = '';
+    process.removeListener('exit', kill);
+    // Without a reader, the next write also ends a child that ignores the signal.
+    child.stdout.destroy();
+    kill();
+    return true;
+  };
+  const end = () => {
+    if (close()) ended();
+  };
+  process.once('exit', kill);
+  child.once('error', end);
+  child.once('close', end);
+  child.stdout.on('error', end);
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+    const lines = (rest + chunk).split('\n');
+    rest = lines.pop()!;
+    for (const text of lines) {
+      if (!open) return;
+      if (!dropping && text.length <= maxLine) line(text);
+      dropping = false;
+    }
+    if (rest.length > maxLine) dropping = true;
+    if (dropping) rest = '';
+  });
+  return { stop: () => void close() };
 }
