@@ -369,6 +369,14 @@ test('inspector', () => {
     macHerdrFocusRequestEnabled: true,
   });
   assert.equal(node('macTheme').value, 'quiet');
+  mac({ animationEnabled: false, macShep: true });
+  assert.equal(node('macShep').disabled, true);
+  assert.equal(node('macShep').checked, true);
+  mac({ animationEnabled: true, macShep: false });
+  assert.equal(node('macShep').disabled, false);
+  node('macShep').checked = true;
+  node('macShep').handlers.change();
+  assert.deepEqual(frames.at(-1).payload.preferences, { macShep: true });
   node('macTheme').value = 'band';
   node('macTheme').handlers.change();
   assert.deepEqual(frames.at(-1).payload.preferences, { macTheme: 'band' });

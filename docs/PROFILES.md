@@ -123,6 +123,7 @@ The line under each app says what it does now and what is left to do.
 | Allow Rex controls | Off | As you left it |
 | Theme | Quiet mark | Quiet mark |
 | Animation | On | As you left it |
+| Occasional Shep animations | Off | Off |
 
 After an upgrade, **Use recommended settings** turns on the first three rows where you
 never made a choice. Anything you turned off stays off. The button goes away when nothing
@@ -215,6 +216,22 @@ out the folder when it is the title or when the title needs two lines.
 The three dots of a **Working** agent move twice a second. Turn off **Animate working
 keys** under **Advanced** to keep them still. The Rex and Herdr App profiles share this
 setting.
+
+### Shep
+
+Turn on **Occasional Shep animations** under **Advanced** in the Mac key settings, and an
+Australian Shepherd may look in on a working agent's key. He waves, peeks in from the top,
+fetches a ball or flies past in a cape. Every third time a sheep comes instead, on its own.
+It grazes, hops across or pops up from below. This is off until you turn it on, and needs **Animate working keys**.
+
+- A visit takes 1.75 seconds. He comes only to an agent that has worked for a minute
+  without a pause, once per task, and at most once in five minutes on the whole deck.
+- He stays away while any agent has an error or waits for you, and while row 1 lists
+  apps, sessions or spaces.
+- Any press, new request, finished reply or move of the dot ends the visit at once. A press
+  does what the key says, as always.
+- He may cover part of the key's text while he is there, but never the dot. He says
+  nothing about how the work is going.
 
 ### Show Rex agents on Mac
 

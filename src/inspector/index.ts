@@ -45,6 +45,7 @@ const booleans: string[] = [
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
     'macDictation',
+    'macShep',
   ],
   /** One switch for the three saved settings that Rex row three needs. */
   rexControls: string[] = [
@@ -252,6 +253,8 @@ function fillMac(status: any) {
         `${provider === 'claude' ? 'Claude' : 'ChatGPT'} controls: ${on ? 'on' : 'off'}`;
   }
   check('macAnimationEnabled', !!shared.animationEnabled, status.setupBusy);
+  // Shep needs the animations, and keeps the choice while they are off.
+  byId('macShep').disabled = status.setupBusy || !shared.animationEnabled;
   for (const key of [...macTexts, ...macChoices]) {
     byId(key).disabled = status.setupBusy;
     if (document.activeElement !== byId(key))
@@ -272,8 +275,8 @@ function fill(status: any) {
   lastStatus = status;
   shared = status.preferences;
   if (status.backend === 'mac') {
-    fillMac(status);
     fillBooleans(status.setupBusy);
+    fillMac(status);
     filling = false;
     return;
   }

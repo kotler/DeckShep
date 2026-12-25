@@ -4,7 +4,7 @@ const { WindowController } = require('../../src/app/window-controller');
 const { GuardPipeline } = require('../../src/guards/pipeline');
 
 /** A platform with named apps and chats, and no window addresses to report. */
-function deck(scope, terminals = [], style = 'signal') {
+function deck(scope, terminals = [], style = 'signal', shows = {}) {
   const calls = [],
     images = [],
     frames = new Map();
@@ -75,8 +75,9 @@ function deck(scope, terminals = [], style = 'signal') {
       },
     },
     () => clock,
-    () => true,
+    () => shows.animated !== false,
     () => style,
+    () => shows.shep === true,
   );
   for (let k = 0; k < 10; k++) app.appear('k' + k, k);
   const tap = async (k) => {
@@ -491,9 +492,9 @@ const mark = (image) =>
       ? 'arc'
       : (/>(Checking|Pending)</.exec(image)?.[1] ?? '');
 /** A themed deck whose timers run on the same clock as its presses. */
-async function timed(t, terminals = []) {
+async function timed(t, terminals = [], shows = {}) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const f = deck('mac', terminals, 'quiet');
+  const f = deck('mac', terminals, 'quiet', shows);
   await f.app.refresh();
   f.wait();
   f.images.length = 0;
@@ -717,4 +718,235 @@ test('Omarchy keeps its own ring', async () => {
   f.app.keyDown('k1');
   assert.equal(mark(f.frames.get('k1')), '');
   await f.app.keyUp('k1');
+});
+
+const MINUTE = 60_000;
+const drawn = (image) => /<g id="shep"/.test(image);
+/** Two of three agents work, the first since before the second. Shep may come. */
+async function working(t, terminals = []) {
+  const shows = { shep: true };
+  const f = await timed(t, terminals, shows);
+  const [one, two] = f.agents;
+  one.state = 'working';
+  await f.app.refresh();
+  f.wait(1000);
+  two.state = 'working';
+  await f.app.refresh();
+  const visible = () =>
+    [...f.frames].flatMap(([id, image]) => (drawn(image) ? [id] : []));
+  const tick = (ms) => {
+    f.pass(ms);
+    f.app.animate();
+  };
+  /** The whole visit, in the steps of its own timer. */
+  const watch = () => {
+    f.images.length = 0;
+    for (let i = 0; i < 14; i++) f.pass(125);
+    return f.images.filter(([, image]) => drawn(image));
+  };
+  return { ...f, shows, one, two, visible, tick, watch };
+}
+/** Keeps one new task old enough for a visit, as soon as the gap allows it. */
+async function another(f, agent) {
+  agent.state = 'ready';
+  await f.app.refresh();
+  agent.state = 'working';
+  await f.app.refresh();
+  f.tick(5 * MINUTE);
+}
+
+test('Shep visits the agent that has worked longest, after a minute, for 14 poses', async (t) => {
+  const f = await working(t);
+  f.tick(MINUTE - 1001);
+  assert.deepEqual(f.visible(), []);
+  const plain = f.frames.get('k0');
+  f.tick(1);
+  assert.deepEqual(f.visible(), ['k0']);
+  const poses = f.watch();
+  assert.ok(poses.length > 8, 'he moves');
+  assert.ok(poses.every(([id]) => id === 'k0'));
+  // Nothing else moved, so the visit stays within ten images a second.
+  assert.ok(f.images.length <= 14);
+  assert.ok(f.images.every(([id]) => id === 'k0'));
+  assert.deepEqual(f.visible(), []);
+  const dots = (image) =>
+    image.replace(/<circle cx="[^"]*" cy="[^"]*" r="3.6"/g, '');
+  assert.equal(dots(f.frames.get('k0')), dots(plain));
+});
+
+test('Shep keeps five minutes between visits and comes once per task', async (t) => {
+  const f = await working(t);
+  f.tick(MINUTE);
+  f.watch();
+  f.tick(5 * MINUTE - 1751);
+  assert.deepEqual(f.visible(), []);
+  f.tick(1);
+  assert.deepEqual(f.visible(), ['k1'], 'the first task had its visit');
+  f.watch();
+  f.tick(20 * MINUTE);
+  assert.deepEqual(f.visible(), []);
+  // A question interrupts a task, but the same task goes on after it.
+  f.one.state = 'question';
+  await f.app.refresh();
+  f.one.state = 'working';
+  await f.app.refresh();
+  f.tick(20 * MINUTE);
+  assert.deepEqual(f.visible(), []);
+  await another(f, f.one);
+  assert.deepEqual(f.visible(), ['k0']);
+});
+
+test('the third visit is the sheep alone, and an approval replaces it at once', async (t) => {
+  const f = await working(t);
+  // Wool and coat are colours that only one of the two has.
+  const [WOOL, COAT] = [/#ffefcd/, /#7a91ba/];
+  f.tick(MINUTE);
+  const scenes = [f.watch()];
+  for (let visit = 2; visit <= 6; visit++) {
+    f.two.state = 'ready';
+    await another(f, f.one);
+    assert.deepEqual(f.visible(), ['k0']);
+    if (visit < 6) scenes.push(f.watch());
+  }
+  assert.deepEqual(
+    scenes.map((poses) =>
+      [WOOL, COAT].map((color) => poses.some(([, image]) => color.test(image))),
+    ),
+    [1, 2, 3, 4, 5].map((visit) => [visit === 3, visit !== 3]),
+  );
+  for (let i = 0; i < 6; i++) f.pass(125);
+  f.images.length = 0;
+  f.two.state = 'approval';
+  f.two.attentionId = 'request';
+  await f.app.refresh();
+  assert.ok(f.images.length);
+  assert.ok(f.images.every(([, image]) => !drawn(image)));
+  assert.match(f.frames.get('k1'), />Approval</);
+  f.two.state = 'ready';
+  f.two.attentionId = null;
+  await f.app.refresh();
+  f.tick(4 * MINUTE);
+  assert.deepEqual(f.visible(), [], 'no replay');
+});
+
+for (const [what, end] of [
+  ['a press on another key', (f) => f.app.keyDown('k2')],
+  ['a press on its own key', (f) => f.app.keyDown('k0')],
+  ['a press on a blank key', (f) => f.app.keyDown('k7')],
+  ['its setting', (f) => ((f.shows.shep = false), f.app.animate())],
+  [
+    'the animation switch',
+    (f) => ((f.shows.animated = false), f.app.animate()),
+  ],
+  ['a key that leaves', (f) => f.app.disappear('k4')],
+  ['a key that arrives', (f) => f.app.appear('k4', 4)],
+  ['the end of its task', (f) => ((f.one.state = 'ready'), f.app.refresh())],
+  [
+    'an error elsewhere',
+    (f) => ((f.agents[2].state = 'error'), f.app.refresh()),
+  ],
+  [
+    'a finished reply elsewhere',
+    (f) => (
+      Object.assign(f.agents[2], { state: 'done', attentionId: 'reply' }),
+      f.app.refresh()
+    ),
+  ],
+  [
+    'a new agent in its place',
+    (f) => ((f.one.binding = 'other'), f.app.refresh()),
+  ],
+  ['the dot', (f) => ((f.source.active = 'claude-app/two'), f.app.refresh())],
+  [
+    'a lost connection',
+    (f) => (
+      (f.source.snapshot = async () => {
+        throw Error('gone');
+      }),
+      f.app.refresh()
+    ),
+  ],
+])
+  test(`${what} ends Shep's visit at once, and it does not start again`, async (t) => {
+    const f = await working(t);
+    f.tick(MINUTE);
+    f.pass(500);
+    assert.deepEqual(f.visible(), ['k0']);
+    f.images.length = 0;
+    await end(f);
+    assert.deepEqual(f.visible(), []);
+    assert.ok(f.images.every(([, image]) => !drawn(image)));
+    f.tick(2 * MINUTE);
+    assert.deepEqual(f.visible(), []);
+  });
+
+for (const [what, set] of [
+  ['its setting is off', (f) => (f.shows.shep = false)],
+  ['animations are off', (f) => (f.shows.animated = false)],
+  ['an agent has an error', (f) => (f.agents[2].state = 'error')],
+  ['an agent waits for an answer', (f) => (f.agents[2].state = 'question')],
+  ['the row lists apps', (f) => (f.source.grouped = true)],
+])
+  test(`Shep stays away while ${what}`, async (t) => {
+    const f = await working(t);
+    set(f);
+    await f.app.refresh();
+    f.tick(10 * MINUTE);
+    assert.deepEqual(f.visible(), []);
+  });
+
+test('a request of the agent that Shep visits arrives in one image', async (t) => {
+  const f = await working(t);
+  f.tick(MINUTE);
+  f.pass(500);
+  f.images.length = 0;
+  Object.assign(f.one, { state: 'approval', attentionId: 'request' });
+  await f.app.refresh();
+  const sent = f.images.filter(([id]) => id === 'k0');
+  assert.equal(sent.length, 1, 'no plain Working key in between');
+  assert.match(sent[0][1], />Approval</);
+  assert.ok(!drawn(sent[0][1]));
+});
+
+for (const [what, away] of [
+  [
+    'the deck was hidden',
+    async (f) => {
+      for (let k = 0; k < 10; k++) f.app.disappear('k' + k);
+      f.wait(2 * MINUTE);
+      for (let k = 0; k < 10; k++) f.app.appear('k' + k, k);
+    },
+  ],
+  [
+    'a reading failed',
+    async (f) => {
+      const { snapshot } = f.source;
+      f.source.snapshot = async () => {
+        throw Error('gone');
+      };
+      await f.app.refresh();
+      f.source.snapshot = snapshot;
+      f.wait(2 * MINUTE);
+    },
+  ],
+])
+  test(`Shep's minute starts again after ${what}`, async (t) => {
+    const f = await working(t);
+    await away(f);
+    await f.app.refresh();
+    f.tick(MINUTE - 1);
+    assert.deepEqual(f.visible(), []);
+    f.tick(1);
+    assert.deepEqual(f.visible(), ['k0']);
+  });
+
+test("a press during Shep's visit opens the agent that the key names", async (t) => {
+  const f = await working(t);
+  f.tick(MINUTE);
+  assert.deepEqual(f.visible(), ['k0']);
+  f.app.keyDown('k0');
+  assert.deepEqual(f.visible(), []);
+  assert.equal(f.mark(0), 'in');
+  await f.app.keyUp('k0');
+  assert.deepEqual(f.calls, ['claude-app/one']);
 });

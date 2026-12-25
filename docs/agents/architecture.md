@@ -62,7 +62,9 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   draws the Mac profile, in one of the two themes of ADR 0011: **Quiet mark** (`quiet`,
   the default) or **Status band** (`band`), saved as `macTheme`. They ignore `pulse`.
   `workFrame` moves the dots of a working agent, and stays out of the press
-  stamp. A controller that sets `app`, `project` or `attention` must put them in the stamp.
+  stamp. `shep` draws one pose of a visit (`src/render/shep.ts`,
+  from the strips in `docs/images/shep` by `scripts/shep-art.mjs`) in front of the text, and
+  stays out of the stamp too. A controller that sets `app`, `project` or `attention` must put them in the stamp.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).
 
@@ -140,6 +142,9 @@ In a theme, `Key.receipt` marks a press (ADR 0011). It adds `KeySpec.press` to t
 is already on the key, so it cannot change a target, a stamp or the arming time. A face with
 another `subject` drops it: another meaning, a newer state or the dot. The app in front is
 not part of the subject, because it can change before the agent itself shows. Signal keeps `busyFrame`.
+With `macShep` on, `src/domain/shep-visits.ts` decides when Shep may visit a working agent's
+key, and `WindowController` keeps the one visit. `around()` lists what a visit must not
+outlast. Any change to it ends the visit before the next image, without an exit or a replay.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by

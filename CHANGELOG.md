@@ -14,6 +14,9 @@ preview artifacts use `-beta.N` release tags.
   press sorts the agents once: by app, status, age or time in Done, and inside groups
   also by project, session or space. See
   [Profiles](docs/PROFILES.md#group-and-sort-agents-on-mac).
+- Mac profile: **Occasional Shep animations**, off at first. While an agent works for more
+  than a minute, a pixel art Australian Shepherd may look in on its key for two seconds.
+  Every third time a sheep comes instead. See [Profiles](docs/PROFILES.md#shep).
 
 ### Changed
 
@@ -25,8 +28,8 @@ preview artifacts use `-beta.N` release tags.
   **Pending**. See [Profiles](docs/PROFILES.md#what-a-press-shows-on-mac).
 - Mac profile: row 3 is blank while row 1 lists apps, sessions or spaces, because no key
   there shows which agent it would act on.
-- Once **Group by session** or **Group by space** is pressed, 1.6.0-beta.1 cannot read the
-  saved settings. After a downgrade it uses its defaults with consent off.
+- Once **Group by session** or **Group by space** is pressed, or **Occasional Shep
+  animations** is changed, 1.6.0-beta.1 cannot read the saved settings. After a downgrade it uses its defaults with consent off.
 
 ### Fixed
 

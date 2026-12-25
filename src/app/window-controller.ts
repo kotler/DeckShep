@@ -30,6 +30,14 @@ import {
   type WindowRef,
   type WindowObservation,
 } from '../domain/window-roster';
+import { ShepVisits } from '../domain/shep-visits';
+import {
+  SHEP_POSES,
+  SHEP_POSE_MS,
+  sheepScenes,
+  shepScenes,
+  type ShepScene,
+} from '../render/shep';
 import { textWidth } from '../render/metrics';
 import { titleLines } from '../render/title';
 import { createFrameCache } from '../render/frame';
@@ -214,6 +222,16 @@ interface Key {
   feedback?: { text: string; until: number };
   talk?: Talk;
 }
+/** Shep on one working agent's key (ADR 0011). */
+interface Visit {
+  key: Key;
+  id: string;
+  scene: ShepScene;
+  /** Any change to this ends the visit. */
+  around: string;
+  at: number;
+  timer?: NodeJS.Timeout;
+}
 interface Jump {
   to: string;
   window: string;
@@ -312,6 +330,8 @@ export class WindowController {
   #followed: string | null = null;
   /** When each agent or app key began to show its current state. */
   readonly #phases = new Map<string, { stamp: string; at: number }>();
+  readonly #visits = new ShepVisits();
+  #visit?: Visit;
   #reading?: Promise<boolean>;
   #queue: Promise<void> = Promise.resolve();
   constructor(
@@ -320,6 +340,7 @@ export class WindowController {
     private readonly now = () => performance.now(),
     private readonly animated = () => true,
     private readonly style: () => KeyStyle = () => 'signal',
+    private readonly shep = () => false,
   ) {
     source.listen?.((next) => {
       if (!this.visible) return;
@@ -339,6 +360,7 @@ export class WindowController {
   }
   appear(id: string, position: number): void {
     if (!Number.isInteger(position) || position < 0 || position > 14) return;
+    this.endVisit();
     this.#gestures.cancel(id);
     const replaced = this.#keys.get(id);
     if (replaced) this.clearReceipt(replaced);
@@ -352,6 +374,7 @@ export class WindowController {
     this.draw(key);
   }
   disappear(id: string): void {
+    this.endVisit();
     this.#gestures.cancel(id);
     const key = this.#keys.get(id);
     this.#keys.delete(id);
@@ -364,6 +387,7 @@ export class WindowController {
       this.#online = false;
       this.#stepFrom = undefined;
       this.#completion.interruptDwell();
+      this.#visits.interrupt();
       if (this.#jump) this.#jump.interrupted = true;
     }
   }
@@ -466,6 +490,7 @@ export class WindowController {
       next.agents.some((a) => a.terminal)
     )
       r.lastAgent = this.dot?.id ?? null;
+    this.#visits.observe(r.slots, this.now());
     // Like Rex: focusing an agent turns the row to it once.
     const focused = r.focused?.id ?? null;
     if (focused && (regrouped || focused !== this.#followed))
@@ -499,6 +524,7 @@ export class WindowController {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
       this.#completion.interruptDwell();
+      this.#visits.interrupt();
       if (this.#jump) this.#jump.interrupted = true;
     }
     if (address !== undefined) {
@@ -542,6 +568,7 @@ export class WindowController {
       .catch(() => {
         this.#online = false;
         this.#completion.interruptDwell();
+        this.#visits.interrupt();
         return false;
       })
       .finally(() => {
@@ -633,9 +660,12 @@ export class WindowController {
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
       pulse: this.themed ? 0 : this.pulse(group ? group.id : agent.id, agent),
-      // One clock for every key, so the dots move together.
+      // One clock for every key, so the dots move together. They rest during a visit.
       ...(this.themed && agent.state === 'working' && this.animated()
-        ? { workFrame: Math.floor(this.now() / WORK_FRAME_MS) % 3 }
+        ? {
+            workFrame:
+              Math.floor((this.#visit?.at ?? this.now()) / WORK_FRAME_MS) % 3,
+          }
         : {}),
       ...(this.themed && !group ? this.place(agent) : {}),
       badge: selected ? 'selected' : '',
@@ -1041,7 +1071,10 @@ export class WindowController {
     if (!key.display) return;
     const press = this.pressMark(key);
     const { spec } = key.display;
-    const image = this.#frames.image(press ? { ...spec, press } : spec);
+    const shep = this.#visit?.key === key && this.pose(this.#visit);
+    const image = this.#frames.image(
+      press ? { ...spec, press } : shep ? { ...spec, shep } : spec,
+    );
     if (image !== key.image) {
       key.image = image;
       this.host.deliver({
@@ -1069,10 +1102,109 @@ export class WindowController {
     key.receipt = { subject, timers: [] };
     this.publish(key);
   }
+  private pose({ scene, at }: Visit): KeySpec['shep'] {
+    const pose = Math.floor((this.now() - at) / SHEP_POSE_MS);
+    return pose < SHEP_POSES ? { scene, pose } : undefined;
+  }
+  /** What a visit must not outlast or cover: who is where, what else needs the user,
+   * which reply is new, and the dot. Undefined while no visit may start. */
+  private around(): string | undefined {
+    if (!this.shep() || !this.animated() || !this.themed) return;
+    const r = this.roster;
+    if (!this.#online || r.listing) return;
+    const now = this.now();
+    for (const key of this.#keys.values())
+      if (
+        key.down ||
+        key.receipt ||
+        key.loadingAt !== undefined ||
+        (key.feedback && key.feedback.until > now)
+      )
+        return;
+    const agents = [
+      ...r.slots.map(({ agent }) => agent),
+      ...(r.snapshot?.appAlerts ?? []),
+    ];
+    if (
+      agents.some(
+        (a) => a && ['question', 'approval', 'error'].includes(a.state),
+      )
+    )
+      return;
+    return JSON.stringify([
+      this.#generation,
+      this.dot?.id,
+      r.page,
+      r.row
+        .slice(r.page * 5, r.page * 5 + 5)
+        .map(({ id, agent }) => [id, agent?.binding]),
+      agents.map((a) => a?.state === 'done' && [a.id, a.attentionId]),
+    ]);
+  }
+  private visited(key: Key): WindowAgent | undefined {
+    const { agent } = this.tile(key.position);
+    return agent?.state === 'working' ? agent : undefined;
+  }
+  /** Ends a visit that no longer fits, or starts one. The caller draws every key. */
+  private receiveShep(): void {
+    const visit = this.#visit;
+    if (visit) {
+      if (
+        this.visited(visit.key)?.id !== visit.id ||
+        this.around() !== visit.around
+      )
+        this.endVisit(false);
+      return;
+    }
+    const now = this.now();
+    if (!this.#visits.due(now)) return;
+    const around = this.around();
+    if (around === undefined) return;
+    const keys = new Map<string, Key>();
+    for (const key of this.#keys.values()) {
+      const agent = key.position < 5 ? this.visited(key) : undefined;
+      if (agent) keys.set(agent.id, key);
+    }
+    const row = this.roster.row.flatMap(({ id }) => (keys.has(id) ? [id] : []));
+    const id = this.#visits.pick(row, now);
+    if (!id) return;
+    const scene = this.#visits.start<ShepScene>(
+      id,
+      now,
+      shepScenes,
+      sheepScenes,
+    );
+    this.#visit = { key: keys.get(id)!, id, scene, around, at: now };
+    this.nextPose(this.#visit);
+  }
+  private nextPose(visit: Visit): void {
+    const shown = this.now() - visit.at;
+    visit.timer = setTimeout(
+      () => {
+        if (this.#visit !== visit) return;
+        if (!this.pose(visit) || this.around() !== visit.around)
+          return this.endVisit();
+        this.publish(visit.key);
+        this.nextPose(visit);
+      },
+      Math.ceil(SHEP_POSE_MS - (shown % SHEP_POSE_MS)),
+    );
+  }
+  /** The key is itself again at once. There is no exit and no second try. */
+  private endVisit(redraw = true): void {
+    const visit = this.#visit;
+    if (!visit) return;
+    clearTimeout(visit.timer);
+    this.#visit = undefined;
+    if (redraw && this.#keys.get(visit.key.id) === visit.key)
+      this.publish(visit.key);
+  }
   private drawAll(): void {
+    this.receiveShep();
     for (const key of this.#keys.values()) this.draw(key);
   }
   keyDown(id: string): void {
+    this.endVisit();
     const key = this.#keys.get(id),
       face = key?.display;
     if (!key || !face || key.down || face.action === 'blank') return;

@@ -2,8 +2,8 @@
 
 Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
 on the 15-key Stream Deck MK.2. The Mac profile has its key themes, its named Attention
-destination, **Sort by** and [press feedback](#how-a-key-responds). The rest changes no
-shipped behavior.
+destination, **Sort by**, [press feedback](#how-a-key-responds) and
+[Shep](#shep-and-the-occasional-sheep). The rest changes no shipped behavior.
 
 ## Decision
 
@@ -314,6 +314,25 @@ No character, direction or prop conveys progress. Any press, urgent event,
 completion, selection or visibility change, target replacement or disabled
 setting cancels the entire overlay immediately. Restore the current face
 without an exit sequence or replay.
+
+The Mac profile has this since 2026-12-25, in both themes, as **Occasional Shep
+animations** under **Advanced**. What the trial left open is settled like this:
+
+- A visit has 14 poses at 8 a second. The dots of every **Working** agent stand still
+  meanwhile, so the deck sends at most eight images a second for it.
+- The owner asked for pixel art, drawn by Codex, and for the sheep to come alone. A pixel of
+  the art is two of the deck's. The source is in `docs/images/shep`.
+- Shep's visits take turns: the wave from the right, the overhead peek, the fetch from the
+  left and the flyby. Every third visit is the sheep's, which grazes, hops across or pops
+  up from below. This replaces every fifth visit with both in one key. The coffee from
+  below is left out, because a coffee cup now means **Idle**.
+- A task lasts until its agent is **Idle**, **Done** or has an error. A question interrupts
+  it and restarts the 60 seconds, but earns no second visit.
+- A visit cut short counts as the task's visit and toward the five minutes.
+- Shep is drawn over the text but under the selection dot. Only an agent's own key gets
+  him, never the key of an app, session or space.
+- The visit is no part of the press stamp. A press on any key ends it first, and then acts
+  on what the key showed.
 
 ## Alternatives and consequences
 

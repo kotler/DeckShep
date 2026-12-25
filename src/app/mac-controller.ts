@@ -121,6 +121,7 @@ export class MacController {
       clock,
       () => preferences().animationEnabled,
       () => preferences().macTheme,
+      () => preferences().macShep,
     );
   }
   attach(context: string, payload: Attached): void {
