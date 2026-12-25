@@ -18,15 +18,15 @@ nothing, guards import only domain, agents and terminals never import each
 other, app or plugin, only plugin imports the Stream Deck SDK, and only plugin
 imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 
-| Layer | Holds | May import |
-| --- | --- | --- |
-| `src/domain` | types, layout tables, labels, capabilities, navigation ranking | nothing |
-| `src/guards` | press pipeline, permits, context stamps | domain |
-| `src/platform` | exec, paths, process info | node builtins, domain |
-| `src/agents/*`, `src/terminals/*` | providers and backends | domain, guards, platform, schemas; never each other, app or plugin |
-| `src/render` | `KeySpec`, frame cache, text metrics, SVG drawing | domain, platform |
-| `src/app` | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin |
-| `src/plugin` | entry points | the only place that imports `@elgato/streamdeck` |
+| Layer                             | Holds                                                          | May import                                                         |
+| --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `src/domain`                      | types, layout tables, labels, capabilities, navigation ranking | nothing                                                            |
+| `src/guards`                      | press pipeline, permits, context stamps                        | domain                                                             |
+| `src/platform`                    | exec, paths, process info                                      | node builtins, domain                                              |
+| `src/agents/*`, `src/terminals/*` | providers and backends                                         | domain, guards, platform, schemas; never each other, app or plugin |
+| `src/render`                      | `KeySpec`, frame cache, text metrics, SVG drawing              | domain, platform                                                   |
+| `src/app`                         | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin                                           |
+| `src/plugin`                      | entry points                                                   | the only place that imports `@elgato/streamdeck`                   |
 
 ### Event and render flow
 
@@ -55,6 +55,16 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   fresh pane evidence. Before its first verified Codex view, a torn passive
   read gets one recovery read after 50 ms, with focus and lifetime rechecked
   before and after it. A failed recovery exposes no digest and grants no input.
+- `src/terminals/rex/events.ts` follows `rex events --all --json` while a Rex key, or a
+  Mac key with **Show Rex agents**, is on the deck. An event only starts the ordinary
+  read early. Its content is never evidence about a pane, moves no dot and permits no
+  input, so press guards do not know about it. The two-second check stays: Rex sends no
+  event for the app in front, the captions from providers or a lost stream. Client events
+  are ignored, because DeckShep's own commands connect clients. So are titles, which
+  agents animate, `session_view_changed`, which follows almost every event, and repeated
+  **Working** reports. A second passes after each look, and a waiting press goes first. An
+  ended stream is retried after 2 to 60 seconds. The event format was recorded
+  from Rex 1.0.1 (`docs/validation/2026-12-25-rex-events.md`).
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends
@@ -75,14 +85,14 @@ plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook
 
 ### Key map (5×3, one page, no folders)
 
-| | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
-| --- | --- | --- | --- | --- | --- |
-| Row 1 | Agent | Agent | Agent | Agent | Agent |
-| Row 2 | Next agent | Page | Collapse | | Attention |
-| Row 3, ready | | | | Mode (Codex) | Interrupt |
-| Row 3, working | Steer | Queue | | | Interrupt |
-| Row 3, background | | | | | Stop |
-| Row 3, question or approval | Up | Down | Confirm | Esc | Interrupt or Toggle |
+|                             | Column 1   | Column 2 | Column 3 | Column 4     | Column 5            |
+| --------------------------- | ---------- | -------- | -------- | ------------ | ------------------- |
+| Row 1                       | Agent      | Agent    | Agent    | Agent        | Agent               |
+| Row 2                       | Next agent | Page     | Collapse |              | Attention           |
+| Row 3, ready                |            |          |          | Mode (Codex) | Interrupt           |
+| Row 3, working              | Steer      | Queue    |          |              | Interrupt           |
+| Row 3, background           |            |          |          |              | Stop                |
+| Row 3, question or approval | Up         | Down     | Confirm  | Esc          | Interrupt or Toggle |
 
 This is the Rex profile. The experimental Herdr TUI build also has Model, Effort
 and Permissions (`rexProfileAction` in `src/domain/layout.ts` leaves them out of

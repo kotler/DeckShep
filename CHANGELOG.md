@@ -11,6 +11,12 @@ preview artifacts use `-beta.N` release tags.
   profile never had them. Their places are blank, and so is a key you had saved as one of
   them. Change these settings in Rex. Codex keeps **Mode**.
 
+### Changed
+
+- Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
+  of at the next two-second check. DeckShep listens to Rex's own events for this, only
+  while a key can show a Rex agent. If Rex does not offer them, the check works as before.
+
 ### Fixed
 
 - Rex: Claude questions with several choices are read again. Claude 2.1.326 and later
