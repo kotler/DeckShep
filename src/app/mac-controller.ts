@@ -156,8 +156,8 @@ export class MacController {
       ? (base.rexPath ?? '')
       : undefined;
   }
-  rexChanged(): void {
-    if (this.#app.visible) this.#port.terminalChanged('rex');
+  async rexChanged(): Promise<void> {
+    if (this.#app.visible) await this.#port.terminalChanged('rex');
   }
   refresh(): Promise<boolean> {
     return this.#app.refresh();

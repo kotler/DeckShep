@@ -44,8 +44,6 @@ interface Reading {
   started?: number;
   /** How long the read may take before its slots count as unavailable. */
   grace?: number;
-  /** Another read follows the one under way. */
-  again?: boolean;
   order?: number;
 }
 
@@ -283,25 +281,17 @@ export class MacWindowPort implements WindowPort {
 
   /** The terminal reported a change. A read under way can have missed it, so
    * another follows. It starts between two ticks, so it gets a whole one. */
-  terminalChanged(terminal: TerminalApp) {
+  async terminalChanged(terminal: TerminalApp) {
     this.configure();
-    const look = (source: TerminalSource, reading: Reading) => {
-      if (source.busy || reading.pending) return;
-      this.#poll(source, reading);
-      reading.grace = 2000;
-    };
-    for (const [source, reading] of this.#sources) {
-      if (source.terminal !== terminal || reading.again) continue;
-      if (!reading.pending) {
-        look(source, reading);
-        continue;
-      }
-      reading.again = true;
-      void reading.pending.then(() => {
-        reading.again = false;
-        if (this.#sources.get(source) === reading) look(source, reading);
-      });
-    }
+    const source = this.terminals.find((s) => s.terminal === terminal);
+    const reading = source && this.#sources.get(source);
+    if (!reading) return;
+    await reading.pending;
+    if (this.#sources.get(source) !== reading) return;
+    if (source.busy || reading.pending) return;
+    this.#poll(source, reading);
+    reading.grace = 2000;
+    await reading.pending;
   }
 
   async snapshot() {

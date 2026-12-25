@@ -18,7 +18,8 @@ const defaultPorts: EventPorts = {
 };
 
 /** Session events after which a key can show something else. Events about
- * clients are left out, because DeckShep's own reads connect clients. */
+ * clients are left out, because DeckShep's own reads connect clients. So is
+ * `session_view_changed`, which follows almost every other event. */
 const SESSION_EVENTS = new Set([
   'active_window_changed',
   'block_closed',
@@ -26,7 +27,6 @@ const SESSION_EVENTS = new Set([
   'session_created',
   'session_destroyed',
   'session_label_changed',
-  'session_view_changed',
   'window_closed',
   'window_created',
 ]);
@@ -40,7 +40,8 @@ const TERMINAL_EVENTS = new Set([
 ]);
 /** Several events belong to one change, so wait a moment for the rest. */
 const SETTLE_MS = 40;
-/** Busy agents report often. One look a second bounds the Rex commands. */
+/** Busy agents report often. The pause after each look bounds the Rex commands
+ * and leaves room for a press. */
 const GAP_MS = 1000;
 const MAX_LINE = 1e6;
 const MAX_REPORTS = 1000;
@@ -64,11 +65,14 @@ export class RexEvents {
   #failures = 0;
   #retryAt = -Infinity;
   #timer?: unknown;
-  #toldAt = -Infinity;
+  #lookedAt = -Infinity;
+  /** The look under way, and whether something changed since it began. */
+  #look?: { again: boolean };
   /** Programs whose last report was **Working**. They repeat it as they work. */
   readonly #working = new Map<string, string>();
   constructor(
-    private readonly changed: () => void,
+    /** Settles when the look is over. */
+    private readonly changed: () => unknown,
     private readonly ports: EventPorts = defaultPorts,
   ) {}
 
@@ -90,6 +94,7 @@ export class RexEvents {
     this.#working.clear();
     if (this.#timer) this.ports.clearTimeout(this.#timer);
     this.#timer = undefined;
+    this.#look = undefined;
   }
 
   async #start(following: Following) {
@@ -155,12 +160,29 @@ export class RexEvents {
   }
 
   #tell() {
-    if (this.#timer) return;
-    const wait = Math.max(SETTLE_MS, this.#toldAt + GAP_MS - this.ports.now());
+    if (this.#look) this.#look.again = true;
+    if (this.#look || this.#timer) return;
+    const wait = Math.max(
+      SETTLE_MS,
+      this.#lookedAt + GAP_MS - this.ports.now(),
+    );
     this.#timer = this.ports.setTimeout(() => {
       this.#timer = undefined;
-      this.#toldAt = this.ports.now();
-      this.changed();
+      void this.#run();
     }, wait);
+  }
+
+  async #run() {
+    const look = { again: false };
+    this.#look = look;
+    try {
+      await this.changed();
+    } catch {
+      // The regular check reports what is wrong with Rex.
+    }
+    this.#lookedAt = this.ports.now();
+    if (this.#look !== look) return;
+    this.#look = undefined;
+    if (look.again) this.#tell();
   }
 }

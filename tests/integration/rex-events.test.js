@@ -55,14 +55,62 @@ test('an event during a read leads to exactly one more read', async () => {
   f.check();
   await flush();
   f.h.change('b', { state: 'working', statusAt: 'v2' });
-  for (let i = 0; i < 3; i++) f.changed();
+  const change = f.changed();
   await flush();
   assert.equal(reads, 1, 'reads never overlap');
   gate.resolve();
-  await flush();
-  await flush();
+  await change;
   assert.equal(reads, 2);
   assert.match(text(f.h, 'rex:0,1'), /Working/);
+});
+
+test('a press goes before the read that an event asked for', async () => {
+  const f = followed();
+  await f.h.appear('rex');
+  const { bridge } = f.h.api;
+  const discover = bridge.discover.bind(bridge),
+    focus = bridge.focus.bind(bridge);
+  const gate = Promise.withResolvers(),
+    order = [];
+  let reading = false;
+  bridge.discover = async (options) => {
+    order.push('read');
+    reading = true;
+    if (order.length === 1) await gate.promise;
+    const agents = await discover(options);
+    await flush();
+    reading = false;
+    return agents;
+  };
+  bridge.focus = async (...args) => {
+    order.push('press');
+    assert.equal(reading, false, 'no read runs beside a press');
+    return focus(...args);
+  };
+  f.check();
+  const change = f.changed();
+  const press = f.h.profilePress('rex', 0, 1);
+  await flush();
+  gate.resolve();
+  await Promise.all([change, press]);
+  assert.deepEqual(order.slice(0, 3), ['read', 'press', 'read']);
+  assert.equal(bridge.lastTarget.block, 'b');
+});
+
+test('a timed-out read after an event is no second miss', async () => {
+  const f = followed();
+  await f.h.appear('rex');
+  const { bridge } = f.h.api;
+  bridge.discover = async () => {
+    throw Object.assign(Error('Rex command failed'), { code: 'REX_TIMEOUT' });
+  };
+  f.check();
+  await f.changed();
+  await f.changed();
+  assert.equal(bridge.agents.length, 2);
+  f.check();
+  await flush();
+  assert.equal(bridge.agents.length, 0, 'the second regular check counts');
 });
 
 test('an event neither selects an agent nor sends anything', async () => {
@@ -83,6 +131,7 @@ test('Rex is followed only while a key can show its agents', async () => {
   await f.h.appear('rex');
   assert.equal(f.path, '');
   f.h.hide('rex');
+  assert.equal(f.path, undefined, 'ended with the last key');
   let reads = 0;
   f.h.api.bridge.discover = async () => reads++;
   f.changed();
@@ -184,8 +233,7 @@ function combined() {
 test('on Mac, an event during a read leads to one more read', async () => {
   const f = combined();
   f.port.pollTerminals('rex');
-  f.port.terminalChanged('rex');
-  f.port.terminalChanged('rex');
+  void f.port.terminalChanged('rex');
   assert.equal(f.reads.length, 1);
   f.reads[0].resolve(f.view('rex/old'));
   await flush();
@@ -205,7 +253,8 @@ test('on Mac, a read that an event started gets the time of a whole check', asyn
   f.port.pollTerminals('rex');
   f.reads[0].resolve(f.view('rex/a'));
   await flush();
-  f.port.terminalChanged('rex');
+  void f.port.terminalChanged('rex');
+  await flush();
   f.published.length = 0;
   f.now = 1999;
   f.port.pollTerminals('rex');

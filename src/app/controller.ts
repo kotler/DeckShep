@@ -200,10 +200,12 @@ function createApplication(dependencies: Record<string, any>) {
   const controllers: Map<any, any> = new Map(),
     owners: Map<any, any> = new Map();
   /** Supplied by the plugin entry. Without it, only the regular checks run. */
-  const rexEvents: RexEvents | undefined = dependencies.rexEvents?.(() => {
-    controllers.get('rex')?.rexChanged();
-    controllers.get('mac')?.rexChanged();
-  });
+  const rexEvents: RexEvents | undefined = dependencies.rexEvents?.(() =>
+    Promise.all([
+      controllers.get('rex')?.rexChanged(),
+      controllers.get('mac')?.rexChanged(),
+    ]),
+  );
   /** Listens to Rex only while a key can show one of its agents. */
   function followRex() {
     if (!rexEvents) return;
@@ -395,6 +397,7 @@ function createApplication(dependencies: Record<string, any>) {
       openSession: string | null = null,
       viewChangedAt: number = -Infinity,
       busy: boolean = false,
+      pressWaiting: boolean = false,
       refreshDone: Promise<void> = Promise.resolve(),
       offline: boolean = true,
       metadataBusy: boolean = false,
@@ -1010,20 +1013,19 @@ function createApplication(dependencies: Record<string, any>) {
         if (bridge.claude) bridge.claude.picker = null;
       }
     }
-    let changePending = false;
     /** Rex reported a change. A read under way can have missed it, so another
-     * follows. A press ends with its own refresh and needs none. */
+     * follows. A press ends with its own refresh, so it never waits for one
+     * more read here. */
     async function rexChanged() {
-      if (changePending) return;
-      changePending = true;
       while (busy) await refreshDone;
-      changePending = false;
-      if (keys.size) await refresh();
+      if (keys.size && !pressWaiting) await refresh(false, false, true);
     }
     let discoveryMisses = 0;
     async function refresh(
       forceMetadata: any = false,
       waitForSettings = false,
+      /** Started by a Rex event, between two regular checks. */
+      early = false,
     ) {
       if (busy || actionBusy || setupBusy) return;
       busy = true;
@@ -1055,12 +1057,13 @@ function createApplication(dependencies: Record<string, any>) {
         // discovery for a single cycle. Nothing is trusted from it: every
         // press still makes its own fresh reads and is refused if Rex does
         // not answer. A second miss in a row, or any other failure (refused,
-        // missing, malformed), shows offline at once.
+        // missing, malformed), shows offline at once. An early read is no
+        // cycle of its own, so its miss leaves the count to the next check.
         if (
           scope === 'rex' &&
           !offline &&
           (error as { code?: unknown })?.code === 'REX_TIMEOUT' &&
-          discoveryMisses++ === 0 &&
+          (early || discoveryMisses++ === 0) &&
           bridge.agents?.length
         )
           return;
@@ -1222,7 +1225,9 @@ function createApplication(dependencies: Record<string, any>) {
       )
         return;
       display = display || k.presented || capture(k);
-      if (busy) await refreshDone;
+      pressWaiting = true;
+      while (busy) await refreshDone;
+      pressWaiting = false;
       const a: any = display.action;
       if (informationalActions.has(a)) return;
       let completed: boolean = false;
@@ -1764,6 +1769,7 @@ function createApplication(dependencies: Record<string, any>) {
       if (e.event === 'willDisappear') {
         runtime.detach(e.context);
         owners.delete(e.context);
+        followRex();
         return;
       }
       if (scope === 'mac') {

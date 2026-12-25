@@ -1,4 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 
 export type ExecFailureKind =
   | 'timeout'
@@ -111,7 +111,7 @@ export function streamLines(
   args: readonly string[],
   { line, ended, maxLine }: LineStream,
 ): { stop: () => void } {
-  const child = spawn(file, [...args], {
+  const child: ChildProcess = spawn(file, [...args], {
     env: childEnvironment(),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
@@ -125,7 +125,7 @@ export function streamLines(
     rest = '';
     process.removeListener('exit', kill);
     // Without a reader, the next write also ends a child that ignores the signal.
-    child.stdout.destroy();
+    child.stdout?.destroy();
     kill();
     return true;
   };
@@ -135,8 +135,9 @@ export function streamLines(
   process.once('exit', kill);
   child.once('error', end);
   child.once('close', end);
-  child.stdout.on('error', end);
-  child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
+  // Without a free descriptor there is no pipe, and `error` follows.
+  child.stdout?.on('error', end);
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
     const lines = (rest + chunk).split('\n');
     rest = lines.pop()!;
     for (const text of lines) {

@@ -40,8 +40,8 @@ class Controller {
   get followedRex(): string | undefined {
     return this.runtime.followedRex;
   }
-  rexChanged(): void {
-    void this.runtime.rexChanged();
+  rexChanged(): Promise<void> {
+    return this.runtime.rexChanged();
   }
   mapping(...args: any[]) {
     return this.runtime.mapping(...args);

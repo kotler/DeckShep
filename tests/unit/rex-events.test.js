@@ -42,7 +42,7 @@ function fixture() {
         .line(typeof event === 'string' ? event : JSON.stringify(event));
     },
     /** Runs the pending timer and says whether it led to a look. */
-    settle() {
+    async settle() {
       const before = f.looks;
       const due = f.timers.splice(0).filter(({ cancelled }) => !cancelled);
       assert(due.length <= 1);
@@ -50,13 +50,14 @@ function fixture() {
         f.now += ms;
         fire();
       }
+      await flush();
       return f.looks > before;
     },
     get live() {
       return f.streams.filter(({ stopped }) => !stopped).length;
     },
   };
-  f.events = new RexEvents(() => f.looks++, {
+  f.events = new RexEvents(() => (f.looks++, f.look), {
     now: () => f.now,
     discover: async (path) => {
       if (f.missing) throw Error('Rex not found; set its binary path');
@@ -105,14 +106,13 @@ test('a change to a pane, window or session asks for one look', async () => {
     session({ type: 'block_created', payload: { block_id: 'block:b' } }),
     session({ type: 'block_closed', payload: {} }),
     session({ type: 'active_window_changed' }),
-    session({ type: 'session_view_changed', payload: { revision: 3 } }),
     { type: 'session_created', payload: { session: {} } },
     { type: 'session_destroyed', payload: { session_id: 'session:x' } },
   ]) {
     f.emit(event);
     f.emit(event);
-    assert.equal(f.settle(), true, JSON.stringify(event));
-    assert.equal(f.settle(), false);
+    assert.equal(await f.settle(), true, JSON.stringify(event));
+    assert.equal(await f.settle(), false);
   }
 });
 
@@ -125,6 +125,7 @@ test("its own connections, titles, copied text and other blocks' events ask for 
     { type: 'client_joined', payload: { client: { info: { kind: 'cli' } } } },
     { type: 'client_left', payload: { client_id: 'client:x' } },
     session({ type: 'client_connected', payload: {} }),
+    session({ type: 'session_view_changed', payload: { revision: 3 } }),
     terminal('title_changed', { title: '⠂ Working' }),
     terminal('selection_copied', { text: 'secret' }),
     other,
@@ -139,31 +140,57 @@ test("its own connections, titles, copied text and other blocks' events ask for 
     '{"type":"session_created","__proto__":{}}',
   ])
     f.emit(event);
-  assert.equal(f.settle(), false);
+  assert.equal(await f.settle(), false);
 });
 
 test('only a repeated Working report is skipped', async () => {
   const f = fixture();
   await f.follow();
-  const asks = (event) => {
+  const asks = async (event) => {
     f.emit(event);
     return f.settle();
   };
-  assert.equal(asks(status('working')), true);
-  assert.equal(asks(status('working')), false);
-  assert.equal(asks(status('working', 43)), true, 'another process');
-  assert.equal(asks(status('working', 43, 'block:b')), true, 'another pane');
+  assert.equal(await asks(status('working')), true);
+  assert.equal(await asks(status('working')), false);
+  assert.equal(await asks(status('working', 43)), true, 'another process');
+  assert.equal(
+    await asks(status('working', 43, 'block:b')),
+    true,
+    'another pane',
+  );
   for (const state of ['blocked', 'done']) {
-    assert.equal(asks(status(state)), true);
-    assert.equal(asks(status(state)), true, 'a second one is news');
+    assert.equal(await asks(status(state)), true);
+    assert.equal(await asks(status(state)), true, 'a second one is news');
   }
-  assert.equal(asks(status('working')), true);
-  assert.equal(asks(terminal('program_status_removed')), true);
-  assert.equal(asks(status('working')), true);
+  assert.equal(await asks(status('working')), true);
+  assert.equal(await asks(terminal('program_status_removed')), true);
+  assert.equal(await asks(status('working')), true);
   // A report this version cannot read may still be a change.
   for (const payload of [undefined, {}, { id: 'codex', record: { state: 1 } }])
     for (let i = 0; i < 2; i++)
-      assert.equal(asks(terminal('program_status_changed', payload)), true);
+      assert.equal(
+        await asks(terminal('program_status_changed', payload)),
+        true,
+      );
+});
+
+test('a change during a look leads to one more, a second after it ended', async () => {
+  const f = fixture();
+  await f.follow();
+  const gate = Promise.withResolvers();
+  f.look = gate.promise;
+  f.emit(status('done'));
+  assert.equal(await f.settle(), true);
+  for (let i = 0; i < 3; i++) f.emit(status('done'));
+  assert.equal(f.timers.length, 0, 'nothing is due while a look runs');
+  f.now += 5000;
+  gate.reject(Error('Rex unavailable'));
+  await flush();
+  assert.equal(f.timers.length, 1);
+  assert.equal(f.timers[0].ms, 1000);
+  f.look = undefined;
+  assert.equal(await f.settle(), true);
+  assert.equal(await f.settle(), false);
 });
 
 test('a burst leads to at most one look a second', async () => {
@@ -171,11 +198,11 @@ test('a burst leads to at most one look a second', async () => {
   await f.follow();
   f.emit(status('done'));
   assert(f.timers[0].ms < 100, 'the first change is seen at once');
-  assert.equal(f.settle(), true);
+  assert.equal(await f.settle(), true);
   for (let i = 0; i < 50; i++) f.emit(status('done'));
   assert.equal(f.timers.length, 1);
   assert.equal(f.timers[0].ms, 1000);
-  assert.equal(f.settle(), true);
+  assert.equal(await f.settle(), true);
 });
 
 test('an ended stream starts again, later after each failure', async () => {
@@ -217,18 +244,18 @@ test('nothing arrives after a stop or from a replaced stream', async () => {
   await f.follow();
   f.emit(status('done'));
   f.events.stop();
-  assert.equal(f.settle(), false);
+  assert.equal(await f.settle(), false);
   assert.equal(f.live, 0);
   f.emit(status('done'));
   f.streams[0].ended();
-  assert.equal(f.settle(), false);
+  assert.equal(await f.settle(), false);
 
   await f.follow('/fixture/a');
   await f.follow('/fixture/b');
   assert.equal(f.live, 1);
   f.streams[1].line(JSON.stringify(status('done')));
   f.streams[1].ended();
-  assert.equal(f.settle(), false);
+  assert.equal(await f.settle(), false);
   assert.equal(f.live, 1);
 
   // Stopped before Rex was found: no stream may start for nobody.
@@ -286,6 +313,21 @@ test('stopping a line stream ends its process and reports nothing more', async (
   assert.equal(f.seen.length, count);
   assert.equal(ended, false);
   assert.equal(process.listenerCount('exit'), listeners);
+});
+
+test('a program that starts without a pipe ends the line stream', async () => {
+  // Node does this when no file descriptor is free.
+  const { ChildProcess } = require('node:child_process');
+  const { spawn } = ChildProcess.prototype;
+  ChildProcess.prototype.spawn = function () {
+    process.nextTick(() => this.emit('error', Error('spawn EMFILE')));
+    return -24;
+  };
+  try {
+    await lines('').ended;
+  } finally {
+    ChildProcess.prototype.spawn = spawn;
+  }
 });
 
 test('a missing program ends the line stream once', async () => {

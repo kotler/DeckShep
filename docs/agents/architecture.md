@@ -18,15 +18,15 @@ nothing, guards import only domain, agents and terminals never import each
 other, app or plugin, only plugin imports the Stream Deck SDK, and only plugin
 imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 
-| Layer | Holds | May import |
-| --- | --- | --- |
-| `src/domain` | types, layout tables, labels, capabilities, navigation ranking | nothing |
-| `src/guards` | press pipeline, permits, context stamps | domain |
-| `src/platform` | exec, paths, process info | node builtins, domain |
-| `src/agents/*`, `src/terminals/*` | providers and backends | domain, guards, platform, schemas; never each other, app or plugin |
-| `src/render` | `KeySpec`, frame cache, text metrics, SVG drawing | domain, platform |
-| `src/app` | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin |
-| `src/plugin` | entry points | the only place that imports `@elgato/streamdeck` |
+| Layer                             | Holds                                                          | May import                                                         |
+| --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `src/domain`                      | types, layout tables, labels, capabilities, navigation ranking | nothing                                                            |
+| `src/guards`                      | press pipeline, permits, context stamps                        | domain                                                             |
+| `src/platform`                    | exec, paths, process info                                      | node builtins, domain                                              |
+| `src/agents/*`, `src/terminals/*` | providers and backends                                         | domain, guards, platform, schemas; never each other, app or plugin |
+| `src/render`                      | `KeySpec`, frame cache, text metrics, SVG drawing              | domain, platform                                                   |
+| `src/app`                         | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin                                           |
+| `src/plugin`                      | entry points                                                   | the only place that imports `@elgato/streamdeck`                   |
 
 ### Event and render flow
 
@@ -61,7 +61,8 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   input, so press guards do not know about it. The two-second check stays: Rex sends no
   event for the app in front, the captions from providers or a lost stream. Client events
   are ignored, because DeckShep's own commands connect clients. So are titles, which
-  agents animate, and repeated **Working** reports. Looks are at least a second apart. An
+  agents animate, `session_view_changed`, which follows almost every event, and repeated
+  **Working** reports. A second passes after each look, and a waiting press goes first. An
   ended stream is retried after 2 to 60 seconds. The event names come from Rex's
   documentation and were not recorded from a running Rex.
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
@@ -84,14 +85,14 @@ plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook
 
 ### Key map (5×3, one page, no folders)
 
-| | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
-| --- | --- | --- | --- | --- | --- |
-| Row 1 | Agent | Agent | Agent | Agent | Agent |
-| Row 2 | Next agent | Page | Collapse | | Attention |
-| Row 3, ready | Model | Effort | Permissions | Mode | Interrupt |
-| Row 3, working | Steer | Queue | Permissions | | Interrupt |
-| Row 3, background | | | Permissions | | Stop |
-| Row 3, question or approval | Up | Down | Confirm | Esc | Interrupt or Toggle |
+|                             | Column 1   | Column 2 | Column 3    | Column 4 | Column 5            |
+| --------------------------- | ---------- | -------- | ----------- | -------- | ------------------- |
+| Row 1                       | Agent      | Agent    | Agent       | Agent    | Agent               |
+| Row 2                       | Next agent | Page     | Collapse    |          | Attention           |
+| Row 3, ready                | Model      | Effort   | Permissions | Mode     | Interrupt           |
+| Row 3, working              | Steer      | Queue    | Permissions |          | Interrupt           |
+| Row 3, background           |            |          | Permissions |          | Stop                |
+| Row 3, question or approval | Up         | Down     | Confirm     | Esc      | Interrupt or Toggle |
 
 Row 2 keys appear only when useful: Next with two or more agents, Page with
 more than one bank of five, Collapse with gaps, Attention when another agent is
