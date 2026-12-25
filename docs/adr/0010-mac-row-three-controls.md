@@ -74,10 +74,10 @@ works, so a late press meant for **Queue** can become **Deny** but never
 
 ### Why a working chat has no stop key
 
-Proposed on 2026-12-25, after a working Codex chat had no **Stop next step** and nothing
-on the deck said why. This replaces blank keys for untrusted hooks. While a chat works
-and its app's controls are on, **Queue** and **Stop** are grey, do nothing and give the
-reason on their second line:
+Accepted by the owner on 2026-12-25, after a working Codex chat had no **Stop next
+step** and nothing on the deck said why. This replaces blank keys for untrusted hooks.
+While a chat works and its app's controls are on, **Queue** and **Stop** are grey, do
+nothing and give the reason on their second line:
 
 | Grey key says   | What DeckShep knows |
 | --------------- | ------------------- |
