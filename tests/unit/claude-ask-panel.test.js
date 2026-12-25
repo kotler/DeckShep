@@ -46,6 +46,29 @@ test('Toggle, Review and Submit follow the highlighted row', () => {
   assert(!next.review && !next.checkboxList && !next.multiSelect);
 });
 
+test('the review names the row that Enter acts on', () => {
+  for (const { version, text } of frames('claude').filter(
+    (f) => f.scenario === 'questions' && f.after === 'review',
+  )) {
+    const submit = dialog(text, 'question');
+    const cancel = dialog(
+      change(
+        change(text, '❯ 1. Submit', '  1. Submit'),
+        '  2. Cancel',
+        '❯ 2. Cancel',
+      ),
+      'question',
+    );
+    assert.deepEqual([submit.review, submit.cancels], [true, false], version);
+    assert.deepEqual([cancel.review, cancel.cancels], [true, true], version);
+    assert.notEqual(
+      submit.semantic,
+      cancel.semantic,
+      'a Submit press cannot become Cancel after the row moved',
+    );
+  }
+});
+
 test('an unfamiliar question panel offers no checkbox or submit key', () => {
   const asked = screen('checkboxes', 'asked'),
     review = screen('questions', 'review');

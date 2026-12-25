@@ -249,6 +249,14 @@ test('dynamic controls', async () => {
   );
   await m.press(2, 2);
   assert.equal(nativeKeys.at(-1), 'enter');
+  const submitPress = m.api.keys.get('2,2').presented,
+    sent = nativeKeys.length;
+  m.change('a', { claudeReviewCancel: true, statusAt: 'review-cancel' });
+  await m.api.refresh();
+  m.tick();
+  assert(m.image(2, 2).includes('>Cancel<'));
+  await m.press(2, 2, submitPress);
+  assert.equal(nativeKeys.length, sent, 'an old Submit press must not cancel');
   console.log(
     'PASS dynamic ready/running/question/approval rows, fixed Stop position, contextual Steer/Queue, stale press/request rejection, focus binding, transition delay, removed page navigation, removed previous buttons and stable selection/bank/collapse behavior',
   );

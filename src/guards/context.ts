@@ -70,6 +70,7 @@ export function snapshot(agent: AgentSnapshot | null | undefined) {
     'claudeMultiSelect',
     'claudeCheckboxList',
     'claudeQuestionReview',
+    'claudeReviewCancel',
     'permissionMode',
     'vimMode',
     'atBottom',

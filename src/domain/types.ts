@@ -94,6 +94,7 @@ export interface AgentSnapshot extends TargetRef {
   claudeMultiSelect?: boolean;
   claudeCheckboxList?: boolean;
   claudeQuestionReview?: boolean;
+  claudeReviewCancel?: boolean;
   claudeViewHash?: string;
   permissionMode?: string;
   vimMode?: string;

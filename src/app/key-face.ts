@@ -362,7 +362,7 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
       : target?.claudeCheckboxList
         ? ['Review', 'answers']
         : target?.claudeQuestionReview
-          ? ['Submit', 'answers']
+          ? [target.claudeReviewCancel ? 'Cancel' : 'Submit', 'answers']
           : ['Confirm', 'Enter'],
     escape: ['Esc', 'question'],
     approvalUp: ['Up', 'choice'],

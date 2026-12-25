@@ -7,6 +7,8 @@ export interface AskPanel {
   toggle: boolean;
   /** Enter would send the answers rather than show the next question. */
   submits: boolean;
+  /** Enter would discard the answers: Cancel is highlighted on the review. */
+  cancels: boolean;
   text: string;
 }
 
@@ -39,17 +41,29 @@ export function askPanel(lines: string[]): AskPanel | undefined {
     /^\s*(?:❯\s+)?1\. Submit answers\s*$/.test(rows.at(-2) ?? '') &&
     /^\s*(?:❯\s+)?2\. Cancel\s*$/.test(rows.at(-1) ?? '')
   )
-    return { page: 'review', toggle: false, submits: true, text };
+    return {
+      page: 'review',
+      toggle: false,
+      submits: true,
+      cancels: marked[0] === rows.at(-1),
+      text,
+    };
 
   const end = endRow.exec(rows.at(-1) ?? '')?.[1];
   if (!end || rows.filter((row) => checkbox.test(row)).length < 2) return;
   if (marked[0] === rows.at(-1))
     return offers('enter to confirm')
-      ? { page: 'end', toggle: false, submits: end === 'Submit', text }
+      ? {
+          page: 'end',
+          toggle: false,
+          submits: end === 'Submit',
+          cancels: false,
+          text,
+        }
       : undefined;
   const toggle = offers('space to toggle');
   // The free-text row is the only one that offers Enter instead of Space.
   if (!checkbox.test(marked[0]) || !(toggle || offers('enter to confirm')))
     return;
-  return { page: 'checkboxes', toggle, submits: false, text };
+  return { page: 'checkboxes', toggle, submits: false, cancels: false, text };
 }
