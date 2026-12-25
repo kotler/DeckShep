@@ -91,6 +91,8 @@ or hardware behavior.
   The Mac live check in `tests/live/README.md` uses the owner's signed-in apps, so only
   the owner runs it, with its own flag.
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
+  After changing how a Claude screen is read, run `npm run compat:claude`. It uses
+  its own sandbox, not a live agent (`tests/fixtures/screens/README.md`).
 - Profiles, settings or installation: `docs/PROFILES.md` and `docs/IDENTITY.md`.
 - Herdr App navigation: ADR 0004/0007/0008, `docs/plans/HERDR-APP-PLAN.md` and
   `tests/live/APP-CALIBRATION.md`.
