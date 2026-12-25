@@ -89,6 +89,9 @@ Enter, whatever is highlighted:
 - DeckShep sends a key only when it knows the whole layout: the exact choices, the hints
   below them and nothing cut off. A request with several questions or answers, a typed
   reason, or a new layout after an update leaves the row blank.
+- For Codex, only a command has these keys. Codex shows the lines of a file edit above the
+  request and can collapse them, so DeckShep cannot tell that all of it is readable. Edits
+  and network access are answered in Rex.
 - A press is bound to the agent's process, the time it started waiting and the text of the
   request. DeckShep reads the request again as the last step before it sends the key.
 - After an answer the row stays blank for 1.5 seconds, so that a second press cannot

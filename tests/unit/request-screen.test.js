@@ -42,6 +42,8 @@ const expected = {
   'codex/question': three,
   'codex/question-narrow': three,
   'codex/command-long': undefined,
+  // The edited lines are above the request and can be collapsed.
+  'codex/edits': undefined,
   'codex/question-notes': undefined,
   'codex/questions-two': undefined,
   'codex/stopped': undefined,
@@ -118,11 +120,56 @@ test('Codex offers Deny only where it can go on without the command', () => {
     '2. No, continue without running it (d)',
   );
   assert.deepEqual(codexRequest(both).keys, { ...codexApproval, deny: 'd' });
-  const host = screen('codex/command').replace(
-    'Yes, proceed (y)',
-    'Yes, just this once (y)',
+});
+
+test('Codex choices count when they wrap, and an unknown one leaves the row blank', () => {
+  const codex = screen('codex/command');
+  const deny = '3. No, and tell Codex what to do differently (esc)';
+  assert.ok(codex.includes(deny));
+  const wrapped = codex.replace(deny, deny.replace('to do ', 'to\n     do '));
+  assert.deepEqual(codexRequest(wrapped).keys, codexApproval);
+  for (const label of [
+    'Something new (z)',
+    'Yes, and allow everything (z)',
+    'No, and block this host in the future (d)',
+  ])
+    assert.equal(codexRequest(codex.replace(deny, '3. ' + label)), undefined);
+  // Claude's labels wrap too.
+  const claude = screen('claude/command');
+  assert.equal(
+    claudeRequest(
+      claude.replace(/2\. Yes, and always.*/, '2. Yes, and\n      tell Claude'),
+    ),
+    undefined,
   );
-  assert.deepEqual(codexRequest(host).keys, codexApproval);
+});
+
+test('a question inside a Codex command never passes for the start of the request', () => {
+  const codex = screen('codex/command');
+  const start = '  Would you like to run the following command?\n';
+  const command = /^ {2}\$ touch .*$/m;
+  for (const inner of [
+    '  Do you want to continue?',
+    start.trimEnd(),
+    start + '\n  Environment: local\n\n  $ touch other',
+  ]) {
+    const nested = codex.replace(command, (line) => line + '\n' + inner);
+    assert.notEqual(nested, codex);
+    assert.equal(codexRequest(nested), undefined, inner);
+  }
+  // The real start is out of view.
+  assert.equal(
+    codexRequest(
+      codex
+        .slice(codex.indexOf(start) + start.length)
+        .replace(command, (line) => line + '\n' + start.trimEnd()),
+    ),
+    undefined,
+  );
+  assert.equal(
+    codexRequest(codex.replace(start + '\n', start + '  More text\n')),
+    undefined,
+  );
 });
 
 test('a list inside a request or a reply is never taken for its choices', () => {

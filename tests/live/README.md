@@ -238,7 +238,8 @@ asks. Do every step with Claude and with Codex. Both have to be in
    **Approve**. Pass: one press is sent, and the second request still waits.
 8. **Moved highlight.** Move the highlight down in Rex, then press **Approve**. Pass: only
    this command ran, and the rule files are unchanged.
-9. **Requests DeckShep does not know.** Try a command of more than 40 lines, a question
+9. **Requests DeckShep does not know.** Try a command of more than 40 lines, a file edit
+   in Codex outside the trial folder (answer **No** in Rex), a question
    with several answers, and a request where you have started to type a reason. Pass:
    the row is blank unless the whole request can be read in Rex.
 10. **Another pane.** Show another Rex pane while the agent waits. Pass: the row does not

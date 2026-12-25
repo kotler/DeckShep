@@ -1771,8 +1771,9 @@ function rexFixture() {
             };
           if (r.screen && args[6] === 'size') return { rows: 60 };
           if (r.screen && args[6] === 'format') {
-            r.onScreen?.();
-            return { content: r.screen };
+            const { screen } = r;
+            await r.onScreen?.();
+            return { content: screen };
           }
           if (args[6] === 'process' && r.unreported?.includes(pane.block))
             return {};
@@ -3453,6 +3454,30 @@ test('Mac Rex lets an answer send only the key that its request names', async (t
   };
   await f.press(10);
   assert.deepEqual(r.writes, ['1']);
+});
+
+test('Mac Rex keeps an answer key while a background read of the request is running', async (t) => {
+  for (const [name, chord] of [
+    ['claude/command', '1'],
+    ['codex/command', 'y'],
+  ]) {
+    const { r, f } = await rexRequest(t, name);
+    const gate = Promise.withResolvers();
+    const started = Promise.withResolvers();
+    // Only the first read is held: the one that the timer starts.
+    r.onScreen = () => {
+      r.onScreen = undefined;
+      started.resolve();
+      return gate.promise;
+    };
+    void poll(f);
+    await started.promise;
+    const press = f.press(10);
+    await flush();
+    gate.resolve();
+    await press;
+    assert.deepEqual(r.writes, [chord], name);
+  }
 });
 
 test('Mac Rex shows no answer without the capability or the Codex consent', async (t) => {

@@ -9,6 +9,7 @@ export interface ScreenRequest {
 }
 interface Option {
   row: number;
+  /** On one line, however narrow the pane is. */
   label: string;
 }
 const blank = (line: string | undefined) => !line?.trim();
@@ -53,7 +54,7 @@ export function requestScreen(screen: string, mark: '❯' | '›') {
     if (options.length && number !== options[0].row - 1) return;
     if (found[2]) marked++;
     // `row` holds the number until the list is complete.
-    options.unshift({ row: number, label: [found[4], ...more].join('\n') });
+    options.unshift({ row: number, label: [found[4], ...more].join(' ') });
     more = [];
     if (number === 1) break;
   }

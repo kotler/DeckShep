@@ -150,6 +150,13 @@ export class MacRexAnswers {
       shown = await this.#read(focus);
     } catch {
       if (fresh) throw Error('Rex unavailable');
+      try {
+        this.bridge.checkSource?.();
+      } catch {
+        // A press or a newer reading ended this one. That says nothing about
+        // the request, so the key being pressed must not go blank.
+        return;
+      }
     } finally {
       if (this.#focus === focus) this.#pending = false;
     }
