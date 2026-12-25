@@ -345,6 +345,35 @@ test('Queue and Stop next step work in a ChatGPT chat', async ({ page }) => {
   });
 });
 
+test('a chat whose app has not loaded the control hooks says why it cannot be stopped', async ({
+  page,
+}) => {
+  await mac(page);
+  const working = (provider: 'claude' | 'codex', chat: string) =>
+    command(page, 'changeApps', {
+      front: provider,
+      shown: { [provider]: chat },
+      states: { [chat]: 'working' },
+    });
+  await command(page, 'allowControls', 'codex');
+  await command(page, 'allowControls', 'claude');
+  await working('codex', id(4));
+  await command(page, 'advance', 1500);
+  const both = (reason: string) => [
+    '',
+    'Queue ' + reason,
+    '',
+    '',
+    'Stop ' + reason,
+  ];
+  expect(await answers(page)).toEqual(both('Restart ChatGPT'));
+  await command(page, 'press', 2, 4);
+  expect(await trace(page)).toEqual([]);
+  await working('claude', 'local_' + id(1));
+  await command(page, 'advance', 1500);
+  expect(await answers(page)).toEqual(both('No signal yet'));
+});
+
 test('row 3 is blank and does nothing until controls are allowed', async ({
   page,
 }) => {

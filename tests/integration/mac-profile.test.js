@@ -107,6 +107,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
         () => now,
         new MacControls({
           enabled: (provider) => allowed[provider] && f.enabled[provider],
+          since: () => undefined,
           message: () => settings.read().queueMessage,
           open: async (ports) => {
             f.ports = ports;

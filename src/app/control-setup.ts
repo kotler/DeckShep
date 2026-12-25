@@ -104,6 +104,15 @@ export class ControlSetup {
   enabled(): boolean {
     return this.installed() === this.command;
   }
+  /** When controls were turned on, in epoch milliseconds. Restoring an upgrade
+   * rewrites the record, and other tools edit the app's file, so the older of the
+   * two times counts. */
+  since(): number | undefined {
+    const [record, settings] = [this.record, this.paths.settings].map(
+      (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs,
+    );
+    return record && settings && Math.min(record, settings);
+  }
   private plan(settings: Settings, enable: boolean): Settings {
     if (enable && !fs.lstatSync(this.paths.hook).isFile())
       throw Error('Control hook unavailable');

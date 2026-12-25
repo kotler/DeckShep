@@ -131,3 +131,20 @@ test('consent belongs to one exact hook', () => {
   moved.apply();
   assert.deepEqual(read(), original);
 });
+
+test('restoring an upgrade or editing the hooks file does not make consent newer', () => {
+  assert.equal(setup().since(), undefined);
+  write();
+  change(true);
+  const record = path.join(state, 'claude-controls.json');
+  for (const [app, own] of [
+    [1000, 2000],
+    [2000, 1000],
+  ]) {
+    fs.utimesSync(file(), app, app);
+    fs.utimesSync(record, own, own);
+    assert.equal(setup().since(), 1_000_000);
+  }
+  change(false);
+  assert.equal(setup().since(), undefined);
+});

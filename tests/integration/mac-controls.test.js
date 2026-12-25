@@ -36,6 +36,10 @@ async function fixture({ message = 'Run the tests next.' } = {}) {
   f.controls = new MacControls(
     {
       enabled: (provider) => f.enabled[provider],
+      since: () => {
+        if (f.unreadable) throw Error('Record unavailable');
+        return f.since;
+      },
       message: () => f.message,
       open: async (ports) => {
         f.opened++;
@@ -125,9 +129,10 @@ async function fixture({ message = 'Run the tests next.' } = {}) {
     await flush();
     return said;
   };
-  f.status = (state, id = 'one', provider = 'claude') =>
+  f.status = (state, id = 'one', provider = 'claude', appStartedAt) =>
     f.controls.current(provider, {
       chat: chats[provider],
+      appStartedAt,
       activity: {
         state,
         attentionId: ['ready', 'working'].includes(state) ? null : id,
@@ -338,11 +343,47 @@ test('an answered request shows Working until its tool reports', async () => {
   assert.equal(f.status('approval', 'two'), 'approval');
 });
 
+const silent = ['', 'Queue No signal yet', '', '', 'Stop No signal yet'];
+const restart = ['', 'Queue Restart ChatGPT', '', '', 'Stop Restart ChatGPT'];
+
+test('a working chat that was not heard says why, and its keys do nothing', async () => {
+  const f = await fixture();
+  f.since = 5000;
+  const codex = { provider: 'codex' };
+  f.status('working', 'one', 'codex', 4000);
+  assert.deepEqual(f.words('working', codex), restart);
+  for (const [n, key] of f.keys('working', codex).entries()) {
+    if (key) assert.ok(key.lines.every((line) => line.length <= 15));
+    assert.equal(key?.action, undefined);
+    for (const action of ['queue', 'stopNextStep'])
+      await assert.rejects(
+        f.press(n, 'working', { ...codex, key: { key: key?.key, action } }),
+      );
+  }
+  assert.equal(f.writes, 0);
+  for (const state of ['ready', 'done', 'error', 'approval', 'question'])
+    assert.deepEqual(f.words(state, codex), ['', '', '', '', ''], state);
+  // Claude loads new hooks while it is open.
+  f.status('working', 'one', 'claude', 4000);
+  assert.deepEqual(f.words('working'), silent);
+  f.status('working', 'one', 'codex', 6000);
+  assert.deepEqual(f.words('working', codex), silent, 'ChatGPT was restarted');
+  f.status('working', 'one', 'codex', 4000);
+  f.unreadable = true;
+  assert.equal(f.status('working', 'one', 'codex', 4000), 'working');
+  assert.deepEqual(f.words('working', codex), silent, 'nothing is guessed');
+  f.send('UserPromptSubmit', {}, codex);
+  assert.equal(f.words('working', codex)[4], 'Stop next step');
+  f.enabled.codex = false;
+  await f.look();
+  assert.deepEqual(f.words('working', codex), ['', '', '', '', ''], 'off');
+});
+
 for (const provider of ['claude', 'codex'])
   test(`Queue sends one message at the end of a ${provider} turn`, async () => {
     const f = await fixture();
     const at = { provider };
-    assert.deepEqual(f.words('working', at), ['', '', '', '', ''], 'not heard');
+    assert.deepEqual(f.words('working', at), silent, 'not heard');
     f.send('UserPromptSubmit', {}, at);
     assert.equal(f.words('working', at)[1], 'Queue');
     await f.press(1, 'working', at);
@@ -489,7 +530,9 @@ test('nothing listens or answers without consent', async () => {
   f.enabled.claude = true;
   f.broken = true;
   await f.look();
-  assert.deepEqual(f.words('working'), ['', '', '', '', '']);
+  const closed = ['', 'Queue Not connected', '', '', 'Stop Not connected'];
+  assert.deepEqual(f.words('working'), closed);
+  assert.deepEqual(f.words('ready'), ['', '', '', '', '']);
   f.broken = false;
   await f.look();
   assert.equal(f.opened, 3);

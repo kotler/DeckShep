@@ -84,6 +84,8 @@ export interface DesktopReport {
   chat?: string;
   /** When a finished reply was stored, in epoch milliseconds. */
   doneAt?: number;
+  /** When the app that runs the chat was started, in epoch milliseconds. */
+  appStartedAt?: number;
   activity:
     | { state: 'question' | 'approval' | 'error' | 'done'; attentionId: string }
     | { state: 'ready' | 'working'; attentionId: null };

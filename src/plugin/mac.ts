@@ -78,6 +78,7 @@ export function macDesktop(): MacDesktop {
           // Row three relies on the chat's status, so it needs both.
           enabled: (provider) =>
             controls[provider].enabled() && desktopStatusEnabled(provider),
+          since: (provider) => controls[provider].since(),
           message: () => settings.read().queueMessage,
           open: (ports) =>
             openControlSocket(controlSocketFile(), {

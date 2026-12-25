@@ -298,6 +298,7 @@ export class HookStatus implements StatusReader {
         newest.set(key, {
           chat,
           activity,
+          appStartedAt: Number(desktop.start) * 1000,
           ...(activity.state === 'done' ? { doneAt: at } : {}),
         });
     }
