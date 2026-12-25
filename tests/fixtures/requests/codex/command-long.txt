@@ -1,0 +1,45 @@
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Long?
+
+  $ echo line 0 >> long
+  echo line 1 >> long
+  echo line 2 >> long
+  echo line 3 >> long
+  echo line 4 >> long
+  echo line 5 >> long
+  echo line 6 >> long
+  echo line 7 >> long
+  echo line 8 >> long
+  echo line 9 >> long
+  echo line 10 >> long
+  echo line 11 >> long
+  echo line 12 >> long
+  echo line 13 >> long
+  echo line 14 >> long
+  echo line 15 >> long
+  echo line 16 >> long
+  echo line 17 >> long
+  echo line 18 >> long
+  echo line 19 >> long
+  echo line 20 >> long
+  echo line 21 >> long
+  echo line 22 >> long
+  echo line 23 >> long
+  echo line 24 >> long
+  echo line 25 >> long
+  echo line 26 >> long
+  echo line 27 >> long
+  echo line 28 >> long
+  echo line 29 >> long
+  echo line 30 >> long
+  echo line 31 >> long
+  echo line 32 >> long
+  echo line 33 >> long
+  [… 76 lines] ^a view all
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+  Press enter to confirm or esc to cancel

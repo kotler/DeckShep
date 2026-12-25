@@ -149,13 +149,15 @@ async function fake(t, name = 'codex', binding = 'hook') {
               owner: { pid: p.pid, name: p.name },
               app: p.app,
               state: p.state,
+              kind: p.kind,
               updated_at: f.statusAt?.() ?? statusAt,
             },
           ],
         };
       case 'size':
-        return { rows: 24 };
+        return { rows: f.request ? 60 : 24 };
       case 'format': {
+        if (f.request) return { content: f.request };
         const moving = f.screen?.();
         if (moving)
           return {

@@ -3,8 +3,9 @@
 Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
 The dot follows Rex after signature verification. Rex row three is built for
-Working. Herdr row three stays blank. Rex answers, the microphone key, the live
-Rex trial and the physical deck trial are pending. This replaces "Rex and Herdr
+Working. Herdr row three stays blank. The Rex answer keys are built but switched off
+in the code until a live trial. The microphone key, the live Rex trial and the physical
+deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
 Showing agents and opening Herdr agents start on for new users since
@@ -62,6 +63,39 @@ for that provider in Rex, that:
 
 Either the provider's hook or one checked key in the terminal may carry the answer. The
 trial needs the owner's authorization for live tests.
+
+### How the answer keys work
+
+Built on 2026-12-25. `provenAnswers` in `src/app/mac-rex-answers.ts` lists the answers
+that a trial has shown to work, for each provider. It is empty, so today DeckShep does
+not read a request in Rex and the row stays blank. Only the
+[browser trial](../../tests/live/README.md#try-the-answer-keys) turns the keys on, in
+memory. The trial plan is in the same place.
+
+One checked key in the terminal carries the answer. It needs no hook setup, and an
+answer is not lost when a hook stops waiting. Real Claude Code 2.1.358 and Codex
+0.180.0, run outside Rex with a made-up model, showed that one key answers without
+Enter, whatever is highlighted:
+
+| Key           | Claude             | Codex                                              |
+| ------------- | ------------------ | -------------------------------------------------- |
+| Approve       | `1`                | `y`                                                |
+| Deny          | None, so blank     | `d`, only with **No, continue without running it** |
+| Deny and stop | Esc                | Esc                                                |
+| Option 1 to 4 | The option's digit | The option's digit                                 |
+
+- **Claude has no key for a plain Deny.** Its **No** also ends the turn. Only the
+  permission hook can deny and let Claude continue. Adding it would be a second route.
+- DeckShep sends a key only when it knows the whole layout: the exact choices, the hints
+  below them and nothing cut off. A request with several questions or answers, a typed
+  reason, or a new layout after an update leaves the row blank.
+- A press is bound to the agent's process, the time it started waiting and the text of the
+  request. DeckShep reads the request again as the last step before it sends the key.
+- After an answer the row stays blank for 1.5 seconds, so that a second press cannot
+  reach the next request, **Queue** or **Interrupt**.
+- **What remains:** the key itself does not name its request. If someone answers in Rex in
+  the moment between the last reading and the key's arrival, the key goes to whatever
+  Rex shows then. The trial measures that moment. The hook would not have it.
 
 ### Navigation and consent
 

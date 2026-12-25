@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import type { RexAction } from '../domain/chat-replies';
+import { isRexAnswer, type RexAction } from '../domain/chat-replies';
 import { clean } from '../domain/labels';
 import {
   navigationSnapshot,
@@ -24,9 +24,9 @@ import type { TerminalSource } from './mac-window-port';
 import {
   MacRexControls,
   blockedKeys,
-  permitsRexWrite,
   type ControlDependencies,
 } from './mac-rex-controls';
+import { MacRexAnswers, provenAnswers } from './mac-rex-answers';
 import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
 import { MacRexReads, together } from './mac-rex-reads';
@@ -78,6 +78,7 @@ export class MacRex implements TerminalSource {
   epoch = 0;
   #bridge?: Bridge;
   #controls?: MacRexControls;
+  #answers?: MacRexAnswers;
   #active?: string;
   /** Rex Beta was read last. Its bundle ID is not known here. */
   untraceable = false;
@@ -90,13 +91,10 @@ export class MacRex implements TerminalSource {
     keys: (target, state, front) => {
       const id = selectionId(target);
       const raw = this.#panes.get(id);
-      if (
-        !front ||
-        id !== this.#active ||
-        state !== 'working' ||
-        raw?.state !== 'working' ||
-        !this.#controls
-      )
+      if (!front || id !== this.#active || !raw || this.#answers?.quiet)
+        return [];
+      if (this.#answers?.handles(raw)) return this.#answers.keys();
+      if (state !== 'working' || raw.state !== 'working' || !this.#controls)
         return [];
       if (raw.app === 'claude-code' && !this.#bridge?.config.claude?.enabled)
         return blockedKeys('claude-off');
@@ -104,7 +102,10 @@ export class MacRex implements TerminalSource {
     },
     press: async (target, action, key, consume, press, check) => {
       const bridge = this.#bridge,
-        controls = this.#controls;
+        answers = this.#answers,
+        raw = this.#panes.get(selectionId(target)),
+        answering = isRexAnswer(action),
+        controls = answering ? answers : this.#controls;
       if (
         !bridge ||
         !controls ||
@@ -115,8 +116,11 @@ export class MacRex implements TerminalSource {
         key !== press.verificationKey
       )
         throw Error('Rex changed');
-      const raw = this.#panes.get(selectionId(target));
-      if (raw?.state !== 'working') throw Error('Pane changed');
+      if (
+        !raw ||
+        (answering ? !answers?.handles(raw) : raw.state !== 'working')
+      )
+        throw Error('Pane changed');
       const pane = controls.target(action, key);
       const context: PressContext = {
         ...press,
@@ -124,10 +128,11 @@ export class MacRex implements TerminalSource {
         target: pane,
         generation: bridge.generation,
         backendKey: bridge.backendKey,
-        verifyChat: true,
+        verifyChat: !answering,
       };
       const request = {
         context,
+        controls,
         check,
         consume,
         writes: 0,
@@ -149,10 +154,10 @@ export class MacRex implements TerminalSource {
           !sameNavigationTarget(pane, focused) ||
           focused.window !== pane.window ||
           focused.cwd !== pane.cwd ||
-          focused.state !== 'working' ||
+          focused.state !== raw.state ||
           !focused.statusAt ||
-          (pane.app === 'codex' &&
-            (focused.statusAt !== raw.statusAt || focused.kind !== raw.kind))
+          ((answering || pane.app === 'codex') && focused.kind !== raw.kind) ||
+          (pane.app === 'codex' && focused.statusAt !== raw.statusAt)
         )
           throw Error('Rex pane changed');
         await controls.verify(context);
@@ -196,6 +201,7 @@ export class MacRex implements TerminalSource {
         if (this.#press === request) {
           this.#press = undefined;
           if (request.writes) {
+            if (answering) answers?.answered();
             controls.clear();
             this.#changed();
           }
@@ -213,6 +219,7 @@ export class MacRex implements TerminalSource {
   #latest = 0;
   #press?: {
     context: PressContext;
+    controls?: MacRexControls | MacRexAnswers;
     check(): void;
     consume(): void;
     writes: number;
@@ -234,7 +241,8 @@ export class MacRex implements TerminalSource {
   retire() {
     this.epoch++;
     this.#controls?.clear();
-    this.#controls = undefined;
+    this.#answers?.clear();
+    this.#controls = this.#answers = undefined;
     this.#active = undefined;
     this.#sight = new MacRexSight();
     if (this.#bridge) {
@@ -291,12 +299,19 @@ export class MacRex implements TerminalSource {
     bridge.workingReads = reads;
     const visible = bridge.readVisible;
     bridge.readVisible = (client: string) => reads.copy(() => visible(client));
-    if (controls)
+    if (controls) {
       this.#controls = new MacRexControls(
         bridge,
         this.dependencies,
         this.#changed,
       );
+      this.#answers = new MacRexAnswers(
+        bridge,
+        this.dependencies.answers ?? provenAnswers,
+        this.#changed,
+        this.now,
+      );
+    }
     const generation = this.epoch + 1;
     const current = () => {
       if ((this.#reads.getStore() ?? this.#latest) !== this.#latest)
@@ -339,7 +354,7 @@ export class MacRex implements TerminalSource {
               target?.window !== press.context.target?.window ||
               target?.chatId !== press.context.target?.chatId ||
               target?.nativeIdentity !== press.context.target?.nativeIdentity ||
-              !permitsRexWrite(press.context, input, press.writes)
+              !press.controls?.permits(press.context, input, press.writes)
             : press.writes >= 3 ||
               input.kind !== (press.writes ? 'focus' : 'selectWindow'))
         )
@@ -496,7 +511,10 @@ export class MacRex implements TerminalSource {
     });
     this.#panes = panes;
     this.#finished = replies;
-    if (this.#active !== selected) this.#controls?.clear();
+    if (this.#active !== selected) {
+      this.#controls?.clear();
+      this.#answers?.clear();
+    }
     this.#active = selected ?? undefined;
     const raw = selected ? panes.get(selected) : undefined;
     if (
@@ -509,6 +527,9 @@ export class MacRex implements TerminalSource {
       // The press forces its own read before dispatch.
       if (!press?.verificationKey) void this.#controls?.observe(raw);
     } else this.#controls?.clear();
+    if (raw && this.#answers?.handles(raw)) {
+      if (!press?.verificationKey) void this.#answers.observe(raw);
+    } else this.#answers?.clear();
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',

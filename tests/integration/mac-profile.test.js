@@ -1,5 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const { harness } = require('../helpers/plugin-harness');
 const { MacControls } = require('../../src/mac/controls');
 const { MacDictation } = require('../../src/mac/dictation');
@@ -1767,6 +1769,11 @@ function rexFixture() {
                 },
               ],
             };
+          if (r.screen && args[6] === 'size') return { rows: 60 };
+          if (r.screen && args[6] === 'format') {
+            r.onScreen?.();
+            return { content: r.screen };
+          }
           if (args[6] === 'process' && r.unreported?.includes(pane.block))
             return {};
           if (args[6] === 'process')
@@ -3111,9 +3118,11 @@ async function rexRow(
     metadataFactory,
     team,
     attached = ['s/1'],
+    screen,
   } = {},
 ) {
   const r = rexFixture();
+  r.screen = screen;
   Object.assign(r.panes[0], {
     state: ['permission', 'question'].includes(state) ? 'blocked' : state,
     name: provider,
@@ -3188,6 +3197,281 @@ function trackPermits(t) {
   });
   return grants;
 }
+
+const request = (name) =>
+  fs.readFileSync(
+    path.join(__dirname, '../fixtures/requests', name + '.txt'),
+    'utf8',
+  );
+/** A waiting Rex agent, with every answer allowed as in the live trial. */
+async function rexRequest(t, name, options) {
+  const [provider, kind] = name.split('/');
+  const { provenAnswers } = require('../../src/app/mac-rex-answers');
+  const { rexAnswers } = require('../../src/domain/chat-replies');
+  const app = provider === 'claude' ? 'claude-code' : 'codex';
+  for (const answer of options?.proven ?? rexAnswers)
+    provenAnswers[app].add(answer);
+  t.after(() => provenAnswers[app].clear());
+  const { statusAt, ...rest } = options ?? {};
+  const made = await rexRow(provider, {
+    state: kind.startsWith('question') ? 'question' : 'permission',
+    screen: request(name),
+    ...rest,
+  });
+  if (statusAt) made.r.statusAt = statusAt;
+  return made;
+}
+const poll = async (f) => {
+  for (const [work, interval] of f.timers) if (interval === 2000) work();
+  await flush();
+};
+const approvalRow = ['Approve', '', '', '', 'Deny and stop'];
+const questionRow = ['Option 1', 'Option 2', 'Option 3', '', ''];
+
+test('Mac Rex reads and answers no request until a trial has proven an answer', async () => {
+  const { provenAnswers } = require('../../src/app/mac-rex-answers');
+  assert.deepEqual(
+    Object.values(provenAnswers).map((answers) => answers.size),
+    [0, 0],
+  );
+  for (const provider of providers) {
+    const { r, f } = await rexRow(provider, {
+      state: 'permission',
+      screen: request(provider + '/command'),
+    });
+    assert.deepEqual(f.row(), blankRow);
+    for (let k = 10; k < 15; k++) await f.press(k);
+    assert.deepEqual(r.writes, []);
+    assert.ok(r.reads.every((args) => !['format', 'size'].includes(args[6])));
+  }
+});
+
+test('Mac Rex answers the request on screen with one key and two permits', async (t) => {
+  const grants = trackPermits(t);
+  for (const [name, row, key, chord, method] of [
+    ['claude/command', approvalRow, 10, '1', 'approve'],
+    ['claude/command', approvalRow, 14, 'escape', 'denyAndStop'],
+    ['claude/question', questionRow, 11, '2', 'option2'],
+    ['codex/command', approvalRow, 10, 'y', 'approve'],
+    ['codex/command', approvalRow, 14, 'escape', 'denyAndStop'],
+    ['codex/question', questionRow, 12, '3', 'option3'],
+  ]) {
+    const { r, f } = await rexRequest(t, name);
+    assert.deepEqual(f.row(), row, name);
+    grants.length = 0;
+    await f.press(key);
+    assert.deepEqual(r.commands, [['send-key', '-s', 's/1', '-b', 'a', chord]]);
+    assert.equal(grants.length, 2);
+    assert.equal(
+      grants.find((g) => g.target.stableId === 'rex').input.method,
+      method,
+    );
+    for (const grant of grants) assert.throws(grant.replay, /expired/);
+    // The other positions do nothing, and the row stays blank for a moment, so
+    // that a second press cannot reach the next request, Queue or Interrupt.
+    assert.deepEqual(f.row(), blankRow, name);
+    r.panes[0].state = 'working';
+    await poll(f);
+    assert.deepEqual(f.row(), blankRow, name);
+    for (let k = 10; k < 15; k++) await f.press(k, 200);
+    f.h.tick(600);
+    await poll(f);
+    assert.deepEqual(f.row(), workingRow, name);
+    assert.equal(r.commands.length, 1);
+  }
+});
+
+test('Mac Rex shows only proven answers that the request itself offers', async (t) => {
+  const { r, f } = await rexRequest(t, 'claude/command', {
+    proven: ['approve'],
+  });
+  assert.deepEqual(f.row(), ['Approve', '', '', '', '']);
+  await f.press(14);
+  assert.deepEqual(r.writes, []);
+  const codex = await rexRequest(t, 'codex/command', {
+    screen: request('codex/command').replace(
+      /2\. Yes, and don't.*$/m,
+      '2. No, continue without running it (d)',
+    ),
+  });
+  assert.deepEqual(codex.f.row(), ['Approve', 'Deny', '', '', 'Deny and stop']);
+  await codex.f.press(11);
+  assert.deepEqual(codex.r.writes, ['d']);
+  for (const name of [
+    'claude/command-long',
+    'claude/reason-no',
+    'claude/question-multi',
+    'codex/command-long',
+    'codex/question-notes',
+  ]) {
+    const { r, f } = await rexRequest(t, name);
+    assert.deepEqual(f.row(), blankRow, name);
+    for (let k = 10; k < 15; k++) await f.press(k);
+    assert.deepEqual(r.writes, [], name);
+  }
+});
+
+test('Mac Rex answers need consent, Rex in front and the exact pane', async (t) => {
+  for (const name of ['claude/command', 'codex/command'])
+    for (const options of [
+      ...['macRexControls', 'macRexVisiblePane', 'macShowRexAgents'].map(
+        (key) => ({ preferences: { [key]: false } }),
+      ),
+      ...(name.startsWith('claude')
+        ? [{ preferences: { macRexClaudeControls: false } }]
+        : []),
+      { team: 'OTHERTEAM1' },
+      { attached: [] },
+    ]) {
+      const { r, f } = await rexRequest(t, name, options);
+      assert.deepEqual(f.row(), blankRow, name + JSON.stringify(options));
+      await f.press(10);
+      assert.deepEqual(r.writes, []);
+      if (options.preferences)
+        assert.ok(r.reads.every((args) => args[6] !== 'format'));
+    }
+});
+
+test('Mac Rex drops an answer when anything about the request has changed', async (t) => {
+  const changes = {
+    ...rexChanges,
+    working: (r) => (r.panes[0].state = 'working'),
+    kind: (r) => (r.kind = 'form'),
+    screen: (r) => (r.screen = r.screen.replaceAll('made-', 'other-made-')),
+    answered: (r) => (r.screen = '❯ \n'),
+  };
+  // These belong to a chat record, which an answer does not use.
+  for (const name of ['turn', 'chat', 'identity', 'approve', 'asking'])
+    delete changes[name];
+  for (const provider of providers)
+    for (const [name, change] of Object.entries(changes))
+      for (const when of ['press', 'focus', 'last']) {
+        // Claude's own record names its request, so Rex may repeat a status.
+        if (provider === 'claude' && name === 'status') continue;
+        // The last look is at the screen alone, just before the key is sent.
+        if (when === 'last' && !['screen', 'answered'].includes(name)) continue;
+        const { r, f, bridge } = await rexRequest(t, provider + '/command', {
+          screen: request(provider + '/command').replaceAll(
+            /touch \S+/g,
+            'touch made-1',
+          ),
+        });
+        assert.deepEqual(f.row(), approvalRow);
+        if (when === 'press') {
+          const press = f.press(10);
+          change(r);
+          await press;
+        } else if (when === 'focus') {
+          const { focused } = bridge;
+          bridge.focused = async function (...args) {
+            change(r);
+            return focused.apply(this, args);
+          };
+          await f.press(10);
+        } else {
+          const { focused } = bridge;
+          bridge.focused = async function (...args) {
+            const agent = await focused.apply(this, args);
+            change(r);
+            return agent;
+          };
+          await f.press(10);
+        }
+        assert.deepEqual(r.writes, [], [provider, name, when].join());
+      }
+});
+
+test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at the write', async (t) => {
+  for (const name of ['claude/command', 'codex/command']) {
+    const chord = name.startsWith('claude') ? '1' : 'y';
+    const early = await rexRequest(t, name);
+    await early.f.press(10, 349);
+    assert.deepEqual(early.r.writes, []);
+    const twice = await rexRequest(t, name);
+    await Promise.all([twice.f.press(10, 350), twice.f.press(10, 0)]);
+    await flush();
+    assert.deepEqual(twice.r.writes, [chord]);
+    const lost = await rexRequest(t, name);
+    lost.r.onWrite = () => {
+      throw Error('Lost reply');
+    };
+    await lost.f.press(10);
+    assert.deepEqual(lost.r.writes, [chord]);
+    assert.deepEqual(lost.f.text(10), ['Check', 'Rex']);
+    for (const change of [
+      'macRexControls',
+      'stale',
+      'generation',
+      'hidden',
+      'capability',
+    ]) {
+      const { r, f, bridge } = await rexRequest(t, name);
+      const { run } = bridge;
+      let reached = false;
+      bridge.run = (args, ...rest) => {
+        if (args[0] === 'send-key') {
+          reached = true;
+          if (change === 'macRexControls')
+            f.panel({ kind: 'preferences', preferences: { [change]: false } });
+          if (change === 'stale') f.h.tick(2001);
+          if (change === 'generation') bridge.delivery.backend.generation++;
+          if (change === 'hidden') f.emit('willDisappear', 10);
+          if (change === 'capability')
+            bridge.delivery.backend.capabilities.delete('sendKeys');
+        }
+        return run(args, ...rest);
+      };
+      await f.press(10);
+      assert.ok(reached, change);
+      assert.deepEqual(r.writes, [], change);
+    }
+  }
+});
+
+test('Mac Rex lets an answer send only the key that its request names', async (t) => {
+  for (const [name, wrong] of [
+    ['claude/command', ['2', '3', '4', 'enter', 'escape', 'y']],
+    ['codex/command', ['p', 'a', 'enter', 'escape', '1']],
+  ])
+    for (const keys of [...wrong.map((key) => [key]), ['1', '1'], ['y', 'y']]) {
+      const { r, f, bridge } = await rexRequest(t, name);
+      const { run } = bridge;
+      bridge.run = (args, ...rest) =>
+        run(
+          args[0] === 'send-key' ? [...args.slice(0, 5), ...keys] : args,
+          ...rest,
+        );
+      await f.press(10);
+      assert.deepEqual(r.writes, [], name + keys);
+    }
+  // One press never sends its key twice.
+  const { r, f, bridge } = await rexRequest(t, 'claude/command');
+  const { run } = bridge;
+  bridge.run = async (args, ...rest) => {
+    const answer = await run(args, ...rest);
+    return args[0] === 'send-key' ? run(args, ...rest) : answer;
+  };
+  await f.press(10);
+  assert.deepEqual(r.writes, ['1']);
+});
+
+test('Mac Rex shows no answer without the capability or the Codex consent', async (t) => {
+  for (const [name, change] of [
+    [
+      'claude/command',
+      (b) => b.delivery.backend.capabilities.delete('sendKeys'),
+    ],
+    ['codex/command', (b) => (b.config.controlVerified = {})],
+  ]) {
+    const { r, f, bridge } = await rexRequest(t, name);
+    assert.deepEqual(f.row(), approvalRow);
+    change(bridge);
+    await poll(f);
+    assert.deepEqual(f.row(), blankRow, name);
+    await f.press(10);
+    assert.deepEqual(r.writes, []);
+  }
+});
 
 test('Mac Rex shows only the two Working keys. Each blank or dimmed key is inert', async (t) => {
   const grants = trackPermits(t);
