@@ -5,8 +5,17 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
+  a command, with **Allow Rex controls** on. **Approve** runs only this one command. Other
+  requests are still answered in Rex. See
+  [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
+
 ### Fixed
 
+- Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
+  **Action Required** in its title used to cause **Press again**.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
   at a time.
 

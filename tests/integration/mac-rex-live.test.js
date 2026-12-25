@@ -1888,6 +1888,19 @@ test('the page refuses an answer when the request changed, and names why a row i
   }
 });
 
+test('a waiting Codex title that blinks keeps its key', async (t) => {
+  const f = await asking(t, 'codex/command', (f) => {
+    let shown = 0;
+    f.title = () =>
+      (shown++ % 2 ? '[ . ]' : '[ ! ]') + ' Action Required | Secret';
+  });
+  const { keys } = await f.until((s) => s.keys[10].lines[0] === 'Approve');
+  assert.equal(keys[0].lines[0], 'Secret');
+  assert.match((await f.press(0)).text, /Agent key 1 — sent/);
+  assert.equal(f.writes.length, 3);
+  await f.finish();
+});
+
 test('the write gate allows only the key that belongs to the answer shown', async (t) => {
   const f = await fake(t);
   const { log, wire } = direct(f);

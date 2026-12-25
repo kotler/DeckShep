@@ -7,6 +7,8 @@ import {
 
 const NO = 'No';
 const NO_AND_TELL = 'No, and tell Claude what to do differently';
+/** Shown with an account only. It answers nothing. */
+const REPORT = 'ctrl+x r to report unwanted prompt';
 const border = /^[─━]{12,}$/;
 
 /**
@@ -19,9 +21,14 @@ const border = /^[─━]{12,}$/;
  * **No** also ends the turn.
  */
 export function claudeRequest(screen: string): ScreenRequest | undefined {
-  const found = requestScreen(screen, '❯');
+  // On a row of its own, with or without a space above it.
+  const rows = screen.trimEnd().split('\n');
+  if (rows.at(-1)!.replaceAll('\u00a0', ' ').trim().toLowerCase() === REPORT)
+    rows.pop();
+  const found = requestScreen(rows.join('\n'), '❯');
   if (!found) return;
-  const { lines, first, labels, hints } = found;
+  const { lines, first, labels } = found;
+  const hints = found.hints.filter((hint) => hint !== REPORT);
   const top = lines.slice(0, first).findLastIndex((line) => border.test(line));
   if (top < 0) return;
   const text = found.text(top + 1);

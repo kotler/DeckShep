@@ -16,9 +16,10 @@ import type { ReplyKey } from './window-controller';
 export type ProvenAnswers = Readonly<
   Record<ProviderId, ReadonlySet<RexAnswer>>
 >;
-/** None yet. Until then DeckShep does not read a request in Rex. */
+/** See docs/validation/2026-12-25-rex-answer-keys-trial.md. While a provider has
+ * none, DeckShep does not read its requests in Rex. */
 export const provenAnswers: ProvenAnswers = {
-  codex: new Set(),
+  codex: new Set(['approve', 'denyAndStop']),
   'claude-code': new Set(),
 };
 /** A second press meant for Deny must not become Queue or Interrupt, and Rex

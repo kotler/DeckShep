@@ -114,6 +114,22 @@ test('Approve needs a choice that approves this one request only', () => {
   }
 });
 
+test('Claude can add a hint for reporting a prompt', () => {
+  const claude = screen('claude/command').trimEnd();
+  const report = 'ctrl+x r to report unwanted prompt';
+  for (const more of [' · ' + report, '\n ' + report, '\n\n ' + report]) {
+    assert.deepEqual(claudeRequest(claude + more)?.keys, claudeApproval, more);
+  }
+  assert.equal(
+    claudeRequest(claude + ' · ctrl+x r to approve every prompt'),
+    undefined,
+  );
+  assert.equal(
+    codexRequest(screen('codex/command') + '\n' + report),
+    undefined,
+  );
+});
+
 test('Codex offers Deny only where it can go on without the command', () => {
   const both = screen('codex/command').replace(
     /2\. Yes, and don't.*$/m,

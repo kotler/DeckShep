@@ -3204,15 +3204,24 @@ const request = (name) =>
     path.join(__dirname, '../fixtures/requests', name + '.txt'),
     'utf8',
   );
+/** Taken once, before any test allows more. */
+const shippedAnswers = Object.fromEntries(
+  Object.entries(require('../../src/app/mac-rex-answers').provenAnswers).map(
+    ([app, answers]) => [app, [...answers]],
+  ),
+);
 /** A waiting Rex agent, with every answer allowed as in the live trial. */
 async function rexRequest(t, name, options) {
   const [provider, kind] = name.split('/');
   const { provenAnswers } = require('../../src/app/mac-rex-answers');
   const { rexAnswers } = require('../../src/domain/chat-replies');
   const app = provider === 'claude' ? 'claude-code' : 'codex';
-  for (const answer of options?.proven ?? rexAnswers)
-    provenAnswers[app].add(answer);
-  t.after(() => provenAnswers[app].clear());
+  const only = (answers) => {
+    provenAnswers[app].clear();
+    for (const answer of answers) provenAnswers[app].add(answer);
+  };
+  only(options?.proven ?? rexAnswers);
+  t.after(() => only(shippedAnswers[app]));
   const { statusAt, ...rest } = options ?? {};
   const made = await rexRow(provider, {
     state: kind.startsWith('question') ? 'question' : 'permission',
@@ -3229,21 +3238,41 @@ const poll = async (f) => {
 const approvalRow = ['Approve', '', '', '', 'Deny and stop'];
 const questionRow = ['Option 1', 'Option 2', 'Option 3', '', ''];
 
-test('Mac Rex reads and answers no request until a trial has proven an answer', async () => {
+test('Mac Rex shows only the answers that a live trial has proven', async () => {
   const { provenAnswers } = require('../../src/app/mac-rex-answers');
   assert.deepEqual(
-    Object.values(provenAnswers).map((answers) => answers.size),
-    [0, 0],
+    [...provenAnswers.codex],
+    ['approve', 'denyAndStop'],
+    'Add an answer only with its record in docs/validation.',
   );
-  for (const provider of providers) {
-    const { r, f } = await rexRow(provider, {
-      state: 'permission',
-      screen: request(provider + '/command'),
+  assert.deepEqual([...provenAnswers['claude-code']], []);
+  for (const name of [
+    'claude/command',
+    'claude/question',
+    'codex/question',
+    'codex/edits',
+  ]) {
+    const { r, f } = await rexRow(name.split('/')[0], {
+      state: name.endsWith('question') ? 'question' : 'permission',
+      screen: request(name),
     });
-    assert.deepEqual(f.row(), blankRow);
+    assert.deepEqual(f.row(), blankRow, name);
     for (let k = 10; k < 15; k++) await f.press(k);
     assert.deepEqual(r.writes, []);
-    assert.ok(r.reads.every((args) => !['format', 'size'].includes(args[6])));
+    if (name.startsWith('claude'))
+      assert.ok(r.reads.every((args) => !['format', 'size'].includes(args[6])));
+  }
+  for (const [key, chord] of [
+    [10, 'y'],
+    [14, 'escape'],
+  ]) {
+    const { r, f } = await rexRow('codex', {
+      state: 'permission',
+      screen: request('codex/command'),
+    });
+    assert.deepEqual(f.row(), approvalRow);
+    await f.press(key);
+    assert.deepEqual(r.writes, [chord]);
   }
 });
 
@@ -3538,9 +3567,15 @@ test('Mac Rex shows only the two Working keys. Each blank or dimmed key is inert
           ? ['', 'Queue Enable Claude', '', '', 'Interrupt Enable Claude']
           : blankRow;
       assert.deepEqual(f.row(), row, provider + state);
-      if (!working) assert.equal(r.counts.process, 0);
+      // Only Codex has proven answers, so only its requests are read.
+      const asks =
+        provider === 'codex' && ['permission', 'question'].includes(state);
+      if (!working && !asks) assert.equal(r.counts.process, 0);
       if (!working && !background)
-        assert.deepEqual(r.counts, { metadata: 0, process: 0, hooks: 0 });
+        assert.deepEqual(
+          { ...r.counts, process: 0 },
+          { metadata: 0, process: 0, hooks: 0 },
+        );
       const before = r.reads.length;
       for (let k = 10; k < 15; k++)
         if (!working || !row[k - 10]) await f.press(k);

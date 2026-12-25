@@ -213,8 +213,9 @@ agent reads took.
 While a trial agent waits for an answer, row three shows **Approve**, **Deny**,
 **Deny and stop** or the options, as in
 [ADR 0012](../../docs/adr/0012-mac-profile-for-every-agent.md#how-the-answer-keys-work).
-Only this page turns them on. The installed plugin keeps them blank until this trial has
-passed. The page allows one key for each answer and checks it against its own list.
+This page turns all of them on. The installed plugin shows only those that have passed
+this trial, now **Approve** and **Deny and stop** for Codex. Plain `codex` may never ask:
+`codex -s read-only -a on-request` does. The page allows one key for each answer and checks it against its own list.
 
 **Approve runs the command that the agent asked for.** Ask for harmless ones only, such
 as `touch trial-1` in the trial folder. Use the agent's normal approval mode, so that it

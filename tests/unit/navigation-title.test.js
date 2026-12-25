@@ -5,7 +5,7 @@ const {
   settledTitle,
 } = require('../../src/domain/navigation');
 
-test('only the leading Codex spinner frame is left out of a title', () => {
+test('only the animation that Codex puts before a title is left out', () => {
   for (const frame of '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏') {
     assert.equal(settledTitle('codex', frame + ' Fix it'), 'Fix it');
     assert.equal(settledTitle('codex', frame), '');
@@ -16,6 +16,19 @@ test('only the leading Codex spinner frame is left out of a title', () => {
     ])
       assert.equal(settledTitle('codex', title), title);
     const own = frame + ' Fix it';
+    assert.equal(settledTitle('claude-code', own), own);
+  }
+  for (const mark of ['[ ! ]', '[ . ]']) {
+    const waiting = mark + ' Action Required';
+    assert.equal(settledTitle('codex', waiting + ' | Fix it'), 'Fix it');
+    assert.equal(settledTitle('codex', waiting), '');
+    for (const title of [
+      mark + ' Fix it',
+      waiting + ' Fix it',
+      'Fix it | ' + waiting,
+    ])
+      assert.equal(settledTitle('codex', title), title);
+    const own = waiting + ' | Fix it';
     assert.equal(settledTitle('claude-code', own), own);
   }
   assert.equal(settledTitle('codex', '⠿ Fix it'), '⠿ Fix it');

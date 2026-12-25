@@ -194,7 +194,7 @@ function deck(mac, log, { now, stopped, connector }) {
       return bridge;
     },
     controls: {
-      // Only here, in memory. The plugin itself shows no answer key yet.
+      // Only here, in memory. The plugin shows only the proven ones.
       answers: {
         codex: new Set(rexAnswers),
         'claude-code': new Set(rexAnswers),
