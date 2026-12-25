@@ -196,9 +196,7 @@ const group = [key(['Next agent']), ...Array(4).fill(key())];
 const codexShown = [
   ...agents('a'),
   ...group,
-  key(['Model']),
-  key(['Effort']),
-  key(['Permissions']),
+  ...Array(3).fill(key()),
   key(['Mode']),
   key(['Interrupt', 'not running']),
 ];

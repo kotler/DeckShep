@@ -21,7 +21,7 @@ This downloads that Claude Code release from npm and runs it in a temporary
 home, in its own terminal, against a pretend API on this computer. There is no
 account and no inference, and nothing of an installed Claude, Rex or a real chat
 is read, so the frames hold only what `tests/helpers/claude-checks.cjs` typed.
-Each check presses a control as the Rex profile does and compares what DeckShep
+Each check presses a control as the deck does and compares what DeckShep
 read with what Claude then did. A failed check prints the screen.
 
 A daily workflow (`.github/workflows/claude-releases.yml`) checks the `latest`
@@ -33,9 +33,8 @@ and `stable` releases and fails when DeckShep no longer reads one. To repair it:
 3. Record the release and run `npm test`. Keep one release for each wording, and
    keep the older ones: people do not all update on the same day.
 
-The sandbox does not cover Rex: its own copy of the screen with colours, which
-the settings keys compare before each press, needs a live run. It also signs in
-with an API key, so an account's own model list can differ.
+The sandbox does not cover Rex or its own copy of the screen. It also signs in with an
+API key, so an account's own model list and hints can differ.
 
 ## Recording in a live run
 
@@ -57,9 +56,8 @@ Without `ASW_RECORD_FRAMES=1` nothing is written.
 2. For a live frame, fill in `expect` with what a person sees on that screen.
    The sandbox fills it in itself. The keys are the readers in
    `tests/helpers/claude-frames.cjs`, for example:
-   - `"ready": true` for an empty prompt the idle keys may act on,
-   - `"effortSlider": "high"` for the highlighted level of the open slider,
-   - `"settings": { "effort": "…" }` for the idle screen,
+   - `"composer": false` for a screen where nothing may be typed,
+   - `"draft": true` for text typed at the prompt,
    - `"interruptCue": true` when the working screen offers Escape,
    - `"question": "checkboxes"` for a question that takes several choices.
 3. Run `npm test`. A reader that disagrees with `expect` fails by file name.

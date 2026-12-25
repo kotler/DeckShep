@@ -108,22 +108,34 @@ test('a passive read records the step that stopped it and grants nothing', async
     claude({ state: 'working' }),
   );
   assert.equal(state.why, 'cli-unverified');
+  const codex = { app: 'codex', state: 'idle', pid: 7 };
+  const inspectKeyboardProcess = async () => ({
+    codex: true,
+    pid: 7,
+    startedAt: 'start',
+    image: 'image',
+  });
+  const readKeyboardView = async () => {
+    throw Error('Rex view changed');
+  };
   state = await read(
-    bridge({
-      readKeyboardView: async () => {
-        throw Error('Rex view changed');
-      },
-    }),
+    bridge({ inspectKeyboardProcess, readKeyboardView }),
+    codex,
   );
   assert.equal(state.why, 'view-unreadable');
   assert.equal(state.viewHash, undefined);
-  // An unknown state needs a recognised empty prompt before the idle keys.
-  state = await read(bridge(), claude({ state: 'unknown' }));
-  assert.equal(state.why, 'not-at-prompt');
-  assert.equal(state.idleComposer, undefined);
+  // No Claude key acts on an idle screen, so that screen is never read.
+  for (const idle of ['idle', 'done', 'error', 'unknown'])
+    assert.deepEqual(
+      await read(
+        bridge({ readKeyboardView: () => assert.fail('read the screen') }),
+        claude({ state: idle }),
+      ),
+      { process: 'process-key' },
+    );
   state = await read(
     bridge({ config: { claude: { enabled: true }, controlVerified: {} } }),
-    { app: 'codex', state: 'idle', pid: 7 },
+    codex,
   );
   assert.deepEqual(state, { why: 'codex-unverified' });
   // Claude controls switched off: nothing is read and nothing is claimed.

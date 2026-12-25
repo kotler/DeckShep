@@ -1,6 +1,5 @@
 import { sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot } from '../domain/types';
-import { rexSettingsAction } from './rex-keyboard-settings';
 import { setTimeout as pause } from 'node:timers/promises';
 
 type Settings = NonNullable<AgentSnapshot['rexSettings']>;
@@ -15,16 +14,10 @@ interface Options {
   published(agent: AgentSnapshot, values: Settings): void;
   clock(): number;
 }
-interface Hint {
-  process: string;
-  label: string;
-}
 interface Observation extends Focus {
   entry: AgentSnapshot;
   values: Settings;
   readAt: number;
-  lastPermissions?: Hint;
-  lastEffort?: Hint;
   pending?: { promise: Promise<void>; retire(): void };
 }
 
@@ -52,37 +45,16 @@ function matches(record: Observation, focus: Focus) {
   );
 }
 
-function retainCaptions(record: Observation, values: Settings, now: number) {
-  const { process } = values;
-  if (record.lastPermissions?.process !== process)
-    record.lastPermissions = undefined;
-  if (record.lastEffort?.process !== process) record.lastEffort = undefined;
-  if (values.viewHash && process && record.agent.app === 'codex') {
-    if (values.permissions)
-      record.lastPermissions = { process, label: values.permissions };
-    else if (record.lastPermissions)
-      values.permissions = record.lastPermissions.label + '?';
-  }
-  // Only captions survive a torn read of the same process. A press requires
-  // its own fresh view evidence (ADR 0002).
+function retainMode(record: Observation, values: Settings, now: number) {
+  // Only the caption survives a torn read of the same process. A press
+  // requires its own fresh view evidence (ADR 0002).
   if (values.viewHash) record.readAt = now;
   else if (
-    process &&
-    process === record.values.process &&
+    values.process &&
+    values.process === record.values.process &&
     now - record.readAt < 4500
-  ) {
-    values.model = record.values.model;
-    values.effort = record.values.effort;
-    values.permissions = record.values.permissions;
+  )
     values.plan = record.values.plan;
-    values.permissionsHidden = record.values.permissionsHidden;
-  }
-  if (record.agent.app === 'claude-code' && process) {
-    if (values.viewHash && values.effort && values.effortHidden === false)
-      record.lastEffort = { process, label: values.effort };
-    if (values.effortHidden && record.lastEffort)
-      values.effort = record.lastEffort.label + '?';
-  }
 }
 
 export class RexSettingsObservations {
@@ -153,7 +125,7 @@ export class RexSettingsObservations {
         focus = this.#currentFocus(record);
         if (!focus) return;
       }
-      retainCaptions(record, values, this.options.clock());
+      retainMode(record, values, this.options.clock());
       record.values = values;
       record.entry = focus.agent;
       this.options.published(focus.agent, values);
@@ -172,37 +144,20 @@ export class RexSettingsObservations {
     return focus;
   }
 
-  pickerConfirmed(
-    target: AgentSnapshot | undefined,
-    action: string,
-    result?: { label?: string; appliedEffort?: string },
-  ): boolean {
+  /** Codex's Mode key changed the footer, so read it again at once. */
+  modeChanged(target: AgentSnapshot | undefined, action: string): boolean {
     const record = this.#record;
     if (
       !record ||
       !target ||
-      !rexSettingsAction(action) ||
+      action !== 'plan' ||
       !sameNavigationTarget(record.agent, target) ||
-      (target.app === 'codex' && record.agent.chatId !== target.chatId)
+      record.agent.chatId !== target.chatId
     )
       return false;
-
-    const process = record.values.process;
-    if (process && process === target.rexSettings?.process) {
-      if (target.app === 'codex' && action === 'permissions' && result?.label)
-        record.lastPermissions = { process, label: result.label };
-      if (target.app === 'claude-code') {
-        if (action === 'effort' && result?.label)
-          record.lastEffort = { process, label: result.label };
-        if (action === 'model')
-          record.lastEffort = result?.appliedEffort
-            ? { process, label: result.appliedEffort }
-            : undefined;
-      }
-    }
     this.clear();
     this.#record = { ...record, pending: undefined, values: {}, readAt: 0 };
-    // Stop exposing the pre-picker digest before rediscovery can repaint.
+    // Stop exposing the pre-press digest before rediscovery can repaint.
     const focus = this.options.currentFocus();
     if (focus && matches(record, focus)) {
       this.#record.entry = focus.agent;

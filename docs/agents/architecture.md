@@ -79,10 +79,14 @@ plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook
 | --- | --- | --- | --- | --- | --- |
 | Row 1 | Agent | Agent | Agent | Agent | Agent |
 | Row 2 | Next agent | Page | Collapse | | Attention |
-| Row 3, ready | Model | Effort | Permissions | Mode | Interrupt |
-| Row 3, working | Steer | Queue | Permissions | | Interrupt |
-| Row 3, background | | | Permissions | | Stop |
+| Row 3, ready | | | | Mode (Codex) | Interrupt |
+| Row 3, working | Steer | Queue | | | Interrupt |
+| Row 3, background | | | | | Stop |
 | Row 3, question or approval | Up | Down | Confirm | Esc | Interrupt or Toggle |
+
+This is the Rex profile. The experimental Herdr TUI build also has Model, Effort
+and Permissions (`rexProfileAction` in `src/domain/layout.ts` leaves them out of
+Rex, [ADR 0012](../adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)).
 
 Row 2 keys appear only when useful: Next with two or more agents, Page with
 more than one bank of five, Collapse with gaps, Attention when another agent is

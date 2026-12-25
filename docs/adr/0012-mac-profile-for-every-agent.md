@@ -22,8 +22,11 @@ Herdr App agents stay navigation only, under ADRs
 [0004](0004-herdr-app-backend.md), [0007](0007-herdr-app-0.1.14-source-review.md) and
 [0008](0008-herdr-app-navigation-release.md). Row three is blank for them.
 
-The Rex and Herdr App profiles keep shipping, unchanged, until the Mac profile has
-passed a trial on a physical deck. The owner then decides whether they stay.
+The Rex and Herdr App profiles keep shipping until the Mac profile has passed a
+trial on a physical deck. The owner then decides whether they stay. The Herdr App
+profile stays unchanged. The Rex profile lost **Model**, **Effort** and
+**Permissions** on 2026-12-25, when the owner decided that it follows the Mac profile
+here ([below](#keys-that-left-the-rex-profile)).
 
 ### Row three for a Rex agent
 
@@ -38,15 +41,33 @@ The owner asked on 2026-12-24 for the same keys in the same positions as the des
 chats. This replaces the first version of this table, which also had **Model**,
 **Effort**, **Permissions** with a hold for **Mode**, **Steer** and **Stop terminals**.
 
-- The settings are rarely changed, and no desktop chat has them on the deck. All six
-  keys stay in the Rex profile. If that profile stops shipping, they leave the deck,
-  so that decision has to cover them.
+- The settings are rarely changed, and no desktop chat has them on the deck. Three of
+  the six keys stay in the Rex profile: **Steer**, **Stop terminals** and Codex's
+  **Mode**. If that profile stops shipping, they leave the deck, so that decision has
+  to cover them.
 - The microphone key is ADR 0010's. It is built for desktop chats only, and its trial has to cover Rex
   before it appears for a Rex agent.
 - **Interrupt** has the position of **Stop next step** but keeps its own name, because it
   stops a Rex agent at once instead of before the next step.
 - **Queue** sends the text typed in Rex. In a desktop chat it sends the saved message.
   The key's second line says which.
+
+### Keys that left the Rex profile
+
+The first version of this decision kept Model, Effort and Permissions in the Rex
+profile. The owner removed them on 2026-12-25, for Codex and for Claude:
+
+- They depended on the wording of each provider's own menus. Claude 2.1.326 and
+  2.1.327 changed that wording, and Model and Effort stopped working.
+- No other route exists. Neither Rex nor Claude's hooks can change a running agent's
+  model, effort or permission mode.
+
+Their places stay blank, so no other key moves. A key that was saved as one of them
+stays blank too. In Claude that includes a key saved as Mode, because Claude's modes
+are its permission modes. DeckShep therefore no longer reads the screen of an idle
+Claude in Rex.
+
+The experimental Herdr TUI build keeps its own Model, Effort and Permissions keys.
 
 ### What a Rex answer key has to prove
 

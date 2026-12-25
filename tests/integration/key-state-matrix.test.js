@@ -18,7 +18,7 @@ const withConfig = (over) => ({
 const OFF = {}; // fresh install: no consent, Claude controls off
 const ON = withConfig({ allowClipboardFocus: true, claude: { enabled: true } });
 // Claude controls on, with the result of the passive pane read supplied by the
-// table. The read itself is covered by tests/unit/claude-pane-picker.test.js;
+// table. The read itself is covered by tests/unit/claude-pane.test.js;
 // with visible-pane checks on, the controller would replace it with a real one.
 const READ = withConfig({ claude: { enabled: true } });
 
@@ -41,32 +41,32 @@ const MATRIX = [
     OFF,
     { ...codex, state: 'idle' },
     'Ready',
-    ['model', 'effort', 'permissions', 'plan', 'interrupt'],
-    ['Model', 'Effort', 'Permissions', 'Mode', 'Interrupt'],
+    ['none', 'none', 'none', 'plan', 'interrupt'],
+    [null, null, null, 'Mode', 'Interrupt'],
   ],
   [
     'Codex done',
     OFF,
     { ...codex, state: 'done' },
     'Done',
-    ['model', 'effort', 'permissions', 'plan', 'interrupt'],
-    ['Model', 'Effort', 'Permissions', 'Mode', 'Interrupt'],
+    ['none', 'none', 'none', 'plan', 'interrupt'],
+    [null, null, null, 'Mode', 'Interrupt'],
   ],
   [
     'Codex error',
     OFF,
     { ...codex, state: 'error' },
     'Error',
-    ['model', 'effort', 'permissions', 'plan', 'interrupt'],
-    ['Model', 'Effort', 'Permissions', 'Mode', 'Interrupt'],
+    ['none', 'none', 'none', 'plan', 'interrupt'],
+    [null, null, null, 'Mode', 'Interrupt'],
   ],
   [
     'Codex working',
     OFF,
     { ...codex, state: 'working' },
     'Working',
-    ['steer', 'queue', 'permissions', 'none', 'interrupt'],
-    ['Steer', 'Queue', 'Permissions', null, 'Interrupt'],
+    ['steer', 'queue', 'none', 'none', 'interrupt'],
+    ['Steer', 'Queue', null, null, 'Interrupt'],
   ],
   [
     'Codex background terminals',
@@ -81,8 +81,8 @@ const MATRIX = [
     },
     // Row 1 reports Rex's own state; the background detail is on row 3.
     'Working',
-    ['none', 'none', 'permissions', 'none', 'stopTerminals'],
-    [null, null, 'Permissions', null, 'Stop'],
+    ['none', 'none', 'none', 'none', 'stopTerminals'],
+    [null, null, null, null, 'Stop'],
   ],
   [
     'Codex question',
@@ -119,8 +119,8 @@ const MATRIX = [
     OFF,
     { ...codex, state: 'unknown' },
     'Unknown',
-    ['status', 'none', 'permissions', 'none', 'interrupt'],
-    ['Check Rex', null, 'Permissions', null, 'Interrupt'],
+    ['status', 'none', 'none', 'none', 'interrupt'],
+    ['Check Rex', null, null, null, 'Interrupt'],
   ],
 
   [
@@ -142,26 +142,18 @@ const MATRIX = [
   [
     'Claude ready, pane verified',
     READ,
-    {
-      ...claude,
-      state: 'idle',
-      rexSettings: { ...proof, model: 'Opus', effort: 'high' },
-    },
+    { ...claude, state: 'idle', rexSettings: { ...proof } },
     'Ready',
-    ['model', 'effort', 'permissions', 'none', 'interrupt'],
-    ['Model', 'Effort', 'Permissions', null, 'Interrupt'],
+    ['none', 'none', 'none', 'none', 'interrupt'],
+    [null, null, null, null, 'Interrupt'],
   ],
   [
-    'Claude just opened, empty prompt verified',
+    'Claude just opened, pane verified',
     READ,
-    {
-      ...claude,
-      state: 'unknown',
-      rexSettings: { ...proof, idleComposer: true },
-    },
+    { ...claude, state: 'unknown', rexSettings: { ...proof } },
     'Unknown',
-    ['model', 'effort', 'permissions', 'none', 'interrupt'],
-    ['Model', 'Effort', 'Permissions', null, 'Interrupt'],
+    ['status', 'none', 'none', 'none', 'none'],
+    ['Check Rex', null, null, null, null],
   ],
   [
     'Claude just opened, nothing verified',
@@ -179,26 +171,14 @@ const MATRIX = [
     ['none', 'none', 'none', 'none', 'interrupt'],
     [null, null, null, null, 'Interrupt'],
   ],
-  [
-    'Claude effort slider open',
-    READ,
-    {
-      ...claude,
-      state: 'idle',
-      rexSettings: { ...proof, effortSlider: true, effort: 'high' },
-    },
-    'Ready',
-    ['none', 'effort', 'none', 'none', 'none'],
-    [null, 'Apply effort', null, null, null],
-  ],
 
   [
     'Claude hooks ready',
     ON,
     { ...hooked, state: 'idle' },
     'Ready',
-    ['model', 'effort', 'claudeInfo', 'none', 'interrupt'],
-    ['Model', 'Effort', 'Claude', null, 'Interrupt'],
+    ['none', 'none', 'claudeInfo', 'none', 'interrupt'],
+    [null, null, 'Claude', null, 'Interrupt'],
   ],
   [
     'Claude hooks working',
@@ -244,7 +224,7 @@ const MATRIX = [
 const REASONS = {
   'Codex with no status record': 'No status yet',
   'Claude ready, controls off': 'Enable Claude',
-  'Claude just opened, nothing verified': 'No status yet',
+  'Claude just opened, nothing verified': 'CLI unverified',
 };
 
 async function deck(setup, patch) {
@@ -301,5 +281,26 @@ for (const [name, setup, patch, , actions] of MATRIX)
     for (const c of columns)
       if (!['none', 'status', 'claudeInfo'].includes(actions[c]))
         await h.press(2, c, drawn[c]);
+    assert.equal(h.calls.length, sent);
+  });
+
+// ADR 0012: a key saved with one of these by an older version stays blank.
+for (const [name, setup, patch] of MATRIX)
+  test(`${name}: a saved Model, Effort or Permissions key is blank and sends nothing`, async () => {
+    const h = await deck(setup, patch);
+    const key = h.api.keys.get('1,3');
+    const actions = ['model', 'effort', 'permissions'];
+    actions.push('effortIncrease', 'effortDecrease');
+    // Claude's Mode key steps through the same permission modes.
+    if (patch.app === 'claude-code') actions.push('plan');
+    const sent = h.calls.length;
+    for (const action of actions) {
+      key.settings = { action };
+      h.api.render();
+      h.tick();
+      assert.equal(h.action(1, 3), 'none', action);
+      assert.deepEqual(lines(h.image(1, 3)), [], action);
+      await h.press(1, 3);
+    }
     assert.equal(h.calls.length, sent);
   });

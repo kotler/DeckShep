@@ -1,4 +1,4 @@
-# Claude Code updates itself, and a reworded screen can stop a Rex key. Press
+# Claude Code updates itself, and a reworded screen can stop a key. Press
 # each control on the newest releases every day. A failure mails the owner.
 name: Claude Code releases
 on:

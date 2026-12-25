@@ -27,7 +27,7 @@ If you customized an earlier installation, back it up before upgrading. [Upgrade
 
 1. [Download DeckShep 1.6.0 beta 2 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.2/deckshep-1.6.0-beta.2-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
-3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose **Mac** for [every agent on one deck](#open-your-agents-on-one-deck). Choose **Rex** for the full set of Rex controls, such as Model and Effort. For Herdr App alone, choose **Herdr App** and follow its [setup guide](docs/HERDR-APP.md).
+3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose **Mac** for [every agent on one deck](#open-your-agents-on-one-deck). Choose **Rex** for more Rex controls, such as Steer and answering questions. For Herdr App alone, choose **Herdr App** and follow its [setup guide](docs/HERDR-APP.md).
 
 <details>
 <summary>Install from a source checkout</summary>
@@ -55,9 +55,9 @@ If you have multiple MK.2 devices, pass `--device-uuid <uuid>` to the installer.
 1. Enable **Remote Control** in Rex and open a Codex CLI or native Claude Code session.
 2. Choose the **Rex** profile in Stream Deck. Select a **DeckShep Key** in the editor, then click **Enable visible-pane checks**. This lets DeckShep verify where a press will go. When the check uses the clipboard, it temporarily copies the pane ID and restores the clipboard afterward.
 3. For Claude Code, also click **Enable Claude native controls** and use the CLI’s default keybindings.
-4. Tap the agent in the top row. Rex focuses its pane, and a white dot marks the selection on the deck. With the agent idle and its prompt empty, try **Effort** to cycle the session’s reasoning level.
+4. Tap the agent in the top row. Rex focuses its pane, and a white dot marks the selection on the deck. Send the agent a message, and **Interrupt** lights up while it works.
 
-You can select agents and change ready-state settings without hooks. Claude can also interrupt a verified running turn with an empty prompt. For Codex **Interrupt**, DeckShep needs to verify the thread through [Codex hooks](#optional-hooks) or the session ID in your footer. If you see **No footer ID**, follow the [Codex setup steps](docs/INSTALL.md).
+You can select agents and switch Codex between Plan and Default without hooks. Claude can also interrupt a verified running turn with an empty prompt. For Codex **Interrupt**, DeckShep needs to verify the thread through [Codex hooks](#optional-hooks) or the session ID in your footer. If you see **No footer ID**, follow the [Codex setup steps](docs/INSTALL.md).
 
 ### Open your agents on one deck
 
@@ -125,12 +125,12 @@ The permission lets this small helper press keys in the apps you allow. DeckShep
 
 | When the agent is… | What you can do |
 | --- | --- |
-| **Ready** | Cycle **Model**, **Effort**, or **Permissions**. Codex has a separate **Mode** key for Plan and Default. In Claude, Plan is part of the **Permissions** cycle. |
+| **Ready** | Codex has a **Mode** key for Plan and Default. Change the model, effort and permissions in Rex. |
 | **Working** | Press **Interrupt** to stop the current reply. With a verified turn and text in the agent’s input box, **Steer** sends the text to the current turn and **Queue** schedules it for the next one. Claude requires hooks for Steer and Queue. Codex also checks the visible footer and cursor before sending text. |
 | **Asking a question or requesting approval** | Use **Up** or **Down** to highlight an option, **Confirm** to accept it, or **Esc** to go back. Claude requires hooks for these controls. Its multi-select questions can also show **Toggle**, **Review**, and **Submit**. |
 | **Running only background terminals** | Codex shows **Stop** with the number of background terminals for the selected chat. |
 
-A trailing `?` on Claude’s Effort key means the CLI has hidden its badge and the deck is showing the last observed level. If the native slider is already open, **Apply effort** applies the highlighted level to that session. [Full key map and gestures](docs/PROFILES.md#key-map-stream-deck-mk2-53)
+[Full key map and gestures](docs/PROFILES.md#key-map-stream-deck-mk2-53)
 
 **Working and asking** in the Rex profile, shown here with Codex.
 

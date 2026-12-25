@@ -3,6 +3,7 @@ import {
   isBackground,
   modeOf,
   homeRow,
+  rexProfileAction,
   layout,
   needsContext,
   needsChat,
@@ -134,4 +135,12 @@ export function assertContext(
   )
     throw Error('Waiting request changed; press again');
 }
-export { isBackground, modeOf, homeRow, layout, needsContext, needsChat };
+export {
+  isBackground,
+  modeOf,
+  homeRow,
+  rexProfileAction,
+  layout,
+  needsContext,
+  needsChat,
+};

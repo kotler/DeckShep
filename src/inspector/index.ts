@@ -112,7 +112,7 @@ for (const action of [
         permissions: 'Permissions',
         interrupt: 'Interrupt',
         stopTerminals: 'Stop background terminals',
-        plan: 'Mode',
+        plan: 'Mode (Codex only)',
         banknext: 'Page',
         next: 'Next agent',
         attention: 'Attention (agent needing you)',
@@ -334,21 +334,22 @@ function fill(status: any) {
   byId('herdrAppCoreSocketPath').disabled = !app || status.setupBusy;
   byId('herdrAppReadbackEnabled').disabled = !app || status.setupBusy;
   for (const option of Array.from(byId('action').options))
-    option.disabled =
-      app &&
-      ![
-        '',
-        'attention',
-        'none',
-        'collapse',
-        'banknext',
-        'next',
-        'agent:0',
-        'agent:1',
-        'agent:2',
-        'agent:3',
-        'agent:4',
-      ].includes(option.value);
+    option.disabled = app
+      ? ![
+          '',
+          'attention',
+          'none',
+          'collapse',
+          'banknext',
+          'next',
+          'agent:0',
+          'agent:1',
+          'agent:2',
+          'agent:3',
+          'agent:4',
+        ].includes(option.value)
+      : // The Rex profile leaves a key saved with one of these blank (ADR 0012).
+        !herdr && ['model', 'effort', 'permissions'].includes(option.value);
   byId('setup').disabled =
     herdr ||
     app ||

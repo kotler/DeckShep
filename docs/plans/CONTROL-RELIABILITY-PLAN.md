@@ -200,7 +200,7 @@ processes in a private session.
 
 **P1. Recorded-frame tests and drift checks.** No behavior change.
 
-- Add a `--record` mode to the existing live harness (`tests/live/rex-picker.cjs`,
+- Add a `--record` mode to the existing live harness (`tests/live/rex-pane.cjs`,
   `rex-states.cjs`) that saves sanitised frames to
   `tests/fixtures/screens/claude/<version>/`. Frames: idle composer with and
   without the effort badge, model picker, effort slider at each level, each
@@ -301,7 +301,7 @@ Done, with fixture tests and no live run:
 | --- | --- |
 | P1 Codex drift check | `DAEMON_CONTRACT` in `src/agents/codex/daemon.ts` lists every method and parameter sent. `npm run compat:codex` checks it against the installed CLI; a unit test checks it against the recorded 0.167.1 protocol. |
 | P1 tested-version range | `src/agents/claude/tested-range.ts` (2.1.319 to 2.1.322). Setup shows the release and warns outside the range. Nothing is disabled (D4 taken as "warn"). |
-| P1 frame corpus | `tests/helpers/screen-corpus.cjs`, `tests/fixtures/screens/README.md`, a corpus test, and an opt-in recorder in `tests/live/rex-picker.cjs`. Since 2026-12-25 `npm run compat:claude` records Claude in a sandbox and a daily workflow checks new releases. Frames from Rex itself, with their VT stream, are still missing. |
+| P1 frame corpus | `tests/helpers/screen-corpus.cjs`, `tests/fixtures/screens/README.md`, a corpus test, and an opt-in recorder in `tests/live/rex-pane.cjs`. Since 2026-12-25 `npm run compat:claude` records Claude in a sandbox and a daily workflow checks new releases. Frames from Rex itself, with their VT stream, are still missing. |
 | P2, reduced | One timed-out Rex call keeps the agent row for a cycle. The event stream is not built. |
 | P4 | `src/domain/blockers.ts`: a reason on the status key and one explained line in setup. |
 | P5 | `turn/interrupt` behind `daemonControls.interruptEnabled`, default off. |

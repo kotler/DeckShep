@@ -17,7 +17,11 @@ and setup shows and maps to, and which presses send nothing;
 seeded random orders of events. Those pass on fixtures and say nothing about
 hardware. When the status key says `Check Rex`, its second line names the
 reason (`Enable Claude`, `Enable checks`, `Custom keys`, `CLI unverified`,
-`Pane unreadable`, `Not at prompt`, `No status yet`).
+`Pane unreadable`, `No status yet`).
+
+Model, Effort and Permissions left the Rex profile on 2026-12-25
+([ADR 0012](../adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)).
+Sections 6 to 10 describe the deck without them. Section 11 keeps its earlier results.
 
 For every key and state it gives three things:
 
@@ -121,13 +125,13 @@ before release. Check exactly one focus operation for K6 and zero for K7.
 
 | ID | Agent state | K11 | K12 | K13 | K14 | K15 | Must not | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| C1 | Ready, Done or Error | `Model` + value | `Effort` + value | `Permissions` + value | `Mode` + value | `Interrupt`, `not running`, grey | Steer/Queue; a red Interrupt | |
-| C2 | Working, run known | `Steer`, `typed text` | `Queue`, `typed text` | `Permissions`, grey | Blank | `Interrupt`, `running`, red | Model/Effort/Mode; live Permissions | |
-| C3 | Working, run not loaded yet | `Steer`, `loading run`, grey | `Queue`, `loading run`, grey | `Permissions`, grey | Blank | `Interrupt`, `running`, red | Steer/Queue sending anything | |
-| C4 | Background terminals only | Blank | Blank | `Permissions`, grey | Blank | `Stop`, `N terminals`, red | `Interrupt`; Steer/Queue | |
-| C5 | Question | `Up` | `Down` | `Confirm`, `Enter` | `Esc`, `question` | `Interrupt`, `not running`, grey | Model/Effort; any key greyed among K11-K14 | |
+| C1 | Ready, Done or Error | Blank | Blank | Blank | `Mode` + value | `Interrupt`, `not running`, grey | Steer/Queue; a red Interrupt | |
+| C2 | Working, run known | `Steer`, `typed text` | `Queue`, `typed text` | Blank | Blank | `Interrupt`, `running`, red | Mode | |
+| C3 | Working, run not loaded yet | `Steer`, `loading run`, grey | `Queue`, `loading run`, grey | Blank | Blank | `Interrupt`, `running`, red | Steer/Queue sending anything | |
+| C4 | Background terminals only | Blank | Blank | Blank | Blank | `Stop`, `N terminals`, red | `Interrupt`; Steer/Queue | |
+| C5 | Question | `Up` | `Down` | `Confirm`, `Enter` | `Esc`, `question` | `Interrupt`, `not running`, grey | Mode; any key greyed among K11-K14 | |
 | C6 | Approval | `Up`, `choice` | `Down`, `choice` | `Confirm`, `highlighted` | `Esc`, `choice` | `Interrupt`, grey | The option text being accepted without a press | |
-| C7 | Unknown / not signed in | `Check Rex` (+ `Sign in`) | Blank | `Permissions`, grey | Blank | `Interrupt`, grey | Any live control | |
+| C7 | Unknown / not signed in | `Check Rex` (+ `Sign in`) | Blank | Blank | Blank | `Interrupt`, grey | Any live control | |
 | C8 | No agent selected (shell pane) | Blank | Blank | Blank | Blank | Blank | Any live control | |
 
 In C1 the second line is read passively from the focused pane. With
@@ -137,11 +141,9 @@ visible-pane checks off (V0) the value line stays empty.
 
 | ID | Precondition | Press | Expected result | Must not | Result |
 | --- | --- | --- | --- | --- | --- |
-| C10 | C1, V1+ | K11 Model | Native model picker opens, moves one entry, applies for this session; key turns green with the new model 2.5 s; caption then shows it | Enter saving a default; a prompt being submitted; change in any other pane | |
-| C11 | C1, V1+ | K12 Effort | One step to the next effort level, wrapping at the top | Skipping levels; a prompt being submitted | |
-| C12 | C1, V1+ | K13 Permissions | One step through the native permission profiles; Full Access is skipped | Selecting Full Access; accepting a confirmation dialog for you | |
+| C10 | C1, V1+ | K11-K13 (blank) | No input | A caption; an alert; any key sent | |
 | C13 | C1, V1+ | K14 Mode | Toggles Plan / Default once | Two toggles from one press | |
-| C14 | C1, V0 | K11-K14 | Red `Unavailable` + `Enable checks`; alert mark | Any key sent to the pane | |
+| C14 | C1, V0 | K14 | Red `Unavailable` + `Enable checks`; alert mark | Any key sent to the pane | |
 | C15 | C1 | K15 Interrupt | Red `Unavailable` (interrupt only while working) | Escape sent to an idle prompt | |
 | C16 | C2, text typed in the composer | K11 Steer | The typed text is sent as steering now; green `Steer` + result | Sending with an empty or changed draft; sending into another pane | |
 | C17 | C2, text typed in the composer | K12 Queue | The typed text is queued for after the turn | Interrupting the turn | |
@@ -154,8 +156,9 @@ visible-pane checks off (V0) the value line stays empty.
 ## 7. Row 3 with a Claude agent selected (K11-K15)
 
 In the Rex profile Claude has two ways to become controllable. **Keyboard**
-(V2): the three idle settings keys work from the foreground process and Claude's
-own CLI registration, with no hooks. Interrupt uses the same registration’s busy timestamp and a visible Escape hint or working spinner. **Hooks** (V3): turn-specific keys (Steer,
+(V2): Interrupt works from the foreground process and Claude's own CLI registration,
+with no hooks. It uses the registration’s busy timestamp and a visible Escape hint or
+working spinner. An idle Claude has no active key. **Hooks** (V3): turn-specific keys (Steer,
 Queue, question and approval keys) need a SessionStart or
 UserPromptSubmit event for this session.
 
@@ -163,25 +166,21 @@ UserPromptSubmit event for this session.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | D1 | Just opened, no prompt sent yet (any variant) | See I1: record what you get | | | | | | |
 | D2 | Idle, V0 or V1 (controls off) | `Check Rex`, `Enable Claude` | Blank | Blank | Blank | Blank | Any live control; any key sent | |
-| D3 | Idle, V2, pane focused | `Model` + value | `Effort` + value | `Permissions` + value | Blank | `Interrupt`, `not running`, grey | `Check Rex`; `Enable Claude` | |
+| D3 | Idle, V2, pane focused | Blank | Blank | Blank | Blank | `Interrupt`, `not running`, grey | `Check Rex`; `Enable Claude` | |
 | D4 | Idle, V2, custom `keybindings.json` present | `Check Rex`, `Custom keys` | Blank | Blank | Blank | Blank | Any live control | |
 | D5 | Working, V2 without hooks, busy CLI registration verified | Blank | Blank | Blank | Blank | `Interrupt`, `running`, red | Repeated Escape or delivery after focus or busy timestamp changes | |
-| D6 | Working, V3 | `Steer`, `typed text` | `Queue`, `typed text` | `Claude Code`, `Preview` | Blank | `Interrupt`, `running`, red | Model/Effort | |
+| D6 | Working, V3 | `Steer`, `typed text` | `Queue`, `typed text` | `Claude Code`, `Preview` | Blank | `Interrupt`, `running`, red | A blank K11 or K12 | |
 | D7 | Question, single choice, V3 | `Up` | `Down` | `Confirm`, `Enter` | `Esc`, `question` | `Interrupt`, grey | Toggle | |
 | D8 | Question, multi-select, V3 | `Up` | `Down` | `Review`, `answers` | `Esc`, `question` | `Toggle`, `Space` | Confirm submitting before Review | |
 | D9 | Answer review screen, V3 | `Up` | `Down` | `Submit`, `answers` | `Esc`, `question` | `Interrupt`, grey | A press captured as Review acting as Submit | |
-| D10 | V3 with fresh hook proof: open a supported model/effort picker manually in the focused Claude pane. Run D12 separately from an empty prompt. | `Up` | `Down` | `Apply`, `this session` | `Esc`, `question` | `Interrupt`, grey | Enter saving a default | |
+| D10 | V3 with fresh hook proof: open a supported model/effort picker manually in the focused Claude pane. | `Up` | `Down` | `Apply`, `this session` | `Esc`, `question` | `Interrupt`, grey | Enter saving a default | |
 | D11 | Approval, V3 | `Up`, `choice` | `Down`, `choice` | `Confirm`, `highlighted` | `Esc`, `choice` | `Interrupt`, grey | Allow-always chosen for you | |
 
 ### Claude press checks
 
 | ID | Precondition | Press | Expected result | Must not | Result |
 | --- | --- | --- | --- | --- | --- |
-| D12 | D3, empty prompt | K11 Model | Native picker opens, next concrete model selected, applied with `s` (this session only) | Enter (saves a default); typed draft lost; an inference request | |
-| D13 | D3, empty prompt, no hooks or status line. Run once immediately after a default launch and again in a chat with a previous reply. | K12 Effort | The slider opens, advances once, and closes. The key shows the new level (with a trailing `?` if Claude hides the badge). Repeat from Max to confirm Low. | Immediate warning, slider left open, repeated input, or a change to the default for new sessions | |
-| D14 | D3, empty prompt | K13 Permissions | One Shift+Tab step of Claude's permission-mode cycle | Accepting an extra confirmation (it stays open for you) | |
-| D15 | D3, empty prompt | K14 (blank) | No input | Any mode change | |
-| D16 | D3, text typed in the prompt | K13 or K14 | Refused: `Unavailable` + reason | Shift+Tab sent over a draft | |
+| D12 | D3, with and without text typed in the prompt | K11-K14 (blank) | No input | A caption; an alert; any key sent | |
 | D17 | D2 | K11, K13 | Nothing: these are information keys | An alert; any key sent | |
 | D18 | D6, text typed | K11 Steer / K12 Queue | Steer sends now (Ctrl+X Ctrl+S path); Queue sends Ctrl+X Enter | Sending when the composer is not the recognised bordered one | |
 | D19 | D5 or D6 | K15 Interrupt | One Escape, only with a verified working cue | A second Escape in the same turn | |
@@ -197,13 +196,13 @@ On hardware, record the key caption and what visibly changed in the terminal. Us
 | N1 | Select agent A; click agent B's pane in Rex; press a row-3 key at once | Refused (`Reselect agent`) or, after the dot has moved, acts on B only | |
 | N2 | Press Steer in the instant the turn ends | Refused (`Press again`); nothing typed into the idle prompt | |
 | N3 | Press a row-3 key within about a third of a second of the row changing | Refused (`Press again`) | |
-| N4 | While a Model cycle is still running, press Effort; let it wait over 2 s | Second press refused (`Press again`) | |
-| N5 | Press K11 twice quickly | At most one change; a second press is refused or applies one more step, never two from one press | |
+| N4 | While a Mode press is still running, press it again; let it wait over 2 s | Second press refused (`Press again`) | |
+| N5 | Press K14 twice quickly on a Ready Codex agent | At most one change; a second press is refused or applies one more step, never two from one press | |
 | N6 | Hold K6, switch Stream Deck profile before 450 ms, switch back | Nothing fired | |
 | N7 | Press any key while Rex is quit | No input; row 1 `Rex offline`; keys recover within two refreshes after Rex returns | |
 | N8 | Close the selected agent's pane, then press K11-K15 | Refused or blank; nothing typed into whatever pane took focus | |
 | N9 | Replace the agent in the same pane (exit, start a new one), press a key drawn before the swap | Refused: the process changed | |
-| N10 | Turn visible-pane checks off in the inspector, press K11, then reselect the Ready Codex agent and press K11 again | First press shows the cleared selection (`Select agent`). After reselection, Model refuses with `Enable checks`. Neither K11 press sends input | |
+| N10 | Turn visible-pane checks off in the inspector, press K14, then reselect the Ready Codex agent and press K14 again | First press shows the cleared selection (`Select agent`). After reselection, Mode refuses with `Enable checks`. Neither K14 press sends input | |
 | N11 | Press a blank key (K9, or K14 while working) | Nothing at all: no alert, no caption | |
 
 Use these fixture cases to distinguish where an action failed:
@@ -211,21 +210,18 @@ Use these fixture cases to distinguish where an action failed:
 | ID | Injected condition | Expected transport trace | Result |
 | --- | --- | --- | --- |
 | N12 | Revoke visible-pane consent before a guarded Rex settings press | Preflight refuses; zero input writes to the pane | |
-| N13 | In the Claude model-cycle fixture, record the session-only apply key (`s`), then fail its acknowledgement | The action reports failure; the trace contains exactly one `s` and no retry. The terminal may already have applied the selection. | |
 
 ## 9. Reported issues to pin down
 
 ### I1. Claude keys do nothing right after opening the Claude CLI
 
 Row 1 follows Rex program-status reports. Before the first report it can say
-`Unknown`. In V2, the three settings keys can already operate if the verified
-CLI registration says idle and the visible pane shows an empty Claude composer.
-A draft, unreadable pane, or unverified registration does not establish readiness.
+`Unknown`, and K11 then says `Check Rex`, `No status yet`. No Claude key depends on it,
+because an idle Claude has none.
 
 | ID | Step | Record | Result |
 | --- | --- | --- | --- |
 | I1a | Open Claude in a new Rex pane, focus it, type nothing, wait 10 s | K-row-1 status word (`Unknown` or `Ready`?); K11-K15 captions | |
-| I1b | Press K11 and K13 | Any caption change, alert, or key in the terminal | |
 | I1c | Send one short prompt, wait for the answer | Status word and K11-K15 after it finishes | |
 | I1d | Repeat I1a-I1c with a Codex pane | Same fields | |
 | I1e | Repeat I1a–I1c from a fresh Claude session in each of V2 and V3 | At both checkpoints record row-1 status separately from row-3 captions and availability; record whether fresh hook proof exists if known | |
@@ -234,9 +230,7 @@ An `Unknown` → `Ready` transition after a prompt establishes the symptom. In
 V3 the prompt can also produce a UserPromptSubmit hook event. To isolate the
 status record, compare two fixture runs with identical foreground identity,
 idle pane, consent and hook proof. Supply no Rex status record in the first
-and an idle record in the second. Compare the row-1 status and the three row-3
-settings keys separately. If I1a already shows `Ready` while the keys are
-inactive, record the K11 second line and inspector message.
+and an idle record in the second. Compare the row-1 status and the K11 captions.
 
 ### I2. Temporary keys in the agent row while an agent runs
 
@@ -261,7 +255,7 @@ Candidates from the code, each with a different look:
 
 | Area | Where | Gap |
 | --- | --- | --- |
-| Row 2 and row 3 actions per state, both providers | `tests/fixtures/golden/layouts.json` | Claude rows use the hook path; the Rex keyboard path (D3) has no golden layout |
+| Row 2 and row 3 actions per state, both providers | `tests/fixtures/golden/layouts.json` | Claude rows use the hook path; `key-state-matrix.test.js` covers the Rex keyboard path (D3) |
 | Press routing and exact native key sequences | `tests/fixtures/golden/presses.json`, `native-traces.json` | Fixture transport only |
 | Refusals send nothing | `controller-refusals.json`, `native-refusals.json` | |
 | Captions, glyphs, dim, wrap | `tests/unit/key-face.test.js`, `key-drawing.test.js` | |

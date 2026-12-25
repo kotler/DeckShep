@@ -24,12 +24,6 @@
     "reason": "Suffix assertion for the disposable home"
   },
   {
-    "file": "tests/live/rex-picker.cjs",
-    "root": "home",
-    "account": ".claude",
-    "reason": "Suffix assertion for the disposable home"
-  },
-  {
     "file": "tests/unit/codex-hook-races.test.js",
     "root": "home",
     "account": "secret",

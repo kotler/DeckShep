@@ -39,7 +39,7 @@ test('backend switch', async () => {
     target: { session: 's', block: 'a', pid: 42 },
     action: 'review',
   };
-  const stale = rex.keys.get('rex:2,2').presented;
+  const stale = rex.keys.get('rex:2,3').presented;
   h.hide('rex');
   assert.equal(rex.bridge.draft, null);
   await h.appear('herdr');
@@ -52,7 +52,7 @@ test('backend switch', async () => {
   assert.equal(herdr.selected().block, 'b');
   assert.equal(herdr.selected().session, 'herdr:fixture');
   const calls = h.calls.length;
-  await herdr.press('herdr:2,2', stale);
+  await herdr.press('herdr:2,3', stale);
   assert.equal(h.calls.length, calls, 'Rex display cannot act through Herdr');
   h.change('b', { state: 'working' });
   await herdr.refresh();
@@ -70,7 +70,7 @@ test('backend switch', async () => {
   assert.equal(rex.getBank(), 1);
   assert.equal(herdr.getPage(), 0);
   const n = h.calls.length;
-  await rex.press('rex:2,2', stale);
+  await rex.press('rex:2,3', stale);
   assert.equal(
     h.calls.length,
     n,
@@ -116,14 +116,14 @@ test('backend switch', async () => {
   const started = new Promise((r) => (start = r)),
     finish = new Promise((r) => (release = r));
   const runningBridge = busy.api.bridge;
-  busy.api.bridge.cycleControl = async () => {
+  busy.api.bridge.togglePlan = async () => {
     start();
     await finish;
     await runningBridge.run(['send-key', '-s', 's', '-b', 'a', 'enter']);
   };
   busy.socket.emit(
     'message',
-    JSON.stringify({ event: 'keyDown', context: 'rex:2,0' }),
+    JSON.stringify({ event: 'keyDown', context: 'rex:2,3' }),
   );
   await started;
   busy.socket.emit(

@@ -5,11 +5,16 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Removed
+
+- Rex profile: **Model**, **Effort** and **Permissions**, for Codex and Claude. The Mac
+  profile never had them. Their places are blank, and so is a key you had saved as one of
+  them. Change these settings in Rex. Codex keeps **Mode**.
+
 ### Fixed
 
-- Rex: **Model** and **Effort** work with current Claude Code again. Claude 2.1.326 and
-  2.1.327 reworded the hint lines that DeckShep checks before it presses a key, so both
-  keys refused. Claude questions with several choices are read again too.
+- Rex: Claude questions with several choices are read again. Claude 2.1.326 and later
+  reworded the hint lines that DeckShep checks before it presses a key.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
   at a time.
 

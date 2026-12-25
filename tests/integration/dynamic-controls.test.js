@@ -11,18 +11,17 @@ test('dynamic controls', async () => {
   assert(h.image(2, 4).includes('not running'));
   assert.deepEqual(
     [0, 1, 2, 3].map((c) => h.action(2, c)),
-    ['model', 'effort', 'permissions', 'plan'],
+    ['none', 'none', 'none', 'plan'],
   );
-  await h.press(2, 0);
-  assert.equal(h.calls.at(-1).cycle, 'model');
-  await h.press(2, 1);
-  assert.equal(h.calls.at(-1).cycle, 'effort');
   const beforeEmptyPress = h.calls.length;
-  await h.press(1, 3);
+  for (const [row, column] of [
+    [1, 3],
+    [2, 0],
+    [2, 1],
+    [2, 2],
+  ])
+    await h.press(row, column);
   assert.equal(h.calls.length, beforeEmptyPress);
-  await h.press(2, 2);
-  assert.equal(h.calls.at(-1).cycle, 'permissions');
-  assert(h.image(2, 2).includes('>Permissions<'));
   assert.equal(h.action(1, 1), 'none');
   assert.equal(h.action(1, 0), 'next');
   assert.equal(h.action(1, 2), 'none');
@@ -31,7 +30,7 @@ test('dynamic controls', async () => {
   h.tick();
   assert.deepEqual(
     [0, 1, 2, 3, 4].map((c) => h.action(2, c)),
-    ['steer', 'queue', 'permissions', 'none', 'interrupt'],
+    ['steer', 'queue', 'none', 'none', 'interrupt'],
   );
   await h.press(2, 0);
   assert.equal(h.calls.at(-1).args.at(-1), 'enter');

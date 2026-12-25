@@ -36,16 +36,9 @@ export interface AgentSnapshot extends TargetRef {
   /** Display-only title read from Rex, independent of provider metadata. */
   terminalTitle?: string;
   rexSettings?: {
-    effortHidden?: boolean;
-    permissionsHidden?: boolean;
-    effortSlider?: boolean;
-    idleComposer?: boolean;
     viewHash?: string;
-    idleEffortHash?: string;
     process?: string;
-    model?: string | null;
-    effort?: string;
-    permissions?: string;
+    /** The mode in Codex's footer. */
     plan?: string;
     /** Display only: why the passive read verified nothing. */
     why?: import('./blockers').ControlBlocker;

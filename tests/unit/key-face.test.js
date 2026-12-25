@@ -182,10 +182,10 @@ test('row 3 modes colour their controls', () => {
   assert.equal(loading.color, '#38414b');
 });
 
-test('Rex settings captions replace the heading in ready mode', () => {
-  const target = agent({ rexSettings: { model: 'gpt-6', effort: 'high' } });
-  const spec = keyFace(base({ action: 'effort', mode: 'ready', target }));
-  assert.deepEqual(spec.lines, ['Effort', 'high']);
+test('the Rex Mode caption replaces the heading in ready mode', () => {
+  const target = agent({ rexSettings: { plan: 'Plan' } });
+  const spec = keyFace(base({ action: 'plan', mode: 'ready', target }));
+  assert.deepEqual(spec.lines, ['Mode', 'Plan']);
 });
 
 test('feedback and notice overlays need the matching stamp and time', () => {

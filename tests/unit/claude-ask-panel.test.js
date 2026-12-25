@@ -5,7 +5,6 @@ const { frames } = require('../helpers/screen-corpus.cjs');
 const { dialog } = require('../../src/agents/claude/controls');
 const { askPanel } = require('../../src/agents/claude/ask-panel');
 const { picker } = require('../../src/agents/claude/cycle');
-const { highlightedEffort } = require('../../src/agents/claude/effort-slider');
 
 // Every case starts from a screen that Claude really drew.
 const recorded = frames('claude').filter(
@@ -92,18 +91,12 @@ test('an unfamiliar question panel offers no checkbox or submit key', () => {
     assert.throws(() => dialog(text, 'question'));
 });
 
-test('settings are never applied where "s" may not mean this session', () => {
+test('a model is never applied where "s" may not mean this session', () => {
   const menu = screen('model', 'highlighted'),
-    slider = screen('effort', 'open'),
-    hint = 's to use this session only';
-  const read = (text) => picker({ text, hash: 'recorded' }, true);
+    read = (text) => picker({ text, hash: 'recorded' }, true);
   assert(read(menu).selected);
-  assert.equal(highlightedEffort({ text: slider }), 'medium');
-  for (const other of ['s to save for all sessions', 'enter to use']) {
-    assert.throws(() => read(change(menu, hint, other)));
-    assert.equal(
-      highlightedEffort({ text: change(slider, hint, other) }),
-      undefined,
+  for (const other of ['s to save for all sessions', 'enter to use'])
+    assert.throws(() =>
+      read(change(menu, 's to use this session only', other)),
     );
-  }
 });
