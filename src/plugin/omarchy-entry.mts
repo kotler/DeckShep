@@ -8,6 +8,7 @@ import streamDeck, {
 } from '@elgato/streamdeck';
 import { Hyprland } from '../omarchy/hyprland.ts';
 import { ActivityWatch } from '../omarchy/activity-watch.ts';
+import { OmarchyDictation } from '../omarchy/dictation.ts';
 import { WindowSource } from '../omarchy/discovery.ts';
 import { FRAME_MS, WindowController } from '../app/window-controller.ts';
 import type { HostFrame } from '../app/host-frame.ts';
@@ -29,7 +30,13 @@ const desktop = new Hyprland((address) => {
   app.desktopEvent(address);
   schedule();
 });
-const app = new WindowController(new WindowSource(desktop), {
+const source = new WindowSource(
+  desktop,
+  undefined,
+  undefined,
+  new OmarchyDictation(),
+);
+const app = new WindowController(source, {
   deliver(frame: HostFrame) {
     if (!('context' in frame) || !frame.context) return;
     const key = keys.get(frame.context);

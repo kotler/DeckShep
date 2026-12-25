@@ -30,6 +30,9 @@ export function isWindowReply(
   if (app === 'rex') return action === 'queue' || action === 'interrupt';
   return app !== 'herdr' && isReplyAction(action);
 }
-/** Only the desktop apps have dictation that DeckShep may start (ADR 0010). */
-export const isDictation = (app: string, action: string) =>
-  action === 'dictate' && (app === 'claude' || app === 'codex');
+/** On Mac only the desktop apps have dictation that DeckShep may start (ADR 0010).
+ * On Omarchy it goes to the window in front, which has a Hyprland window ID. */
+export const isDictation = (scope: string, app: string, action: string) =>
+  action === 'dictate' &&
+  ((scope === 'omarchy' && /^[a-f0-9]{1,16}$/.test(app)) ||
+    (scope === 'mac' && (app === 'claude' || app === 'codex')));

@@ -141,9 +141,15 @@ export const omarchySchemas = {
     desktopChats: z
       .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
       .optional(),
+    microphone: z.boolean().optional(),
     codex: settings.optional(),
     claude: settings.optional(),
     names: z.record(z.string().max(196), z.string().max(64)).default({}),
+  }),
+  /** One D-Bus property, as busctl prints it. */
+  omarchyDictationPhase: z.object({
+    type: z.literal('s'),
+    data: z.string().min(1).max(32),
   }),
   // OpenDeck owns this file, so fields DeckShep does not read are kept.
   omarchyProfile: z.looseObject({
