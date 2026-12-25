@@ -1327,6 +1327,10 @@ function createApplication(dependencies: Record<string, any>) {
         completed &&
         display.target?.app === 'claude-code' &&
         !display.target.claudePicker &&
+        // Here the highlighted row decides what Confirm does, so read it again.
+        !display.target.claudeMultiSelect &&
+        !display.target.claudeCheckboxList &&
+        !display.target.claudeQuestionReview &&
         ['up', 'down', 'approvalUp', 'approvalDown'].includes(a)
       ) {
         render();

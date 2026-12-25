@@ -171,7 +171,9 @@ test('an idle Codex pane has only Mode active, and Mode works without thread met
   expect(await labels(page, 2, 3)).toEqual(['Mode', 'Plan']);
   expect((await command(page, 'snapshot')).alerts).toEqual([]);
   expect((await trace(page)).slice(1)).toEqual([
-    ['send-key', '-s', 'fixture', '-b', 'a', 'shift+tab'],
+    // Rex carries the text of /plan on stdin.
+    ['send', '-s', 'fixture', '-b', 'a'],
+    ['send-key', '-s', 'fixture', '-b', 'a', 'enter'],
   ]);
 });
 test('an idle Claude pane has no active control, and its keys send nothing', async ({
