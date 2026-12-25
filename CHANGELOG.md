@@ -7,8 +7,9 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
-- Mac profile: a key points out once that its agent asks, needs approval, has an error or is
-  done, and the dot is marked when **Attention** has reached its agent. **Animate working
+- Mac profile: a key moves once when something new happens to its agent. It beats like a heart
+  for a question or approval, shakes for an error and hops for a finished reply. When
+  **Attention** has reached its agent, that key pops up. **Animate working
   keys** turns this off. See [Profiles](docs/PROFILES.md#what-moves-on-mac).
 
 ### Changed

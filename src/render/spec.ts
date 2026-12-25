@@ -87,7 +87,7 @@ export interface KeySpec {
   attention?: { to: string; kind: AttentionKind; total: number };
   /** Themes only: what a press shows until its result. */
   press?: PressMark;
-  /** Themes only: one frame of a mark that moves once, for news or a finished jump. */
+  /** Themes only: one frame of the key's own move, for news or a finished jump. */
   cue?: { kind: CueKind; frame: number };
   /** Themes only: one pose of a visit, in front of a working agent's text. */
   shep?: { scene: ShepScene; pose: number };

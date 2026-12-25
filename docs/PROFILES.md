@@ -194,14 +194,14 @@ refuses the press, the key says why, such as **Press again**.
 
 ### What moves on Mac
 
-When something new happens to an agent, its key points it out once:
+When something new happens to an agent, its whole key moves once:
 
-| What happened | What moves |
+| What happened | How the key moves |
 | --- | --- |
-| An agent asks or needs approval | Amber corners around the key, for a second |
-| An error | Pink edges that shrink, for half a second |
-| A finished reply | A line below **Done** that fades |
-| **Attention** has reached its agent | A small arc over the white dot |
+| An agent asks or needs approval | It beats twice, like a heart |
+| An error | It shakes from side to side |
+| A finished reply | It hops |
+| **Attention** has reached its agent | That agent's key pops up |
 
 If the agent has no key on this page, **Attention** shows it when it goes to that agent. Only
 one key does this at a time, and a request comes before an error or a finished reply. Nothing

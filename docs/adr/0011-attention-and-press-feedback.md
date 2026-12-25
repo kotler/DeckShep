@@ -296,13 +296,25 @@ text and shape. Drop decorative frames first when several things change at once.
 The Mac profile has these cues since 2026-12-25, in both themes. The animation switch stops
 them. What the table left open is settled like this:
 
-- They play at eight images a second. The dots of every **Working** agent stand still
-  meanwhile, as during a visit of Shep, and a cue ends a visit.
-- The brackets of a question or approval take one second, the longer of the two times above.
-  They are amber on the selected key too, because the owner did not like white edges. The
-  edges of an error are pink.
-- A confirmed jump draws a small arc over the dot, once, when the dot itself has arrived.
-  Without that report within six seconds there is no arc.
+- **The whole key moves, and nothing is drawn on it.** The owner did not like the edges and
+  lines of the table above. The deck's keys are recessed, so their edges are hard to see.
+- A new question or approval beats twice like a heart, in 0.8 seconds. An error shakes the
+  key from side to side for half a second. A new Done hops, also for half a second. Where a
+  confirmed **Attention** jump ended, the key pops up in 0.3 seconds.
+- People found icons that move in place far better than a new color, also at the edge of
+  their view, and small or jerky motion as well as large or smooth
+  ([Bartram, Ware and Calvert, 2003](https://www.interruptions.net/literature/Bartram-IJHCS03.pdf)).
+  Zoom distracted more than a short move, so only a request gets the repeated zoom. Something
+  that grows also takes attention, unlike something that shrinks
+  ([Franconeri and Simons, 2003](https://visualcognition.psych.northwestern.edu/publications/FranconeriSimons_Motion.pdf)).
+- People read a heartbeat as "needs attention", a head shaking no as "cannot complete" and a
+  bounce as "newly available"
+  ([Harrison and others, 2011](https://faculty.washington.edu/garyhs/docs/harrison-CHI2011-kineticons.pdf)).
+- They play at ten images a second, which is Elgato's limit. The dots of every **Working**
+  agent stand still meanwhile, and a cue ends a visit of Shep. The text moves with its key
+  and stays whole.
+- The pop comes once the dot itself has arrived. Without that report within six seconds
+  there is none.
 - The cue is on the agent's own key, or on its group's key if that shows this agent, or on
   **Attention** if that goes to it. Otherwise there is none.
 - News is a new state, or a new request ID in the same state. Rex may report only a time, and

@@ -951,9 +951,9 @@ test("a press during Shep's visit opens the agent that the key names", async (t)
   assert.deepEqual(f.calls, ['claude-app/one']);
 });
 
-/** The mark that moves on a key, and its opacity or shape. */
+/** Why a key moves, if it does. */
 const cueOf = (image) => /<g id="cue-(\w+)"/.exec(image)?.[1] ?? '';
-/** A themed deck of three working agents, and the marks that it sends. */
+/** A themed deck of three working agents, and the keys that move. */
 async function cued(t, terminals = [], shows = {}) {
   const f = await timed(t, terminals, shows);
   for (const agent of f.agents) agent.state = 'working';
@@ -971,7 +971,7 @@ async function cued(t, terminals = [], shows = {}) {
       cueOf(image) ? [`${id} ${cueOf(image)}`] : [],
     );
   const step = (n = 1) => {
-    for (let i = 0; i < n; i++) f.pass(125);
+    for (let i = 0; i < n; i++) f.pass(100);
   };
   return { ...f, shows, set, cues, step };
 }
@@ -979,8 +979,8 @@ async function cued(t, terminals = [], shows = {}) {
 for (const [state, kind, frames] of [
   ['question', 'waiting', 8],
   ['approval', 'waiting', 8],
-  ['error', 'error', 4],
-  ['done', 'done', 6],
+  ['error', 'error', 5],
+  ['done', 'done', 5],
 ])
   test(`a new ${state} moves once on its key, from its first image`, async (t) => {
     const f = await cued(t);
@@ -997,7 +997,7 @@ for (const [state, kind, frames] of [
     assert.deepEqual(f.cues(), ['k1 ' + kind]);
     f.step();
     assert.deepEqual(f.cues(), []);
-    // Only this key moved, with at most eight images a second.
+    // Only this key moved, with at most ten images a second.
     assert.ok(f.images.every(([id]) => id === 'k1'));
     assert.ok(f.images.length <= frames);
     f.images.length = 0;
@@ -1046,7 +1046,7 @@ test('in the app list, the group key moves if it shows the agent', async (t) => 
   assert.deepEqual(f.cues(), [], 'its key and Attention show the question');
 });
 
-test('a group key drops its mark when the request is answered', async (t) => {
+test('a group key stops moving when the request is answered', async (t) => {
   const f = await cued(t);
   f.source.grouped = true;
   await f.app.refresh();
@@ -1057,7 +1057,7 @@ test('a group key drops its mark when the request is answered', async (t) => {
   assert.deepEqual(f.cues(), []);
 });
 
-test('less urgent news leaves the mark on Attention alone, count or not', async (t) => {
+test('less urgent news does not stop Attention, count or not', async (t) => {
   const more = ['a', 'b', 'c', 'd'].map((name) => ['rex', 'claude', name]);
   const f = await cued(t, more);
   await f.set(6, 'approval');
@@ -1069,10 +1069,10 @@ test('less urgent news leaves the mark on Attention alone, count or not', async 
   assert.deepEqual(f.cues(), []);
 });
 
-test('the mark on the dot goes when the dot goes', async (t) => {
+test('the pop ends when the dot goes', async (t) => {
   const f = await cued(t);
   await f.set(1, 'error');
-  f.step(4);
+  f.step(5);
   await f.tap(9);
   assert.deepEqual(f.cues(), ['k1 arrived']);
   f.source.active = 'claude-app/one';
@@ -1080,7 +1080,7 @@ test('the mark on the dot goes when the dot goes', async (t) => {
   assert.deepEqual(f.cues(), []);
 });
 
-test('with two Rex sessions, a newly shown pane marks the dot, an old one does not', async (t) => {
+test('with two Rex sessions, a newly shown pane pops, an old one does not', async (t) => {
   for (const before of [undefined, 'rex/four']) {
     const f = await cued(t, [['rex', 'claude', 'four']]);
     const { snapshot } = f.source;
@@ -1088,7 +1088,7 @@ test('with two Rex sessions, a newly shown pane marks the dot, an old one does n
     f.source.snapshot = async () => ({ ...(await snapshot()), shown });
     f.source.keepsDot = true;
     await f.set(3, 'error');
-    f.step(4);
+    f.step(5);
     f.source.focus = async (_target, check) => {
       check();
       return 'requested';
@@ -1124,7 +1124,7 @@ for (const [what, end] of [
     },
   ],
 ])
-  test(`${what} drops the rest of a mark, which does not start again`, async (t) => {
+  test(`${what} drops the rest of the move, which does not start again`, async (t) => {
     const f = await cued(t);
     await f.set(1, 'question');
     f.step(2);
@@ -1162,17 +1162,17 @@ test('with animation off, and on Omarchy, nothing moves', async (t) => {
   assert.equal(cueOf(o.frames.get('k1')), '');
 });
 
-test('a mark changes no press: the key keeps its target and arming time', async (t) => {
+test('a move changes no press: the key keeps its target and arming time', async (t) => {
   const f = await cued(t);
   await f.set(1, 'approval');
-  f.step(3); // 375 ms after the state appeared.
+  f.step(4); // 400 ms after the state appeared.
   f.app.keyDown('k1');
   assert.equal(f.mark(1), 'in');
   await f.app.keyUp('k1');
   assert.deepEqual(f.calls, ['claude-app/two']);
 });
 
-test('the dot is marked once when Attention has arrived, and only then', async (t) => {
+test('the key pops once when Attention has arrived, and only then', async (t) => {
   const f = await cued(t);
   await f.set(1, 'approval');
   f.step(8);
@@ -1180,16 +1180,16 @@ test('the dot is marked once when Attention has arrived, and only then', async (
   assert.deepEqual(f.calls, ['claude-app/two']);
   assert.match(f.frames.get('k1'), /selected-agent/);
   assert.deepEqual(f.cues(), ['k1 arrived']);
-  f.step(4);
+  f.step(5);
   assert.deepEqual(f.cues(), []);
   await f.tap(0);
-  assert.deepEqual(f.cues(), [], 'other jumps have no mark');
+  assert.deepEqual(f.cues(), [], 'other jumps move nothing');
 });
 
-test('a request that Attention only passed on is marked when the dot follows', async (t) => {
+test('a request that Attention only passed on pops when the dot follows', async (t) => {
   const f = await cued(t);
   await f.set(1, 'error');
-  f.step(4);
+  f.step(5);
   f.source.focus = async (_target, check) => {
     check();
     return 'requested';
@@ -1199,11 +1199,11 @@ test('a request that Attention only passed on is marked when the dot follows', a
   f.source.active = 'claude-app/two';
   await f.app.refresh();
   assert.deepEqual(f.cues(), ['k1 arrived']);
-  f.step(4);
+  f.step(5);
   // Much later, the same dot says nothing about the press.
   f.source.active = null;
   await f.set(1, 'error', 'again');
-  f.step(4);
+  f.step(5);
   await f.tap(9);
   f.wait(6001);
   f.source.active = 'claude-app/two';
@@ -1211,10 +1211,10 @@ test('a request that Attention only passed on is marked when the dot follows', a
   assert.deepEqual(f.cues(), []);
 });
 
-test('a new request takes the place of the mark on the dot', async (t) => {
+test('a new request takes the place of the pop', async (t) => {
   const f = await cued(t);
   await f.set(1, 'error');
-  f.step(4);
+  f.step(5);
   await f.tap(9);
   assert.deepEqual(f.cues(), ['k1 arrived']);
   await f.set(2, 'question');

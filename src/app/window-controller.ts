@@ -237,7 +237,7 @@ interface Visit {
   at: number;
   timer?: NodeJS.Timeout;
 }
-/** A mark that moves once on one key (ADR 0011). */
+/** One key moves once, for news or a finished jump (ADR 0011). */
 interface Cue {
   key: Key;
   id: string;
@@ -1282,7 +1282,7 @@ export class WindowController {
       (kind !== 'arrived' || this.dot?.id === id)
     );
   }
-  /** Marks news on the agent's key, or drops it. The caller draws every key. */
+  /** Moves the agent's key for its news, or drops it. The caller draws every key. */
   private startCue(id: string, kind: CueKind): void {
     if (!this.animated() || !this.themed) return;
     if (this.#cue && !this.fits(this.#cue)) this.endCue();

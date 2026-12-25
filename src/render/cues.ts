@@ -1,64 +1,43 @@
 /**
- * The marks of ADR 0011 that move once and then leave the key as it was. They stay at
- * the key's edges, below the state or around the dot, so they never cross any text.
+ * How a whole key moves once, and then stands still again (ADR 0011). Nothing is drawn
+ * on top: the deck's keys are recessed, so marks at their edges are hard to see.
  */
 import type { CueKind } from '../domain/motion-cues';
 
-/** Eight images a second, like Shep. */
-export const CUE_FRAME_MS = 125;
-/** Opacity or size per frame. Their number is how long the cue takes. */
-const arms = [16, 28, 40, 40, 40, 40, 40, 40];
-const edges = [112, 86, 60, 34];
-const fade = [1, 1, 0.8, 0.6, 0.4, 0.2];
-const rings = [12.5, 14, 15.5, 15.5];
-export const cueFrames: Record<CueKind, number> = {
-  waiting: arms.length,
-  error: edges.length,
-  done: fade.length,
-  arrived: rings.length,
+/** Elgato asks for at most ten images a second. Only one key moves at a time. */
+export const CUE_FRAME_MS = 100;
+interface Pose {
+  /** At most 1.08, or the longest text would leave the key. */
+  scale: number;
+  x?: number;
+  y?: number;
+}
+/** A smaller key has room to move without losing its text. */
+const LOOSE = 0.92;
+const beat: Pose[] = [{ scale: 1.08 }, { scale: 0.84 }, { scale: 1.08 }];
+const rest: Pose = { scale: 1 };
+const shift = (axis: 'x' | 'y', ...steps: number[]) =>
+  steps.map((step) => ({ scale: LOOSE, [axis]: step }));
+const poses: Record<CueKind, Pose[]> = {
+  /** Two heartbeats. */
+  waiting: [...beat, rest, rest, ...beat],
+  /** A head that shakes no. */
+  error: shift('x', -10, 10, -10, 10, -5),
+  /** A hop and a small one after it. */
+  done: shift('y', -6, -10, -4, 2, -4),
+  /** The key pops up where the jump ended. */
+  arrived: [{ scale: 0.86 }, { scale: 0.96 }, { scale: 1.06 }],
 };
-const line = (d: string, color: string, width: number, opacity = 1) =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${opacity < 1 ? ` opacity="${opacity}"` : ''}/>`;
+export const cueFrames: Record<CueKind, number> = {
+  waiting: poses.waiting.length,
+  error: poses.error.length,
+  done: poses.done.length,
+  arrived: poses.arrived.length,
+};
 
-/** One frame on the key's 144 x 144 canvas. `under` is where the state's line may go. */
-export function cueMark(
-  kind: CueKind,
-  frame: number,
-  color: string,
-  under: number,
-): string {
-  switch (kind) {
-    case 'waiting': {
-      const arm = arms[frame];
-      const corners = [
-        `M4.5 ${8 + arm}V15a10.5 10.5 0 0 1 10.5-10.5H${8 + arm}`,
-        `M${136 - arm} 4.5H129a10.5 10.5 0 0 1 10.5 10.5V${8 + arm}`,
-        `M139.5 ${136 - arm}V129a10.5 10.5 0 0 1-10.5 10.5H${136 - arm}`,
-        `M${8 + arm} 139.5H15a10.5 10.5 0 0 1-10.5-10.5V${136 - arm}`,
-      ];
-      const left = arms.length - frame;
-      return line(corners.join(''), color, 4, left > 2 ? 1 : left / 3);
-    }
-    case 'error': {
-      const half = edges[frame] / 2;
-      const [from, to] = [72 - half, 72 + half];
-      return line(
-        `M${from} 4.5H${to}M${from} 139.5H${to}M4.5 ${from}V${to}M139.5 ${from}V${to}`,
-        color,
-        4,
-      );
-    }
-    case 'done':
-      return line(`M14 ${under}H130`, color, 4, fade[frame]);
-    case 'arrived': {
-      // Over the dot only: Status band has text below it.
-      const r = rings[frame];
-      return line(
-        `M${124 - r} 20a${r} ${r} 0 0 1 ${2 * r} 0`,
-        color,
-        3,
-        frame === rings.length - 1 ? 0.5 : 1,
-      );
-    }
-  }
+/** One frame of the move, around the middle of the 144 x 144 canvas. */
+export function cueTransform(kind: CueKind, frame: number): string {
+  const { scale, x = 0, y = 0 } = poses[kind][frame] ?? rest;
+  const at = (by: number) => Number((72 - 72 * scale + by).toFixed(2));
+  return `translate(${at(x)} ${at(y)}) scale(${scale})`;
 }
