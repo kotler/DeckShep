@@ -25,7 +25,7 @@ You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream D
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.6.0 beta 1 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.1/deckshep-1.6.0-beta.1-macos.zip).
+1. [Download DeckShep 1.6.0 beta 2 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.2/deckshep-1.6.0-beta.2-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
 3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose **Mac** for [every agent on one deck](#open-your-agents-on-one-deck). Choose **Rex** for the full set of Rex controls, such as Model and Effort. For Herdr App alone, choose **Herdr App** and follow its [setup guide](docs/HERDR-APP.md).
 
@@ -68,13 +68,18 @@ The **Mac** profile works with local Claude Code chats in the Claude app, local 
 3. For Codex, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
 4. For **Queue** and **Interrupt** in Rex, turn on **Allow Rex controls**.
 
-Tap a key to open its chat or agent. **Attention** takes you to one that needs you, and **Group by app** gives each app one key with its count. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+Tap a key to open its chat or agent. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+
+**Group by app** gives each app one key with its count. Press an app to see its agents, and **Back** to return. Inside Rex you can also group by session, and inside Herdr App by space. **Sort by** puts the agents in the order the key names, such as status or age, and offers another order for the next press. When a closed agent leaves a gap, **Collapse** takes its place. [Group and sort agents](docs/PROFILES.md#group-and-sort-agents-on-mac)
 
 **What is on by default?** For a new user, DeckShep shows chats and agents, opens them when you press their key, and has the microphone key ready for you to allow in macOS. It reads titles, folders and times on this Mac and doesn’t save them. Hooks, the clipboard and keys sent to Rex stay off until you turn them on. Every switch is under **Advanced**.
 
-**Upgrading?** Your settings stay as they are, and nothing new turns on. The keys do look different, because **Quiet mark** is the new default theme. Click **Use recommended settings** to turn on what you haven’t chosen yet. If you come from 1.5.0 beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
+**Upgrading?** Your settings stay as they are, and nothing new turns on. If you come from 1.5.0, the keys look different, because **Quiet mark** is the new default theme. Click **Use recommended settings** to turn on what you haven’t chosen yet. If you come from 1.5.0 beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
 
-**Downgrading?** 1.5.0 beta 5 and earlier can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start. They then start from defaults with every permission off, for the Rex profile too.
+**Downgrading?** An older version that can’t read your settings starts from defaults with every permission off, for the Rex profile too.
+
+- **1.6.0 beta 1** can’t read them once you press **Group by session** or **Group by space**, or change **Occasional Shep animations**.
+- **1.5.0 beta 5 and earlier** can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start.
 
 The selected agent has a white dot, and the bottom row acts on it.
 
@@ -90,6 +95,14 @@ In a desktop chat, **Queue** sends the message in your settings when the reply e
 ![The Mac profile in the Status band theme. The selected Claude chat waits for approval, and the bottom row has Approve, Deny and Deny and stop](docs/images/mac-band.png)
 
 *The same agents in the other theme, Status band, with a Claude chat that waits for approval. Change the look with **Theme** in the Mac settings.* [About the themes](docs/PROFILES.md#choose-a-theme)
+
+#### Meet Shep
+
+![Seven working agents’ keys. A pixel art Australian Shepherd waves, peeks in, fetches a ball and flies past in a cape, and a sheep grazes, hops and pops up](docs/images/shep/visits.gif)
+
+*Every visit in turn. On your deck, one key gets one visit at a time.*
+
+Turn on **Occasional Shep animations** under **Advanced**, and Shep or a sheep may look in for two seconds on an agent that has worked for more than a minute. Visits are at least five minutes apart, and never while an agent needs you. It also needs **Animate working keys**. [When Shep comes](docs/PROFILES.md#shep)
 
 #### Talk to a desktop chat
 
