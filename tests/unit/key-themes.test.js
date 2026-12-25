@@ -5,7 +5,11 @@ const { svg } = require('../../src/render/visuals');
 const { textWidth } = require('../../src/render/metrics');
 const { themeNames } = require('../../src/render/spec');
 
-const { shepScenes, SHEP_POSES } = require('../../src/render/shep');
+const {
+  shepScenes,
+  sheepScenes,
+  SHEP_POSES,
+} = require('../../src/render/shep');
 
 const THEMES = Object.keys(themeNames);
 const LIVE = {
@@ -465,7 +469,7 @@ test('other styles draw exactly as before when theme fields are present', () => 
 
 for (const style of THEMES)
   test(`${style}: Shep leaves the dot and every other mark of the key alone`, () => {
-    for (const scene of [...shepScenes, 'sheep'])
+    for (const scene of [...shepScenes, ...sheepScenes])
       for (let pose = 0; pose < SHEP_POSES; pose++)
         for (const badge of ['', 'selected']) {
           const shep = { scene, pose };
@@ -491,3 +495,13 @@ for (const style of THEMES)
       assert.doesNotMatch(agent(style, 'working', { press, shep }), /"shep"/);
     assert.doesNotMatch(control(style, { shep }), /"shep"/);
   });
+
+test("Shep's art matches its strips", () => {
+  const { spawnSync } = require('node:child_process');
+  const { status, stderr } = spawnSync(
+    process.execPath,
+    ['scripts/shep-art.mjs', '--check'],
+    { cwd: require('node:path').join(__dirname, '../..'), encoding: 'utf8' },
+  );
+  assert.equal(status, 0, stderr);
+});

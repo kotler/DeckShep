@@ -2,8 +2,8 @@
 export const VISIT_AFTER_MS = 60_000;
 /** Between the starts of two visits, on whatever key. */
 export const VISIT_GAP_MS = 300_000;
-/** Every fifth visit is the sheep's. */
-const SHEEP_EVERY = 5;
+/** Every third visit is the sheep's, on its own. */
+const SHEEP_EVERY = 3;
 
 interface Run {
   binding: string;
@@ -68,14 +68,20 @@ export class ShepVisits {
     }
     return best;
   }
-  /** Counts a visit as it starts. A visit cut short still counts. */
-  start<Scene>(id: string, now: number, scenes: readonly Scene[]) {
+  /** Counts a visit as it starts. A visit cut short still counts. Shep's scenes and
+   * the sheep's each take turns. */
+  start<Scene>(
+    id: string,
+    now: number,
+    shep: readonly Scene[],
+    sheep: readonly Scene[],
+  ): Scene {
     const run = this.#runs.get(id);
     if (run) run.visited = true;
     this.#last = now;
-    const sheep = Math.floor(++this.#count / SHEEP_EVERY);
+    const before = Math.floor(this.#count++ / SHEEP_EVERY);
     return this.#count % SHEEP_EVERY === 0
-      ? ('sheep' as const)
-      : scenes[(this.#count - sheep - 1) % scenes.length];
+      ? sheep[before % sheep.length]
+      : shep[(this.#count - 1 - before) % shep.length];
   }
 }

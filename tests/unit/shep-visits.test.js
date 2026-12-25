@@ -10,7 +10,10 @@ const at = (id, state = 'working', binding = id) => ({
   id,
   agent: state && { state, binding },
 });
-const SCENES = ['wave', 'peek', 'fetch', 'flyby'];
+const SCENES = [
+  ['wave', 'peek', 'fetch', 'flyby'],
+  ['graze', 'hop', 'look'],
+];
 
 test('an agent is ready for a visit after exactly a minute of work', () => {
   const v = new ShepVisits();
@@ -36,7 +39,7 @@ test('a pause restarts the minute, and only a finished task may have another vis
     v.observe([at('a')], 55_000);
     assert.equal(v.pick(['a'], VISIT_AFTER_MS), undefined, String(pause));
     assert.equal(v.pick(['a'], 55_000 + VISIT_AFTER_MS), 'a');
-    v.start('a', 200_000, SCENES);
+    v.start('a', 200_000, ...SCENES);
     v.observe([at('a', pause)], 210_000);
     v.observe([at('a')], 220_000);
     assert.equal(v.pick(['a'], 1e9), undefined, 'the same task');
@@ -49,25 +52,26 @@ test('a pause restarts the minute, and only a finished task may have another vis
   ]) {
     const v = new ShepVisits();
     v.observe([at('a')], 0);
-    v.start('a', 0, SCENES);
+    v.start('a', 0, ...SCENES);
     v.observe([next], 1);
     v.observe([at('a', 'working', next.agent.binding)], 2);
     assert.equal(v.pick(['a'], 1e9), 'a', JSON.stringify(next));
   }
 });
 
-test('starts keep their distance, and every fifth is the sheep', () => {
+test('starts keep their distance, and every third is the sheep', () => {
   const v = new ShepVisits();
   const scenes = [];
   for (let i = 0; i < 11; i++) {
     const now = i * VISIT_GAP_MS;
     assert.ok(v.due(now));
-    scenes.push(v.start('a', now, SCENES));
+    scenes.push(v.start('a', now, ...SCENES));
     assert.ok(!v.due(now + VISIT_GAP_MS - 1));
   }
   assert.deepEqual(scenes, [
-    ...['wave', 'peek', 'fetch', 'flyby', 'sheep'],
-    ...['wave', 'peek', 'fetch', 'flyby', 'sheep'],
-    'wave',
+    ...['wave', 'peek', 'graze'],
+    ...['fetch', 'flyby', 'hop'],
+    ...['wave', 'peek', 'look'],
+    ...['fetch', 'flyby'],
   ]);
 });

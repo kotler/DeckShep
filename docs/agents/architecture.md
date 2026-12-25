@@ -62,7 +62,8 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   draws the Mac profile, in one of the two themes of ADR 0011: **Quiet mark** (`quiet`,
   the default) or **Status band** (`band`), saved as `macTheme`. They ignore `pulse`.
   `workFrame` moves the dots of a working agent, and stays out of the press
-  stamp. `shep` draws one pose of a visit (`src/render/shep.ts`) in front of the text, and
+  stamp. `shep` draws one pose of a visit (`src/render/shep.ts`,
+  from the strips in `docs/images/shep` by `scripts/shep-art.mjs`) in front of the text, and
   stays out of the stamp too. A controller that sets `app`, `project` or `attention` must put them in the stamp.
 - External data is validated at the boundary with zod schemas in `src/schemas`
   (ADR 0006).

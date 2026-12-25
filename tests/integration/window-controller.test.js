@@ -796,22 +796,23 @@ test('Shep keeps five minutes between visits and comes once per task', async (t)
   assert.deepEqual(f.visible(), ['k0']);
 });
 
-test('the fifth visit is the sheep, and an approval replaces both at once', async (t) => {
+test('the third visit is the sheep alone, and an approval replaces it at once', async (t) => {
   const f = await working(t);
-  const WOOL = /#f6f0e2/;
+  // Wool and coat are colours that only one of the two has.
+  const [WOOL, COAT] = [/#ffefcd/, /#7a91ba/];
   f.tick(MINUTE);
-  const scenes = [f.frames.get('k0')];
-  f.watch();
-  for (let visit = 2; visit <= 5; visit++) {
+  const scenes = [f.watch()];
+  for (let visit = 2; visit <= 6; visit++) {
     f.two.state = 'ready';
     await another(f, f.one);
     assert.deepEqual(f.visible(), ['k0']);
-    scenes.push(f.frames.get('k0'));
-    if (visit < 5) f.watch();
+    if (visit < 6) scenes.push(f.watch());
   }
   assert.deepEqual(
-    scenes.map((image) => WOOL.test(image)),
-    [false, false, false, false, true],
+    scenes.map((poses) =>
+      [WOOL, COAT].map((color) => poses.some(([, image]) => color.test(image))),
+    ),
+    [1, 2, 3, 4, 5].map((visit) => [visit === 3, visit !== 3]),
   );
   for (let i = 0; i < 6; i++) f.pass(125);
   f.images.length = 0;

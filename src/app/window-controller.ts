@@ -34,6 +34,7 @@ import { ShepVisits } from '../domain/shep-visits';
 import {
   SHEP_POSES,
   SHEP_POSE_MS,
+  sheepScenes,
   shepScenes,
   type ShepScene,
 } from '../render/shep';
@@ -1167,7 +1168,12 @@ export class WindowController {
     const row = this.roster.row.flatMap(({ id }) => (keys.has(id) ? [id] : []));
     const id = this.#visits.pick(row, now);
     if (!id) return;
-    const scene = this.#visits.start(id, now, shepScenes);
+    const scene = this.#visits.start<ShepScene>(
+      id,
+      now,
+      shepScenes,
+      sheepScenes,
+    );
     this.#visit = { key: keys.get(id)!, id, scene, around, at: now };
     this.nextPose(this.#visit);
   }

@@ -320,9 +320,12 @@ animations** under **Advanced**. What the trial left open is settled like this:
 
 - A visit has 14 poses at 8 a second. The dots of every **Working** agent stand still
   meanwhile, so the deck sends at most eight images a second for it.
+- The owner asked for pixel art, drawn by Codex, and for the sheep to come alone. A pixel of
+  the art is two of the deck's. The source is in `docs/images/shep`.
 - Shep's visits take turns: the wave from the right, the overhead peek, the fetch from the
-  left and the flyby. The coffee from below is left out, because a coffee cup now means
-  **Idle**.
+  left and the flyby. Every third visit is the sheep's, which grazes, hops across or pops
+  up from below. This replaces every fifth visit with both in one key. The coffee from
+  below is left out, because a coffee cup now means **Idle**.
 - A task lasts until its agent is **Idle**, **Done** or has an error. A question interrupts
   it and restarts the 60 seconds, but earns no second visit.
 - A visit cut short counts as the task's visit and toward the five minutes.

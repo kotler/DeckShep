@@ -221,8 +221,8 @@ setting.
 
 Turn on **Occasional Shep animations** under **Advanced** in the Mac key settings, and an
 Australian Shepherd may look in on a working agent's key. He waves, peeks in from the top,
-fetches a ball or flies past. Every fifth time, a sheep wanders in and Shep comes to look.
-It is off until you turn it on, and needs **Animate working keys**.
+fetches a ball or flies past in a cape. Every third time a sheep comes instead, on its own.
+It grazes, hops across or pops up from below. This is off until you turn it on, and needs **Animate working keys**.
 
 - A visit takes 1.75 seconds. He comes only to an agent that has worked for a minute
   without a pause, once per task, and at most once in five minutes on the whole deck.

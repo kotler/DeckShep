@@ -15,8 +15,8 @@ preview artifacts use `-beta.N` release tags.
   also by project, session or space. See
   [Profiles](docs/PROFILES.md#group-and-sort-agents-on-mac).
 - Mac profile: **Occasional Shep animations**, off at first. While an agent works for more
-  than a minute, an Australian Shepherd may look in on its key for two seconds, and
-  sometimes a sheep does. See [Profiles](docs/PROFILES.md#shep).
+  than a minute, a pixel art Australian Shepherd may look in on its key for two seconds.
+  Every third time a sheep comes instead. See [Profiles](docs/PROFILES.md#shep).
 
 ### Changed
 
