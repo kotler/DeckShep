@@ -5,6 +5,11 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Fixed
+
+- Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
+  at a time.
+
 ## [1.6.0-beta.2] — 2026-12-24
 
 ### Added
