@@ -86,13 +86,14 @@ If you have your own action on that key, it stays and the command says so. `micr
 
 **Hold** the key to talk and let go to stop. Or **tap** it to start and tap it again to stop. Superwhisper then types your words into the window in front. DeckShep does not press Enter, records no sound and never reads the text. It sends Superwhisper only start, stop and cancel, and reads one word from it over D-Bus: what it is doing.
 
-The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer.
+The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
 
 **You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
 
 - If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
 - If you go to another agent, a press gives that agent the words.
 - If the agent in front asks for an approval or an answer, the key says **Discard or answer**. Your words could otherwise answer it. Press to throw them away, or answer first.
+- If the status of the agent in front becomes unknown, the key says **Discard / no status**. Wait for the status, go to another agent, or press to throw the words away.
 - After you stop, stay in the window until the key no longer says **Finishing**. The deck's agent keys say **Still typing** until then, for ten seconds at most.
 
 Listening ends after two minutes, when the key leaves the deck, and when the plugin closes or crashes. The words are typed only if DeckShep still knows that an agent in front can take them. Otherwise they are discarded.
@@ -102,8 +103,10 @@ Listening ends after two minutes, when the key leaves the deck, and when the plu
 | Not turned on | Run `microphone enable`. |
 | Set dictation | Choose Superwhisper in Omarchy. |
 | Not supported | Omarchy uses another dictation program. |
+| Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
 | Not running | Start Superwhisper. |
 | Warming up | Wait until Superwhisper has loaded its model. |
+| No status | Turn on status for this provider, or send the agent its first prompt. |
 | Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
 | Did not start | Check Superwhisper, then press to try again. |
 | Did not stop | Press again, or stop it in Superwhisper. |

@@ -206,9 +206,8 @@ export class MacDictation implements DictationPort {
   gone(): void {
     this.stop();
   }
-  jumping(): boolean {
-    this.stop();
-    return true;
+  jumping(on: boolean): void {
+    if (on) this.stop();
   }
   /** Another chat on screen would get the rest of the words. */
   shown(id: string | null): void {

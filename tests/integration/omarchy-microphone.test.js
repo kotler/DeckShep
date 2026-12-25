@@ -70,11 +70,13 @@ async function deck() {
         focusable: new Set(ids),
         active: f.source.active,
         agents: f.agents.map((a) => ({ ...a })),
+        appAlerts: f.alerts,
         live: new Set(ids),
         unmatched: 0,
       };
     },
     async focus(target, check) {
+      await f.opening?.();
       check();
       f.focused.push(target.stableId);
       f.source.active = target.stableId;
@@ -171,6 +173,17 @@ test('a request blanks the key, and holds back words that would answer it', asyn
   f.agents[0].state = 'approval';
   await f.look();
   assert.equal(f.text(), '');
+  f.agents[0].state = 'unknown';
+  await f.look();
+  assert.equal(f.text(), 'No status');
+  await f.tap();
+  assert.deepEqual(f.sent, []);
+  f.agents[0].state = 'working';
+  // Another chat of the window works, and the one on screen may be the one asking.
+  f.alerts = [{ ...f.agents[0], state: 'approval', attentionId: 'x' }];
+  await f.look();
+  assert.equal(f.text(), '');
+  f.alerts = [];
   f.agents[0].state = 'ready';
   await f.look();
   await f.tap();
@@ -213,6 +226,35 @@ test('another window keeps the words, and the key leads back to the agent', asyn
   f.clock += 2000;
   await f.tap(0);
   assert.deepEqual(f.focused, ['a1', 'b2', 'a1']);
+});
+
+test('a stop during a jump waits for the window that opens', async () => {
+  const f = await deck();
+  await f.tap();
+  await f.look('recording');
+  f.opening = async () => {
+    f.opening = undefined;
+    assert.equal(f.text(), 'Listening');
+    f.app.keyDown('k' + MICROPHONE);
+    void f.app.keyUp('k' + MICROPHONE);
+  };
+  await f.tap(1);
+  assert.deepEqual(f.focused, ['b2']);
+  assert.deepEqual(f.sent, ['start']);
+  await f.look();
+  await f.tap();
+  assert.deepEqual(f.sent, ['start', 'stop']);
+});
+
+test('a second deck keeps the key when the first one loses it', async () => {
+  const f = await deck();
+  f.app.appear('other', MICROPHONE);
+  await f.tap();
+  await f.look('recording');
+  f.app.disappear('other');
+  assert.deepEqual(f.sent, ['start']);
+  f.app.disappear('k' + MICROPHONE);
+  assert.deepEqual(f.sent, ['start', 'guard stop']);
 });
 
 test('without a readable desktop the words can only be discarded', async () => {
