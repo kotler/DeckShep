@@ -16,8 +16,11 @@ export interface News {
 interface Known {
   binding: string;
   state: WindowActivity['state'];
-  /** The last requests or replies that had an ID, and the state they stood for. */
-  asked: { state: WindowActivity['state']; ids: string[] } | null;
+  /** The state came without an ID, which can still follow. */
+  unnamed: boolean;
+  /** The latest requests, errors and replies that had an ID. An app's key can come back
+   * to one of them after another chat's request. */
+  told: string[];
 }
 const kinds: Partial<Record<WindowActivity['state'], AttentionKind>> = {
   question: 'waiting',
@@ -48,6 +51,9 @@ function members(id: string): string[] {
   }
 }
 
+/** Per agent. An app's key rarely stands for this many chats. */
+const REMEMBERED = 50;
+
 /** Tells what is new since the last reading. It draws and sends nothing. */
 export class MotionCues {
   readonly #known = new Map<string, Known>();
@@ -66,28 +72,24 @@ export class MotionCues {
       const known = before?.binding === binding ? before : undefined;
       const kind = kinds[state];
       const changed = known?.state !== state;
-      const ids = attentionId ? members(attentionId) : [];
-      const added =
-        known?.asked?.state === state
-          ? ids.filter((one) => !known.asked!.ids.includes(one))
-          : ids;
+      const ids = kind && attentionId ? members(attentionId) : [];
+      const told = known?.told ?? [];
+      const added = ids.filter((one) => !told.includes(`${kind}:${one}`));
       if (
         kind &&
         known &&
         (changed
           ? !ids.length || added.length
-          : known.asked && added.some(names))
+          : !known.unnamed && added.some(names))
       )
         news.push({ id, kind });
       this.#known.set(id, {
         binding,
         state,
-        // Without an ID, a new wait or reply must not be compared with an older one.
-        asked: ids.length
-          ? { state, ids }
-          : kind && changed
-            ? null
-            : (known?.asked ?? null),
+        unnamed: !ids.length && (changed ? !!kind : !!known?.unnamed),
+        told: [...told, ...added.map((one) => `${kind}:${one}`)].slice(
+          -REMEMBERED,
+        ),
       });
     }
     const live = new Set(agents.map(({ id }) => id));

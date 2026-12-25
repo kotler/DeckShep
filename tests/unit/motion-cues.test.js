@@ -167,3 +167,18 @@ test('a reading from before nobody watched cannot make the next one news', () =>
     { id: 'a', kind: 'waiting' },
   ]);
 });
+
+test('an app that returns to an older reply or request has no news', () => {
+  assert.deepEqual(
+    readings('working', ['done', 'b/1'], ['question', 'a/1'], ['done', 'b/1']),
+    ['done', 'waiting', ''],
+  );
+  assert.deepEqual(
+    readings(
+      ['approval', JSON.stringify(['a/1', 'b/1'])],
+      ['question', 'b/1'],
+      ['question', 'b/2'],
+    ),
+    ['', 'waiting'],
+  );
+});
