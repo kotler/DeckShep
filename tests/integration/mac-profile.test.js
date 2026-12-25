@@ -3104,6 +3104,7 @@ const controlsOn = {
   macRexVisiblePane: true,
   macRexControls: true,
   macRexClaudeControls: true,
+  macRexAnswers: true,
 };
 const providers = ['codex', 'claude'];
 const blankRow = ['', '', '', '', ''];
@@ -3344,9 +3345,12 @@ test('Mac Rex shows only proven answers that the request itself offers', async (
 test('Mac Rex answers need consent, Rex in front and the exact pane', async (t) => {
   for (const name of ['claude/command', 'codex/command'])
     for (const options of [
-      ...['macRexControls', 'macRexVisiblePane', 'macShowRexAgents'].map(
-        (key) => ({ preferences: { [key]: false } }),
-      ),
+      ...[
+        'macRexAnswers',
+        'macRexControls',
+        'macRexVisiblePane',
+        'macShowRexAgents',
+      ].map((key) => ({ preferences: { [key]: false } })),
       ...(name.startsWith('claude')
         ? [{ preferences: { macRexClaudeControls: false } }]
         : []),
@@ -3429,6 +3433,7 @@ test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at t
     assert.deepEqual(lost.r.writes, [chord]);
     assert.deepEqual(lost.f.text(10), ['Check', 'Rex']);
     for (const change of [
+      'macRexAnswers',
       'macRexControls',
       'stale',
       'generation',
@@ -3441,7 +3446,7 @@ test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at t
       bridge.run = (args, ...rest) => {
         if (args[0] === 'send-key') {
           reached = true;
-          if (change === 'macRexControls')
+          if (change.startsWith('mac'))
             f.panel({ kind: 'preferences', preferences: { [change]: false } });
           if (change === 'stale') f.h.tick(2001);
           if (change === 'generation') bridge.delivery.backend.generation++;

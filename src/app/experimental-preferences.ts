@@ -198,6 +198,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
     macRexVisiblePane: false,
     macRexControls: false,
     macRexClaudeControls: false,
+    macRexAnswers: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
     macDictation: false,

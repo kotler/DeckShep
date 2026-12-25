@@ -293,6 +293,7 @@ test('inspector', () => {
     'macRexVisiblePane',
     'macRexControls',
     'macRexClaudeControls',
+    'macRexAnswers',
   ];
   const mac = (preferences, status) =>
     socket.onmessage({

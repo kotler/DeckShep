@@ -278,8 +278,9 @@ Turn on **Allow Rex controls** for Queue, Interrupt and answers to Codex, with
 **Show Rex agents** on. The switch starts off and covers Codex and Claude. DeckShep checks the visible
 pane, its process and provider records. It can query a running Codex daemon.
 
-Earlier versions had three switches for this. If only some of them were on, the
-settings say **partly on** and DeckShep keeps to those until you use the new switch.
+The switch covers several saved settings. After an update that adds one, such as the
+answers to Codex, the settings say **partly on**. DeckShep keeps to what was on until you
+turn on the switch again.
 
 Only the agent with the dot has keys here, while it is **Working** or, for Codex, while
 it asks to run a command. Rex must be in front with at least one attached session.

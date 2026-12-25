@@ -42,6 +42,8 @@ const expected = {
   'codex/question': three,
   'codex/question-narrow': three,
   'codex/command-long': undefined,
+  // The command holds the start of another request.
+  'codex/command-nested': undefined,
   // The edited lines are above the request and can be collapsed.
   'codex/edits': undefined,
   'codex/question-notes': undefined,
@@ -114,20 +116,19 @@ test('Approve needs a choice that approves this one request only', () => {
   }
 });
 
-test('Claude can add a hint for reporting a prompt', () => {
-  const claude = screen('claude/command').trimEnd();
-  const report = 'ctrl+x r to report unwanted prompt';
-  for (const more of [' · ' + report, '\n ' + report, '\n\n ' + report]) {
-    assert.deepEqual(claudeRequest(claude + more)?.keys, claudeApproval, more);
-  }
-  assert.equal(
-    claudeRequest(claude + ' · ctrl+x r to approve every prompt'),
-    undefined,
+test('a signed-in Claude adds a hint for reporting a prompt', () => {
+  const hints = ' tab to amend · esc to cancel';
+  const claude = screen('claude/command');
+  const [before, after] = hints.split('·');
+  assert.ok(claude.includes(hints));
+  const add = (hint) =>
+    claudeRequest(claude.replace(hints, `${before}· ${hint} ·${after}`));
+  // This line is as it was in the live trial in Rex.
+  assert.deepEqual(
+    add('ctrl+x r to report unwanted prompt')?.keys,
+    claudeApproval,
   );
-  assert.equal(
-    codexRequest(screen('codex/command') + '\n' + report),
-    undefined,
-  );
+  assert.equal(add('ctrl+x r to approve every prompt'), undefined);
 });
 
 test('Codex offers Deny only where it can go on without the command', () => {
@@ -147,6 +148,7 @@ test('Codex choices count when they wrap, and an unknown one leaves the row blan
   for (const label of [
     'Something new (z)',
     'Yes, and allow everything (z)',
+    'Yes, and allow these permissions for this session (a)',
     'No, and block this host in the future (d)',
   ])
     assert.equal(codexRequest(codex.replace(deny, '3. ' + label)), undefined);
@@ -173,6 +175,13 @@ test('a question inside a Codex command never passes for the start of the reques
     assert.notEqual(nested, codex);
     assert.equal(codexRequest(nested), undefined, inner);
   }
+  // More access than the command, or no command at all.
+  for (const [from, to] of [
+    [/^ {2}Reason: .*$/m, '$&\n\n  Permission rule: network'],
+    [command, ''],
+    [command, '  touch other'],
+  ])
+    assert.equal(codexRequest(codex.replace(from, to)), undefined, to);
   // The real start is out of view.
   assert.equal(
     codexRequest(

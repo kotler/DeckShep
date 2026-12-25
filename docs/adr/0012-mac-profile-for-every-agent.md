@@ -91,7 +91,9 @@ Enter, whatever is highlighted:
 - DeckShep sends a key only when it knows the whole layout: the exact choices, the hints
   below them and nothing cut off. A request with several questions or answers, a typed
   reason, or a new layout after an update leaves the row blank.
-- For Codex, only a command has these keys. Codex shows the lines of a file edit above the
+- The keys have a saved setting of their own behind **Allow Rex controls**. It is off after
+  an update, so the switch says **partly on** until the user turns it on again.
+- For Codex, only a plain command has these keys, not one that asks for more permissions. Codex shows the lines of a file edit above the
   request and can collapse them, so DeckShep cannot tell that all of it is readable. Edits
   and network access are answered in Rex.
 - A press is bound to the agent's process, the time it started waiting and the text of the

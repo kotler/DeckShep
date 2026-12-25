@@ -267,16 +267,18 @@ export class MacRex implements TerminalSource {
       visible: p.macRexVisiblePane,
       controls,
       claude: controls && !!p.macRexClaudeControls,
+      answers: controls && !!p.macRexAnswers,
     };
   }
 
   configure() {
-    const { show, visible, controls, claude } = this.#consent();
+    const { show, visible, controls, claude, answers } = this.#consent();
     if (
       this.#bridge &&
       (!show ||
         this.#bridge.config.allowClipboardFocus !== visible ||
         !!this.#controls !== controls ||
+        !!this.#answers !== answers ||
         this.#bridge.config.claude?.enabled !== claude)
     )
       this.retire();
@@ -284,7 +286,7 @@ export class MacRex implements TerminalSource {
   }
 
   #connect() {
-    const { visible: copy, controls, claude } = this.#consent();
+    const { visible: copy, controls, claude, answers } = this.#consent();
     const config: Config = {
       ...this.base,
       backend: 'rex',
@@ -305,13 +307,14 @@ export class MacRex implements TerminalSource {
         this.dependencies,
         this.#changed,
       );
+    }
+    if (answers)
       this.#answers = new MacRexAnswers(
         bridge,
         this.dependencies.answers ?? provenAnswers,
         this.#changed,
         this.now,
       );
-    }
     const generation = this.epoch + 1;
     const current = () => {
       if ((this.#reads.getStore() ?? this.#latest) !== this.#latest)

@@ -8,8 +8,8 @@ preview artifacts use `-beta.N` release tags.
 ### Added
 
 - Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
-  a command, with **Allow Rex controls** on. **Approve** runs only this one command. Other
-  requests are still answered in Rex. See
+  a command. If **Allow Rex controls** was already on, turn it on again to get them.
+  **Approve** runs only this one command. Other requests are still answered in Rex. See
   [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
 
 ### Changed

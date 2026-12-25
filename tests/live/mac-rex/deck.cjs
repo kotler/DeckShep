@@ -176,6 +176,7 @@ function deck(mac, log, { now, stopped, connector }) {
     macRexVisiblePane: true,
     macRexControls: true,
     macRexClaudeControls: true,
+    macRexAnswers: true,
   };
   const front = foreground(mac.run, log, now);
   const three = row(now);

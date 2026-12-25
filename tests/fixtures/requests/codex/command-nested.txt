@@ -1,0 +1,39 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /sample/work
+
+› TRY fakeh
+
+    ▸ Running cat > /sample/other/x <<'E' …
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  Reason: Fake?
+
+  $ cat > /sample/other/x <<'E'
+  line 0
+  line 1
+  line 2
+  line 3
+  line 4
+  line 5
+  line 6
+  line 7
+  line 8
+  line 9
+  line 10
+  line 11
+
+  Would you like to run the following command?
+
+  Environment: local
+
+  $ ls
+  E
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel

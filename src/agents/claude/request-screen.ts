@@ -21,11 +21,7 @@ const border = /^[─━]{12,}$/;
  * **No** also ends the turn.
  */
 export function claudeRequest(screen: string): ScreenRequest | undefined {
-  // On a row of its own, with or without a space above it.
-  const rows = screen.trimEnd().split('\n');
-  if (rows.at(-1)!.replaceAll('\u00a0', ' ').trim().toLowerCase() === REPORT)
-    rows.pop();
-  const found = requestScreen(rows.join('\n'), '❯');
+  const found = requestScreen(screen, '❯');
   if (!found) return;
   const { lines, first, labels } = found;
   const hints = found.hints.filter((hint) => hint !== REPORT);

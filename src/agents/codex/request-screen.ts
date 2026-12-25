@@ -12,12 +12,12 @@ const answers = {
   'No, and tell Codex what to do differently (esc)': { denyAndStop: 'escape' },
 } as const;
 /** The other choices that Codex adds to a command. They have no key here. */
-const wider =
-  /^Yes, and (?:don't ask again for|allow these permissions for this session) ?.*\([a-z]\)$/;
+const wider = /^Yes, and don't ask again for .*\([a-z]\)$/;
 const question = /^ {2}(?:Would you like to|Do you want to) /;
 const COMMAND = '  Would you like to run the following command?';
-const details =
-  /^ {2}(?:(?:Thread|Environment|Reason|Permission rule): |\$ )\S/;
+const details = /^ {2}(?:(?:Thread|Environment|Reason): |\$ )\S/;
+/** More access than the command alone, which is answered in Rex. */
+const access = /^ {2}Permission rule: /;
 
 /** The request that Codex shows, if DeckShep knows its layout exactly. Of the
  * approvals, only a command is known. Edits, network access and permissions for
@@ -48,11 +48,15 @@ export function codexRequest(screen: string): ScreenRequest | undefined {
   const top = above.findIndex((line) => question.test(line));
   if (
     above[top] !== COMMAND ||
-    above.slice(top + 1).some((line) => question.test(line)) ||
+    above
+      .slice(top + 1)
+      .some((line) => question.test(line) || access.test(line)) ||
+    !above.slice(top + 1).some((line) => /^ {2}\$ \S/.test(line)) ||
     above[top + 1] ||
     !details.test(above[top + 2] ?? '') ||
     !hintsAre(hints, 'press enter to confirm or esc to cancel') ||
-    // A long command is cut, and only another view shows all of it.
+    // Codex keeps the start in view, cuts a long command and says so. Only
+    // another view shows all of it.
     above.slice(top).some((line) => /\[… \d+ lines\]/.test(line))
   )
     return;
