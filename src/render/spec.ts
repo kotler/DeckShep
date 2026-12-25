@@ -37,6 +37,11 @@ export const themeNames = {
   quiet: 'Quiet mark',
 } as const;
 export type ThemeStyle = keyof typeof themeNames;
+/**
+ * How long a press has waited for its result (ADR 0011): received, still waiting, or
+ * waiting for so long that the key says for what. Each mark replaces the one before.
+ */
+export type PressMark = 'received' | 'waiting' | 'Checking' | 'Pending';
 /** Every style a window profile can have. Omarchy keeps Signal. */
 export type KeyStyle = 'signal' | ThemeStyle;
 export const isTheme = (style: string | undefined): style is ThemeStyle =>
@@ -78,6 +83,8 @@ export interface KeySpec {
   project?: string;
   /** Themes only: where Attention goes. Without it the key draws `lines`. */
   attention?: { to: string; kind: AttentionKind; total: number };
-  /** Quarter turn of the ring while a button press is pending. */
+  /** Themes only: what a press shows until its result. */
+  press?: PressMark;
+  /** Quarter turn of the ring while a button press is pending. Themes use `press`. */
   busyFrame?: number;
 }

@@ -96,6 +96,7 @@ function svg({
   app,
   project,
   attention,
+  press,
 }: Partial<KeySpec>) {
   // Stream Deck receives individual images, so rotate the arc in each frame.
   const busyRing =
@@ -121,7 +122,7 @@ function svg({
         app,
         project,
         attention,
-        busyFrame,
+        press,
       },
       { codex: codexMark, 'claude-code': claudeMark },
     );

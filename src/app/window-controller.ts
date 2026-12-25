@@ -40,6 +40,7 @@ import {
   statusColors,
   type KeySpec,
   type KeyStyle,
+  type PressMark,
 } from '../render/spec';
 import { fitLine } from '../render/fit';
 const { svg, pulse } = require('../render/visuals');
@@ -50,6 +51,8 @@ export const FRAME_MS = 250;
 /** A theme's working dots move twice a second, so five keys send ten images at most. */
 const WORK_FRAME_MS = 500;
 const LOADING_DELAY_MS = 200;
+/** After this long, a themed key says what its press is waiting for. */
+const LONG_WAIT_MS = 1000;
 /** Covers the two seconds a finished reply stays, at one reading per 1.5 s. */
 const REQUESTED_MS = 6000;
 const CONTROL = '#233a50';
@@ -183,9 +186,22 @@ interface Intent {
 type Face = Intent & {
   hold?: Intent;
   stamp: string;
+  /** What the mark of a press belongs to. Unlike the stamp, it leaves out which app is
+   * in front, because that changes on the way to an agent. The dot is part of it. */
+  subject: string;
   spec: KeySpec;
 };
 type Display = Face & { armedAt: number; revision: number };
+/** What a themed key shows of its press until the result (ADR 0011). */
+interface Receipt {
+  /** The `subject` of the face that was pressed. */
+  subject: string;
+  /** When the tap or hold was known. Before that, the key only marks the press. */
+  since?: number;
+  /** DeckShep is reading, and has sent nothing yet. */
+  checking?: boolean;
+  timers: NodeJS.Timeout[];
+}
 interface Key {
   id: string;
   position: number;
@@ -193,6 +209,7 @@ interface Key {
   display?: Display;
   down?: boolean;
   loadingAt?: number;
+  receipt?: Receipt;
   image?: string;
   feedback?: { text: string; until: number };
   talk?: Talk;
@@ -323,6 +340,8 @@ export class WindowController {
   appear(id: string, position: number): void {
     if (!Number.isInteger(position) || position < 0 || position > 14) return;
     this.#gestures.cancel(id);
+    const replaced = this.#keys.get(id);
+    if (replaced) this.clearReceipt(replaced);
     const key = { id, position, appearance: ++this.#appearance };
     this.#keys.set(id, key);
     this.host.deliver({
@@ -336,6 +355,7 @@ export class WindowController {
     this.#gestures.cancel(id);
     const key = this.#keys.get(id);
     this.#keys.delete(id);
+    if (key) this.clearReceipt(key);
     if (key?.talk) key.talk.over = true;
     // Nobody could stop it from the deck any more.
     if (key?.position === MICROPHONE) this.source.dictation?.stop();
@@ -936,10 +956,30 @@ export class WindowController {
       face.project,
       face.attention?.to,
     ]);
+    const subject = JSON.stringify([
+      this.#online,
+      this.#generation,
+      r.page,
+      r.grouped,
+      r.open,
+      r.place,
+      action,
+      isAgent
+        ? agent && [
+            agent.id,
+            agent.binding,
+            agent.state,
+            agent.attentionId,
+            face.badge,
+          ]
+        : [face.lines, face.attention?.to],
+      shown.context,
+    ]);
     const now = this.now();
     const dim = face.dim ?? false;
     const color = face.color ?? (dim ? DIMMED : CONTROL);
-    const busy = key.loadingAt !== undefined && now >= key.loadingAt;
+    const busy =
+      !this.themed && key.loadingAt !== undefined && now >= key.loadingAt;
     const spec: KeySpec = {
       icon: 'blank',
       lines: [],
@@ -976,6 +1016,7 @@ export class WindowController {
       verificationKey: shown.verificationKey,
       hold: hold && { action: hold.action, target: target(hold.agent) },
       stamp,
+      subject,
       spec,
     };
   }
@@ -991,7 +1032,16 @@ export class WindowController {
           ? key.display.armedAt
           : this.now() + 350,
     };
-    const image = this.#frames.image(face.spec);
+    // The result, or a newer state, replaces the mark instead of following it.
+    if (key.receipt?.subject !== face.subject) this.clearReceipt(key);
+    this.publish(key);
+  }
+  /** Sends the key's face with the mark of its press, without reading it again. */
+  private publish(key: Key): void {
+    if (!key.display) return;
+    const press = this.pressMark(key);
+    const { spec } = key.display;
+    const image = this.#frames.image(press ? { ...spec, press } : spec);
     if (image !== key.image) {
       key.image = image;
       this.host.deliver({
@@ -1000,6 +1050,24 @@ export class WindowController {
         payload: { image, target: 0 },
       });
     }
+  }
+  private pressMark({ receipt }: Key): PressMark | undefined {
+    if (!receipt || !this.themed) return;
+    const { since, checking } = receipt;
+    const waited = since === undefined ? 0 : this.now() - since;
+    if (waited < LOADING_DELAY_MS) return 'received';
+    if (waited < LONG_WAIT_MS) return 'waiting';
+    return checking ? 'Checking' : 'Pending';
+  }
+  private clearReceipt(key: Key): void {
+    key.receipt?.timers.forEach(clearTimeout);
+    key.receipt = undefined;
+  }
+  /** Marks a press at once, on the face that was pressed. */
+  private receive(key: Key, subject: string): void {
+    this.clearReceipt(key);
+    key.receipt = { subject, timers: [] };
+    this.publish(key);
   }
   private drawAll(): void {
     for (const key of this.#keys.values()) this.draw(key);
@@ -1012,6 +1080,7 @@ export class WindowController {
     // Neither waits for anything that is still under way.
     if (face.action === 'stopDictation') {
       key.talk = undefined;
+      this.receive(key, face.subject);
       return this.source.dictation?.stop(true);
     }
     if (face.action === 'dictationHelp')
@@ -1045,6 +1114,7 @@ export class WindowController {
       hold = face.hold && press(face.hold);
     if (face.action === 'dictate') key.talk = { at: pressedAt };
     const { talk } = key;
+    this.receive(key, face.subject);
     this.#gestures.down(id, !!hold, (kind: GestureKind) =>
       this.enqueue(key, kind === 'hold' && hold ? hold : tap, talk),
     );
@@ -1055,6 +1125,11 @@ export class WindowController {
       key.down = false;
       this.#gestures.up(id);
       this.letGo(key);
+      // Stopping dictation waits for nothing, so its mark ends with the press.
+      if (key.loadingAt === undefined && key.receipt) {
+        this.clearReceipt(key);
+        this.draw(key);
+      }
     }
     return this.#queue;
   }
@@ -1066,6 +1141,17 @@ export class WindowController {
   }
   private enqueue(key: Key, press: GuardContext, talk?: Talk): void {
     key.loadingAt = this.now() + LOADING_DELAY_MS;
+    const { receipt } = key;
+    if (receipt) {
+      receipt.since = this.now();
+      // Not on the animation's tick, which could be a quarter of a second late.
+      receipt.timers = [LOADING_DELAY_MS, LONG_WAIT_MS].map((ms) =>
+        setTimeout(() => {
+          if (this.#keys.get(key.id) === key && key.receipt === receipt)
+            this.publish(key);
+        }, ms + 1),
+      );
+    }
     this.#queue = this.#queue
       .then(() => this.act(key, press, talk))
       .catch(() => {
@@ -1073,11 +1159,13 @@ export class WindowController {
       })
       .finally(() => {
         key.loadingAt = undefined;
+        this.clearReceipt(key);
         if (this.#keys.get(key.id) === key) this.draw(key);
       });
   }
   private notice(key: Key, message: string): void {
     if (this.#keys.get(key.id) !== key) return;
+    this.clearReceipt(key);
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
@@ -1123,6 +1211,12 @@ export class WindowController {
         throw Error('Press changed');
     };
     check();
+    const checking = (on: boolean) => {
+      if (!key.receipt) return;
+      key.receipt.checking = on;
+      this.publish(key);
+    };
+    checking(true);
     if (target && this.roster.at(selectionId(target))?.requestDisabled)
       return this.notice(key, 'Focus off');
     if (!(await this.refresh(true, target ?? undefined, press)))
@@ -1193,6 +1287,7 @@ export class WindowController {
                 method: action,
                 verificationKey,
               });
+              checking(false);
             },
           ),
       );
@@ -1211,6 +1306,7 @@ export class WindowController {
               method: action,
               verificationKey,
             });
+            checking(false);
           },
           press,
           check,
@@ -1264,6 +1360,7 @@ export class WindowController {
                   verificationKey: press.action,
                 });
                 jump.sent = true;
+                checking(false);
               },
               press,
               check,
