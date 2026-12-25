@@ -5,6 +5,13 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Omarchy preview: a microphone key in row 3, off until you turn it on. Hold it to talk,
+  or tap it to start and stop Superwhisper. The words go to the agent in front, unsent.
+  If you leave the agent, DeckShep keeps the words until you return, pick another agent
+  or discard them. See [Omarchy](docs/OMARCHY.md#dictate-to-an-agent).
+
 ### Fixed
 
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one

@@ -255,6 +255,13 @@ that it still ends when the plugin is gone. `WindowController` sends a start thr
 `deliver()` and a stop at once. Never start the helper with `spawn`: macOS would count it
 as Stream Deck.
 
+Omarchy's key uses the same `DictationPort` in `src/omarchy/dictation.ts`. Superwhisper
+types into the window in front when it stops, so the port sends a stop only while the
+controller says that an agent there can take the words, and otherwise keeps listening or
+cancels. Its start and stop are idempotent, so a stop may be repeated. A small guard
+process cancels when the plugin is gone. Read only the D-Bus `Phase`: Superwhisper's
+status command and socket also carry the last dictated text.
+
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still
 supplies faces and press capture; `src/domain/space-groups.ts` summarizes a

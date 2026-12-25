@@ -1,6 +1,6 @@
 # DeckShep roadmap
 
-The 15-key Omarchy preview includes the Rex second row, app grouping and desktop window navigation. Individual desktop chat navigation is in preview. Voice input is planned.
+The 15-key Omarchy preview includes the Rex second row, app grouping and desktop window navigation. Individual desktop chat navigation and a microphone key are in preview.
 
 ## 1. Rex parity in row two
 
@@ -14,6 +14,6 @@ Both Linux desktop apps get window keys automatically. Provider hooks can now li
 
 ## 3. Microphone button in row three
 
-Let the user select an agent and speak to it from the deck. A first version could use push-to-talk to place speech in the selected agent’s draft for review and sending. The key should show when the microphone is listening and let the user cancel. If the selected agent changes during recording, pause delivery and let the user choose the destination.
+The key places speech in the draft of the agent in front, through Omarchy's own dictation with Superwhisper. Hold it to talk, or tap to start and stop. It shows when the microphone is listening. If another window comes to the front, it holds the words back until the user returns, picks another agent or discards them. [Microphone key](OMARCHY.md#dictate-to-an-agent)
 
-Try one spoken turn end to end, then decide whether the interaction should support tap-to-record, sending on release, or spoken replies from the agent.
+Next, try one spoken turn end to end on the deck. Then decide on Voxtype and Hex, sending on release, and spoken replies from the agent.

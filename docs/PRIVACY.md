@@ -56,6 +56,10 @@ into text is up to Claude or ChatGPT. DeckShep reads the dictation shortcut from
 app's settings file. Claude's file can hold other private settings, which are neither
 kept nor logged. No other part of DeckShep asks for this permission.
 
+The Omarchy preview's microphone key is off until you turn it on. It tells Superwhisper
+to start, stop or cancel after a press, and reads only what Superwhisper is doing, never
+the dictated text. How speech becomes text is up to Superwhisper's own settings.
+
 Preferences, custom configuration, integration setup records and upgrade backups
 stay on the Mac. Draft validation retains hashes and identity in memory. Public
 diagnostic reports omit prompt/settings contents and home paths. Backup folders

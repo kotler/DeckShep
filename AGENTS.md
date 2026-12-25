@@ -15,7 +15,7 @@ Update these instructions when owner decisions change.
   `src/app/delivery.ts` `deliver()`. Presses retain the key-down context and
   refuse after `QUEUE_STALE_MS` (2000 ms). Tests must fail if protection is lost.
 - Consent defaults stay off: clipboard/visible-pane access, Herdr title
-  identity, Claude native controls and Claude/Codex hooks are opt-in.
+  identity, Claude native controls, Claude/Codex hooks and Omarchy dictation are opt-in.
 - Preserve installed identities: plugin/action UUIDs, `PROFILE_IDS`/`PAGE_IDS`,
   UUID5 key ActionIDs, `profileScope`, settings v2/v1 migration, config keys,
   existing ControlIds and hook entry paths. Read `docs/IDENTITY.md` before
