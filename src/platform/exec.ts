@@ -115,7 +115,11 @@ export function streamLines(
     env: childEnvironment(),
     stdio: ['ignore', 'pipe', 'ignore'],
   });
-  const kill = () => void child.kill();
+  // A child that never started has no ID. Node would then signal whatever its
+  // unset ID names, which can be this whole process group.
+  const kill = () => {
+    if (child.pid !== undefined) child.kill();
+  };
   let open = true,
     rest = '',
     dropping = false;

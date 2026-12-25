@@ -318,7 +318,9 @@ test('stopping a line stream ends its process and reports nothing more', async (
 test('a program that starts without a pipe ends the line stream', async () => {
   // Node does this when no file descriptor is free.
   const { ChildProcess } = require('node:child_process');
-  const { spawn } = ChildProcess.prototype;
+  const { spawn, kill } = ChildProcess.prototype;
+  let signals = 0;
+  ChildProcess.prototype.kill = () => signals++;
   ChildProcess.prototype.spawn = function () {
     process.nextTick(() => this.emit('error', Error('spawn EMFILE')));
     return -24;
@@ -326,8 +328,9 @@ test('a program that starts without a pipe ends the line stream', async () => {
   try {
     await lines('').ended;
   } finally {
-    ChildProcess.prototype.spawn = spawn;
+    Object.assign(ChildProcess.prototype, { spawn, kill });
   }
+  assert.equal(signals, 0, 'no signal goes to a process that never started');
 });
 
 test('a missing program ends the line stream once', async () => {
