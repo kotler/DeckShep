@@ -296,6 +296,43 @@ export const rexResponse = z.union([
   z.boolean(),
   z.string(),
 ]);
+/** One line of `rex events --all --json`. Only what decides whether to look
+ * again is named here, and the rest is dropped: events can carry copied text,
+ * titles and paths. */
+const rexBlockEvent = z.object({
+  type: z.literal('block_event'),
+  payload: z.object({
+    block_id: z.string().max(256),
+    creator_name: z.string().max(256),
+    name: z.string().max(256),
+    payload: z
+      .object({
+        id: z.string().max(1024).optional().catch(undefined),
+        record: z
+          .object({
+            state: z.string().max(64),
+            kind: z.string().max(64).optional(),
+            owner: z.object({ pid: z.number() }).optional(),
+          })
+          .optional()
+          .catch(undefined),
+      })
+      .optional()
+      .catch(undefined),
+  }),
+});
+export const rexEvent = z.object({
+  type: z.string().max(256),
+  payload: z
+    .object({
+      event: z
+        .union([rexBlockEvent, z.object({ type: z.string().max(256) })])
+        .optional()
+        .catch(undefined),
+    })
+    .optional()
+    .catch(undefined),
+});
 export const visiblePane = z
   .object({ block_id: blockId, clipboard_restored: z.literal(true) })
   .passthrough();
@@ -374,6 +411,7 @@ export const schemas = {
   config,
   globalSettings,
   rexResponse,
+  rexEvent,
   visiblePane,
   herdrFrame,
   daemonFrame,

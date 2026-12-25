@@ -71,6 +71,7 @@ const { Controller } = require('./profile-controller');
 const { CodexProvider } = require('../agents/codex/provider.ts');
 const { ClaudeProvider } = require('../agents/claude/provider.ts');
 import { keyFace } from './key-face';
+import type { RexEvents } from '../terminals/rex/events';
 import { RexSettingsObservations } from './rex-settings-observations';
 import { holdActionOf } from '../domain/layout';
 import { controlBlocker } from '../domain/blockers';
@@ -198,6 +199,22 @@ function createApplication(dependencies: Record<string, any>) {
     appearanceSequence: number = 0;
   const controllers: Map<any, any> = new Map(),
     owners: Map<any, any> = new Map();
+  /** Supplied by the plugin entry. Without it, only the regular checks run. */
+  const rexEvents: RexEvents | undefined = dependencies.rexEvents?.(() =>
+    Promise.all([
+      controllers.get('rex')?.rexChanged(),
+      controllers.get('mac')?.rexChanged(),
+    ]),
+  );
+  /** Listens to Rex only while a key can show one of its agents. */
+  function followRex() {
+    if (!rexEvents) return;
+    const path: string | undefined =
+      controllers.get('rex')?.followedRex ??
+      controllers.get('mac')?.followedRex;
+    if (path === undefined) rexEvents.stop();
+    else rexEvents.follow(path);
+  }
   async function settled() {
     let pending: any;
     do {
@@ -319,6 +336,8 @@ function createApplication(dependencies: Record<string, any>) {
   }
   function applyAllSettings() {
     for (const runtime of controllers.values()) runtime.applySettings();
+    // Turning Rex agents off ends the stream now, not at the next check.
+    followRex();
   }
   function createRuntime(scope: any) {
     const configPath: string = path.join(pluginDirectory, 'config.json');
@@ -378,6 +397,7 @@ function createApplication(dependencies: Record<string, any>) {
       openSession: string | null = null,
       viewChangedAt: number = -Infinity,
       busy: boolean = false,
+      pressWaiting: boolean = false,
       refreshDone: Promise<void> = Promise.resolve(),
       offline: boolean = true,
       metadataBusy: boolean = false,
@@ -993,10 +1013,19 @@ function createApplication(dependencies: Record<string, any>) {
         if (bridge.claude) bridge.claude.picker = null;
       }
     }
+    /** Rex reported a change. A read under way can have missed it, so another
+     * follows. A press ends with its own refresh, so it never waits for one
+     * more read here. */
+    async function rexChanged() {
+      while (busy) await refreshDone;
+      if (keys.size && !pressWaiting) await refresh(false, false, true);
+    }
     let discoveryMisses = 0;
     async function refresh(
       forceMetadata: any = false,
       waitForSettings = false,
+      /** Started by a Rex event, between two regular checks. */
+      early = false,
     ) {
       if (busy || actionBusy || setupBusy) return;
       busy = true;
@@ -1028,12 +1057,13 @@ function createApplication(dependencies: Record<string, any>) {
         // discovery for a single cycle. Nothing is trusted from it: every
         // press still makes its own fresh reads and is refused if Rex does
         // not answer. A second miss in a row, or any other failure (refused,
-        // missing, malformed), shows offline at once.
+        // missing, malformed), shows offline at once. An early read is no
+        // cycle of its own, so its miss leaves the count to the next check.
         if (
           scope === 'rex' &&
           !offline &&
           (error as { code?: unknown })?.code === 'REX_TIMEOUT' &&
-          discoveryMisses++ === 0 &&
+          (early || discoveryMisses++ === 0) &&
           bridge.agents?.length
         )
           return;
@@ -1195,7 +1225,9 @@ function createApplication(dependencies: Record<string, any>) {
       )
         return;
       display = display || k.presented || capture(k);
-      if (busy) await refreshDone;
+      pressWaiting = true;
+      while (busy) await refreshDone;
+      pressWaiting = false;
       const a: any = display.action;
       if (informationalActions.has(a)) return;
       let completed: boolean = false;
@@ -1617,6 +1649,10 @@ function createApplication(dependencies: Record<string, any>) {
       mapping,
       render,
       refresh,
+      rexChanged,
+      get followedRex() {
+        return keys.size ? (config.rexPath ?? '') : undefined;
+      },
       refreshMetadata,
       press,
       selected,
@@ -1721,7 +1757,10 @@ function createApplication(dependencies: Record<string, any>) {
           const k: any = runtime.keys.get(e.context);
           if (k) k.settings = e.payload.settings || {};
           runtime.render();
-        } else runtime.attach(e.context, e.payload);
+        } else {
+          runtime.attach(e.context, e.payload);
+          followRex();
+        }
         return;
       }
       const scope: any = owners.get(e.context);
@@ -1730,6 +1769,7 @@ function createApplication(dependencies: Record<string, any>) {
       if (e.event === 'willDisappear') {
         runtime.detach(e.context);
         owners.delete(e.context);
+        followRex();
         return;
       }
       if (scope === 'mac') {
@@ -1820,6 +1860,7 @@ function createApplication(dependencies: Record<string, any>) {
     for (const runtime of controllers.values())
       if (!['herdr-app', 'mac'].includes(runtime.scope) && runtime.keys.size)
         void runtime.refresh();
+    followRex();
   }, 2000);
   if (dependencies.experimentalHerdrApp === true)
     schedule(() => {
