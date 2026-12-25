@@ -132,19 +132,29 @@ test('consent belongs to one exact hook', () => {
   assert.deepEqual(read(), original);
 });
 
-test('restoring an upgrade or editing the hooks file does not make consent newer', () => {
+test('only the first installation says which apps cannot have the hooks', () => {
   assert.equal(setup().since(), undefined);
   write();
+  const before = Date.now();
   change(true);
-  const record = path.join(state, 'claude-controls.json');
-  for (const [app, own] of [
-    [1000, 2000],
-    [2000, 1000],
-  ]) {
-    fs.utimesSync(file(), app, app);
-    fs.utimesSync(record, own, own);
-    assert.equal(setup().since(), 1_000_000);
-  }
+  const since = setup().since();
+  assert.ok(since >= before && since <= Date.now());
+  // An upgrade restore and other tools rewrite the files, but not the time.
+  const later = Date.now() / 1000 + 60;
+  fs.utimesSync(file(), later, later);
+  fs.utimesSync(path.join(state, 'claude-controls.json'), later, later);
+  assert.equal(setup().since(), since);
+  // An app that is still open keeps the hooks it loaded before.
   change(false);
+  assert.equal(setup().since(), undefined);
+  change(true);
+  assert.equal(setup().enabled(), true);
+  assert.equal(setup().since(), undefined);
+  // Records from before the time was kept still count as consent.
+  fs.writeFileSync(
+    path.join(state, 'claude-controls.json'),
+    JSON.stringify({ schema: 1, command: setup().command }),
+  );
+  assert.equal(setup().enabled(), true);
   assert.equal(setup().since(), undefined);
 });

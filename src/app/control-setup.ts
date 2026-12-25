@@ -93,25 +93,44 @@ export class ControlSetup {
     const { hook, socket } = this.paths;
     return [quote(hook), this.provider, quote(socket)].join(' ');
   }
-  private installed(): string | undefined {
+  private get backups() {
+    return path.join(this.paths.state, 'control-backups');
+  }
+  private saved() {
     try {
-      return parse('macControlSetup', readOwned(this.record)).command;
+      return parse('macControlSetup', readOwned(this.record));
     } catch {
       return undefined;
     }
+  }
+  private installed(): string | undefined {
+    return this.saved()?.command;
   }
   /** Whether the user turned controls on, for this copy of the hook. */
   enabled(): boolean {
     return this.installed() === this.command;
   }
-  /** When controls were turned on, in epoch milliseconds. Restoring an upgrade
-   * rewrites the record, and other tools edit the app's file, so the older of the
-   * two times counts. */
+  /** When these hooks were first installed, in epoch milliseconds. An app started
+   * earlier cannot have loaded them. Undefined when an app may have loaded them
+   * before: after controls were turned off and on, or in an older record. */
   since(): number | undefined {
-    const [record, settings] = [this.record, this.paths.settings].map(
-      (file) => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs,
+    return this.saved()?.at;
+  }
+  /** A copy of the app's file from before a change already had these hooks. */
+  private installedBefore(): boolean {
+    const command = JSON.stringify(this.command);
+    return (
+      fs.existsSync(this.backups) &&
+      fs
+        .readdirSync(this.backups)
+        .some(
+          (name) =>
+            name.startsWith(this.provider + '-') &&
+            fs
+              .readFileSync(path.join(this.backups, name), 'utf8')
+              .includes(command),
+        )
     );
-    return record && settings && Math.min(record, settings);
   }
   private plan(settings: Settings, enable: boolean): Settings {
     if (enable && !fs.lstatSync(this.paths.hook).isFile())
@@ -144,7 +163,7 @@ export class ControlSetup {
     if (!pending) throw Error('Preview the hook changes first');
     this.#pending = undefined;
     const { original, enable, after } = pending;
-    const { settings, state } = this.paths;
+    const { settings } = this.paths;
     // Share the settings mutex with the status setup.
     const lock = settings + '.switchboard-lock';
     fs.mkdirSync(path.dirname(settings), { recursive: true, mode: 0o700 });
@@ -154,18 +173,22 @@ export class ControlSetup {
         throw Error('Settings changed; preview again');
       if (original !== null)
         atomic(
-          path.join(
-            state,
-            'control-backups',
-            `${this.provider}-${randomUUID()}.json`,
-          ),
+          path.join(this.backups, `${this.provider}-${randomUUID()}.json`),
           original,
         );
       // Consent ends before the hooks go, and starts after they are in place.
       if (!enable) fs.rmSync(this.record, { force: true });
       atomic(settings, JSON.stringify(after, null, 2) + '\n');
       if (enable)
-        writeOwned(this.record, { schema: 1, command: this.command }, false);
+        writeOwned(
+          this.record,
+          {
+            schema: 1,
+            command: this.command,
+            ...(this.installedBefore() ? {} : { at: Date.now() }),
+          },
+          false,
+        );
     } finally {
       fs.closeSync(fd);
       fs.unlinkSync(lock);

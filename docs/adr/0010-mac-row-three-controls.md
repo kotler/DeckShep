@@ -81,11 +81,15 @@ reason on their second line:
 
 | Grey key says   | What DeckShep knows |
 | --------------- | ------------------- |
-| Restart ChatGPT | ChatGPT was started before its controls were turned on, and it reads hooks only when it starts. Claude reads them while it is open. |
+| Restart ChatGPT | ChatGPT was started before its controls were turned on for the first time, and it reads hooks only when it starts. Claude reads them while it is open. |
 | No signal yet   | This chat's control hooks have not been heard since the plugin started. They may not be trusted, or the next message or tool brings the keys. |
 | Not connected   | DeckShep could not open the socket that the hooks use. It tries again at every reading. |
 
 - A reason is for display only. It never enables a control or stands in for a check.
+- The control setup record keeps the time of the first installation. After controls are
+  turned off and on, ChatGPT may still have the hooks, so the key says **No signal yet**.
+  So does a setup from before this change. An older DeckShep cannot read the new record
+  and treats controls as off.
 - DeckShep cannot see whether Codex trusts a hook, so no key claims that it does not.
 - The keys stay blank where the user turned controls off, where an app has no such
   control, and in every state other than **Working**.

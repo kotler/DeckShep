@@ -156,7 +156,8 @@ interface Turn {
 export interface MacControlPorts {
   /** The current Allow controls consent. */
   enabled(provider: WindowProvider): boolean;
-  /** When that consent was given, in epoch milliseconds, if known. */
+  /** An app started before this time, in epoch milliseconds, cannot have loaded
+   * the control hooks. Undefined when that is not known. */
   since(provider: WindowProvider): number | undefined;
   /** The saved Queue message, or nothing. */
   message(): string;
