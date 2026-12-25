@@ -12,6 +12,11 @@ user-configured text through the existing agent when its guards and consent
 requirements permit it. These local operations should not be described as never
 accessing prompt or terminal content.
 
+While a key can show a Rex agent, DeckShep also listens to Rex's own events to learn
+when to look again. Rex sends every event, and some hold a title, a path or copied text.
+DeckShep keeps only the event's name, pane and reported state in memory, and drops the
+rest. Nothing from an event is saved or logged.
+
 Optional Rex visible-pane checks temporarily use the clipboard and restore its
 formats. Status polling does not use clipboard focus, except in the Mac profile
 with several Rex sessions attached. There it makes a few copies to tell when you

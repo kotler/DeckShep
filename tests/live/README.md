@@ -398,6 +398,11 @@ existing owned PID/socket proof, private environment and settings fingerprints.
 Use the exact-file invocation below for separately authorized provider cases:
 `node --import tsx --test tests/live/rex.test.js`.
 
+`node --import tsx --test tests/live/rex-events.test.js` takes the same three flags. It
+records which events an owned server sends for titles, statuses, panes, sessions and
+DeckShep's own reads, then stops and restarts that server. The report holds event and
+field names, a few fixed words and times, and no other values.
+
 Add `ASW_LIVE_REX_PROVIDERS=1 ASW_LIVE_AUTH=signed-in` for the native picker
 checks using disposable Codex Luna (with `--no-daemon`) and Claude Haiku panes.
 Claude runs hook-free by default. Add `ASW_LIVE_REX_CLAUDE_HOOKS=1` to

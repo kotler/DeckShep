@@ -12,6 +12,12 @@ preview artifacts use `-beta.N` release tags.
   requests are still answered in Rex. See
   [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
 
+### Changed
+
+- Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
+  of at the next two-second check. DeckShep listens to Rex's own events for this, only
+  while a key can show a Rex agent. If Rex does not offer them, the check works as before.
+
 ### Fixed
 
 - Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
