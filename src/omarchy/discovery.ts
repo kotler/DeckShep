@@ -142,7 +142,9 @@ export class WindowSource {
     )
       throw Error('Desktop changed');
     this.desktopApps.add(result, apps, config);
-    this.dictation?.open(new Set(result.agents.map((a) => a.id)));
+    this.dictation?.open(
+      new Set(result.agents.flatMap(({ id }) => [id, id.split('/')[0]])),
+    );
     this.proof = { config, desktop, result, apps };
     this.addresses.clear();
     for (const w of desktop.windows)

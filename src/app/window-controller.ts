@@ -560,21 +560,40 @@ export class WindowController {
     const first = news.find(({ id }) => this.keyOf(id));
     if (first) this.startCue(first.id, first.kind);
   }
-  private dictationPlace(): DictationPlace {
-    const active = this.#active,
-      agent = this.roster.at(active);
-    if (!agent || !this.source.dictation?.takes(agent)) return 'away';
-    // Without a known chat, the one on screen may be any chat of the window.
-    const alerts = (this.roster.snapshot?.appAlerts ?? []).filter(
-      ({ id }) => id === active || id.split('/')[0] === active,
+  /** The window in front does not say which of its chats is on screen. */
+  private unconfirmed(id: string): boolean {
+    const [window] = id.split('/');
+    return (
+      this.#active === window &&
+      !!this.roster.snapshot?.unconfirmed?.has(window)
     );
+  }
+  private dictationPlace(): DictationPlace {
+    const active = this.#active;
+    if (active === null) return 'away';
+    // Without a known chat, the one on screen may be any chat of the window.
+    const shown = ({ id }: { id: string }) =>
+      id === active || id.split('/')[0] === active;
+    const agent = this.roster.at(active);
+    const agents = agent
+      ? [agent]
+      : this.unconfirmed(active)
+        ? this.roster.slots.flatMap((slot) =>
+            slot.agent && shown(slot) ? [slot.agent] : [],
+          )
+        : [];
+    if (!agents.length || !agents.every((a) => this.source.dictation?.takes(a)))
+      return 'away';
+    const alerts = (this.roster.snapshot?.appAlerts ?? []).filter(shown);
     if (
-      [agent, ...alerts].some(
+      [...agents, ...alerts].some(
         ({ state }) => state === 'approval' || state === 'question',
       )
     )
       return 'asking';
-    return agent.state === 'unknown' ? 'unknown' : 'ready';
+    return agents.some(({ state }) => state === 'unknown')
+      ? 'unknown'
+      : 'ready';
   }
   private placeDictation(online = this.#online): void {
     this.source.dictation?.shown(
@@ -685,7 +704,10 @@ export class WindowController {
   private get dot() {
     const r = this.roster;
     const active = r.at(this.#active);
-    if (active || !this.source.keepsDot) return active;
+    if (active) return active;
+    // The app in front does not say which chat it shows, so this is a guess.
+    if (!this.source.keepsDot)
+      return r.at(r.snapshot?.used?.get(this.#active ?? '') ?? null);
     const slot = (id: string | null) => r.slots.find((s) => s.id === id);
     const [reported = null] = r.snapshot?.displayed?.values() ?? [];
     return slot(r.lastAgent) ?? slot(reported);
@@ -1007,7 +1029,9 @@ export class WindowController {
         answers ||
         agent.state === 'approval' ||
         agent.state === 'question' ||
-        (this.#active === agent.id && this.dictationPlace() === 'asking'))
+        // On Omarchy the dot is always in the window in front.
+        ((!this.source.keepsDot || this.#active === agent.id) &&
+          this.dictationPlace() === 'asking'))
     )
       return;
     const app = active ?? agent!.id.split('/')[0];
@@ -1015,15 +1039,16 @@ export class WindowController {
       app,
       this.#active === agent?.id ||
         // ChatGPT does not always say which chat it shows (ADR 0010).
-        (app === 'codex' &&
-          this.#active === app &&
-          !!this.roster.snapshot?.unconfirmed?.has(app)),
+        this.unconfirmed(app),
     );
-    const began = this.roster.slots.find(({ id }) => id === app);
+    // Where no chat was known, only the window is opened again.
+    const chat = this.roster.slots.find(
+      (slot) => slot.agent && slot.id.split('/')[0] === app,
+    )?.agent;
+    const began = this.roster.at(app) ?? (chat && { ...chat, id: app });
     return {
       action: does ? dictationActions[does] : 'blank',
-      agent:
-        does === 'start' ? agent : does === 'return' ? began?.agent : undefined,
+      agent: does === 'start' ? agent : does === 'return' ? began : undefined,
       verificationKey: key,
       face:
         does && does !== 'help'
