@@ -10,6 +10,8 @@ let maxAnswer = 65_536
 let firstAnswerMs = 500.0
 /// Slightly longer than the plugin holds a request, so the plugin ends it.
 let holdMs = 31_000.0
+/// The same for Claude in a terminal, which shows its request in the meantime.
+let terminalHoldMs = 601_000.0
 
 /// Keeps counting while the Mac sleeps, so an old request cannot be answered.
 func milliseconds() -> Double {
@@ -125,7 +127,11 @@ func runControlHook() throws {
     try connection.send(JSONSerialization.data(withJSONObject: header) + Data([10]) + event, until: first)
 
     var line = try connection.line(until: first)
-    if line == Data("hold".utf8) { line = try connection.line(until: milliseconds() + holdMs) }
+    if line == Data("hold".utf8) {
+        line = try connection.line(until: milliseconds() + holdMs)
+    } else if line == Data("wait".utf8) {
+        line = try connection.line(until: milliseconds() + terminalHoldMs)
+    }
     let prefix = Data("print ".utf8)
     guard line.starts(with: prefix) else { return }
     let answer = Data(line.dropFirst(prefix.count))

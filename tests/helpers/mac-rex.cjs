@@ -155,7 +155,7 @@ async function fake(t, name = 'codex', binding = 'hook') {
           ],
         };
       case 'size':
-        return { rows: f.request ? 60 : 24 };
+        return f.size ?? { rows: 24 };
       case 'format': {
         if (f.request) return { content: f.request };
         const moving = f.screen?.();

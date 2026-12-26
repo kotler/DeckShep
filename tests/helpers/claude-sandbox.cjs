@@ -97,34 +97,38 @@ async function pretendApi(turns) {
           usage: { input_tokens: 1, output_tokens: 1 },
         },
       });
-      send('content_block_start', {
-        index: 0,
-        content_block: step.tool
-          ? {
-              type: 'tool_use',
-              id: 'toolu_sandbox',
-              name: step.tool,
-              input: {},
-            }
-          : { type: 'text', text: '' },
-      });
-      send('content_block_delta', {
-        index: 0,
-        delta: step.tool
-          ? {
-              type: 'input_json_delta',
-              partial_json: JSON.stringify(step.input),
-            }
-          : { type: 'text_delta', text: step.text },
-      });
-      if (step.hold) {
-        open.add(response);
-        return;
+      // Several calls in one message are asked for one after the other.
+      const parts = step.calls ?? [step];
+      for (const [index, part] of parts.entries()) {
+        send('content_block_start', {
+          index,
+          content_block: part.tool
+            ? {
+                type: 'tool_use',
+                id: 'toolu_sandbox' + (index || ''),
+                name: part.tool,
+                input: {},
+              }
+            : { type: 'text', text: '' },
+        });
+        send('content_block_delta', {
+          index,
+          delta: part.tool
+            ? {
+                type: 'input_json_delta',
+                partial_json: JSON.stringify(part.input),
+              }
+            : { type: 'text_delta', text: part.text },
+        });
+        if (part.hold) {
+          open.add(response);
+          return;
+        }
+        send('content_block_stop', { index });
       }
-      send('content_block_stop', { index: 0 });
       send('message_delta', {
         delta: {
-          stop_reason: step.tool ? 'tool_use' : 'end_turn',
+          stop_reason: parts[0].tool ? 'tool_use' : 'end_turn',
           stop_sequence: null,
         },
         usage: { output_tokens: 1 },
@@ -151,6 +155,7 @@ async function openClaude({
   turns = [],
   columns = 100,
   rows = 40,
+  settings,
 }) {
   const home = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-claude-')),
@@ -172,6 +177,11 @@ async function openClaude({
       },
     }),
   );
+  if (settings)
+    fs.writeFileSync(
+      path.join(home, '.claude/settings.json'),
+      JSON.stringify(settings),
+    );
   const api = await pretendApi([...turns]);
   const child = spawn(
     'python3',
@@ -275,6 +285,17 @@ async function openClaude({
       for (const key of keys) {
         if (!KEYS[key]) throw Error(`No sandbox key ${key}`);
         child.stdin.write(KEYS[key]);
+      }
+    },
+    /** What Claude says about itself in its own folder. */
+    registration() {
+      try {
+        const folder = path.join(home, '.claude/sessions');
+        const [file] = fs.globSync('[0-9]*.json', { cwd: folder });
+        const record = fs.readFileSync(path.join(folder, file), 'utf8');
+        return { ...JSON.parse(record), pid: Number.parseInt(file, 10) };
+      } catch {
+        return undefined;
       }
     },
     paste: (text) => child.stdin.write(`\x1b[200~${text}\x1b[201~`),

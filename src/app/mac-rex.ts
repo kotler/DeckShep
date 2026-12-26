@@ -27,6 +27,7 @@ import {
   type ControlDependencies,
 } from './mac-rex-controls';
 import { MacRexAnswers, provenAnswers } from './mac-rex-answers';
+import type { ClaudeRequests } from './claude-requests';
 import type { ReplyPort } from './window-controller';
 import type { Bridge } from './session';
 import { MacRexReads, together } from './mac-rex-reads';
@@ -182,7 +183,21 @@ export class MacRex implements TerminalSource {
         bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
           sameNavigationTarget(a, pane) ? refreshed : a,
         );
-        await controls.dispatch(context, refreshed);
+        const said = await controls.dispatch(context, refreshed, () => {
+          bridge.checkSource?.();
+          check();
+          if (
+            this.#press !== request ||
+            !answering ||
+            request.writes ||
+            request.verified !== 0 ||
+            bridge.delivery?.backend.generation !== context.generation
+          )
+            throw Error('Rex target changed');
+          consume();
+          request.writes++;
+        });
+        if (answering && said) return said;
         bridge.checkSource?.();
         if (!request.writes) throw Error('No Rex input');
       } catch (error) {
@@ -236,6 +251,8 @@ export class MacRex implements TerminalSource {
     private readonly now: () => number,
     private readonly front: (() => Promise<boolean>) | undefined,
     private readonly dependencies: ControlDependencies,
+    /** Brings Claude's requests. Without it Claude is answered in Rex. */
+    private readonly requests?: ClaudeRequests,
   ) {}
 
   retire() {
@@ -255,6 +272,9 @@ export class MacRex implements TerminalSource {
     this.#panes.clear();
   }
 
+  get #proven() {
+    return this.dependencies.answers ?? provenAnswers;
+  }
   #consent() {
     const p = this.preferences();
     const controls = !!(
@@ -273,6 +293,9 @@ export class MacRex implements TerminalSource {
 
   configure() {
     const { show, visible, controls, claude, answers } = this.#consent();
+    this.requests?.allow(
+      !!show && answers && claude && !!this.#proven['claude-code'].size,
+    );
     if (
       this.#bridge &&
       (!show ||
@@ -311,9 +334,10 @@ export class MacRex implements TerminalSource {
     if (answers)
       this.#answers = new MacRexAnswers(
         bridge,
-        this.dependencies.answers ?? provenAnswers,
+        this.#proven,
         this.#changed,
         this.now,
+        this.requests,
       );
     const generation = this.epoch + 1;
     const current = () => {
@@ -513,6 +537,11 @@ export class MacRex implements TerminalSource {
       };
     });
     this.#panes = panes;
+    this.requests?.follow(
+      [...panes.values()]
+        .filter(({ app }) => app === 'claude-code')
+        .map(({ pid }) => pid),
+    );
     this.#finished = replies;
     if (this.#active !== selected) {
       this.#controls?.clear();

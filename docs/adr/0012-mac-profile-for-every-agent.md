@@ -4,8 +4,10 @@ Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
 The dot follows Rex after signature verification. Rex row three is built for
 Working. Herdr row three stays blank. In Rex, **Approve** and **Deny and stop** for Codex
-passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. The
-other answer keys are built but switched off in the code. The microphone key and the
+passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. Codex's
+other answer keys are built but switched off in the code. The owner chose Claude's hook
+for its answers on 2026-12-26, and they passed
+[their own trial](../validation/2026-12-26-rex-claude-hook-trial.md). The microphone key and the
 physical deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
@@ -88,42 +90,77 @@ trial needs the owner's authorization for live tests.
 
 ### How the answer keys work
 
-Built on 2026-12-25. `provenAnswers` in `src/app/mac-rex-answers.ts` lists the answers
-that a trial has shown to work, for each provider: today **Approve** and **Deny and stop**
-for Codex. DeckShep does not read a Claude request in Rex, and every other position stays
-blank. Only the [browser trial](../../tests/live/README.md#try-the-answer-keys) turns the
-rest on, in memory. The trial plan is in the same place, and the first run is in the
-[trial record](../validation/2026-12-25-rex-answer-keys-trial.md).
+`provenAnswers` in `src/app/mac-rex-answers.ts` lists the answers that a trial has shown
+to work, for each provider: today **Approve** and **Deny and stop** for Codex, and all of
+them for Claude. While a
+provider has none, DeckShep does not read or keep its requests, and every other position
+stays blank. Only the [browser trial](../../tests/live/README.md#try-the-answer-keys)
+turns the rest on, in memory. The trial plan is in the same place, and the first run is in
+the [trial record](../validation/2026-12-25-rex-answer-keys-trial.md). Claude's hook has
+[its own](../validation/2026-12-26-rex-claude-hook-trial.md).
 
-One checked key in the terminal carries the answer. It needs no hook setup, and an
-answer is not lost when a hook stops waiting. Real Claude Code 2.1.358 and Codex
-0.180.0, run outside Rex with a made-up model, showed that one key answers without
-Enter, whatever is highlighted:
+The two providers use different routes:
 
-| Key           | Claude             | Codex                                              |
-| ------------- | ------------------ | -------------------------------------------------- |
-| Approve       | `1`                | `y`                                                |
-| Deny          | None, so blank     | `d`, only with **No, continue without running it** |
-| Deny and stop | Esc                | Esc                                                |
-| Option 1 to 4 | The option's digit | The option's digit                                 |
+| Key           | Claude, through its hook     | Codex, with one key in the terminal                |
+| ------------- | ---------------------------- | -------------------------------------------------- |
+| Approve       | Allows this one request      | `y`                                                |
+| Deny          | Refuses, and Claude goes on  | `d`, only with **No, continue without running it** |
+| Deny and stop | Refuses and ends the turn    | Esc                                                |
+| Option 1 to 4 | Answers with the option text | The option's digit                                 |
 
-- **Claude has no key for a plain Deny.** Its **No** also ends the turn. Only the
-  permission hook can deny and let Claude continue. Adding it would be a second route.
+For both, a press is bound to the agent's process and the time it started waiting. After
+an answer the row stays blank for 1.5 seconds, so that a second press cannot reach the
+next request, **Queue** or **Interrupt**. The keys have a saved setting of their own
+behind **Allow Rex controls**. It is off after an update, so the switch says **partly on**
+until the user turns it on again.
+
+#### Claude: the hook
+
+The first version read Claude's request from the screen and sent one key. The owner
+replaced it with the hook of [ADR 0010](0010-mac-row-three-controls.md) on 2026-12-26. It
+does not depend on the wording of Claude's menus, it names the request it answers, and it
+adds a plain **Deny**, which no Claude key offers.
+
+- **It needs Claude's controls in the Mac settings**, which install the hook, as well as
+  **Allow Rex controls**. Nothing new is installed. A setup from an older version keeps its
+  40 second limit until controls are turned off and on again.
+- **Claude in a terminal shows its own prompt while the hook waits.** An answer there
+  counts at once. The hook itself is not told, so DeckShep also checks Claude's own record
+  of the session: that it still waits for a permission, and since when.
+- **A request is held for 10 minutes.** After that only Rex can answer it. A desktop chat
+  keeps its 30 seconds.
+- **The plugin finds the agent itself.** The connection proves which process sent the
+  request, and the nearest Claude above it has to be the one in the Rex pane.
+- **The request has to be readable in Rex.** Claude cuts a tall request without saying so.
+  DeckShep compares the request with the size of the pane and leaves the row blank unless
+  it surely fits. It knows the layout of Bash, Read, WebFetch and a question with one
+  answer. Write and Edit also show lines of the file on disk, and the hook does not say how
+  many, so they are answered in Rex. So are MCP tools, plans, previews, and questions
+  with several answers.
+- **One request at a time.** When two requests are open, such as from a helper agent,
+  Claude shows one and queues the other, and the hook does not say which. The row is then
+  blank. After a helper agent's request it stays blank until your next prompt or until
+  a helper has reported back and no other request is open.
+
+Real Claude Code 2.1.358, run outside Rex with a made-up model, showed all of this. `npm run
+compat:claude` repeats it for each new release.
+
+#### Codex: one key
+
+Codex hides a request while a hook holds it ([ADR 0010](0010-mac-row-three-controls.md)),
+so one checked key in the terminal carries the answer. Codex 0.180.0, run outside Rex with a
+made-up model, showed that it answers without Enter, whatever is highlighted.
+
 - DeckShep sends a key only when it knows the whole layout: the exact choices, the hints
   below them and nothing cut off. A request with several questions or answers, a typed
   reason, or a new layout after an update leaves the row blank.
-- The keys have a saved setting of their own behind **Allow Rex controls**. It is off after
-  an update, so the switch says **partly on** until the user turns it on again.
-- For Codex, only a plain command has these keys, not one that asks for more permissions. Codex shows the lines of a file edit above the
-  request and can collapse them, so DeckShep cannot tell that all of it is readable. Edits
-  and network access are answered in Rex.
-- A press is bound to the agent's process, the time it started waiting and the text of the
-  request. DeckShep reads the request again as the last step before it sends the key.
-- After an answer the row stays blank for 1.5 seconds, so that a second press cannot
-  reach the next request, **Queue** or **Interrupt**.
+- Only a plain command has these keys, not one that asks for more permissions. Codex shows
+  the lines of a file edit above the request and can collapse them, so DeckShep cannot tell
+  that all of it is readable. Edits and network access are answered in Rex.
+- DeckShep reads the request again as the last step before it sends the key.
 - **What remains:** the key itself does not name its request. If someone answers in Rex in
   the moment between the last reading and the key's arrival, the key goes to whatever
-  Rex shows then. The hook would not have it.
+  Rex shows then.
 
 ### Navigation and consent
 

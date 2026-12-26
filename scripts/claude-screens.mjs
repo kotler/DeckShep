@@ -17,9 +17,15 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const { openClaude } = require('../tests/helpers/claude-sandbox.cjs');
 const { checks, idle } = require('../tests/helpers/claude-checks.cjs');
+const {
+  hookChecks,
+  openHook,
+} = require('../tests/helpers/claude-hook-checks.cjs');
 const { checkFrame } = require('../tests/helpers/claude-frames.cjs');
 const { ROOT, recorder } = require('../tests/helpers/screen-corpus.cjs');
 
+// Rex is not part of this, and neither is the hook program, which needs macOS.
+const all = { ...checks, ...hookChecks };
 const args = process.argv.slice(2),
   record = args.includes('--record'),
   release = args.find((value) => !value.startsWith('--')) ?? 'latest';
@@ -32,25 +38,34 @@ const version = npm('view', `@anthropic-ai/claude-code@${release}`, 'version');
 const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-claude-release-'));
 
 async function run(name, binary) {
-  const { turns, press } = checks[name];
+  const { turns, press, rows, columns } = all[name];
+  const hook = all[name].hook && (await openHook());
   const claude = await openClaude({
       binary,
       args: ['--effort', 'medium', '--permission-mode', 'default'],
       turns,
+      rows,
+      columns,
+      settings: hook?.settings,
     }),
     seen = [];
   try {
     // The start page is animated for a moment.
     await claude.until(idle, 'prompt', { quiet: 1500 });
-    await press(claude, (step, view, expect) => {
-      checkFrame(view, expect, step);
-      seen.push({ step, view, expect });
-    });
+    await press(
+      claude,
+      (step, view, expect) => {
+        checkFrame(view, expect, step);
+        seen.push({ step, view, expect });
+      },
+      hook,
+    );
     return { seen, folder: claude.folder };
   } catch (error) {
     return { error, screen: error.screen ?? claude.view().text };
   } finally {
     await claude.close();
+    await hook?.close();
   }
 }
 
@@ -68,7 +83,7 @@ try {
   const [archive] = fs.readdirSync(directory);
   execFileSync('tar', ['-xzf', path.join(directory, archive), '-C', directory]);
   const binary = path.join(directory, 'package/claude');
-  const queue = Object.keys(checks);
+  const queue = Object.keys(all);
   await Promise.all(
     [1, 2, 3].map(async () => {
       for (let name; (name = queue.shift());) {

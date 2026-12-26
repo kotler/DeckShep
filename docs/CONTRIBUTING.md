@@ -136,7 +136,7 @@ small and include the exact application/provider versions and evidence scope.
    opt-ins. A new release must still pass request, process, root identity,
    focus and completion checks; never substitute transcript matching for them.
    Run `npm run compat:claude -- <release>` to press each control on that release
-   in a sandbox; see [recorded frames](../tests/fixtures/screens/README.md).
+   in a sandbox, in the terminal and through the control hook; see [recorded frames](../tests/fixtures/screens/README.md).
 5. Run the full commands above. Golden JSON must stay byte-identical unless a
    deliberate behavior change is independently justified in writing. Do not
    regenerate snapshots merely to make a new version pass. Update capability

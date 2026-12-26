@@ -21,6 +21,11 @@ preview artifacts use `-beta.N` release tags.
   a command. If **Allow Rex controls** was already on, turn it on again to get them.
   **Approve** runs only this one command. Other requests are still answered in Rex. See
   [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
+- Mac profile: **Approve**, **Deny**, **Deny and stop** and up to four options for a Claude
+  agent in Rex. They need **Allow Rex controls** and Claude's controls. If you turned on
+  Claude's controls earlier, turn them off and on again so that a request can wait for 10
+  minutes. File edits, long requests and requests of helper agents are answered in Rex. See
+  [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
 - Mac profile: a key moves once when something new happens to its agent. It beats like a heart
   for a question or approval, shakes for an error and hops for a finished reply. When
   **Attention** has reached its agent, that key pops up. **Animate working keys** turns this

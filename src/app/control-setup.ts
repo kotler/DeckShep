@@ -6,14 +6,15 @@ import { readOwned, writeOwned } from '../platform/owned-files';
 import { parse } from '../schemas';
 import { atomic, content } from './setup';
 
-/** The events row three needs, with the seconds each may take. Claude waits up
- * to 30 seconds for a press. Codex requests are never held, and Codex allows an
+/** The events row three needs, with the seconds each may take. A desktop
+ * chat waits up to 30 seconds for a press and Claude in a terminal up to 10
+ * minutes. The hook ends both itself. Codex requests are never held, and Codex allows an
  * interrupt 3 seconds. */
 const events: Record<WindowProvider, Record<string, number>> = {
   claude: {
     UserPromptSubmit: 5,
     PreToolUse: 5,
-    PermissionRequest: 40,
+    PermissionRequest: 610,
     Stop: 5,
     StopFailure: 5,
     Interrupt: 5,

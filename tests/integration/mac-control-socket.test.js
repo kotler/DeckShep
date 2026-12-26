@@ -198,9 +198,52 @@ test('an event nobody wants is let go without checking its sender', async (t) =>
   assert.equal(checks, 0);
 });
 
-test('a terminal agent and a helper agent are left alone', async (t) => {
+test('Claude in a terminal keeps its own route and never has a chat', async (t) => {
+  const checks = [];
+  const f = await fixture(t, {
+    check: async (_, ...route) => (checks.push(route), sender),
+  });
+  const before = Date.now();
+  const hook = await f.send(message(payload(), { entry: 'cli' }));
+  const { chat, terminal, answer } = await f.request();
+  assert.equal(chat, undefined);
+  assert.equal(terminal.helper, false);
+  assert.ok(terminal.at >= before && terminal.at <= Date.now());
+  assert.equal(await hook.until('\n'), 'wait\n', 'a longer hold');
+  assert.equal(await answer(), 'passed');
+  // A helper agent's event says so, and the desktop refuses it.
+  const event = message(payload({ agent_id: 'a' }), { entry: 'cli' });
+  const helper = await f.send(event);
+  const asked = await f.request();
+  assert.equal(asked.terminal.helper, true);
+  assert.deepEqual(checks, Array(2).fill(['claude', true]));
+  const desktop = await f.send(message());
+  const chatted = await f.request();
+  assert.equal(chatted.terminal, undefined);
+  assert.deepEqual(checks[2], ['claude', false]);
+  await Promise.all([asked.answer(), chatted.answer()]);
+  await Promise.all([helper.closed, desktop.closed]);
+});
+
+test('Claude in a terminal is held for longer than a desktop chat', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const f = await fixture(t);
-  for (const entry of ['cli', undefined])
+  const desktop = await f.send(message());
+  const first = await f.request();
+  const hook = await f.send(message(payload(), { entry: 'cli' }));
+  const second = await f.request();
+  t.mock.timers.tick(30_000);
+  assert.equal(await desktop.closed, 'hold\nnone\n');
+  assert.equal(first.ended.aborted, true);
+  t.mock.timers.tick(569_999);
+  assert.equal(second.ended.aborted, false);
+  t.mock.timers.tick(1);
+  assert.equal(await hook.closed, 'wait\nnone\n');
+});
+
+test('another program and a helper agent are left alone', async (t) => {
+  const f = await fixture(t);
+  for (const entry of ['sdk-cli', undefined])
     assert.equal(
       await (
         await f.send(message(payload(), { entry }))
@@ -286,7 +329,7 @@ test('the socket is private, and only a stale one is replaced', async (t) => {
   await f.reopen();
   assert.equal(
     await (
-      await f.send(message(payload(), { entry: 'cli' }))
+      await f.send(message(payload(), { entry: 'sdk-cli' }))
     ).closed,
     'none\n',
   );

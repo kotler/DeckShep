@@ -1,13 +1,12 @@
 const { modeOf } = require('../../../src/domain/layout');
 const { sameNavigationTarget } = require('../../../src/domain/navigation');
-const { claudeRequest } = require('../../../src/agents/claude/request-screen');
 const { codexRequest } = require('../../../src/agents/codex/request-screen');
 const { rexDisplayAgent } = require('../../../src/app/rex-provider-metadata');
 
 /** The shipped row shows nothing when one of its conditions fails. This
  * follows the same conditions in the same order and names the first that
  * failed. It returns fixed text and counts only, and never permits a press. */
-function row(now) {
+function row(now, hooked = true) {
   const seen = new Map();
   const blanks = new Map();
   const reads = [];
@@ -57,14 +56,25 @@ function row(now) {
     // Keeps only whether the request was recognised, never its text.
     const readKeyboardText = bridge.readKeyboardText.bind(bridge);
     bridge.readKeyboardText = async (agent) => {
-      if (!waits(agent)) return readKeyboardText(agent);
+      if (!waits(agent) || agent.app !== 'codex')
+        return readKeyboardText(agent);
       const mine = (request = { raw: agent });
       try {
         const text = await readKeyboardText(agent);
-        const found =
-          agent.app === 'codex' ? codexRequest(text) : claudeRequest(text);
-        mine.result = found ? 'known' : 'unknown';
+        mine.result = codexRequest(text) ? 'known' : 'unknown';
         return text;
+      } catch (error) {
+        mine.result = 'failed';
+        throw error;
+      }
+    };
+    const inspectClaudeWait = bridge.inspectClaudeWait.bind(bridge);
+    bridge.inspectClaudeWait = async (agent) => {
+      const mine = (request = { raw: agent });
+      try {
+        const waiting = await inspectClaudeWait(agent);
+        mine.result = 'none';
+        return waiting;
       } catch (error) {
         mine.result = 'failed';
         throw error;
@@ -172,10 +182,16 @@ function row(now) {
     return 'No known condition explains it';
   }
   function answer(raw) {
+    if (raw.app !== 'codex' && !hooked)
+      return 'The Claude hook is off. Turn it on with hooks-on';
     if (!request || !sameNavigationTarget(request.raw, raw))
       return 'The request has not been read yet';
     if (!request.result) return 'Still reading the request';
     if (request.result === 'failed') return 'Reading the request failed';
+    if (request.result === 'none')
+      return 'The Claude hook brought no request for this. Answer it in Rex';
+    if (request.result === 'held')
+      return 'Rex may cut this request off, or it needs more than one key. Answer it in Rex';
     if (request.result === 'unknown')
       return 'DeckShep does not know this request layout. Answer it in Rex';
     return 'The process check failed, or an answer was just sent';
@@ -184,6 +200,10 @@ function row(now) {
     connect,
     waiting,
     metadata,
+    /** The hook had a request for the last look at Claude. */
+    found() {
+      if (request?.result === 'none') request.result = 'held';
+    },
     sessions,
     note,
     why,

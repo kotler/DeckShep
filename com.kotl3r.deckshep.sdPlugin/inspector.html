@@ -163,9 +163,11 @@
     label="Allow Rex controls"
   ></sdpi-checkbox>
   <p class="note">
-    Queue and Interrupt for Codex and Claude agents. For Codex, also Approve and
-    Deny and stop when it asks to run a command. DeckShep checks the visible
-    pane first, which can briefly use the clipboard, and then sends keys to it.
+    Queue and Interrupt for Codex and Claude agents. Also answers when an agent
+    waits for you: Approve and Deny and stop for a Codex command, and Approve,
+    Deny, Deny and stop and options for Claude. DeckShep checks the visible pane
+    first, which can briefly use the clipboard. Claude gets its answer through
+    the hook that its controls add. Everything else is sent as keys.
   </p>
   <h3>Herdr App</h3>
   <p id="macHerdrState"></p>

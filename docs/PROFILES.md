@@ -108,7 +108,7 @@ apps their own keys. To set it up:
    **Apply**. For Codex, also trust the new hooks with `/hooks` in the Codex CLI and
    restart ChatGPT. `/hooks` does not work in the app.
 3. For Rex, turn on **Allow Rex controls** if you want **Queue** and **Interrupt**, and
-   **Approve** and **Deny and stop** for Codex commands.
+   to answer agents that wait for you. For Claude's answers, step 2 is needed too.
 4. For the microphone key, allow **DeckShep Dictation** in macOS. The settings show the
    steps while it is missing.
 5. Change the **Queue message** if you like. It starts as a request to continue the
@@ -294,16 +294,16 @@ DeckShep looks for it again every 15 seconds.
 
 ### Row 3 for Rex on Mac
 
-Turn on **Allow Rex controls** for Queue, Interrupt and answers to Codex, with
+Turn on **Allow Rex controls** for Queue, Interrupt and answers, with
 **Show Rex agents** on. The switch starts off and covers Codex and Claude. DeckShep checks the visible
 pane, its process and provider records. It can query a running Codex daemon.
 
 The switch covers several saved settings. After an update that adds one, such as the
-answers to Codex, the settings say **partly on**. DeckShep keeps to what was on until you
+answers, the settings say **partly on**. DeckShep keeps to what was on until you
 turn on the switch again.
 
-Only the agent with the dot has keys here, while it is **Working** or, for Codex, while
-it asks to run a command. Rex must be in front with at least one attached session.
+Only the agent with the dot has keys here, while it is **Working** or waits for an answer
+that DeckShep can give. Rex must be in front with at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
   says **Typed in Rex**. Queue needs a verified chat and turn.
@@ -316,9 +316,25 @@ When Codex asks to run a command:
 - **Approve** in column 1 runs this one command. It never picks "don't ask again".
 - **Deny and stop** in column 5 refuses it and ends the turn.
 
-Read the request in Rex first. The keys appear only when DeckShep knows the whole
-request. They stay blank for a long command that Codex cuts, a file edit, network access
-and a question. After an answer the row is blank for a moment.
+When Claude asks for permission or asks a question:
+
+- **Approve**, **Deny** and **Deny and stop** have the same places as for a desktop chat.
+  After **Deny**, Claude goes on without it. **Approve** never adds a rule or changes the
+  mode.
+- **Option 1** to **Option 4** answer one question with one choice.
+- This needs Claude's controls, under **Claude** in the settings. The answer goes through
+  that hook, so nothing is typed in Rex. You can still answer in Rex at any time, and after
+  10 minutes only there. If you turned on Claude's controls in an older version, turn them
+  off and on again. Until then a request waits for 40 seconds.
+- A Claude that was already running gets the keys once it has loaded the hook. If they do
+  not appear, start a new one.
+
+Read the request in Rex first. The keys appear only when DeckShep is sure that Rex shows
+all of it. They stay blank for a request that is too long for the pane, a file edit, a
+Codex question, network access in Codex, and in Claude for MCP tools, plans, and several
+questions or answers. They are also blank when Claude has two requests open, and after a
+helper agent asked something, until Claude's next prompt. After an answer the row is blank
+for a moment.
 
 **Check input box** means DeckShep found a draft or no message box. **Check
 Codex** or **Check Claude** means it could not verify a running reply. None of
@@ -326,7 +342,7 @@ these sends anything.
 
 Dimmed keys explain why a control is unavailable and do nothing. All other
 positions and states are blank, including background terminals alone.
-Answer Claude's requests and all other Codex requests in Rex. **Check Rex** means the key may have worked.
+Answer all other requests in Rex. **Check Rex** means the key may have worked.
 DeckShep never retries.
 
 ### Show Herdr App agents on Mac

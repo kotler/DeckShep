@@ -9,7 +9,7 @@ const { WebSocket } = require('ws');
 const { main } = require('../live/mac-rex.cjs');
 const { report } = require('../live/mac-rex/report.cjs');
 const { foreground } = require('../live/mac-rex/front.cjs');
-const { transport } = require('../live/mac-rex/transport.cjs');
+const { hookAnswer, transport } = require('../live/mac-rex/transport.cjs');
 const { records } = require('../live/mac-rex/records.cjs');
 const { row } = require('../live/mac-rex/row.cjs');
 const { RexTransport } = require('../../src/terminals/rex/transport');
@@ -61,6 +61,14 @@ async function live(f) {
   f.ended = main(['browser'], {
     ...f,
     env,
+    claude: () => ({
+      on: () => !!f.hooked,
+      trusted: () => true,
+      open: async (ports) => {
+        f.ports = ports;
+        return { close: async () => (f.closed = true) };
+      },
+    }),
     signal: f.stop.signal,
     say: (line) => {
       f.output.push(line);
@@ -968,6 +976,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
     inspectKeyboardProcess: async () => ({}),
     inspectClaudeKeyboard: async () => ({}),
     readKeyboardText: async () => '',
+    inspectClaudeWait: async () => undefined,
   };
   const three = row(() => 0);
   three.connect(bridge);
@@ -1781,29 +1790,96 @@ test('a press waits its turn for the clipboard while a background check copies',
   await f.finish();
 });
 
-const waiting = (name) =>
-  fs.readFileSync(
-    path.join(__dirname, '../fixtures/requests', name + '.txt'),
-    'utf8',
-  );
+const choices = {
+  questions: [
+    {
+      question: 'Secret?',
+      header: 'Secret',
+      multiSelect: false,
+      options: ['Secret 1', 'Secret 2', 'Secret 3'].map((label) => ({
+        label,
+        description: 'Secret',
+      })),
+    },
+  ],
+};
+/** Another request of the same Claude, which ends the one that waits. */
+const next = (f, at = Date.now()) => ({
+  provider: 'claude',
+  name: 'PermissionRequest',
+  session: uuid(3),
+  terminal: { at, helper: false },
+  raw: Buffer.from('{"tool_name":"ExitPlanMode","tool_input":{}}'),
+});
+/** What Claude's permission hook brings, as the socket passes it on. */
+const claudeAsks = {
+  command: ['Bash', { command: 'touch secret-1' }],
+  'command-long': ['Bash', { command: 'touch secret-1\n'.repeat(60) }],
+  question: ['AskUserQuestion', choices],
+};
+function hookEvent(f, [tool_name, tool_input], at = f.askedAt) {
+  const event = {
+    ...next(f, at),
+    raw: Buffer.from(JSON.stringify({ tool_name, tool_input })),
+  };
+  if (!f.ports?.wants(event)) return;
+  const ended = new AbortController();
+  f.ports.request({
+    ...event,
+    sender: {
+      worker: { pid, start: String(Date.UTC(2026, 11, 17, 9) / 1000) },
+    },
+    ended: ended.signal,
+    answer: async (output) => {
+      if (ended.signal.aborted) return 'ended';
+      ended.abort();
+      if (!output) return 'passed';
+      f.told.push(output.hookSpecificOutput.decision);
+      return f.printed ?? 'printed';
+    },
+  });
+}
 /** The page with a trial agent that waits for an answer. */
 async function asking(t, name, change = () => {}) {
   const [provider, kind] = name.split('/');
   const f = await fake(t, provider);
-  f.request = waiting(name);
+  const claude = provider === 'claude';
+  f.told = [];
+  f.hooked = claude;
+  f.size = { rows: 60, columns: 120 };
+  if (!claude)
+    f.request = fs.readFileSync(
+      path.join(__dirname, '../fixtures/requests', name + '.txt'),
+      'utf8',
+    );
   f.pane.state = 'blocked';
   f.pane.kind = kind.startsWith('question') ? 'question' : 'permission';
-  f.register?.({ status: 'waiting' });
+  f.askedAt = Date.now();
+  f.register?.({ status: 'waiting', statusUpdatedAt: f.askedAt });
   change(f);
-  return live(f);
+  await live(f);
+  if (!claude) return f;
+  // The hook is let go until the page has found the agent.
+  for (let n = 0; n < 200 && !f.ports; n++) await flush();
+  await f.send('state');
+  if (claudeAsks[kind] && f.asks !== false) hookEvent(f, claudeAsks[kind]);
+  return f;
 }
+const option = (n) => ({
+  behavior: 'allow',
+  updatedInput: { ...choices, answers: { 'Secret?': 'Secret ' + n } },
+});
 const answerRows = {
-  'claude/command': { 10: ['Approve', '1'], 14: ['Deny and stop', 'escape'] },
+  'claude/command': {
+    10: ['Approve', { behavior: 'allow' }],
+    11: ['Deny', { behavior: 'deny' }],
+    14: ['Deny and stop', { behavior: 'deny', interrupt: true }],
+  },
   'codex/command': { 10: ['Approve', 'y'], 14: ['Deny and stop', 'escape'] },
   'claude/question': {
-    10: ['Option 1', '1'],
-    11: ['Option 2', '2'],
-    12: ['Option 3', '3'],
+    10: ['Option 1', option(1)],
+    11: ['Option 2', option(2)],
+    12: ['Option 3', option(3)],
   },
   'codex/question': {
     10: ['Option 1', '1'],
@@ -1815,7 +1891,7 @@ const rowOf = (s) => s.keys.slice(10).map((k) => k.lines.join(' '));
 
 for (const [name, row] of Object.entries(answerRows))
   test('the page answers a waiting trial agent once: ' + name, async (t) => {
-    for (const [key, [caption, chord]] of Object.entries(row)) {
+    for (const [key, [caption, answer]] of Object.entries(row)) {
       const f = await asking(t, name);
       const s = await f.until((s) => s.keys[key].lines.join(' ') === caption);
       assert.deepEqual(
@@ -1824,30 +1900,41 @@ for (const [name, row] of Object.entries(answerRows))
       );
       const { text } = await f.press(Number(key));
       assert.match(text, new RegExp('^' + caption + ' — sent'));
-      assert.deepEqual(f.writes, [[f.binary, ...flags, ...send(chord)]]);
+      if (name.startsWith('claude')) {
+        assert.deepEqual(f.writes, [], 'nothing is typed');
+        const { message, ...decision } = f.told[0];
+        assert.equal(!!message, decision.behavior === 'deny');
+        assert.deepEqual(decision, answer);
+      } else
+        assert.deepEqual(f.writes, [[f.binary, ...flags, ...send(answer)]]);
       // Whatever Rex shows next, the row is blank for a moment.
       assert.deepEqual(rowOf(await f.send('state')), ['', '', '', '', '']);
       assert.match((await f.press(Number(key))).text, /refused/);
-      assert.equal(f.writes.length, 1);
+      assert.equal(f.writes.length + f.told.length, 1);
       const report = await f.finish();
+      assert.equal(!!f.closed, name.startsWith('claude'));
       assert.ok(report.includes(caption + ' — 1 press, 1 reached a write'));
     }
   });
 
 test('the page refuses an answer when the request changed, and names why a row is blank', async (t) => {
-  let seen = 0;
-  for (const name of ['claude/command', 'codex/command'])
-    // Each read of the request during a press, up to the last one.
+  // Each read of the request during a press, up to the last one.
+  const last = { 'codex/command': 3, 'claude/command': 2 };
+  for (const [name, reads] of Object.entries(last))
     for (const read of [1, 2, 3, 4]) {
+      const claude = name.startsWith('claude');
       const f = await asking(t, name);
       await f.until((s) => s.keys[10].lines[0] === 'Approve');
-      let reads = 0;
+      let seen = 0;
       f.onCall = (_, args) => {
-        if (args[9] === 'format' && ++reads === read)
-          f.request = f.request.replaceAll('touch ', 'touch other-');
+        if (args[9] !== (claude ? 'size' : 'format') || ++seen !== read) return;
+        // Claude's own record is read together with the size of the pane.
+        if (claude) f.ports.wants(next(f));
+        else f.request = f.request.replaceAll('touch ', 'touch other-');
       };
       const { text } = await f.press(10);
-      if (reads < read) assert.match(text, /Approve — sent/);
+      assert.equal(seen >= read, read <= reads, name + read);
+      if (seen < read) assert.match(text, /Approve — sent/);
       else {
         assert.match(
           text,
@@ -1855,14 +1942,11 @@ test('the page refuses an answer when the request changed, and names why a row i
             ? /Approve — refused. Key too new or changed/
             : /Approve — refused. The request changed or is gone/,
         );
-        assert.deepEqual(f.writes, []);
+        assert.deepEqual([...f.writes, ...f.told], []);
       }
-      seen = Math.max(seen, reads);
       await f.finish();
     }
-  assert.equal(seen, 3);
   for (const [name, change, reason] of [
-    ['claude/questions-two', undefined, /does not know this request layout/],
     ['codex/command-long', undefined, /does not know this request layout/],
     [
       'codex/command',
@@ -1873,19 +1957,119 @@ test('the page refuses an answer when the request changed, and names why a row i
       },
       /Reading the request failed/,
     ],
+    ['claude/command-long', undefined, /Rex may cut this request off/],
+    [
+      'claude/command',
+      (f) => (f.asks = false),
+      /The Claude hook brought no request/,
+    ],
+    ['claude/command', (f) => (f.hooked = false), /The Claude hook is off/],
     [
       'claude/command',
       (f) => f.register({ status: 'busy' }),
-      /The process check failed/,
+      /Reading the request failed/,
     ],
   ]) {
     const f = await asking(t, name, change);
     const s = await f.until((s) => reason.test(s.trouble));
     assert.deepEqual(rowOf(s), ['', '', '', '', '']);
     assert.match((await f.press(10)).text, reason);
-    assert.deepEqual(f.writes, []);
+    assert.deepEqual([...f.writes, ...f.told], []);
     assert.match(await f.finish(), reason);
   }
+});
+
+test('an answer that the hook does not confirm is uncertain', async (t) => {
+  const f = await asking(t, 'claude/command', (f) => (f.printed = 'unknown'));
+  await f.until((s) => s.keys[10].lines[0] === 'Approve');
+  assert.match((await f.press(10)).text, /Approve — uncertain/);
+  assert.equal(f.told.length, 1);
+  await f.finish();
+});
+
+test('the page accepts only the hook answer that belongs to the key', () => {
+  const {
+    claudeAnswer,
+    readClaudeAsk,
+  } = require('../../src/agents/claude/permission-request');
+  const { rexAnswers } = require('../../src/domain/chat-replies');
+  const ask = (kind) => {
+    const [tool_name, tool_input] = claudeAsks[kind];
+    return readClaudeAsk(
+      Buffer.from(JSON.stringify({ tool_name, tool_input })),
+    );
+  };
+  for (const kind of ['command', 'question'])
+    for (const action of rexAnswers) {
+      const output = claudeAnswer(ask(kind), action);
+      if (!output) continue;
+      for (const other of rexAnswers)
+        assert.equal(
+          hookAnswer(output, other, ask(kind)),
+          other === action,
+          [kind, action, other].join(),
+        );
+      const { decision } = output.hookSpecificOutput;
+      for (const more of [
+        { updatedPermissions: [] },
+        { updatedInput: { command: 'other' } },
+        { behavior: 'ask' },
+      ])
+        assert.equal(
+          hookAnswer(
+            {
+              hookSpecificOutput: {
+                ...output.hookSpecificOutput,
+                decision: { ...decision, ...more },
+              },
+            },
+            action,
+            ask(kind),
+          ),
+          false,
+        );
+      assert.equal(
+        hookAnswer({ ...output, continue: true }, action, ask(kind)),
+        false,
+      );
+    }
+});
+
+test('the hook goes only into the trial folder, and comes out again', async (t) => {
+  const f = await fake(t, 'claude');
+  const said = [];
+  const run = (command) =>
+    main([command], {
+      ...f,
+      env,
+      say: (line) => said.push(line),
+      build: async (machine) => {
+        const bin = path.join(machine.controls, 'bin');
+        fs.mkdirSync(bin, { recursive: true, mode: 0o700 });
+        fs.writeFileSync(path.join(bin, 'mac-control-hook'), '');
+      },
+    });
+  const settings = path.join(f.pane.cwd, '.claude/settings.local.json');
+  const mine = { permissions: { allow: ['Bash(ls:*)'] } };
+  fs.mkdirSync(path.dirname(settings));
+  fs.writeFileSync(settings, JSON.stringify(mine));
+  assert.equal(await run('hooks-on'), 0, said.join());
+  const { hooks, permissions } = JSON.parse(fs.readFileSync(settings, 'utf8'));
+  assert.deepEqual(permissions, mine.permissions);
+  const [{ command }] = hooks.PermissionRequest[0].hooks;
+  assert.match(
+    command,
+    /live-rex\/bin\/mac-control-hook' claude '.*hook\.sock'/,
+  );
+  assert.ok(!fs.existsSync(path.join(f.home, '.claude/settings.json')));
+  assert.equal(await run('hooks-off'), 0, said.join());
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')), mine);
+  assert.equal(await run('hooks-off'), 0, 'nothing left to change');
+  assert.doesNotMatch(said.join(), PRIVATE);
+  // The trial folder is checked first.
+  fs.rmSync(f.pane.cwd, { recursive: true });
+  assert.equal(await run('hooks-on'), 1);
+  assert.match(said.at(-1), /Create deckshep-rex-trial/);
 });
 
 test('a waiting Codex title that blinks keeps its key', async (t) => {
@@ -1922,11 +2106,12 @@ test('the write gate allows only the key that belongs to the answer shown', asyn
       'Deny and stop': [14, 'escape'],
       'Option 3': [12, '3'],
     },
+    // Claude is never answered with a key.
     claude: {
-      Approve: [10, '1'],
+      Approve: [10],
       Deny: [11],
-      'Deny and stop': [14, 'escape'],
-      'Option 2': [11, '2'],
+      'Deny and stop': [14],
+      'Option 2': [11],
     },
   };
   for (const [name, captions] of Object.entries(table)) {

@@ -3,6 +3,10 @@ import { desktopConversation, hookPayload, statusRecord } from './omarchy';
 
 export const macSchemas = {
   macHook: hookPayload,
+  // Claude in a terminal. A helper agent's event has the session of its main one.
+  macTerminalHook: hookPayload
+    .pick({ session_id: true, hook_event_name: true })
+    .extend({ agent_id: z.unknown().optional() }),
   // What the control hook says about the event that follows it.
   macControlHeader: z.strictObject({
     protocol: z.literal(1),
@@ -16,6 +20,7 @@ export const macSchemas = {
   macPermission: z.object({
     tool_name: z.string().min(1).max(256),
     tool_input: z.looseObject({}),
+    permission_suggestions: z.unknown().optional(),
   }),
   macStatus: statusRecord,
   // Allow controls, with the exact command that DeckShep added.

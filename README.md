@@ -66,7 +66,7 @@ The **Mac** profile works with local Claude Code chats in the Claude app, local 
 1. Choose the **Mac** profile. Local chats from the last 24 hours get a key, and so do agents in Rex and Herdr App. For Rex, enable **Remote Control** there first.
 2. Select a key in the Stream Deck editor to open the settings. Under Claude or ChatGPT, click **Turn on status and controls**, check the change it shows, and click **Apply**. Keys now show Working, Asking, Approve and Done, and the bottom row answers the selected chat.
 3. For Codex, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
-4. For **Queue** and **Interrupt** in Rex, and to answer Codex commands there, turn on **Allow Rex controls**.
+4. For **Queue** and **Interrupt** in Rex, and to answer agents there, turn on **Allow Rex controls**. Answering Claude also needs **Turn on status and controls** under Claude.
 
 Tap a key to open its chat or agent. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
@@ -87,7 +87,7 @@ The selected agent has a white dot, and the bottom row acts on it.
 | --- | --- |
 | **Claude app** | **Approve**, **Deny**, **Deny and stop** and up to four answer options. **Queue**, **Stop next step** and **Dictate**. |
 | **ChatGPT app** | **Queue**, **Stop next step** and **Dictate**. Answer approvals and questions in ChatGPT. |
-| **Rex** | **Queue** and **Interrupt** while the agent is working. Answer requests in Rex, or use the Rex profile. |
+| **Rex** | **Queue** and **Interrupt** while the agent is working. **Approve** and **Deny and stop** for a Codex command. **Approve**, **Deny**, **Deny and stop** and up to four options for Claude. Answer other requests in Rex. |
 | **Herdr App** | Blank. DeckShep only opens these agents. |
 
 In a desktop chat, **Queue** sends the message in your settings when the reply ends. In Rex, it sends the text you typed there. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)

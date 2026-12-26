@@ -88,7 +88,7 @@ async function fixture() {
               },
             ],
           };
-        if (args[6] === 'size') return { rows: 6, cols: 120 };
+        if (args[6] === 'size') return { rows: 6, columns: 120 };
         if (args[6] === 'format')
           return {
             content:

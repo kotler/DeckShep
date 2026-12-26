@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { AsyncLocalStorage } = require('node:async_hooks');
+const { isDeepStrictEqual } = require('node:util');
 const { RexTransport } = require('../../../src/terminals/rex/transport');
 const { discoverRex } = require('../../../src/platform/paths');
 const {
@@ -21,12 +22,43 @@ const equal = (a, b) =>
   a.length === b.length && a.every((part, i) => part === b[i]);
 
 /** Written out here on purpose, so that a wrong key from the plugin is refused. */
-const answerKeys = {
-  codex: { approve: 'y', deny: 'd', denyAndStop: 'escape' },
-  'claude-code': { approve: '1', denyAndStop: 'escape' },
-};
-for (const keys of Object.values(answerKeys))
-  for (const n of [1, 2, 3, 4]) keys['option' + n] = String(n);
+const codexKeys = { approve: 'y', deny: 'd', denyAndStop: 'escape' };
+for (const n of [1, 2, 3, 4]) codexKeys['option' + n] = String(n);
+/** Claude gets no key at all, only its hook's answer. */
+function hookAnswer(output, answer, ask) {
+  const { hookEventName, decision, ...rest } = output.hookSpecificOutput ?? {};
+  const { behavior, message, interrupt, updatedInput, ...more } =
+    decision ?? {};
+  if (
+    hookEventName !== 'PermissionRequest' ||
+    Object.keys(output).length !== 1 ||
+    Object.keys(rest).length ||
+    Object.keys(more).length
+  )
+    return false;
+  const option = /^option([1-4])$/.exec(answer)?.[1];
+  const said = [behavior, !!message, interrupt, !!updatedInput].join();
+  if (!option)
+    return (
+      said ===
+      {
+        approve: 'allow,false,,false',
+        deny: 'deny,true,,false',
+        denyAndStop: 'deny,true,true,false',
+      }[answer]
+    );
+  if (ask.kind !== 'question') return false;
+  const [asked] = ask.input.questions;
+  const chosen = asked.options[option - 1];
+  return (
+    !!chosen &&
+    said === 'allow,false,,true' &&
+    isDeepStrictEqual(updatedInput, {
+      ...ask.input,
+      answers: { [asked.question]: chosen.label },
+    })
+  );
+}
 
 function expected(p, app) {
   const t = p.target;
@@ -46,7 +78,7 @@ function expected(p, app) {
     ][p.writes];
   if (p.writes || !['codex', 'claude-code'].includes(t.app)) return;
   const keys = p.answer
-    ? [answerKeys[t.app][p.answer]]
+    ? t.app === 'codex' && [codexKeys[p.answer]]
     : p.key === 14
       ? ['escape']
       : p.key === 11
@@ -260,4 +292,4 @@ function transport(mac, config, log, stopped, now) {
     refuse,
   };
 }
-module.exports = { transport };
+module.exports = { hookAnswer, transport };

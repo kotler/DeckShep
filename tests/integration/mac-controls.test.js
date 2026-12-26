@@ -1,7 +1,8 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { GuardPipeline } = require('../../src/guards/pipeline');
-const { MacControls, oneQuestion } = require('../../src/mac/controls');
+const { oneQuestion } = require('../../src/agents/claude/permission-request');
+const { MacControls } = require('../../src/mac/controls');
 
 const thread = '00000000-0000-4000-8000-000000000002';
 const chats = { claude: 'local_a', codex: thread };
@@ -22,7 +23,7 @@ const flush = async () => {
   for (let n = 0; n < 5; n++) await new Promise((r) => setImmediate(r));
 };
 /** Row three over a made-up socket. The app and its hook are the test. */
-async function fixture({ message = 'Run the tests next.' } = {}) {
+async function fixture({ message = 'Run the tests next.', terminal } = {}) {
   const f = {
     now: 10_000,
     enabled: { claude: true, codex: true },
@@ -48,6 +49,7 @@ async function fixture({ message = 'Run the tests next.' } = {}) {
         return { close: async () => void f.closed++ };
       },
       settle: (provider, session) => f.settled.push([provider, session]),
+      terminal,
     },
     () => f.now,
   );
@@ -599,4 +601,40 @@ test('a reply permit names one chat, action and request, once', () => {
   const permit = guards.issue(context, target, 1);
   guards.consume(permit, target, 1, input);
   assert.throws(() => guards.consume(permit, target, 1, input));
+});
+
+test('Claude in a terminal shares the socket and nothing else', async () => {
+  const seen = [];
+  const terminal = {
+    enabled: false,
+    wants: ({ name }) => (seen.push(name), true),
+    request: ({ name }) => seen.push(name + ' proven'),
+  };
+  const f = await fixture({ terminal });
+  f.enabled = { claude: false, codex: false };
+  await f.look();
+  assert.deepEqual([f.opened, f.closed], [1, 1]);
+  terminal.enabled = true;
+  await f.look();
+  assert.equal(f.opened, 2, 'it needs no desktop chat');
+  const event = {
+    provider: 'claude',
+    name: 'PermissionRequest',
+    session: thread,
+    terminal: { at: 1, helper: false },
+    raw: Buffer.from('{}'),
+  };
+  assert.equal(f.ports.wants(event), true);
+  f.ports.request(event);
+  assert.deepEqual(seen, ['PermissionRequest', 'PermissionRequest proven']);
+  f.enabled = { claude: true, codex: true };
+  await f.look();
+  f.ports.wants({ ...event, name: 'UserPromptSubmit', chat: 'local_a' });
+  assert.equal(f.words('working')[1], 'Queue No signal yet', 'no chat heard');
+  terminal.enabled = false;
+  f.enabled = { claude: false, codex: false };
+  await f.look();
+  assert.equal(f.closed, 2);
+  const plain = await fixture();
+  assert.equal(plain.ports.wants(event), false);
 });

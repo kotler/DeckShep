@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import type { ReplyKey, ReplyPort } from '../app/window-controller';
+import {
+  CLAUDE_STOP,
+  claudeAnswer,
+  claudeOptions,
+  readClaudeAsk,
+  type ClaudeAsk,
+} from '../agents/claude/permission-request';
 import type { DesktopReport } from '../agents/shared/desktop-status';
-import type { ReplyAction } from '../domain/chat-replies';
+import { isRexAnswer, type ReplyAction } from '../domain/chat-replies';
 import type { WindowProvider } from '../domain/window-roster';
-import { parse } from '../schemas';
 import type {
   ControlEvent,
   ControlPorts,
@@ -11,6 +17,7 @@ import type {
   ControlSocket,
 } from './control-socket';
 import type { RunningApp } from './system';
+import type { TerminalRoute } from './terminal-requests';
 
 /** Each control works in an app only after a trial in that app (ADR 0003 and
  * 0010). ChatGPT hides a request while its hook waits, so nobody could read it
@@ -45,77 +52,12 @@ const REASONS = {
   /** DeckShep cannot listen for any chat's hooks. */
   closed: 'Not connected',
 };
-const optionActions = ['option1', 'option2', 'option3', 'option4'] as const;
-const STOP =
-  'The user pressed Stop on their Stream Deck. Do not use any more tools or try another way. End your turn now.';
 
-type Question = { question: string; labels: string[] };
-/** One question with one choice of two to four options, or nothing. */
-export function oneQuestion(input: unknown): Question | undefined {
-  const { questions } = (input ?? {}) as { questions?: unknown };
-  if (!Array.isArray(questions) || questions.length !== 1) return;
-  const asked = questions[0] as Record<string, unknown> | null;
-  const options = asked?.options;
-  if (!asked || typeof asked.question !== 'string' || !Array.isArray(options))
-    return;
-  const labels = options.map(
-    (option) => (option as { label?: unknown } | null)?.label,
-  );
-  return asked.question &&
-    // A flag such as multiSelect means more than one plain choice.
-    !Object.values(asked).includes(true) &&
-    labels.length >= 2 &&
-    labels.length <= 4 &&
-    labels.every((label) => typeof label === 'string' && label) &&
-    new Set(labels).size === labels.length
-    ? { question: asked.question, labels: labels as string[] }
-    : undefined;
-}
-type Ask =
-  { kind: 'approval' } | ({ kind: 'question'; input: object } & Question);
-/** What a Claude request asks, or nothing when only the app should answer. */
-function readAsk(event: ControlEvent): Ask | undefined {
-  const { tool_name: tool, tool_input: input } = parse(
-    'macPermission',
-    event.raw,
-  );
-  if (tool === 'AskUserQuestion') {
-    const question = oneQuestion(input);
-    return question && { kind: 'question', input, ...question };
-  }
-  // Approving a plan also changes the permission mode.
-  return tool.endsWith('PlanMode') ? undefined : { kind: 'approval' };
-}
-/** The documented hook output for one press. */
-function answerTo(ask: Ask, action: ReplyAction): object | undefined {
-  const decide = (decision: object) => ({
-    hookSpecificOutput: { hookEventName: 'PermissionRequest', decision },
-  });
-  if (ask.kind === 'question') {
-    const label =
-      ask.labels[optionActions.findIndex((name) => name === action)];
-    return label
-      ? decide({
-          behavior: 'allow',
-          updatedInput: { ...ask.input, answers: { [ask.question]: label } },
-        })
-      : undefined;
-  }
-  if (action === 'approve') return decide({ behavior: 'allow' });
-  if (action === 'deny')
-    return decide({
-      behavior: 'deny',
-      message: 'The user denied this request on their Stream Deck.',
-    });
-  return action === 'denyAndStop'
-    ? decide({ behavior: 'deny', message: STOP, interrupt: true })
-    : undefined;
-}
 const refuseTool = (provider: WindowProvider) => ({
   hookSpecificOutput: {
     hookEventName: 'PreToolUse',
     permissionDecision: 'deny',
-    permissionDecisionReason: STOP,
+    permissionDecisionReason: CLAUDE_STOP,
   },
   // Codex cannot end the turn here, so its later tools are refused too.
   ...(provider === 'claude'
@@ -125,7 +67,7 @@ const refuseTool = (provider: WindowProvider) => ({
 
 interface Held {
   id: string;
-  ask: Ask;
+  ask: ClaudeAsk;
   request: ControlRequest;
   /** No other request came while this one waited. */
   alone: boolean;
@@ -164,6 +106,8 @@ export interface MacControlPorts {
   open(ports: Pick<ControlPorts, 'wants' | 'request'>): Promise<ControlSocket>;
   /** Stores that a chat's turn is over. */
   settle(provider: WindowProvider, session: string): void;
+  /** Claude in a terminal, whose hooks use the same socket. */
+  terminal?: TerminalRoute;
 }
 
 /** Row three for desktop chats: which request each key answers, and once. */
@@ -197,8 +141,11 @@ export class MacControls implements ReplyPort {
     for (const provider of this.#on)
       if (!on.has(provider)) this.forget(provider);
     this.#on = on;
-    if (on.size) this.open();
+    if (this.listens) this.open();
     else void this.close();
+  }
+  private get listens(): boolean {
+    return !!this.#on.size || !!this.ports.terminal?.enabled;
   }
   /** Ends every waiting request, so the apps decide. */
   async close(): Promise<void> {
@@ -216,7 +163,7 @@ export class MacControls implements ReplyPort {
       .then((socket) => {
         this.#socket = socket;
         this.#failed = false;
-        if (!this.#on.size) void this.close();
+        if (!this.listens) void this.close();
       })
       // Its keys say so. The next reading tries again.
       .catch(() => {
@@ -297,6 +244,7 @@ export class MacControls implements ReplyPort {
 
   /** Runs before the sender is checked, so it may only withdraw things. */
   private wants(event: ControlEvent): boolean {
+    if (event.terminal) return !!this.ports.terminal?.wants(event);
     if (!this.allows(event.provider)) return false;
     const turn = this.turnFor(event);
     if (!turn) return false;
@@ -312,7 +260,7 @@ export class MacControls implements ReplyPort {
           proven[event.provider].has('approve') &&
           !turn.held &&
           !turn.stopping &&
-          !!readAsk(event)
+          !!readClaudeAsk(event.raw)
         );
       }
       case 'Stop':
@@ -328,6 +276,7 @@ export class MacControls implements ReplyPort {
     return false;
   }
   private received(request: ControlRequest): void {
+    if (request.terminal) return this.ports.terminal?.request(request);
     const turn = this.find(request.provider, this.chatOf(request));
     if (!turn || !this.allows(request.provider)) return void request.answer();
     switch (request.name) {
@@ -342,7 +291,7 @@ export class MacControls implements ReplyPort {
     }
   }
   private hold(turn: Turn, request: ControlRequest): void {
-    const ask = readAsk(request);
+    const ask = readClaudeAsk(request.raw);
     if (turn.held) turn.held.alone = false;
     if (!ask || turn.held || turn.stopping) return void request.answer();
     const held: Held = { id: randomUUID(), ask, request, alone: true };
@@ -445,7 +394,9 @@ export class MacControls implements ReplyPort {
         : [];
     const { held } = turn;
     if (held)
-      return front && held.request.sender.app.pid === this.#apps.get(provider)
+      return front &&
+        held.request.sender.app &&
+        held.request.sender.app.pid === this.#apps.get(provider)
         ? this.heldKeys(held)
         : [];
     if (state !== 'working' || turn.ended) return [];
@@ -500,7 +451,7 @@ export class MacControls implements ReplyPort {
   private heldKeys({ id: key, ask }: Held): (ReplyKey | undefined)[] {
     if (ask.kind === 'question')
       return ask.labels.map((_, index) => ({
-        action: optionActions[index],
+        action: claudeOptions[index],
         key,
         icon: 'blank',
         lines: ['Option', String(index + 1)],
@@ -553,7 +504,8 @@ export class MacControls implements ReplyPort {
       return undefined;
     }
     const { held } = turn;
-    const output = held && answerTo(held.ask, action);
+    const output =
+      held && isRexAnswer(action) && claudeAnswer(held.ask, action);
     if (!output || held.id !== key || held.request.ended.aborted)
       throw Error('Request changed');
     beforeWrite();

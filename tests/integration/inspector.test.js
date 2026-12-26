@@ -356,6 +356,14 @@ test('inspector', () => {
   mac({ macShowRexAgents: true, ...all(true) });
   assert.equal(node('macRexAll').checked, true);
   assert.match(node('macRexState').textContent, /Controls are on\.$/);
+  mac(
+    { macShowRexAgents: true, ...all(true) },
+    { allowControls: { claude: false, codex: false } },
+  );
+  assert.match(
+    node('macRexState').textContent,
+    /Controls are on\. To answer Claude, also turn on its status and controls\.$/,
+  );
   node('macRexAll').checked = false;
   node('macRexAll').handlers.change();
   assert.deepEqual(frames.at(-1).payload.preferences, all(false));

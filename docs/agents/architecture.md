@@ -245,6 +245,15 @@ together, at most three Rex commands at a time. It takes the Codex chat ID,
 cursor and message from one screen capture. The Rex profile keeps its serial
 reads. One write consumes both the Mac and Rex permits. Navigation has a
 separate list of allowed writes.
+
+`mac-rex-answers.ts` decides which answer keys a waiting agent has (ADR 0012). For Codex
+it reads the request from the pane and sends one key. For Claude the answer goes through
+the control hook: `src/mac/control-socket.ts` accepts it, `terminalWorker` in `workers.ts`
+names the Claude that started it, and `terminal-requests.ts` holds one request for each
+session. `claudeWait` in `keyboard-identity.ts` reads from Claude's own record whether that
+request is still open, and `claudeAskFits` in `agents/claude/permission-request.ts` whether
+the pane is large enough to show all of it. Without **Allow Rex controls** the
+held requests are off and a terminal's hook is let go at once.
 The row clears until the next ordinary poll and rearms after 350 ms.
 A press never waits for a background read of Rex. Its snapshot replaces older
 reads. `checkSource()` then stops them before their next command or shared

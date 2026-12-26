@@ -4,9 +4,15 @@ import { verifiedAction } from '../domain/capabilities';
 import { isRexAnswer, type RexAnswer } from '../domain/chat-replies';
 import { sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot, PressContext, ProviderId } from '../domain/types';
-import { claudeRequest } from '../agents/claude/request-screen';
+import {
+  claudeAnswer,
+  claudeAskFits,
+  claudeOptions,
+} from '../agents/claude/permission-request';
 import { codexRequest } from '../agents/codex/request-screen';
 import type { ScreenRequest } from '../agents/shared/request-screen';
+import { validate } from '../schemas';
+import type { ClaudeRequest, ClaudeRequests } from './claude-requests';
 import { together } from './mac-rex-reads';
 import { processKey } from './rex-keyboard-settings';
 import type { Bridge } from './session';
@@ -16,11 +22,12 @@ import type { ReplyKey } from './window-controller';
 export type ProvenAnswers = Readonly<
   Record<ProviderId, ReadonlySet<RexAnswer>>
 >;
-/** See docs/validation/2026-12-25-rex-answer-keys-trial.md. While a provider has
- * none, DeckShep does not read its requests in Rex. */
+/** Codex: docs/validation/2026-12-25-rex-answer-keys-trial.md. Claude's hook:
+ * docs/validation/2026-12-26-rex-claude-hook-trial.md. While a provider has no
+ * answers, DeckShep neither reads nor holds its requests in Rex. */
 export const provenAnswers: ProvenAnswers = {
   codex: new Set(['approve', 'denyAndStop']),
-  'claude-code': new Set(),
+  'claude-code': new Set(['approve', 'deny', 'denyAndStop', ...claudeOptions]),
 };
 /** A second press meant for Deny must not become Queue or Interrupt, and Rex
  * needs a moment to show that the request is gone. */
@@ -40,15 +47,24 @@ const faces: Record<
 };
 const rows = {
   approval: ['approve', 'deny', undefined, undefined, 'denyAndStop'],
-  question: ['option1', 'option2', 'option3', 'option4', undefined],
+  question: [...claudeOptions, undefined],
 } as const;
 
 interface Shown {
   agent: AgentSnapshot;
-  request: ScreenRequest;
+  kind: keyof typeof rows;
   /** Names this one request, in this one process. */
   key: string;
+  /** Codex: what the screen shows, and the terminal key for each answer. */
+  screen?: ScreenRequest;
+  /** Claude: the request that its permission hook waits with. */
+  hook?: ClaudeRequest;
 }
+/** Whether this request can take the answer. */
+const takes = ({ screen, hook }: Shown, action: RexAnswer) =>
+  screen
+    ? !!screen.keys[action]
+    : !!hook && !hook.ended.aborted && !!claudeAnswer(hook.ask, action);
 const provider = (a: AgentSnapshot) => a.app as ProviderId;
 
 /** Rex can report a waiting Claude again without a new request. */
@@ -61,20 +77,32 @@ const sameRequest = (raw: AgentSnapshot, other?: AgentSnapshot) =>
   !!other?.statusAt &&
   (raw.app === 'claude-code' || raw.statusAt === other.statusAt);
 
-/** Row three while a Rex agent waits: one key, sent to the one request that is
- * on screen. */
+/** Row three while a Rex agent waits: one answer to the one request that is on
+ * screen. Codex gets one key in its terminal, and Claude's hook brings it one. */
 export class MacRexAnswers {
   #focus?: AgentSnapshot;
   #shown?: Shown;
   #pending = false;
   #quiet = 0;
+  #again = false;
   constructor(
     private readonly bridge: Bridge,
     private readonly proven: ProvenAnswers,
     private readonly changed: () => void,
     private readonly now: () => number,
-  ) {}
+    private readonly requests?: ClaudeRequests,
+  ) {
+    requests?.listen((event, pid) => this.#followed(event, pid));
+  }
 
+  /** Claude's hook can be slower than the status in Rex. Another Claude's request
+   * must not disturb a press on this one. */
+  #followed(event: 'came' | 'ended', pid: number) {
+    if (this.#focus?.app !== 'claude-code' || this.#focus.pid !== pid) return;
+    if (event === 'ended') this.changed();
+    else if (this.#pending) this.#again = true;
+    else void this.observe(this.#focus);
+  }
   /** Without consent or a proven answer, the request is not read either. */
   handles(raw: AgentSnapshot): boolean {
     const { config } = this.bridge;
@@ -93,7 +121,7 @@ export class MacRexAnswers {
     return this.now() < this.#quiet;
   }
   clear() {
-    this.#pending = false;
+    this.#pending = this.#again = false;
     this.#focus = this.#shown = undefined;
   }
   answered() {
@@ -102,41 +130,56 @@ export class MacRexAnswers {
   }
 
   async #screen(raw: AgentSnapshot): Promise<ScreenRequest | undefined> {
-    // The screen says what is asked. Rex may call Claude's question a permission.
-    const screen = await this.bridge.readKeyboardText(raw);
-    return raw.app === 'codex' ? codexRequest(screen) : claudeRequest(screen);
+    return codexRequest(await this.bridge.readKeyboardText(raw));
   }
-  async #process(raw: AgentSnapshot): Promise<string> {
-    return raw.app === 'codex'
-      ? processKey(await this.bridge.inspectKeyboardProcess(raw.pid), raw.pid)
-      : this.bridge.inspectClaudeKeyboard(raw, undefined, undefined, 'request');
-  }
-  #key(raw: AgentSnapshot, process: string, { kind, text }: ScreenRequest) {
+  #key(raw: AgentSnapshot, ...request: unknown[]) {
     return createHash('sha256')
       .update(
         JSON.stringify([
           [raw.session, raw.window, raw.block, raw.pid, raw.name, raw.cwd],
-          raw.app === 'codex' ? raw.statusAt : null,
-          process,
-          kind,
-          text,
+          ...request,
         ]),
       )
       .digest('base64url');
   }
   async #read(raw: AgentSnapshot): Promise<Shown | undefined> {
-    const [process, request] = await together(
-      this.#process(raw),
+    return raw.app === 'codex' ? this.#codex(raw) : this.#claude(raw);
+  }
+  async #codex(raw: AgentSnapshot): Promise<Shown | undefined> {
+    const [process, screen] = await together(
+      this.bridge
+        .inspectKeyboardProcess(raw.pid)
+        .then((fact) => processKey(fact, raw.pid)),
+      // The screen says what is asked.
       this.#screen(raw),
     );
     this.bridge.checkSource?.();
     return (
-      request && {
+      screen && {
         agent: { ...raw },
-        request,
-        key: this.#key(raw, process, request),
+        kind: screen.kind,
+        screen,
+        key: this.#key(raw, raw.statusAt, process, screen.kind, screen.text),
       }
     );
+  }
+  async #claude(raw: AgentSnapshot): Promise<Shown | undefined> {
+    const { requests } = this;
+    if (!requests?.enabled) return undefined;
+    const [waiting, size] = await together(
+      this.bridge.inspectClaudeWait(raw),
+      this.bridge.method(raw, 'size'),
+    );
+    this.bridge.checkSource?.();
+    const hook = requests.find(waiting);
+    return hook && claudeAskFits(hook.ask, validate('rexPaneSize', size))
+      ? {
+          agent: { ...raw },
+          kind: hook.ask.kind,
+          hook,
+          key: this.#key(raw, waiting, hook.id),
+        }
+      : undefined;
   }
 
   /** Passive observations never hold up a press. Its snapshot ended them. */
@@ -167,19 +210,24 @@ export class MacRexAnswers {
     }
     this.#shown = shown;
     this.changed();
+    if (!this.#again) return;
+    this.#again = false;
+    if (!fresh) await this.observe(focus);
   }
 
   keys(): (ReplyKey<RexAnswer> | undefined)[] {
     const shown = this.#shown,
       backend = this.bridge.delivery?.backend;
     if (!shown || !backend || this.quiet) return [];
-    const { agent, request, key } = shown;
+    const { agent, kind, screen, key } = shown;
+    // Only a key needs the terminal's own proof.
     if (
+      screen &&
       !verifiedAction('answer', backend.capabilities, backend.verifiedControls)
     )
       return [];
-    return rows[request.kind].map((action) =>
-      action && request.keys[action] && this.proven[provider(agent)].has(action)
+    return rows[kind].map((action) =>
+      action && takes(shown, action) && this.proven[provider(agent)].has(action)
         ? { action, key, ...faces[action] }
         : undefined,
     );
@@ -189,14 +237,15 @@ export class MacRexAnswers {
       throw Error('Rex request changed');
     return structuredClone(this.#shown!.agent);
   }
-  /** The one key for this answer, as the request on screen names it. */
+  /** The one key for this answer, as the request on screen names it. Nothing is
+   * ever typed for Claude. */
   permits({ action }: PressContext, input: InputAction, writes: number) {
     return (
       writes === 0 &&
       input.kind === 'keys' &&
       input.keys.length === 1 &&
       isRexAnswer(action) &&
-      input.keys[0] === this.#shown?.request.keys[action]
+      input.keys[0] === this.#shown?.screen?.keys[action]
     );
   }
 
@@ -213,18 +262,37 @@ export class MacRexAnswers {
       throw Error('Rex request changed');
   }
 
-  async dispatch(press: PressContext) {
+  /** `write` consumes the press just before an answer that no key carries. */
+  async dispatch(
+    press: PressContext,
+    _agent: AgentSnapshot,
+    write: () => void,
+  ): Promise<string | undefined> {
     const { bridge } = this;
     // Checks the client, the pane, the process and this request.
     const agent: AgentSnapshot = await bridge.focused(true, true);
     const { action } = press;
     const shown = this.#shown;
-    const key = shown && isRexAnswer(action) && shown.request.keys[action];
-    if (!key || shown.key !== press.verificationKey)
+    if (
+      !shown ||
+      !isRexAnswer(action) ||
+      !takes(shown, action) ||
+      shown.key !== press.verificationKey
+    )
       throw Error('Rex request changed');
+    const { screen, hook } = shown;
+    if (hook) {
+      const answer = claudeAnswer(hook.ask, action)!;
+      write();
+      // The hook belongs to this one request. Claude ignores a late answer.
+      return (await hook.answer(answer)) === 'printed'
+        ? undefined
+        : 'Check Rex';
+    }
+    const key = screen!.keys[action]!;
     // An answer in Rex during those checks cancels the press.
     const last = await this.#screen(agent);
-    if (last?.text !== shown.request.text || last.keys[action] !== key)
+    if (last?.text !== screen!.text || last.keys[action] !== key)
       throw Error('Rex request changed');
     await bridge.run(
       ['send-key', '-s', agent.session, '-b', agent.block, key],

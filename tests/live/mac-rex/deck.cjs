@@ -4,7 +4,9 @@ const { parse } = require('../../../src/schemas');
 const { pluginDirectory } = require('../../../src/platform/paths');
 const { MacController } = require('../../../src/app/mac-controller');
 const { macPreferences } = require('../../../src/app/experimental-preferences');
+const { MacControls } = require('../../../src/mac/controls');
 const { MacSource } = require('../../../src/mac/source');
+const { TerminalRequests } = require('../../../src/mac/terminal-requests');
 const { Bridge } = require('../../../src/app/session');
 const {
   sameNavigationTarget,
@@ -17,7 +19,7 @@ const {
   claudeInterruptObstacle,
 } = require('../../../src/agents/claude/interrupt-cue');
 const { readFace } = require('../mac-desktop/deck.cjs');
-const { transport } = require('./transport.cjs');
+const { hookAnswer, transport } = require('./transport.cjs');
 const { records } = require('./records.cjs');
 const { foreground } = require('./front.cjs');
 const { row } = require('./row.cjs');
@@ -164,7 +166,41 @@ function installation(mac) {
     : '';
 }
 
-function deck(mac, log, { now, stopped, connector }) {
+/** Claude's requests, with this page's own check of each answer. */
+function claudeRequests(requests, log, stopped, found) {
+  const find = requests.find.bind(requests);
+  requests.find = (waiting) => {
+    const held = find(waiting);
+    if (!held) return undefined;
+    found();
+    return {
+      ...held,
+      answer(output) {
+        const p = log.current();
+        if (
+          stopped() ||
+          !p?.answer ||
+          p.cancelled ||
+          p.writes ||
+          !p.target ||
+          !hookAnswer(output, p.answer, held.ask)
+        ) {
+          log.note('Write not allowed');
+          throw Error('Trial check refused');
+        }
+        log.write();
+        return log.step(null, async () => {
+          const said = await held.answer(output);
+          if (said === 'printed') p.acknowledged++;
+          return said;
+        });
+      },
+    };
+  };
+  return requests;
+}
+
+function deck(mac, log, { now, stopped, connector, open }) {
   const base = parse(
     'config',
     fs.readFileSync(path.join(pluginDirectory, 'config.json')),
@@ -179,9 +215,22 @@ function deck(mac, log, { now, stopped, connector }) {
     macRexAnswers: true,
   };
   const front = foreground(mac.run, log, now);
-  const three = row(now);
+  const three = row(now, !!open);
   const provider = records(mac, log, connector);
   const keys = [];
+  const terminal = claudeRequests(
+    new TerminalRequests(() => !!open),
+    log,
+    stopped,
+    three.found,
+  );
+  const replies = new MacControls({
+    enabled: () => false,
+    message: () => '',
+    open,
+    settle() {},
+    terminal,
+  });
   let bridge;
   const wire = transport(mac, () => bridge.config, log, stopped, now);
   const app = new MacController({
@@ -222,10 +271,15 @@ function deck(mac, log, { now, stopped, connector }) {
     backend: wire.refuse,
     desktop: {
       source: (settings) =>
-        new MacSource(settings, {
-          apps: async () => [],
-          open: async () => wire.refuse(),
-        }),
+        new MacSource(
+          settings,
+          { apps: async () => [], open: async () => wire.refuse() },
+          undefined,
+          undefined,
+          undefined,
+          replies,
+        ),
+      claudeRequests: terminal,
       async rexInFront() {
         const result = await front.rexInFront();
         three.front(result);
@@ -298,6 +352,7 @@ function deck(mac, log, { now, stopped, connector }) {
     front,
     found: () => !!bridge?.agents?.length,
     animate: () => app.render(),
+    close: () => replies.close(),
     poll() {
       three.tally(blankRow());
       app.refreshTerminals('rex');
