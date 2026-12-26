@@ -3,7 +3,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { parse, validate } from '../schemas';
-import { configFile, readConfig, readOwned, writeOwned } from './files';
+import {
+  configFile,
+  heardFile,
+  readConfig,
+  readOwned,
+  writeOwned,
+} from './files';
 import { hookEvents } from '../agents/shared/desktop-status';
 import { providerHome } from './providers';
 import { currentExecutable, nativeImage } from './executables';
@@ -137,8 +143,13 @@ export function configure(
   if (JSON.stringify(original) !== JSON.stringify(next))
     writeOwned(file, next, false);
   if (JSON.stringify(config) !== before) writeOwned(configFile(), config);
+  // The provider may not trust changed hooks until the user approves them.
+  if (JSON.stringify(original) !== JSON.stringify(next))
+    fs.rmSync(heardFile(provider), { force: true });
 }
-export function openDeckProfile(device: string) {
+/** Row three, column three, as on Mac. Only the microphone key uses it. */
+export const microphoneKey = 12;
+export function openDeckProfile(device: string, microphone = false) {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(device)) throw Error('Invalid device ID');
   const states = [{ image: '', show: false }];
   const action = {
@@ -152,7 +163,8 @@ export function openDeckProfile(device: string) {
   return {
     id: 'Omarchy',
     keys: Array.from({ length: 15 }, (_, index) =>
-      index < 5 + windowControls.length
+      index < 5 + windowControls.length ||
+      (microphone && index === microphoneKey)
         ? {
             action,
             context: [device, 'Omarchy', 'Keypad', index, 0].join('.'),
@@ -170,14 +182,22 @@ export function openDeckProfile(device: string) {
 
 /**
  * The current layout for an existing profile. Rows one and two are DeckShep's
- * and are replaced. The user's own actions on row three stay.
+ * and are replaced. The user's own actions on row three stay, also in the place of
+ * the microphone key.
  */
-export function replaceProfile(bytes: Buffer, device: string) {
+export function replaceProfile(
+  bytes: Buffer,
+  device: string,
+  microphone = false,
+) {
   const old = parse('omarchyProfile', bytes);
-  const fresh = openDeckProfile(device);
+  const fresh = openDeckProfile(device, microphone);
   const keys = fresh.keys.map((key, index) => {
-    const own = old.keys[index];
-    return key ?? (own?.action.uuid === pluginId + '.key' ? null : own);
+    const own =
+      index >= 10 && old.keys[index]?.action.uuid !== pluginId + '.key'
+        ? old.keys[index]
+        : null;
+    return own ?? key;
   });
   return { old, profile: { ...fresh, ...old, keys } };
 }

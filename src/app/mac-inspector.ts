@@ -94,7 +94,7 @@ export function macInspectorRequest(
         claude: controls.claude.enabled(),
         codex: controls.codex.enabled(),
       },
-      dictation: options.dictation && {
+      dictation: options.dictation?.setup && {
         claude: options.dictation.setup('claude'),
         codex: options.dictation.setup('codex'),
       },

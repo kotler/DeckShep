@@ -4,7 +4,7 @@ import type {
   DictationSetup,
   Talk,
 } from '../app/window-controller';
-import type { WindowProvider } from '../domain/window-roster';
+import type { WindowAgent, WindowProvider } from '../domain/window-roster';
 import type { DictationPhase } from '../schemas';
 import type { DictationLink, OpenDictation } from './dictation-helper';
 import type { DictationShortcut } from './dictation-shortcut';
@@ -198,6 +198,16 @@ export class MacDictation implements DictationPort {
     for (const [provider, phase] of this.#phases)
       if (mayListen.has(phase))
         this.#link?.send((pressed ? 'retry ' : 'stop ') + provider);
+  }
+  /** Only the desktop apps have dictation of their own. */
+  takes(agent: WindowAgent): boolean {
+    return !!agent.surface && !agent.terminal;
+  }
+  gone(): void {
+    this.stop();
+  }
+  jumping(on: boolean): void {
+    if (on) this.stop();
   }
   /** Another chat on screen would get the rest of the words. */
   shown(id: string | null): void {

@@ -330,10 +330,11 @@ for (const [provider, key] of [
     }
     send('SessionEnd');
     send('PostToolUse', first, 'Bash');
-    await expectFace('Window', null);
+    // Its hooks work, so without a chat to report the app does nothing.
+    await expectFace('Ready', null);
     send('UserPromptSubmit');
     fact.start = '31';
-    await expectFace('Window', null);
+    await expectFace('Ready', null);
     assert.deepEqual(f.reads, []);
   });
 
@@ -1255,6 +1256,65 @@ test('silence is not Ready while a record cannot be confirmed or read', async (t
   });
   await f.app.refresh();
   assert.deepEqual(states(), ['No status', 'No status']);
+});
+
+test('hooks that reported once are remembered until they are set up again', async (t) => {
+  const f = fixture(t);
+  const { send } = worker(f, 'codex');
+  const state = async () => {
+    // A new plugin process remembers nothing itself.
+    const apps = new DesktopApps(f.proc, f.images);
+    const source = new WindowSource(f.desktop, f.proc, apps);
+    return (await source.snapshot()).agents.find((a) => a.id === 'a').state;
+  };
+  assert.equal(await state(), 'unknown');
+  send('Stop');
+  send('SessionEnd');
+  assert.equal(await state(), 'ready');
+  const { epoch } = readConfig().codex;
+  const file = path.join(f.dir, 'deckshep-omarchy/heard-codex.json');
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')), epoch);
+  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  worker(f, 'codex');
+  assert.equal(await state(), 'unknown');
+});
+
+test('the app in front stands for a chat without a key, and is no agent of its own', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send } = worker(f, 'claude');
+  const day = 24 * 3600e3;
+  f.views.claude = { selected: other, chats: [local, other] };
+  f.views.claude.ages = { [other]: day + 1 };
+  f.desktop.active = 'b';
+  const front = async () => {
+    await f.app.refresh();
+    return f.app.roster.snapshot.front?.state;
+  };
+  assert.equal(await front(), 'unknown');
+  // Another chat's request does not concern the chat on screen.
+  send('PermissionRequest', first, 'Bash');
+  assert.equal(await front(), 'ready');
+  assert.deepEqual(chatKeys(f), ['b/' + local, 'a']);
+  assert.equal(f.app.roster.snapshot.front.id, 'b');
+  // Without knowing the chat, it might.
+  f.views.claude.selected = undefined;
+  assert.equal(await front(), 'approval');
+  send('Interrupt', first);
+  assert.equal(await front(), 'ready');
+  // A report that names no chat may be about the one on screen.
+  f.views.claude.selected = other;
+  send('PermissionRequest', second, 'Bash', 'unnamed');
+  assert.equal(await front(), 'unknown');
+  send('SessionEnd', second, undefined, 'unnamed');
+  const folder = path.join(f.dir, 'deckshep-omarchy/desktop-claude-22-20');
+  fs.writeFileSync(path.join(folder, '88-30-' + second + '.json'), '{', {
+    mode: 0o600,
+  });
+  assert.equal(await front(), 'unknown');
+  // A chat with a key speaks for itself.
+  f.views.claude.selected = local;
+  assert.equal(await front(), undefined);
 });
 
 test('a finished reply outlasts its worker, but not a request or an archived chat', async (t) => {

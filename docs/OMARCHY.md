@@ -82,11 +82,52 @@ Press **Group by app** to list your apps on row one. It appears when both Codex 
 
 Press an app to see only its agents. Key four becomes **Back**, which returns to the app list. From the list, **Show all agents** ungroups the row. **Next agent** and **Attention** cover both apps and open the one they visit. These keys change only the deck. Grouping is off by default and is remembered across restarts.
 
+### Dictate to an agent
+
+The microphone key is row three, key three, as in the Mac profile. It is off until you turn it on. It uses Omarchy's own dictation and needs **Superwhisper** as the chosen program, which `omarchy default dictation` shows. Voxtype and Hex are not supported yet.
+
+1. Close OpenDeck.
+2. In the installed plugin directory, run `node bin/deckshep.cjs microphone enable`, then `node bin/deckshep.cjs profile`.
+3. Open OpenDeck and focus an agent. The key says **Dictate**.
+
+If you have your own action on that key, it stays and the command says so. `microphone disable` turns dictation off, and `profile` then removes the key.
+
+**Hold** the key to talk and let go to stop. Or **tap** it to start and tap it again to stop. Superwhisper then types your words into the window in front. DeckShep does not press Enter, records no sound and never reads the text. It sends Superwhisper only start, stop and cancel, and reads one word from it over D-Bus: what it is doing.
+
+The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
+
+In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
+
+**You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
+
+- If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
+- If you go to another agent, a press gives that agent the words.
+- If the agent in front asks for an approval or an answer, the key says **Discard or answer**. Your words could otherwise answer it. Press to throw them away, or answer first.
+- If the status of the agent in front becomes unknown, the key says **Discard / no status**. Wait for the status, go to another agent, or press to throw the words away.
+- After you stop, stay in the window until the key no longer says **Finishing**. The deck's agent keys say **Still typing** until then, for ten seconds at most.
+
+Listening ends after two minutes, when the key leaves the deck, and when the plugin closes or crashes. The words are typed only if DeckShep still knows that an agent in front can take them. Otherwise they are discarded.
+
+| Key says | What to do |
+| --- | --- |
+| Not turned on | Run `microphone enable`. |
+| Set dictation | Choose Superwhisper in Omarchy. |
+| Not supported | Omarchy uses another dictation program. |
+| Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
+| Not running | Start Superwhisper. |
+| Warming up | Wait until Superwhisper has loaded its model. |
+| No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
+| Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
+| Did not start | Check Superwhisper, then press to try again. |
+| Did not stop | Press again, or stop it in Superwhisper. |
+
+Short dictations to Claude and ChatGPT [worked on a real deck](validation/2026-12-25-omarchy-microphone.md). Returning to the agent, discarding and the two minute limit are tested only with a stand-in for Superwhisper.
+
 ### Update an earlier Omarchy profile
 
 Replacing the profile is part of upgrading. Close OpenDeck, install the new plugin directory, then run `node bin/deckshep.cjs profile` from it. Rows one and two get the current layout, including **Attention** on row two, key five. Your own actions on row three stay. The command first saves the old profile and prints the backup’s location.
 
-Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays unassigned.
+Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays yours, except for the [microphone key](#dictate-to-an-agent) if you turn it on.
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 

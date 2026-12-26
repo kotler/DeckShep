@@ -111,10 +111,10 @@ export class GuardPipeline {
         targetKey(context.target) !== targetKey(target) ||
         !(
           ['tile', 'attention', 'next', 'previous'].includes(context.action) ||
-          (context.scope === 'mac' &&
-            !!context.verificationKey &&
-            (isDictation(target.stableId, context.action) ||
-              (isWindowReply(target.stableId, context.action) &&
+          (!!context.verificationKey &&
+            (isDictation(context.scope, target.stableId, context.action) ||
+              (context.scope === 'mac' &&
+                isWindowReply(target.stableId, context.action) &&
                 'conversation' in target)))
         ))
     )
@@ -154,7 +154,7 @@ export class GuardPipeline {
       (!grant.context.target ||
         targetKey(grant.context.target) !== grant.target ||
         grant.context.action !== grant.action ||
-        (isDictation(target.stableId, grant.action) ||
+        (isDictation(grant.context.scope, target.stableId, grant.action) ||
         isWindowReply(target.stableId, grant.action)
           ? // It also names the request, turn or app launch that its key showed.
             input.kind !== 'providerMutation' ||

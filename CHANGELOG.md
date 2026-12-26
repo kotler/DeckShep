@@ -13,6 +13,10 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
+- Omarchy preview: a microphone key in row 3, off until you turn it on. Hold it to talk,
+  or tap it to start and stop Superwhisper. The words go to the agent in front, unsent.
+  If you leave the agent, DeckShep keeps the words until you return, pick another agent
+  or discard them. See [Omarchy](docs/OMARCHY.md#dictate-to-an-agent).
 - Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
   a command. If **Allow Rex controls** was already on, turn it on again to get them.
   **Approve** runs only this one command. Other requests are still answered in Rex. See

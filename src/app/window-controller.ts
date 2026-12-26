@@ -111,22 +111,29 @@ export interface DictationSetup {
   /** Undefined until the helper has looked at the running app. */
   allowed?: boolean;
 }
+/** Whether the agent in front can take dictated words. If not: it waits for an answer,
+ * its status is unknown, no agent is in front, or the desktop cannot be read. */
+export type DictationPlace = 'ready' | 'asking' | 'unknown' | 'away' | 'lost';
 export interface DictationFace {
-  /** Without it the key is dimmed and a press does nothing. */
-  does?: 'start' | 'stop' | 'help';
-  /** The launch of the app that the key belongs to. */
+  /** Without it the key is dimmed and a press does nothing. `return` opens the agent
+   * that the dictation began in. */
+  does?: 'start' | 'stop' | 'help' | 'return' | 'discard';
+  /** The app launch or window that the key belongs to. */
   key: string;
   icon: string;
   lines: string[];
   tone?: ReplyKey['tone'];
 }
-/** The desktop apps' own dictation, for platforms that support it. */
+/** Dictation for the agent in front, for platforms that support it. `app` is the
+ * stable ID of its window: on Mac the desktop app, on Omarchy any agent's window. */
 export interface DictationPort {
-  /** The app that listens for a key, from the start until it has stopped. */
-  readonly active: WindowProvider | undefined;
-  face(provider: WindowProvider, front: boolean): DictationFace;
+  /** The app or agent that listens, from the start until it has stopped. */
+  readonly active: string | undefined;
+  /** Whether the key works for this agent. */
+  takes(agent: WindowAgent): boolean;
+  face(app: string, front: boolean): DictationFace;
   start(
-    provider: WindowProvider,
+    app: string,
     chat: string | null,
     talk: Talk,
     beforeWrite: () => void,
@@ -134,16 +141,31 @@ export interface DictationPort {
   /** Stopping is never refused, so it needs no permit. `pressed` is the user's own
    * press, which may try again after a stop has failed. */
   stop(pressed?: boolean): void;
-  /** Called with what is on screen after every reading. */
-  shown(id: string | null): void;
+  /** Ends listening without typing the words. */
+  discard?(): void;
+  /** The key left the deck, so nobody could stop it there any more. */
+  gone(): void;
+  /** Words are on their way to the window in front, which has to stay there. */
+  readonly typing?: boolean;
+  /** The deck begins or ends to open an agent. */
+  jumping(on: boolean): void;
+  /** Called with what is on screen after every reading and focus event. */
+  shown(id: string | null, place: DictationPlace): void;
   /** Setup for the panel: the app's shortcut, and what macOS allows. */
-  setup(provider: WindowProvider): DictationSetup;
+  setup?(provider: WindowProvider): DictationSetup;
   /** No key is left. Whatever listens is stopped. */
   close(): void;
   listen(changed: () => void): void;
 }
 const MICROPHONE = 12;
 const ATTENTION = 5 + windowControls.indexOf('attention');
+const dictationActions = {
+  start: 'dictate',
+  stop: 'stopDictation',
+  help: 'dictationHelp',
+  return: 'tile',
+  discard: 'discardDictation',
+};
 const tones = {
   go: { color: '#2b654c', accent: '#28ad82' },
   stop: { color: '#893748', accent: '#d34263' },
@@ -406,8 +428,12 @@ export class WindowController {
     if (key) this.clearReceipt(key);
     if (key && this.#cue?.key === key) this.endCue();
     if (key?.talk) key.talk.over = true;
-    // Nobody could stop it from the deck any more.
-    if (key?.position === MICROPHONE) this.source.dictation?.stop();
+    // Another deck may still have the key.
+    if (
+      key?.position === MICROPHONE &&
+      ![...this.#keys.values()].some((k) => k.position === MICROPHONE)
+    )
+      this.source.dictation?.gone();
     if (!this.visible) {
       this.source.dictation?.close();
       this.#online = false;
@@ -450,7 +476,6 @@ export class WindowController {
   }
   private observeWindows(next: WindowObservation): void {
     this.observed(next.active);
-    this.source.dictation?.shown(next.active);
     // Next continues from the dot once it follows the user to another pane.
     if (next.shown && next.shown !== this.roster.snapshot?.shown)
       this.#stepFrom = undefined;
@@ -512,6 +537,7 @@ export class WindowController {
       agents: next.agents.map(displayed),
       appAlerts: next.appAlerts?.map(displayed),
     });
+    this.placeDictation(true);
     // Before the first foreground report, keep the initial dot across
     // background pane changes. Only next.active supplies dwell evidence.
     if (
@@ -540,6 +566,38 @@ export class WindowController {
     // One key at most. News that no key shows is dropped, and so is the rest.
     const first = news.find(({ id }) => this.keyOf(id));
     if (first) this.startCue(first.id, first.kind);
+  }
+  /** The agent whose window is in front. An app that shows a chat without a key, or
+   * does not say which one it shows, stands for itself. */
+  private get inFront(): WindowAgent | undefined {
+    const active = this.#active,
+      front = this.roster.snapshot?.front;
+    return (
+      this.roster.at(active) ??
+      (front && active?.split('/')[0] === front.id ? front : undefined)
+    );
+  }
+  private dictationPlace(): DictationPlace {
+    const active = this.#active,
+      agent = this.inFront;
+    if (!agent || !this.source.dictation?.takes(agent)) return 'away';
+    // Without a known chat, the one on screen may be any chat of the window.
+    const alerts = (this.roster.snapshot?.appAlerts ?? []).filter(
+      ({ id }) => id === active || id.split('/')[0] === active,
+    );
+    if (
+      [agent, ...alerts].some(
+        ({ state }) => state === 'approval' || state === 'question',
+      )
+    )
+      return 'asking';
+    return agent.state === 'unknown' ? 'unknown' : 'ready';
+  }
+  private placeDictation(online = this.#online): void {
+    this.source.dictation?.shown(
+      this.#active,
+      online ? this.dictationPlace() : 'lost',
+    );
   }
   /** Hyprland switches workspaces by focusing the window last used there, then
    * the requested one. Allow one such stop on the way to the target. The read
@@ -579,6 +637,7 @@ export class WindowController {
       )
         this.observed(window);
     }
+    this.placeDictation();
     this.drawAll();
   }
   async refresh(
@@ -607,6 +666,7 @@ export class WindowController {
       })
       .catch(() => {
         this.#online = false;
+        this.placeDictation();
         this.#completion.interruptDwell();
         this.unwatched();
         return false;
@@ -955,36 +1015,44 @@ export class WindowController {
   }
   /** Column 3, except while a chat waits for an approval or an answer. A key that
    * can stop stays, whatever else has changed. */
-  private microphone(agent: WindowAgent | undefined, answers: boolean) {
+  private microphone(dotted: WindowAgent | undefined, answers: boolean) {
+    // On Omarchy it belongs to the window in front, whichever chat has the dot.
+    const { keepsDot } = this.source;
+    const agent = keepsDot || this.roster.listing ? dotted : this.inFront;
     const { dictation } = this.source;
     const active = dictation?.active;
     if (!dictation) return;
     if (
       !active &&
       (!this.#online ||
-        !agent?.surface ||
-        agent.terminal ||
+        !agent ||
+        !dictation.takes(agent) ||
         answers ||
         agent.state === 'approval' ||
-        agent.state === 'question')
+        agent.state === 'question' ||
+        ((!keepsDot || this.#active === agent.id) &&
+          this.dictationPlace() === 'asking'))
     )
       return;
-    const provider = active ?? agent!.provider;
+    const app = active ?? agent!.id.split('/')[0];
     const { does, key, icon, lines, tone } = dictation.face(
-      provider,
-      this.#active === agent?.id ||
-        // ChatGPT does not always say which chat it shows (ADR 0010).
-        (provider === 'codex' &&
-          this.#active === provider &&
-          !!this.roster.snapshot?.unconfirmed?.has(provider)),
+      app,
+      keepsDot
+        ? this.#active === agent?.id ||
+            // ChatGPT does not always say which chat it shows (ADR 0010).
+            (app === 'codex' &&
+              this.#active === app &&
+              !!this.roster.snapshot?.unconfirmed?.has(app))
+        : !!agent,
     );
+    // Where no chat was known, only the window is opened again.
+    const chat = this.roster.slots.find(
+      (slot) => slot.agent && slot.id.split('/')[0] === app,
+    )?.agent;
+    const began = this.roster.at(app) ?? (chat && { ...chat, id: app });
     return {
-      action: does
-        ? { start: 'dictate', stop: 'stopDictation', help: 'dictationHelp' }[
-            does
-          ]
-        : 'blank',
-      agent: does === 'start' ? agent : undefined,
+      action: does ? dictationActions[does] : 'blank',
+      agent: does === 'start' ? agent : does === 'return' ? began : undefined,
       verificationKey: key,
       face:
         does && does !== 'help'
@@ -1359,6 +1427,11 @@ export class WindowController {
       this.receive(key, face.subject);
       return this.source.dictation?.stop(true);
     }
+    if (face.action === 'discardDictation') {
+      key.talk = undefined;
+      this.receive(key, face.subject);
+      return this.source.dictation?.discard?.();
+    }
     if (face.action === 'dictationHelp')
       return this.notice(key, 'See key setup');
     if (key.talk && !key.talk.began) key.talk.over = true;
@@ -1388,7 +1461,7 @@ export class WindowController {
     // Both gestures act on what the key showed when it went down.
     const tap = press(face),
       hold = face.hold && press(face.hold);
-    if (face.action === 'dictate') key.talk = { at: pressedAt };
+    key.talk = face.action === 'dictate' ? { at: pressedAt } : undefined;
     const { talk } = key;
     this.receive(key, face.subject);
     this.#gestures.down(id, !!hold, (kind: GestureKind) =>
@@ -1553,20 +1626,15 @@ export class WindowController {
         target,
         this.source.generation,
         async (permit) =>
-          dictation.start(
-            target.stableId as WindowProvider,
-            this.#active,
-            talk,
-            () => {
-              check();
-              guards.consume(permit, target, this.source.generation, {
-                kind: 'providerMutation',
-                method: action,
-                verificationKey,
-              });
-              checking(false);
-            },
-          ),
+          dictation.start(target.stableId, this.#active, talk, () => {
+            check();
+            guards.consume(permit, target, this.source.generation, {
+              kind: 'providerMutation',
+              method: action,
+              verificationKey,
+            });
+            checking(false);
+          }),
       );
     const { replies } = this.source;
     if (replies && verificationKey && isWindowReply(target.stableId, action)) {
@@ -1624,8 +1692,9 @@ export class WindowController {
         jump.to !== this.#active ||
         (reopens === 'chats' ? target.conversation : reopens)
       ) {
-        // The rest of the words would end up in the other chat.
-        this.source.dictation?.stop();
+        // The words, or the rest of them, would end up in the other chat.
+        if (dictation?.typing) return this.notice(key, 'Still typing');
+        dictation?.jumping(true);
         const outcome = await deliver(
           guards,
           press,
@@ -1636,7 +1705,11 @@ export class WindowController {
               target,
               () => {
                 check();
-                if (jump.interrupted || this.source.revision !== revision)
+                if (
+                  jump.interrupted ||
+                  this.source.revision !== revision ||
+                  dictation?.typing
+                )
                   throw Error('Desktop changed');
                 guards.consume(permit, target, this.source.generation, {
                   kind: 'focus',
@@ -1718,6 +1791,8 @@ export class WindowController {
       this.notice(key, jump.sent ? 'Focus unknown' : 'Press again');
     } finally {
       this.#jump = undefined;
+      this.placeDictation();
+      dictation?.jumping(false);
       this.drawAll();
     }
   }
