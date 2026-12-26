@@ -387,6 +387,7 @@ export class WindowController {
     private readonly animated = () => true,
     private readonly style: () => KeyStyle = () => 'signal',
     private readonly shep = () => false,
+    private readonly showsApproval?: (agent: WindowAgent) => boolean,
   ) {
     source.listen?.((next) => {
       if (!this.visible) return;
@@ -1186,11 +1187,31 @@ export class WindowController {
     if (this.#cue?.key === key && !this.fits(this.#cue)) this.endCue();
     this.publish(key);
   }
+  /** Core can refresh the image without revisiting the roster or press stamp. */
+  refreshApprovalLabels() {
+    for (const key of this.#keys.values())
+      if (
+        key.display?.target?.stableId === 'herdr' &&
+        key.display.action === 'tile'
+      )
+        this.publish(key);
+  }
   /** Sends the key's face with the mark of its press, without reading it again. */
   private publish(key: Key): void {
     if (!key.display) return;
     const press = this.pressMark(key);
-    const { spec } = key.display;
+    let { spec } = key.display;
+    const { action, target } = key.display;
+    if (
+      action === 'tile' &&
+      target?.stableId === 'herdr' &&
+      spec.state === 'question' &&
+      spec.lines[2] === statusLabels.question
+    ) {
+      const agent = this.roster.at(selectionId(target));
+      if (agent?.terminal === 'herdr' && this.showsApproval?.(agent))
+        spec = { ...spec, lines: [spec.lines[0], spec.lines[1], 'Approve'] };
+    }
     const shep = this.#visit?.key === key && this.pose(this.#visit);
     const cue = this.#cue?.key === key ? this.#cue : undefined;
     const image = this.#frames.image(

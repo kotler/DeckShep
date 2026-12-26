@@ -183,6 +183,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
   f.h = harness({
     experimentalHerdrApp: true,
     appFocusBackend: herdr?.backend,
+    appCoreStatus: herdr?.core,
     ...(rex && { backendFactory: rex.create }),
     ...(rex?.metadataFactory && { metadataFactory: rex.metadataFactory }),
     mac,
@@ -4522,3 +4523,85 @@ for (const macTheme of ['band', 'quiet']) {
     assert.deepEqual(off.r.writes, []);
   });
 }
+
+test('Mac uses only same-home Core readback for the word, never for focus, answers or Attention', async () => {
+  const herdr = terminalFixture();
+  const match = {
+    address: 't2',
+    app: 'Claude',
+    state: 'blocked',
+    kind: 'permission',
+  };
+  let reads = 0,
+    rows = [match];
+  herdr.core = (config) => ({
+    connected: true,
+    async listing() {
+      assert.equal(config.herdrApp.coreSocketPath, '/fixture/core');
+      reads++;
+      return rows;
+    },
+    close() {},
+  });
+  const f = await deck({ herdr });
+  f.front = 'herdr';
+  await f.save(showHerdr);
+  async function configure(home, enabled = true) {
+    const settings = f.settings();
+    settings.profiles['herdr-app'] = {
+      herdrAppHome: home,
+      herdrAppCoreSocketPath: '/fixture/core',
+      herdrAppReadbackEnabled: enabled,
+      herdrAppFocusRequestEnabled: true,
+    };
+    f.h.socket.emit(
+      'message',
+      JSON.stringify({
+        event: 'didReceiveGlobalSettings',
+        payload: { settings },
+      }),
+    );
+    await f.settle();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await configure('/sample/other');
+  await configure('/sample/mac', false);
+  assert.equal(reads, 0);
+  assert.deepEqual(f.text(3), ['Echo', 'Deck only', 'Herdr', 'Asking']);
+  const attention = f.text(9);
+  await configure('/sample/mac');
+  assert.ok(reads);
+  assert.deepEqual(f.text(3), ['Echo', 'Deck only', 'Herdr', 'Approve']);
+  assert.deepEqual(f.text(9), attention);
+  assert.deepEqual(dots(f), [2]);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+  assert.equal(herdr.configs.at(-1).readbackEnabled, false);
+  assert.equal(herdr.configs.at(-1).inputEnabled, false);
+  await f.press(9);
+  assert.deepEqual(herdr.writes, []);
+  herdr.view.panes[0].target.terminal = 't2';
+  await f.settle();
+  assert.equal(
+    f.text(3).at(-1),
+    'Asking',
+    'two App panes name the same address',
+  );
+  herdr.view.panes[0].target.terminal = 't1';
+  herdr.view.panes[1].target.terminal = 'remote/t2';
+  rows = [{ ...match, address: 'remote/t2' }];
+  await f.settle();
+  assert.ok(![0, 1, 2, 3, 4].some((k) => f.text(k).includes('Approve')));
+  herdr.view.panes[1].target.terminal = 't2';
+  const gate = Promise.withResolvers();
+  rows = gate.promise;
+  await f.save(allowHerdr);
+  assert.equal(f.text(3).at(-1), 'Asking');
+  await f.press(3);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  await configure('/sample/mac', false);
+  gate.resolve([match]);
+  f.h.tick(7000);
+  f.h.controller('mac').render();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.text(3).at(-1), 'Asking');
+});

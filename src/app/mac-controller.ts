@@ -3,6 +3,7 @@ import type { AppFocusBackendFactory } from './herdr-app-backend';
 import type { ClaudeRequests } from './claude-requests';
 import { MacRex } from './mac-rex';
 import type { Bridge } from './session';
+import type { CoreFactory } from './herdr-approval';
 import { MacHerdr } from './mac-herdr';
 import { MacWindowPort } from './mac-window-port';
 import type { TerminalApp, WindowProvider } from '../domain/window-roster';
@@ -44,6 +45,8 @@ export interface MacDesktop {
 }
 interface Options {
   base: Config;
+  core?: CoreFactory;
+  coreConfig?(): Config;
   rex(config: Config): Bridge;
   controls: import('./mac-rex-controls').ControlDependencies;
   backend: AppFocusBackendFactory;
@@ -66,6 +69,22 @@ export class MacController {
   readonly #app: WindowController;
   constructor(private readonly options: Options) {
     const { desktop, preferences, save, emit, clock } = options;
+    const herdr = new MacHerdr(
+      options.base,
+      options.backend,
+      preferences,
+      clock,
+      desktop.peerInFront,
+      desktop.bringForward,
+      Date.now,
+      options.core && options.coreConfig
+        ? {
+            factory: options.core,
+            config: options.coreConfig,
+            redraw: () => this.#app.refreshApprovalLabels(),
+          }
+        : undefined,
+    );
     this.#port = new MacWindowPort(
       desktop.source({
         read: () => {
@@ -92,14 +111,7 @@ export class MacController {
           options.controls,
           desktop.claudeRequests,
         ),
-        new MacHerdr(
-          options.base,
-          options.backend,
-          preferences,
-          clock,
-          desktop.peerInFront,
-          desktop.bringForward,
-        ),
+        herdr,
       ],
       () => preferences().macGroupByApp,
       clock,
@@ -126,6 +138,7 @@ export class MacController {
       () => preferences().animationEnabled,
       () => preferences().macTheme,
       () => preferences().macShep,
+      (agent) => herdr.showsApproval(agent),
     );
   }
   attach(context: string, payload: Attached): void {

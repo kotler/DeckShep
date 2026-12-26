@@ -1,6 +1,13 @@
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { AppCoreFacts, AppCoreSnapshot } from '../../domain/app-selection';
 import { HerdrCoreClient } from './transport';
 
+type CoreStatus = Pick<AppCoreFacts, 'address' | 'state' | 'app' | 'kind'>;
+export interface CoreListingPort {
+  readonly connected: boolean;
+  listing(): Promise<CoreStatus[]>;
+  close(): void;
+}
 export interface AppCoreProcess {
   address: string;
   pid: number;
@@ -27,7 +34,7 @@ function clean(value: unknown): string | null {
 /** Read-only herdr-core status for the App inspector. It brackets one `terminal.list`
  * with `server.status` reads on one connection inside a fixed budget, keeps
  * only live local addresses and refuses duplicates instead of guessing. */
-export class AppCoreStatusReader implements AppCoreStatusPort {
+export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
   #pending = false;
   constructor(
     private readonly client: CoreReads,
@@ -40,6 +47,37 @@ export class AppCoreStatusReader implements AppCoreStatusPort {
     return new AppCoreStatusReader(
       new HerdrCoreClient(socketPath, { timeoutMs: 1000 }),
     );
+  }
+  get connected() {
+    return this.client.info !== null;
+  }
+  /** Drop all labels and other wire fields before the closing status check. */
+  listing(): Promise<CoreStatus[]> {
+    return this.#bounded(async (signal) => {
+      // Let the App poll settle before even checking the Core socket on disk.
+      const generation = this.client.generation;
+      await nextTurn();
+      if (signal.aborted || generation !== this.client.generation)
+        throw Error('Core changed before read');
+      return this.#bracket(signal, async () => {
+        const { terminals } = await this.client.list();
+        const seen = new Set<string>();
+        const rows: CoreStatus[] = [];
+        for (const { address, state, status } of terminals) {
+          if (!LOCAL.test(address)) continue;
+          if (seen.has(address)) throw Error('Core listing ambiguous');
+          seen.add(address);
+          if (state === 'live')
+            rows.push({
+              address,
+              state: status?.state ?? null,
+              app: status?.app ?? null,
+              kind: status?.kind ?? null,
+            });
+        }
+        return rows;
+      });
+    });
   }
   read(): Promise<AppCoreSnapshot> {
     return this.#bounded((signal) => this.#read(signal));

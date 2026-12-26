@@ -122,6 +122,7 @@ export function appTile(input: {
   action?: string;
   pane?: AppPaneStatus;
   space?: AppSpaceTile;
+  approve?: boolean;
   grouped?: boolean;
   openLabel?: string;
   slot?: AppPaneRef;
@@ -203,7 +204,11 @@ export function appTile(input: {
       modeCaption: pane && !input.consent ? 'Deck only' : undefined,
       icon: pane ? provider || 'blank' : 'empty',
       lines: pane
-        ? agentTileLines(destinationName(pane), pane.folderName, state.label)
+        ? agentTileLines(
+            destinationName(pane),
+            pane.folderName,
+            input.approve ? 'Approve' : state.label,
+          )
         : slot
           ? ['Closed pane', 'Collapse']
           : ['Herdr App', absent ?? 'No agent'],

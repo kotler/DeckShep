@@ -146,7 +146,11 @@ export class HerdrCoreClient {
         throw error;
       }
     });
-    this.#queue = result.catch(() => {});
+    // Serialize requests without retaining the last terminal listing.
+    this.#queue = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
   private async exchange<K extends Boundary>(

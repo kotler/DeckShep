@@ -30,6 +30,10 @@ function setup({ state = 'idle' } = {}) {
       dispose() {},
     }),
     appCoreStatus: () => ({
+      connected: true,
+      async listing() {
+        return (await this.read()).terminals;
+      },
       read: async () => ({
         provenance: 'core-listing',
         coreId: 'c',

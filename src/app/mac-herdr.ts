@@ -26,6 +26,7 @@ import type { AppFocusBackendFactory } from './herdr-app-backend';
 import { HerdrAppSource, type AppSourceStamp } from './herdr-app-source';
 import type { MacPanelPreferences } from './mac-inspector';
 import { appSocket } from '../terminals/herdr-app/endpoint';
+import { HerdrApproval, type CoreFactory } from './herdr-approval';
 import type { TerminalSource } from './mac-window-port';
 
 const opaque = (key: string) =>
@@ -46,6 +47,8 @@ export class MacHerdr implements TerminalSource {
   readonly #authority: AppFocusAuthority;
   readonly #source: HerdrAppSource;
   #settings = '';
+  readonly #core = new HerdrApproval();
+  #socket = '';
   epoch = 0;
   get busy() {
     return !!this.#request;
@@ -67,6 +70,11 @@ export class MacHerdr implements TerminalSource {
     private readonly front?: (pid: number) => Promise<boolean>,
     private readonly raise?: (app: string) => Promise<void>,
     private readonly wallClock: () => number = Date.now,
+    private readonly labels?: {
+      config(): Config;
+      factory: CoreFactory;
+      redraw(): void;
+    },
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -97,7 +105,11 @@ export class MacHerdr implements TerminalSource {
         },
       }),
       changed: (change) => {
-        if (change.kind !== 'observed') this.#stamp = undefined;
+        if (change.kind === 'observed') this.#core.invalidate();
+        else {
+          this.#stamp = undefined;
+          this.#core.retire();
+        }
       },
     });
   }
@@ -114,9 +126,36 @@ export class MacHerdr implements TerminalSource {
     return this.preferences().macHerdrAppHome || path.dirname(appSocket());
   }
 
+  showsApproval(agent: WindowAgent) {
+    return (
+      this.#core.shows(this.#panes.get(agent.id)) &&
+      !!this.#stamp &&
+      this.#source.matches(this.#stamp) &&
+      this.#activity.get(agent.id)?.attentionId === agent.attentionId
+    );
+  }
+
+  // Only share the optional listing when both profiles point at the same App.
+  #coreConfig() {
+    const config = this.labels?.config();
+    const app = config?.herdrApp;
+    return app?.readbackEnabled &&
+      app.home === this.#home() &&
+      app.coreSocketPath
+      ? config
+      : undefined;
+  }
+
   configure() {
     const { macShowHerdrAgents, macHerdrFocusRequestEnabled } =
       this.preferences();
+    const socket = macShowHerdrAgents
+      ? (this.#coreConfig()?.herdrApp?.coreSocketPath ?? '')
+      : '';
+    if (socket !== this.#socket) {
+      this.#socket = socket;
+      this.#core.retire();
+    }
     const settings = macShowHerdrAgents
       ? JSON.stringify([this.#home(), macHerdrFocusRequestEnabled])
       : '';
@@ -154,6 +193,7 @@ export class MacHerdr implements TerminalSource {
         fresh.endpointGeneration !== stamp.endpointGeneration
       )
         throw Error('App changed');
+      this.#core.invalidate();
       source.accept(stamp.sourceId, fresh);
     } else await source.poll();
     const snapshot = source.snapshot,
@@ -210,6 +250,22 @@ export class MacHerdr implements TerminalSource {
     this.#panes = panes;
     this.#activity = activity;
     this.#finished = finished;
+    const config = !press && this.#socket && this.#coreConfig();
+    if (
+      config &&
+      this.labels &&
+      agents.some((agent) => agent.state === 'question')
+    )
+      void this.#core.refresh(
+        config,
+        this.labels.factory,
+        snapshot,
+        () =>
+          source.matches(stamp) &&
+          snapshot === source.snapshot &&
+          this.#coreConfig()?.herdrApp?.coreSocketPath === this.#socket,
+        this.labels.redraw,
+      );
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',
