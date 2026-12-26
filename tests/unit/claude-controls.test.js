@@ -829,3 +829,33 @@ test('a waiting Claude in Rex: its menu is neither read nor answered', async () 
     assert.deepEqual(f.calls, []);
   }
 });
+
+test('a newer report in Rex ends a request that the hook record still has', async () => {
+  const at = (ms) => new Date(ms).toISOString();
+  for (const [state, statusAt, expected, options] of [
+    ['working', at(10001), 'working'],
+    ['idle', at(10001), 'idle'],
+    ['done', at(10001), 'done'],
+    // Rex may not have heard of the request yet.
+    ['working', at(9999), 'blocked'],
+    ['idle', at(9999), 'unknown'],
+    ['working', undefined, 'blocked'],
+    ['working', at(10001), 'blocked', { herdr: true }],
+  ]) {
+    const f = fixture(options);
+    Object.assign(f.raw, { state, statusAt });
+    Object.assign(f.r, {
+      state: 'blocked',
+      kind: 'permission',
+      requestId: 'request',
+    });
+    const agent = await f.b.focused();
+    assert.equal(agent.state, expected, JSON.stringify([state, statusAt]));
+    assert.equal(agent.runId, expected === 'working' ? 'turn-one' : null);
+  }
+  // An MCP form has no answer key, so only its own result ends it.
+  const form = fixture();
+  Object.assign(form.raw, { state: 'working', statusAt: at(10001) });
+  Object.assign(form.r, { state: 'blocked', kind: 'form', requestId: 'form' });
+  assert.equal((await form.b.focused()).state, 'blocked');
+});

@@ -1852,9 +1852,14 @@ function createApplication(dependencies: Record<string, any>) {
         return;
       }
       if (e.event === 'sendToPlugin') {
-        // Revocation must invalidate an in-flight App request before its final
-        // write; it cannot wait behind that request in the ordinary event queue.
-        if (scope === 'herdr-app' && e.payload?.kind === 'preferences') {
+        // Revocation must invalidate an in-flight App request or Claude answer
+        // before its final write; it cannot wait behind that request in the
+        // ordinary event queue.
+        const consent = {
+          'herdr-app': ['preferences'],
+          rex: ['preferences', 'desktopAnswersPreview', 'desktopAnswersApply'],
+        }[scope as string];
+        if (consent?.includes(e.payload?.kind)) {
           void runtime.inspectorRequest(e).catch(() => {});
           return;
         }

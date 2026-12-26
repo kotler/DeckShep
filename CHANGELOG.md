@@ -20,6 +20,14 @@ preview artifacts use `-beta.N` release tags.
   with several answers from the deck. The first key says **Answer in Rex** for them. Codex keeps its
   keys.
 
+### Fixed
+
+- Rex and Mac profiles: with Claude's metadata hooks on, **Interrupt**, **Queue** and
+  **Steer** come back as soon as Claude goes on after an answer. They used to wait until
+  the tool had finished, or for your next prompt after a refusal.
+- Rex profile: consent that you withdraw in the key settings now also stops a press that is
+  still being checked.
+
 ## [1.6.0-beta.3] — 2026-12-26
 
 ### Removed

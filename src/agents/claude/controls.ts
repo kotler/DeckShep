@@ -613,11 +613,27 @@ class ClaudeControls {
         a.state = agent.state;
         a.runId = null;
       }
+      // The record waits for the asking tool to finish, or for the next prompt
+      // after a refusal. A newer report in Rex says that the request is over.
+      const answered =
+        !readsMenu &&
+        r.state === 'blocked' &&
+        ['question', 'permission'].includes(r.kind) &&
+        ['working', 'idle', 'done', 'error'].includes(agent.state) &&
+        Date.parse(agent.statusAt ?? '') > r.updatedAt;
+      if (answered) {
+        a.state = agent.state;
+        a.kind = null;
+        a.runId = agent.state === 'working' ? r.turnId : null;
+        a.claudeRequestId = null;
+        a.statusAt += ':answered';
+      }
       const newerExternalRequest =
         ['auth', 'form'].includes(r.kind) &&
         r.updatedAt >= Date.parse(agent.statusAt ?? '');
       if (
         r.state === 'blocked' &&
+        !answered &&
         !newerExternalRequest &&
         ['idle', 'done', 'error'].includes(agent.state)
       ) {

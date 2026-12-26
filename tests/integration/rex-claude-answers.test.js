@@ -511,6 +511,39 @@ test('its metadata hooks cannot hide or invent a request', async () => {
   assert.deepEqual(old.row(), inRex);
 });
 
+test('consent withdrawn in the key settings stops an answer that is being checked', async () => {
+  for (const payload of [
+    { kind: 'preferences', preferences: { claudeEnabled: false } },
+    { kind: 'desktopAnswersApply' },
+  ]) {
+    const f = await asked();
+    const send = (body) =>
+      f.h.socket.emit(
+        'message',
+        JSON.stringify({
+          event: 'sendToPlugin',
+          context: 'rex:2,0',
+          payload: body,
+        }),
+      );
+    await f.h.appear('rex');
+    f.api = f.h.controller('rex');
+    await f.api.refresh();
+    await flush();
+    f.tick();
+    assert.equal(f.api.keys.get('rex:2,0').presented.action, 'approve');
+    send({ kind: 'desktopAnswersPreview' });
+    let clients = 0;
+    f.onRead = ([command]) => {
+      if (command === 'client' && ++clients === 1) send(payload);
+    };
+    await f.h.profilePress('rex', 2, 0);
+    await flush();
+    assert.equal(clients > 0, true);
+    assert.deepEqual(f.said, [], payload.kind);
+  }
+});
+
 test('the two profiles share the hook and keep their own consent', async () => {
   const f = await deck();
   const mac = f.route.profile();
