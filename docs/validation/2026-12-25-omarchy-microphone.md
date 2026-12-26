@@ -19,7 +19,7 @@ They also noted that the words go to the app in front when dictation stops, not 
 where it began. Between two agents that is intended. They did not say whether it also
 happened in a window without an agent, where the key should not stop dictation.
 
-A log of Superwhisper's phase, read about ten times a second, shows four dictations in
+A log of Superwhisper's phase, read about ten times a second, shows six dictations in
 that time. It holds no text and does not say which key or window was used.
 
 | Recording | Microphone on | Until idle again |
@@ -28,6 +28,8 @@ that time. It holds no text and does not say which key or window was used.
 | 2         | 1.6 s         | 0.3 s            |
 | 3         | 2.2 s         | 0.2 s            |
 | 4         | 2.8 s         | 0.2 s            |
+| 5         | 24.0 s        | 0.3 s            |
+| 6         | 4.2 s         | 0.2 s            |
 
 - The phases were `recording`, `stopping`, `transcribing` and `idle`. `delivering` was
   never seen, and `stopping` was missing twice, so both can be shorter than a reading.
