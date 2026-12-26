@@ -141,6 +141,10 @@ export class MacControls implements ReplyPort {
     for (const provider of this.#on)
       if (!on.has(provider)) this.forget(provider);
     this.#on = on;
+    this.follow();
+  }
+  /** Listens for as long as an app or a terminal may need it. */
+  follow(): void {
     if (this.listens) this.open();
     else void this.close();
   }
@@ -245,7 +249,9 @@ export class MacControls implements ReplyPort {
   /** Runs before the sender is checked, so it may only withdraw things. */
   private wants(event: ControlEvent): boolean {
     if (event.terminal) return !!this.ports.terminal?.wants(event);
-    if (!this.allows(event.provider)) return false;
+    // A terminal can keep the socket open while no desktop chat has a key.
+    if (!this.#on.has(event.provider) || !this.allows(event.provider))
+      return false;
     const turn = this.turnFor(event);
     if (!turn) return false;
     turn.session = event.session;

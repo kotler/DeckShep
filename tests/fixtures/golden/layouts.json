@@ -197,11 +197,11 @@
     "none",
     "none",
     "none",
-    "up",
-    "down",
-    "answer",
-    "escape",
-    "interrupt"
+    "status",
+    "none",
+    "none",
+    "none",
+    "none"
   ],
   "rex/claude-code/approval/Home": [
     "agent:0",
@@ -214,11 +214,11 @@
     "none",
     "none",
     "none",
-    "approvalUp",
-    "approvalDown",
-    "approvalConfirm",
-    "approvalEscape",
-    "interrupt"
+    "status",
+    "none",
+    "none",
+    "none",
+    "none"
   ],
   "rex/claude-code/unknown/Home": [
     "agent:0",

@@ -92,7 +92,9 @@ or hardware behavior.
   the owner runs it, with its own flag.
 - Rex profile: Model, Effort and Permissions were removed on 2026-12-25 (owner
   decision, ADR 0012). Saved keys with those actions stay blank; keep their
-  ControlIds, which the Herdr TUI build still uses.
+  ControlIds, which the Herdr TUI build still uses. A waiting Claude is answered
+  through its hook, as in the Mac profile (`src/app/rex-claude-answers.ts`). Do not
+  read its menus there again.
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
   After changing how a Claude screen is read, run `npm run compat:claude`. It uses
   its own sandbox, not a live agent (`tests/fixtures/screens/README.md`).

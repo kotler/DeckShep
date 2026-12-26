@@ -24,14 +24,15 @@ async function openHook() {
     fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-hook-')),
   );
   const file = path.join(folder, 'controls/hook.sock');
-  const requests = new TerminalRequests(() => true);
+  const terminal = new TerminalRequests(() => true);
+  const requests = terminal.profile();
   const found = [];
   let asked = 0;
   requests.allow(true);
   const server = await openControlSocket(file, {
     wants(event) {
       if (event.name === 'PermissionRequest') asked++;
-      return requests.wants(event);
+      return terminal.wants(event);
     },
     check: async () => {
       // The newest stand-in belongs to the event that is being checked.
@@ -43,7 +44,7 @@ async function openHook() {
       requests.follow([sender.worker.pid]);
       return sender;
     },
-    request: (request) => requests.request(request),
+    request: (request) => terminal.request(request),
   });
   const command = [
     process.execPath,

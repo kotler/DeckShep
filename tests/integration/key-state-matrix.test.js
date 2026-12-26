@@ -188,36 +188,15 @@ const MATRIX = [
     ['steer', 'queue', 'claudeInfo', 'none', 'interrupt'],
     ['Steer', 'Queue', 'Claude', null, 'Interrupt'],
   ],
-  [
-    'Claude hooks question',
+  // Claude's own hook brings the request. Without it, nothing here can answer.
+  ...['question', 'permission'].map((kind) => [
+    `Claude hooks ${kind}`,
     ON,
-    { ...hooked, state: 'blocked', kind: 'question' },
-    'Asking',
-    ['up', 'down', 'answer', 'escape', 'interrupt'],
-    ['Up', 'Down', 'Confirm', 'Esc', 'Interrupt'],
-  ],
-  [
-    'Claude hooks multi-select question',
-    ON,
-    { ...hooked, state: 'blocked', kind: 'question', claudeMultiSelect: true },
-    'Asking',
-    ['up', 'down', 'answer', 'escape', 'claudeToggle'],
-    ['Up', 'Down', 'Confirm', 'Esc', 'Toggle'],
-  ],
-  [
-    'Claude hooks approval',
-    ON,
-    { ...hooked, state: 'blocked', kind: 'permission' },
-    'Approve',
-    [
-      'approvalUp',
-      'approvalDown',
-      'approvalConfirm',
-      'approvalEscape',
-      'interrupt',
-    ],
-    ['Up', 'Down', 'Confirm', 'Esc', 'Interrupt'],
-  ],
+    { ...hooked, state: 'blocked', kind },
+    kind === 'question' ? 'Asking' : 'Approve',
+    ['status', 'none', 'none', 'none', 'none'],
+    ['Check Rex', null, null, null, null],
+  ]),
 ];
 
 /** The reason shown on the status key, where the table expects one. */
@@ -225,6 +204,8 @@ const REASONS = {
   'Codex with no status record': 'No status yet',
   'Claude ready, controls off': 'Enable Claude',
   'Claude just opened, nothing verified': 'CLI unverified',
+  'Claude hooks question': 'Set up answers',
+  'Claude hooks permission': 'Set up answers',
 };
 
 async function deck(setup, patch) {
@@ -286,13 +267,15 @@ for (const [name, setup, patch, , actions] of MATRIX)
 
 // ADR 0012: a key saved with one of these by an older version stays blank.
 for (const [name, setup, patch] of MATRIX)
-  test(`${name}: a saved Model, Effort or Permissions key is blank and sends nothing`, async () => {
+  test(`${name}: a saved key that left the Rex profile is blank and sends nothing`, async () => {
     const h = await deck(setup, patch);
     const key = h.api.keys.get('1,3');
     const actions = ['model', 'effort', 'permissions'];
     actions.push('effortIncrease', 'effortDecrease');
-    // Claude's Mode key steps through the same permission modes.
-    if (patch.app === 'claude-code') actions.push('plan');
+    // Claude's Mode key steps through the same permission modes, and the keys for
+    // its menus went when its hook came.
+    if (patch.app === 'claude-code')
+      actions.push('plan', 'up', 'answer', 'claudeToggle', 'approvalConfirm');
     const sent = h.calls.length;
     for (const action of actions) {
       key.settings = { action };

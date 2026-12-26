@@ -73,6 +73,8 @@ import type { RexEvents } from '../terminals/rex/events';
 import { RexSettingsObservations } from './rex-settings-observations';
 import { holdActionOf } from '../domain/layout';
 import { controlBlocker } from '../domain/blockers';
+import { isRexAnswer } from '../domain/chat-replies';
+import { RexClaudeAnswers } from './rex-claude-answers';
 import {
   BANK_SIZE,
   rowSlots as groupedRowSlots,
@@ -347,6 +349,17 @@ function createApplication(dependencies: Record<string, any>) {
       settingsError: string = '',
       setupBusy: boolean = false,
       inspectorMessage: string = '';
+    const claudeAnswers =
+      scope === 'rex'
+        ? new RexClaudeAnswers(
+            () => render(),
+            () => clock(),
+            mac?.claudeRequests?.rex,
+          )
+        : undefined;
+    /** What the controls belong to: the agent, and the request they answer. */
+    const currentStamp = (target: AgentSnapshot | undefined): string =>
+      C.stamp(target, page) + (claudeAnswers?.stamp(bridge, target) ?? '');
     const guards: GuardPipeline = new GuardPipeline(
       () => ({
         scope,
@@ -358,7 +371,7 @@ function createApplication(dependencies: Record<string, any>) {
         generation: (bridge as any).generation,
         backendKey: (bridge as any).backendKey,
         page,
-        stamp: C.stamp(selected(), page),
+        stamp: currentStamp(selected()),
       }),
       () => clock(),
     );
@@ -419,6 +432,8 @@ function createApplication(dependencies: Record<string, any>) {
         settingsError = 'Settings file invalid; using the last valid defaults';
       }
       const next: any = preferences.profileConfig(diskConfig, saved, scope);
+      // Withdrawn consent must not wait for a press that is under way.
+      claudeAnswers?.allow(next);
       if (backendKey(next) !== (bridge as any).backendKey) {
         if (actionBusy || setupBusy) return;
         observations?.clear();
@@ -539,7 +554,10 @@ function createApplication(dependencies: Record<string, any>) {
     }
     function rawMapping(k: any) {
       const action = assignedAction(k);
-      return scope === 'rex' ? C.rexProfileAction(action, selected()) : action;
+      if (scope !== 'rex') return action;
+      // A second press on an answer must not reach whatever comes next.
+      if (claudeAnswers?.quiet && C.needsContext(action)) return 'none';
+      return C.rexProfileAction(action, selected());
     }
     function assignedAction(k: any) {
       const override: any = k.settings.action;
@@ -568,6 +586,10 @@ function createApplication(dependencies: Record<string, any>) {
       if (scope === 'rex' && r === 1 && c === 3)
         return grouped() && openSession !== null ? 'sessions' : 'groupSessions';
       if (scope === 'rex' && !offline && r === 2 && !selected()) return 'none';
+      if (r === 2) {
+        const waiting = claudeAnswers?.row(bridge, selected());
+        if (waiting) return waiting[c];
+      }
       return r === 0
         ? 'agent:' + c
         : C.layout(
@@ -578,6 +600,12 @@ function createApplication(dependencies: Record<string, any>) {
               ? bridge.delivery.backend.verifiedControls
               : undefined,
           )[(r - 1) * 5 + c];
+    }
+    /** For a waiting Claude, whether its hook brings the request here. */
+    function claudeWaits(target: AgentSnapshot | undefined) {
+      return claudeAnswers?.waits(bridge, target)
+        ? { answers: claudeAnswers.on }
+        : undefined;
     }
     /** The agent the controls act on, compared by pane (navigation copies lack proof fields). */
     function isControlTarget(a: AgentSnapshot): boolean {
@@ -665,7 +693,8 @@ function createApplication(dependencies: Record<string, any>) {
     function capture(k: any) {
       const target: any = selected(),
         action: any = mapping(k),
-        contextStamp: string = C.stamp(target, page);
+        contextStamp: string = currentStamp(target),
+        answer = claudeAnswers?.key(action, bridge, target);
       return {
         setupBusy,
         scope,
@@ -678,7 +707,9 @@ function createApplication(dependencies: Record<string, any>) {
               controlId: controlIdForAction(action),
               verificationKey: bridge.delivery.backend.verificationKey,
             }
-          : {}),
+          : answer
+            ? { verificationKey: answer.key }
+            : {}),
         page,
         backendKey: (bridge as any).backendKey,
         stamp: contextStamp,
@@ -727,7 +758,7 @@ function createApplication(dependencies: Record<string, any>) {
       const now: number = clock(),
         target: AgentSnapshot | undefined = selected(),
         mode: FaceMode = C.modeOf(target),
-        contextStamp: string = C.stamp(target, page);
+        contextStamp: string = currentStamp(target);
       const navigation = navigationAgents();
       completion.update(
         navigation,
@@ -849,6 +880,8 @@ function createApplication(dependencies: Record<string, any>) {
           notice: k.notice,
           pulse,
           attention,
+          reply: claudeAnswers?.key(action, bridge, target),
+          claudeWaits: action === 'status' ? claudeWaits(target) : undefined,
           hold: scope !== 'herdr-app' && holdActionOf(action) !== null,
         });
         k.presented = capture(k);
@@ -1040,6 +1073,7 @@ function createApplication(dependencies: Record<string, any>) {
         await bridge.discover({ allowMissingForeground: scope === 'rex' });
         discoveryMisses = 0;
         await followRexSelection(waitForSettings);
+        claudeAnswers?.look(bridge);
         offline =
           scope === 'herdr-app' &&
           !bridge.delivery.backend.capabilities.has('discover');
@@ -1073,6 +1107,7 @@ function createApplication(dependencies: Record<string, any>) {
         bridge.agents = [];
         if (scope === 'rex') {
           observations?.clear();
+          claudeAnswers?.clear();
           bridge.resetDisplayFocus?.();
           bridge.navigationAgents = [];
           bridge.lastNavigationTarget = null;
@@ -1277,6 +1312,8 @@ function createApplication(dependencies: Record<string, any>) {
               display.target.rexSettings.process))
         ) {
           result = await performRexKeyboard(bridge, display);
+        } else if (claudeAnswers && isRexAnswer(a)) {
+          await claudeAnswers.press(bridge, display);
         } else if (C.needsContext(a)) {
           result = await bridge.withContext(display, () => perform(a, display));
         } else result = await perform(a, display);
@@ -1426,10 +1463,35 @@ function createApplication(dependencies: Record<string, any>) {
                 : {}),
             }
           : null,
+        ...(scope === 'rex' && mac
+          ? { claudeAnswers: mac.controls.claude.enabled() }
+          : {}),
         selectionNotice: !!bridge.selectionNotice,
         setupBusy,
         message: inspectorMessage || settingsError || storeError,
       });
+    }
+    /** Previews or applies the hook that brings Claude's requests. */
+    function claudeAnswerSetup(
+      { controls: { claude } }: MacDesktop,
+      context: string,
+      kind: string,
+    ): string {
+      try {
+        const on = claude.enabled();
+        if (kind === 'desktopAnswersPreview') {
+          const change = claude.preview(!on);
+          const payload = { kind, provider: 'claude', ...change };
+          emit('sendToPropertyInspector', context, payload);
+          return `Review the exact change below, then click Apply to turn Claude answers ${on ? 'off' : 'on'}`;
+        }
+        claude.apply();
+        return claude.enabled()
+          ? 'Claude answers are on. They work from the next message in each Claude.'
+          : 'Claude answers are off, and so are its controls in the Mac profile.';
+      } catch {
+        return 'Claude hooks changed or unavailable; preview again';
+      }
     }
     async function inspectorRequest(e: any) {
       if (!keys.has(e.context)) return;
@@ -1451,6 +1513,7 @@ function createApplication(dependencies: Record<string, any>) {
               ? controlBlocker(selected(), {
                   visibleChecks: config.allowClipboardFocus === true,
                   claudeEnabled: config.claude?.enabled === true,
+                  claudeWaits: claudeWaits(selected()),
                 })
               : null,
           online: !offline,
@@ -1468,6 +1531,19 @@ function createApplication(dependencies: Record<string, any>) {
           checks: [...checks, ...sessionChecks(sessions)],
           sessions,
         });
+        return;
+      }
+      if (
+        scope === 'rex' &&
+        mac &&
+        ['desktopAnswersPreview', 'desktopAnswersApply'].includes(
+          e.payload?.kind,
+        )
+      ) {
+        inspectorStatus(
+          e.context,
+          claudeAnswerSetup(mac, e.context, e.payload.kind),
+        );
         return;
       }
       if (
@@ -1611,6 +1687,7 @@ function createApplication(dependencies: Record<string, any>) {
       keys.delete(context);
       if (!keys.size) {
         observations?.clear();
+        claudeAnswers?.clear();
         visibility++;
         bridge.draft = null;
         bridge.picker = null;
@@ -1775,9 +1852,14 @@ function createApplication(dependencies: Record<string, any>) {
         return;
       }
       if (e.event === 'sendToPlugin') {
-        // Revocation must invalidate an in-flight App request before its final
-        // write; it cannot wait behind that request in the ordinary event queue.
-        if (scope === 'herdr-app' && e.payload?.kind === 'preferences') {
+        // Revocation must invalidate an in-flight App request or Claude answer
+        // before its final write; it cannot wait behind that request in the
+        // ordinary event queue.
+        const consent = {
+          'herdr-app': ['preferences'],
+          rex: ['preferences', 'desktopAnswersPreview', 'desktopAnswersApply'],
+        }[scope as string];
+        if (consent?.includes(e.payload?.kind)) {
           void runtime.inspectorRequest(e).catch(() => {});
           return;
         }

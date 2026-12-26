@@ -62,6 +62,11 @@ const booleans: string[] = [
     { id: 'macClaudeControls', provider: 'claude', setting: 'Controls' },
     { id: 'macCodexControls', provider: 'codex', setting: 'Controls' },
   ],
+  /** The Rex profile offers the Claude hook of the Mac controls by itself. */
+  hookChanges = [
+    ...macHooks,
+    { id: 'claudeAnswers', provider: 'claude', setting: 'Answers' },
+  ],
   dictationApps = [
     { provider: 'claude', name: 'Claude' },
     { provider: 'codex', name: 'ChatGPT' },
@@ -295,6 +300,12 @@ function fill(status: any) {
   byId('rexSetup').hidden = herdr || app;
   byId('herdrAppSetup').hidden = !app;
   byId('providerSetup').hidden = app;
+  const { claudeAnswers } = status;
+  byId('claudeAnswers').hidden = typeof claudeAnswers !== 'boolean';
+  byId('claudeAnswersState').textContent =
+    `Claude answers: ${claudeAnswers ? 'on' : 'off'}`;
+  byId('claudeAnswersPreview').textContent =
+    `Turn ${claudeAnswers ? 'off' : 'on'} Claude answers`;
   byId('footerCheck').hidden = herdr || app;
   // Both are no longer offered, but whoever uses one can still change it.
   byId('bringToFront').hidden = shared.bringToFront !== false;
@@ -453,7 +464,7 @@ for (const kind of [
       byId('claudeDiff').textContent = '';
     }
   });
-for (const { id, provider, setting } of macHooks)
+for (const { id, provider, setting } of hookChanges)
   for (const step of setting === 'Status'
     ? ['Preview', 'Apply', 'Undo']
     : ['Preview', 'Apply'])
@@ -537,7 +548,7 @@ byId('action').addEventListener('change', () => {
             list.add(option);
           }
         }
-        const previewed = macHooks.find(
+        const previewed = hookChanges.find(
           ({ provider, setting }) =>
             payload?.kind === 'desktop' + setting + 'Preview' &&
             payload.provider === provider,

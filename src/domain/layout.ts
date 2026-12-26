@@ -90,6 +90,23 @@ export function homeRow(
       return ['status', 'none', settingsAction, 'none', 'interrupt'];
   }
 }
+/** Keys that move through Claude's menus. The Rex profile answers Claude through
+ * its hook instead, with keys that only a waiting request brings (ADR 0012). */
+const claudeMenuActions: ReadonlySet<string> = new Set([
+  'up',
+  'down',
+  'left',
+  'right',
+  'answer',
+  'escape',
+  'questionPrev',
+  'questionNext',
+  'claudeToggle',
+  'approvalUp',
+  'approvalDown',
+  'approvalConfirm',
+  'approvalEscape',
+]);
 /**
  * The Rex profile has no Model, Effort or Permissions key (ADR 0012). A key an
  * older version saved with one stays blank. Claude's Mode is its Permissions
@@ -106,7 +123,8 @@ export function rexProfileAction(
     'effortDecrease',
     'permissions',
   ].includes(action) ||
-    (action === 'plan' && agent?.app === 'claude-code')
+    (agent?.app === 'claude-code' &&
+      (action === 'plan' || claudeMenuActions.has(action)))
     ? 'none'
     : action;
 }

@@ -29,11 +29,20 @@ Codex's **Mode** key switches between Plan and Default with Codex's own command.
 deck reads the focused view passively and leaves the subtitle blank until it can read
 the mode. It does not require a thread ID. Working Claude panes can Interrupt without
 hooks. DeckShep rechecks the focused CLI’s busy timestamp and a visible Escape hint or
-working spinner before sending one Escape. Queue, Steer, and question or approval
-actions still require hook identity.
+working spinner before sending one Escape. Queue and Steer still require hook identity.
 The Rex profile has no Model, Effort or Permissions key since 2026-12-25
 ([ADR 0012](adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)).
 A key saved as one of them stays blank.
+
+A Claude that waits has the answer keys of the Mac profile: **Approve**, **Deny** and
+**Deny and stop**, or **Option 1** to **Option 4**. To turn them on, open the settings of
+a Rex key, turn on **Enable Claude native controls** and the visible-pane checks, and click
+**Turn on Claude answers**. A Claude that was already running gets them once it has loaded
+the hook. If they do not appear, start a new one. The keys appear only for
+[requests that DeckShep can answer safely](#row-3-for-rex-on-mac). For any other, such as
+a file edit, an MCP tool, a plan or a question with several answers, the first key says
+**Answer in Rex**. **Set up answers** means that Claude answers are off.
+
 Neither the terminal title nor the status line is changed.
 
 In Rex, rows 1–2 use Rex discovery, owned program-status records, terminal titles
@@ -468,8 +477,10 @@ selected agent in Rex. Herdr App’s third row stays blank, and the Mac profile 
 | Row 3, ready | | | | Mode (Codex only) | Interrupt |
 | Row 3, working | Steer | Queue | | | Interrupt |
 | Row 3, background | | | | | Stop |
-| Row 3, question | Up | Down | Confirm | Esc | Interrupt or Toggle |
-| Row 3, approval | Up | Down | Confirm | Esc | Interrupt |
+| Row 3, question (Codex) | Up | Down | Confirm | Esc | Interrupt or Toggle |
+| Row 3, approval (Codex) | Up | Down | Confirm | Esc | Interrupt |
+| Row 3, question (Claude) | Option 1 | Option 2 | Option 3 | Option 4 | |
+| Row 3, approval (Claude) | Approve | Deny | | | Deny and stop |
 
 | Key | Tap | Hold (450 ms) |
 | --- | --- | --- |

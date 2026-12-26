@@ -4,7 +4,7 @@ const fs = require('node:fs'),
   { EventEmitter } = require('node:events');
 const { Bridge } = require('../../src/app/session'),
   C = require('../../src/guards/context');
-function harness(dependencies = {}) {
+function harness({ scope: main = 'rex', ...dependencies } = {}) {
   const directory = path.join(__dirname, '../../com.kotl3r.deckshep.sdPlugin');
   let clock = 10000,
     socket;
@@ -158,7 +158,7 @@ function harness(dependencies = {}) {
     ...dependencies,
   });
   const context = {
-    api: app.getController('rex'),
+    api: app.getController(main),
     controllers: app.controllers,
     profileController: app.getController,
   };
@@ -222,7 +222,13 @@ function harness(dependencies = {}) {
       ).toString(),
     async ready() {
       await api.refresh();
-      api.bridge.lastTarget = { session: 's', block: 'a', pid: 42 };
+      const { session, terminalId } = api.bridge.agents[0];
+      api.bridge.lastTarget = {
+        session,
+        block: 'a',
+        pid: 42,
+        ...(terminalId ? { terminalId } : {}),
+      };
       api.render();
       clock += 500;
     },

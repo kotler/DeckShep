@@ -66,6 +66,7 @@ Run the row-3 sections once per variant that applies to you.
 | V1 Rex consent | on | off | not installed | not installed |
 | V2 Claude keyboard | on | on | not installed | either |
 | V3 Claude hooks | on | on | installed | either |
+| V4 Claude answers | on | on | either, with **Claude answers** on | either |
 
 Record before starting: plugin version shown in Stream Deck, variant, Rex
 version, `codex --version`, `claude --version`.
@@ -159,8 +160,9 @@ In the Rex profile Claude has two ways to become controllable. **Keyboard**
 (V2): Interrupt works from the foreground process and Claude's own CLI registration,
 with no hooks. It uses the registration’s busy timestamp and a visible Escape hint or
 working spinner. An idle Claude has no active key. **Hooks** (V3): turn-specific keys (Steer,
-Queue, question and approval keys) need a SessionStart or
-UserPromptSubmit event for this session.
+Queue) need a SessionStart or
+UserPromptSubmit event for this session. **Claude answers** (V4) installs the hook that
+brings a request to the deck. V4 does not need V3.
 
 | ID | Agent state / variant | K11 | K12 | K13 | K14 | K15 | Must not | Result |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -170,11 +172,12 @@ UserPromptSubmit event for this session.
 | D4 | Idle, V2, custom `keybindings.json` present | `Check Rex`, `Custom keys` | Blank | Blank | Blank | Blank | Any live control | |
 | D5 | Working, V2 without hooks, busy CLI registration verified | Blank | Blank | Blank | Blank | `Interrupt`, `running`, red | Repeated Escape or delivery after focus or busy timestamp changes | |
 | D6 | Working, V3 | `Steer`, `typed text` | `Queue`, `typed text` | `Claude Code`, `Preview` | Blank | `Interrupt`, `running`, red | A blank K11 or K12 | |
-| D7 | Question, single choice, V3 | `Up` | `Down` | `Confirm`, `Enter` | `Esc`, `question` | `Interrupt`, grey | Toggle | |
-| D8 | Question, multi-select, V3 | `Up` | `Down` | `Review`, `answers` | `Esc`, `question` | `Toggle`, `Space` | Confirm submitting before Review | |
-| D9 | Answer review screen, V3 | `Up` | `Down` | `Submit`, `answers` | `Esc`, `question` | `Interrupt`, grey | A press captured as Review acting as Submit | |
+| D7 | Question, single choice, V4 | `Option 1` | `Option 2` | `Option 3` or blank | `Option 4` or blank | Blank | An option that Claude does not show | |
+| D8 | Question, multi-select, V3 or V4 | `Answer in Rex` | Blank | Blank | Blank | Blank | Any live control | |
+| D9 | File edit, MCP tool, plan, or a request that the pane cuts off, V4 | `Answer in Rex` | Blank | Blank | Blank | Blank | Any live control | |
 | D10 | V3 with fresh hook proof: open a supported model/effort picker manually in the focused Claude pane. | `Up` | `Down` | `Apply`, `this session` | `Esc`, `question` | `Interrupt`, grey | Enter saving a default | |
-| D11 | Approval, V3 | `Up`, `choice` | `Down`, `choice` | `Confirm`, `highlighted` | `Esc`, `choice` | `Interrupt`, grey | Allow-always chosen for you | |
+| D11 | Approval of a command, V4 | `Approve` | `Deny` | Blank | Blank | `Deny and stop` | Up, Down, Confirm or Esc | |
+| D13 | Question or approval, without V4 | `Check Rex`, `Set up answers` | Blank | Blank | Blank | Blank | Any live control | |
 
 ### Claude press checks
 
@@ -184,8 +187,8 @@ UserPromptSubmit event for this session.
 | D17 | D2 | K11, K13 | Nothing: these are information keys | An alert; any key sent | |
 | D18 | D6, text typed | K11 Steer / K12 Queue | Steer sends now (Ctrl+X Ctrl+S path); Queue sends Ctrl+X Enter | Sending when the composer is not the recognised bordered one | |
 | D19 | D5 or D6 | K15 Interrupt | One Escape, only with a verified working cue | A second Escape in the same turn | |
-| D20 | D8 | K15 Toggle | Space toggles the highlighted checkbox | Submit | |
-| D21 | D11 | K13 Confirm | Accepts the highlighted native choice | Acting after the dialog was redrawn (must refuse) | |
+| D20 | D7 | K12 Option 2 | Claude continues with the second option; row 3 is blank for 1.5 s | Another option; a key typed in Rex | |
+| D21 | D11 | K11 Approve | Claude runs this one command; row 3 is blank for 1.5 s | A new permission rule or mode; acting after you answered in Rex (must refuse) | |
 
 ## 8. Stale presses, refusals and uncertain delivery
 

@@ -43,29 +43,68 @@ interface Session {
   held?: Held;
 }
 
+/** A deck profile that answers Claude in a terminal, with its own consent. */
+interface Profile {
+  allowed: boolean;
+  agents: ReadonlySet<number>;
+  changed: Parameters<ClaudeRequests['listen']>[0];
+}
+
 /** The one request that each Claude in a terminal waits with. */
-export class TerminalRequests implements ClaudeRequests, TerminalRoute {
+export class TerminalRequests implements TerminalRoute {
   readonly #sessions = new Map<string, Session>();
-  #allowed = false;
-  #agents = new Set<number>();
-  #changed: Parameters<ClaudeRequests['listen']>[0] = () => {};
+  readonly #profiles: Profile[] = [];
   constructor(
     /** Whether DeckShep's Claude control hooks are on. */
     private readonly hooks: () => boolean,
+    /** Runs after each look at a profile's consent. The socket follows it. */
+    private readonly consented: () => void = () => {},
   ) {}
 
-  listen(changed: Parameters<ClaudeRequests['listen']>[0]): void {
-    this.#changed = changed;
+  /** The requests for one more profile. Withdrawing its consent leaves the
+   * others alone. */
+  profile(): ClaudeRequests {
+    const own: Profile = {
+      allowed: false,
+      agents: new Set(),
+      changed: () => {},
+    };
+    this.#profiles.push(own);
+    const enabled = () => own.allowed && this.enabled;
+    return {
+      get enabled() {
+        return enabled();
+      },
+      allow: (on) => {
+        own.allowed = on;
+        if (!on) this.withdraw();
+        this.consented();
+      },
+      follow: (pids) => {
+        own.agents = new Set(pids);
+      },
+      find: (waiting) => (enabled() ? this.find(waiting) : undefined),
+      listen: (changed) => {
+        own.changed = changed;
+      },
+    };
   }
-  allow(on: boolean): void {
-    this.#allowed = on;
-    if (!on) this.clear();
+  private follows(pid: number): boolean {
+    return this.#profiles.some((p) => p.allowed && p.agents.has(pid));
   }
-  follow(pids: Iterable<number>): void {
-    this.#agents = new Set(pids);
+  private changed(...event: Parameters<Profile['changed']>): void {
+    for (const profile of this.#profiles)
+      if (profile.allowed) profile.changed(...event);
+  }
+  /** Lets go of what no profile may answer any more. */
+  private withdraw(): void {
+    if (!this.#profiles.some((p) => p.allowed)) return this.clear();
+    for (const session of this.#sessions.values())
+      if (session.held && !this.follows(session.held.request.sender.worker.pid))
+        this.release(session);
   }
   get enabled(): boolean {
-    if (!this.#allowed) return false;
+    if (!this.#profiles.some((p) => p.allowed)) return false;
     try {
       if (this.hooks()) return true;
     } catch {
@@ -137,7 +176,7 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
       session.helper ||
       // A newer request came while this sender was checked.
       session.arrivals.at(-1) !== terminal ||
-      !this.#agents.has(sender.worker.pid)
+      !this.follows(sender.worker.pid)
     )
       return void request.answer();
     const held: Held = {
@@ -151,15 +190,15 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
     session.held = held;
     ended.addEventListener('abort', () => {
       if (session.held === held) session.held = undefined;
-      this.#changed('ended', sender.worker.pid);
+      this.changed('ended', sender.worker.pid);
     });
-    this.#changed('came', sender.worker.pid);
+    this.changed('came', sender.worker.pid);
   }
 
-  find(waiting: ClaudeWait): ClaudeRequest | undefined {
-    const session = this.enabled && this.#sessions.get(waiting.session);
-    const held = session && session.held;
-    if (!held || session.helper || held.ended.aborted) return;
+  private find(waiting: ClaudeWait): ClaudeRequest | undefined {
+    const session = this.#sessions.get(waiting.session);
+    const held = session?.held;
+    if (!session || !held || session.helper || held.ended.aborted) return;
     const { worker } = held.request.sender;
     const { arrival } = held;
     const { since } = waiting;
