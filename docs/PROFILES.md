@@ -4,6 +4,7 @@ DeckShep packages **Rex**, **Herdr App** and **Mac** for the 15-key Stream Deck
 MK.2. Mac arrived in 1.5.0-beta.4, and its row 3 controls in
 1.5.0-beta.5. Rex and Herdr App agents, themes and the microphone key joined it
 in 1.6.0-beta.1, and grouping by session or space, sorting and Shep in 1.6.0-beta.2.
+Answers for Rex agents and keys that move once came in 1.6.0-beta.3.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -300,7 +301,8 @@ pane, its process and provider records. It can query a running Codex daemon.
 
 The switch covers several saved settings. After an update that adds one, such as the
 answers, the settings say **partly on**. DeckShep keeps to what was on until you
-turn on the switch again.
+turn on the switch again. Once you use the switch, 1.6.0-beta.2 and earlier cannot read
+the saved settings. After a downgrade they use their defaults with consent off.
 
 Only the agent with the dot has keys here, while it is **Working** or waits for an answer
 that DeckShep can give. Rex must be in front with at least one attached session.
