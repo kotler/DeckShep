@@ -4,10 +4,6 @@ const {
   cycleCodexSetting,
   readCodexSettings,
 } = require('../../src/agents/codex/keyboard-settings');
-const {
-  cycleClaudeKeyboard,
-  readClaudeSettings,
-} = require('../../src/agents/claude/keyboard-settings');
 const { dialog, runningKeys } = require('../../src/agents/claude/controls');
 
 function observedAnswers(repo, sessionId) {
@@ -95,7 +91,6 @@ async function checkState({
   assertEmpty,
   screen,
   writeOwned,
-  effortBridge,
   sessionId,
   hookPlugin,
   pid,
@@ -105,47 +100,17 @@ async function checkState({
   const codex = provider === 'codex';
   const streaming =
     scenario === 'interrupt-stream' || scenario === 'interrupt-stream-early';
-  if (!codex && scenario === 'plan') {
-    // Reproduce the first refresh before Rex has published an idle record.
-    const {
-      claudeKeyboardIdentity,
-    } = require('../../src/agents/claude/keyboard-identity');
-    const { observeSettings } = require('../../src/app/rex-keyboard-settings');
-    const path = require('node:path');
-    owned.assert(pid);
-    const fresh = { ...target, pid, state: 'unknown' };
-    const observed = await observeSettings(
-      {
-        config: { claude: { enabled: true } },
-        inspectClaudeKeyboard: (a) =>
-          claudeKeyboardIdentity(
-            a,
-            undefined,
-            path.join(path.dirname(repo), 'home/.claude'),
-          ),
-        readKeyboardView: (_pane, frameIdentity) => read(frameIdentity),
-      },
-      fresh,
-    );
-    assert(
-      observed.idleComposer,
-      'Expected a verified fresh CLI and empty composer',
-    );
-  }
   const key = (view, value, paste = false) =>
     deliver(
       view,
       paste ? 'send' : 'send-key',
       paste ? '\x1b[200~' + value + '\x1b[201~' : value,
     );
-  async function setting(action) {
-    if (codex)
-      return cycleCodexSetting(
-        { read, key, paste: (view, cmd) => deliver(view, 'send', cmd) },
-        action,
-      );
-    return cycleClaudeKeyboard(await read(), key, action, target);
-  }
+  const toggleMode = () =>
+    cycleCodexSetting(
+      { read, key, paste: (view, cmd) => deliver(view, 'send', cmd) },
+      'plan',
+    );
   async function waitFor(predicate, reason, timeout = 45000) {
     const end = Date.now() + timeout;
     do {
@@ -185,64 +150,15 @@ async function checkState({
     const typed = await type(view, text);
     await deliver(typed, 'send-key', 'enter', false);
   }
-  if (scenario.startsWith('effort')) {
-    // Exercise the first press at startup and subsequent presses after badge expiry.
-    for (const next of scenario === 'effort'
-      ? ['max', 'low', 'medium', 'high', 'xhigh']
-      : scenario === 'effort-history'
-        ? ['max', 'low']
-        : [null]) {
-      const {
-        observeSettings,
-        performRexKeyboard,
-      } = require('../../src/app/rex-keyboard-settings');
-      const pane = await effortBridge.focused();
-      pane.rexSettings = await observeSettings(effortBridge, pane);
-      const { label } = await performRexKeyboard(effortBridge, {
-        scope: 'rex',
-        action: 'effort',
-        target: pane,
-      });
-      if (next) assert.equal(label, next);
-      else assert.match(label, /^(low|medium|high|xhigh|max)$/);
-      const observed = readClaudeSettings(await read()).effort;
-      if (observed) assert.equal(observed, label);
-      if (
-        next &&
-        next !== 'xhigh' &&
-        !(scenario === 'effort-history' && next === 'low')
-      )
-        await delay(12000);
-    }
-    return;
-  }
-  if (scenario === 'plan' || scenario === 'permissions') {
-    const before = codex
-      ? readCodexSettings(await read())
-      : readClaudeSettings(await read());
-    const result = await setting(scenario);
-    assert(result.label, 'Native setting change unconfirmed');
-    if (!codex) {
-      const after = readClaudeSettings(await read());
-      assert.notEqual(before.permissions, after.permissions);
-      assert.equal(after.permissions, result.label);
-    } else if (scenario === 'plan') {
-      assert.equal(readCodexSettings(await read()).plan, 'Plan');
-      await setting(scenario);
-      assert.notEqual(readCodexSettings(await read()).plan, 'Plan');
-    } else {
-      // Reopen the native list to verify which permission profile is active.
-      const idle = await read();
-      await assertEmpty(idle);
-      const menu = await key(await type(idle, '/permissions'), 'enter');
-      assert.equal(readCodexSettings(menu).permissions, result.label);
-      assert.notEqual(result.label.toLowerCase(), 'full access');
-      await assertEmpty(await key(menu, 'escape'));
-    }
+  if (scenario === 'plan') {
+    assert((await toggleMode()).label, 'Native mode change unconfirmed');
+    assert.equal(readCodexSettings(await read()).plan, 'Plan');
+    await toggleMode();
+    assert.notEqual(readCodexSettings(await read()).plan, 'Plan');
     return;
   }
   if (scenario === 'choice') {
-    if (codex) await setting('plan');
+    if (codex) await toggleMode();
     await prompt(
       'Use ' +
         (codex ? 'request_user_input' : 'AskUserQuestion') +

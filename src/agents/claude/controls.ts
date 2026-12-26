@@ -15,6 +15,9 @@ type PressContext = import('../../domain/types').PressContext;
 ('use strict');
 const crypto = require('node:crypto'),
   S = require('./state');
+const { askPanel } = require('./ask-panel') as typeof import('./ask-panel');
+const { sessionPickerHint } =
+  require('./picker-hint') as typeof import('./picker-hint');
 const hash: (s: any) => string = (s: any) =>
   crypto.createHash('sha256').update(s).digest('hex');
 const actor: (a: any) => string = (a: any) =>
@@ -92,18 +95,43 @@ function waitingFrame(a: any, text: string, ansi: any) {
 function dialog(view: string, type: any) {
   if (type === 'question') {
     const lines: string[] = view.split('\n'),
-      review: number = lines.findLastIndex(
+      panel = askPanel(lines);
+    if (panel) {
+      const semantic: string = hash(
+        panel.text.replace(/^\s*(?:[❯›>]\s*)?(\d+[.)]\s+)/gm, '$1'),
+      );
+      return panel.submits
+        ? {
+            multiSelect: false,
+            review: true,
+            cancels: panel.cancels,
+            // A Submit press must not land on Cancel after the row moved.
+            semantic: panel.cancels ? hash(semantic + ':cancel') : semantic,
+            hash: hash(view),
+          }
+        : {
+            multiSelect: panel.toggle,
+            checkboxList: panel.page === 'checkboxes',
+            semantic,
+            hash: hash(view),
+          };
+    }
+    const review: number = lines.findLastIndex(
         (line: any) => line.trim() === 'Review your answers',
       ),
       ready: number = lines.findLastIndex(
         (line: any) => line.trim() === 'Ready to submit your answers?',
+      ),
+      // Claude 2.1.327 dropped the "Ready to submit" line.
+      submit: number = lines.findLastIndex((line: string) =>
+        /^\s*(?:[❯›>]\s+)?1\. Submit answers\s*$/.test(line),
       );
     if (
       review >= 0 &&
-      ready > review &&
+      submit > review &&
       lines.slice(0, review).some((line: string) => /✔\s+Submit/.test(line))
     ) {
-      const tail: string[] = lines.slice(ready + 1),
+      const tail: string[] = lines.slice(ready > review ? ready + 1 : submit),
         choices: string[] = tail.filter(
           (line: string) =>
             line.trim() &&
@@ -115,11 +143,16 @@ function dialog(view: string, type: any) {
         /^\s*(?:[❯›>]\s+)?2\. Cancel\s*$/.test(choices[1]) &&
         choices.filter((line: string) => /^\s*[❯›>]/.test(line)).length === 1
       ) {
-        const body: string = lines.slice(review).join('\n');
+        const body: string = lines.slice(review).join('\n'),
+          semantic: string = hash(
+            body.replace(/^\s*(?:[❯›>]\s*)?(\d+[.)]\s+)/gm, '$1'),
+          ),
+          cancels: boolean = /^\s*[❯›>]/.test(choices[1]);
         return {
           multiSelect: false,
           review: true,
-          semantic: hash(body.replace(/^\s*(?:[❯›>]\s*)?(\d+[.)]\s+)/gm, '$1')),
+          cancels,
+          semantic: cancels ? hash(semantic + ':cancel') : semantic,
           hash: hash(view),
         };
       }
@@ -128,9 +161,7 @@ function dialog(view: string, type: any) {
   const lines: string[] = view.split('\n'),
     hint: number = lines.findLastIndex((s: any) =>
       type === 'picker'
-        ? /Enter to set as default.*\bs to use this session only\b.*\bEsc to (?:cancel|exit)\b/.test(
-            s,
-          )
+        ? sessionPickerHint.test(s)
         : type === 'permission'
           ? /\b[Ee]sc to cancel\b/.test(s)
           : /\b[Ee]nter to (?:select|confirm|submit)\b/.test(s) &&
@@ -708,6 +739,7 @@ class ClaudeControls {
             a.claudeMultiSelect = d.multiSelect;
             a.claudeCheckboxList = d.checkboxList === true;
             a.claudeQuestionReview = d.review === true;
+            a.claudeReviewCancel = 'cancels' in d && d.cancels === true;
             a.statusAt += ':' + d.semantic;
           }
           a.claudeViewHash = view.hash;

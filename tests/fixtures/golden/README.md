@@ -39,3 +39,7 @@ regression tests. The Claude cycle fixture additionally records transport calls
 before dispatching its synthetic native state changes.
 
 Claude’s ready, done and error layouts leave the former Mode slot blank. Permissions covers its mode cycle. The matching press baselines expect no input from that slot or the grey, idle Interrupt key.
+
+The Rex profile lost Model, Effort and Permissions on 2026-12-25 (ADR 0012). Only
+the first three keys of row three changed, in the Rex cases: they are blank and
+dispatch nothing. The Herdr cases and native traces are unchanged.

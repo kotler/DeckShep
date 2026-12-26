@@ -133,45 +133,24 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -361,17 +340,10 @@
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -542,17 +514,10 @@
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -1129,17 +1094,10 @@
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -1296,45 +1254,24 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -1496,45 +1433,24 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "permissions",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "permissions"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -1696,31 +1612,17 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -2835,31 +2737,17 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
@@ -3018,31 +2906,17 @@
       "alert": false
     },
     {
-      "action": "model",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "model"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {
-      "action": "effort",
-      "dispatch": [
-        {
-          "method": "cycleControl",
-          "args": [
-            "effort"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
-      "outcome": "fixture result",
+      "outcome": "ok",
       "alert": false
     },
     {

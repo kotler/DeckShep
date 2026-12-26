@@ -24,14 +24,15 @@ dot to the agent Rex now shows, including across pages. A shell, missing agent,
 or unreadable focus clears the dot. Opening an agent in the background does
 not steal selection. Focus tracking sends no terminal input.
 
-Ready-state Model, Effort, Permissions and Mode use native keyboard controls.
-The deck reads the focused view passively and leaves the subtitle blank until
-it can read the value. A press reads the relevant native picker before selecting a
-setting. Codex settings do not require a thread ID. The three Claude settings use the native-controls opt-in, foreground CLI registration,
-default keybindings and verified visible pane. Working Claude panes can also Interrupt without hooks. DeckShep rechecks the focused CLI’s busy timestamp and a visible Escape hint or working spinner before sending one Escape. Queue, Steer, and question or approval actions still require hook identity. In Claude, Plan belongs
-to the permission-mode cycle, so Permissions sends one Shift+Tab.
-The Codex Permissions key skips Full Access. If its confirmation is already
-open, pressing Permissions cancels it and continues the cycle.
+Codex's **Mode** key switches between Plan and Default with Codex's own command. The
+deck reads the focused view passively and leaves the subtitle blank until it can read
+the mode. It does not require a thread ID. Working Claude panes can Interrupt without
+hooks. DeckShep rechecks the focused CLI’s busy timestamp and a visible Escape hint or
+working spinner before sending one Escape. Queue, Steer, and question or approval
+actions still require hook identity.
+The Rex profile has no Model, Effort or Permissions key since 2026-12-25
+([ADR 0012](adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)).
+A key saved as one of them stays blank.
 Neither the terminal title nor the status line is changed.
 
 In Rex, rows 1–2 use Rex discovery, owned program-status records, terminal titles
@@ -446,9 +447,9 @@ selected agent in Rex. Herdr App’s third row stays blank, and the Mac profile 
 | --- | --- | --- | --- | --- | --- |
 | Row 1 | Agent | Agent | Agent | Agent | Agent |
 | Row 2 | Next agent | Page | Collapse | Group by session or space, Show all agents or Back | Attention |
-| Row 3, ready | Model | Effort | Permissions | Mode (Codex only) | Interrupt |
-| Row 3, working | Steer | Queue | Permissions | | Interrupt |
-| Row 3, background | | | Permissions | | Stop |
+| Row 3, ready | | | | Mode (Codex only) | Interrupt |
+| Row 3, working | Steer | Queue | | | Interrupt |
+| Row 3, background | | | | | Stop |
 | Row 3, question | Up | Down | Confirm | Esc | Interrupt or Toggle |
 | Row 3, approval | Up | Down | Confirm | Esc | Interrupt |
 

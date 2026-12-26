@@ -457,25 +457,3 @@ test('claude cycle in hooks-only mode trusts the native picker, not a status lin
     assert.deepEqual(unproven.calls, []);
   }
 });
-
-test('Rex Claude Permissions and Mode advance the real Claude mode once using hooks-only identity', async () => {
-  const {
-    cycleClaudeMode,
-    claudeFooter,
-  } = require('../../src/agents/claude/keyboard-mode');
-  const f = fixture('rex', { hooksOnly: true });
-  const invoke = async (action) => {
-    const a = await f.b.focused();
-    return f.b.withContext(
-      { action, target: C.snapshot(a), verifyChat: true },
-      () => cycleClaudeMode(f.b, C.snapshot(a)),
-    );
-  };
-  assert.equal((await invoke('permissions')).label, 'accept edits');
-  assert.equal((await invoke('plan')).label, 'plan mode');
-  assert.equal(claudeFooter(await f.controls.view()).model, 'Opus 5.5');
-  assert.deepEqual(f.calls, ['shift+tab', 'shift+tab']);
-  f.state.input = 'draft';
-  await assert.rejects(invoke('permissions'));
-  assert.equal(f.calls.length, 2);
-});

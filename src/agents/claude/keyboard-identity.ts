@@ -27,7 +27,7 @@ export async function claudeKeyboardIdentity(
   inspect = registeredProcess,
   directory = process.env.CLAUDE_CONFIG_DIR ||
     path.join(os.homedir(), '.claude'),
-  surface?: 'effort-slider' | 'request',
+  surface?: 'request',
 ): Promise<string> {
   const fail = () => Error('Check Claude CLI');
   if (
@@ -78,12 +78,7 @@ export async function claudeKeyboardIdentity(
         throw fail();
       // Rex refreshes its report while Claude is still on the same turn.
       // Claude's own transition to busy identifies this interruptible interval.
-      if (
-        (agent.state === 'unknown' || surface === 'effort-slider') &&
-        record.status !== 'idle' &&
-        !(surface === 'effort-slider' && record.status === 'waiting')
-      )
-        throw fail();
+      if (agent.state === 'unknown' && record.status !== 'idle') throw fail();
       const working = agent.state === 'working';
       if (working && record.status !== 'busy') throw fail();
       // Claude says when it began to wait, and waits for nothing else then.

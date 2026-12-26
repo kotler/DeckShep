@@ -21,8 +21,7 @@ still need release validation.
    agent**. The check only reads the pane and Codex.
 
 Without a verified hook binding or the session ID in the footer, Codex agents in Rex still support
-selection, question/approval navigation and answers, and the four ready-state settings
-keys (Model, Effort, Permissions and Mode). Interrupt, Stop terminals, prompt staging, Send, Steer and Queue
+selection, question/approval navigation and answers, and the **Mode** key. Interrupt, Stop terminals, prompt staging, Send, Steer and Queue
 stay inactive, and the affected keys show **No footer ID**.
 Hook identity does not replace the native composer/cursor checks for prompt
 staging, Send, Steer or Queue; those retain their existing viewport requirements.

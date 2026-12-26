@@ -10,6 +10,7 @@ const {
   recorder,
   frames,
 } = require('../helpers/screen-corpus.cjs');
+const { checkFrame } = require('../helpers/claude-frames.cjs');
 
 test('masking keeps every line the same length', () => {
   const home = os.homedir(),
@@ -106,44 +107,16 @@ test('a recorded frame keeps the text, the raw stream and the step that led to i
   assert.deepEqual(frames('codex', root), []);
 });
 
-test('every recorded Claude frame reads the way its reviewer said', (t) => {
+test('every recorded Claude frame reads the way it was recorded', () => {
   const recorded = frames('claude');
-  if (!recorded.length) {
-    t.diagnostic(
-      'no recorded Claude frames yet; see tests/fixtures/screens/README.md',
-    );
-    return;
-  }
-  const {
-    highlightedEffort,
-  } = require('../../src/agents/claude/effort-slider');
-  const {
-    readClaudeSettings,
-    requireClaudeReady,
-  } = require('../../src/agents/claude/keyboard-settings');
-  const {
-    hasClaudeInterruptCue,
-  } = require('../../src/agents/claude/interrupt-cue');
+  // Each wording of Claude's hint lines that the readers accept: before
+  // 2.1.326, between the two rewrites, and since 2.1.340.
+  assert.deepEqual(
+    [...new Set(recorded.map((frame) => frame.version))].slice(0, 3),
+    ['2.1.322', '2.1.337', '2.1.358'],
+  );
   for (const frame of recorded) {
-    const view = { text: frame.text, cursor: frame.cursor, hash: 'recorded' },
-      expect = frame.expect || {};
-    if ('effortSlider' in expect)
-      assert.equal(highlightedEffort(view), expect.effortSlider, frame.file);
-    if ('interruptCue' in expect)
-      assert.equal(
-        hasClaudeInterruptCue(frame.text),
-        expect.interruptCue,
-        frame.file,
-      );
-    if ('ready' in expect) {
-      const ready = () => requireClaudeReady(view, { app: 'claude-code' });
-      if (expect.ready) assert.doesNotThrow(ready, frame.file);
-      else assert.throws(ready, frame.file);
-    }
-    if (expect.settings) {
-      const read = readClaudeSettings(view);
-      for (const [key, value] of Object.entries(expect.settings))
-        assert.equal(read[key], value, `${frame.file} ${key}`);
-    }
+    assert(Object.keys(frame.expect).length, `${frame.file} expects nothing`);
+    checkFrame({ ...frame, hash: 'recorded' }, frame.expect, frame.file);
   }
 });

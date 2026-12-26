@@ -8,7 +8,6 @@ export type ControlBlocker =
   | 'custom-keys'
   | 'cli-unverified'
   | 'view-unreadable'
-  | 'not-at-prompt'
   | 'no-status'
   | 'codex-unverified';
 
@@ -36,10 +35,6 @@ export const BLOCKER_TEXT: Readonly<
   'view-unreadable': {
     caption: 'Pane unreadable',
     help: '{backend} returned no stable view of this pane. It may be redrawing, scrolled or hidden.',
-  },
-  'not-at-prompt': {
-    caption: 'Not at prompt',
-    help: 'Claude is not showing an empty prompt, so the idle keys stay off. Close any open dialog or clear typed text.',
   },
   'no-status': {
     caption: 'No status yet',

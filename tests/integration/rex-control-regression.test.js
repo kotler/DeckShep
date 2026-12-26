@@ -1,30 +1,10 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
 const { harness } = require('../helpers/plugin-harness');
 const { KeyboardScreen } = require('../helpers/keyboard-screen');
 const { ClaudeKeyboardScreen } = require('../helpers/claude-keyboard-screen');
 const { BackgroundControls } = require('../../src/agents/codex/background');
 const defaults = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
-
-class ClaudeScreen extends ClaudeKeyboardScreen {
-  modes = ['default mode', 'accept edits', 'plan mode'];
-  mode = 0;
-  send(key) {
-    if (key === 'shift+tab' && !this.open && !this.slider && !this.command) {
-      this.mode = (this.mode + 1) % this.modes.length;
-      this.plan = this.mode === 2;
-    } else super.send(key);
-  }
-  view() {
-    const view = super.view();
-    if (!this.open && !this.slider && !this.command) {
-      view.text += '\n⏵⏵ ' + this.modes[this.mode] + ' on (shift+tab to cycle)';
-      view.hash = createHash('sha256').update(view.text).digest('hex');
-    }
-    return view;
-  }
-}
 
 async function fixture(
   count = 2,
@@ -55,7 +35,7 @@ async function fixture(
   const screens = new Map(
     h.live.map((agent, index) => [
       agent.block,
-      mixed && index === 1 ? new ClaudeScreen() : new KeyboardScreen(),
+      mixed && index === 1 ? new ClaudeKeyboardScreen() : new KeyboardScreen(),
     ]),
   );
   for (const screen of screens.values())
@@ -150,60 +130,60 @@ async function fixture(
   };
 }
 
-test('a fresh Codex pane recovers a torn first read before its first Model press', async () => {
+test('a fresh Codex pane recovers a torn first read before its first Mode press', async () => {
   const f = await fixture(1, { initialReadFailures: 1 });
   // Initialization observes the pane independently of the host event queue.
   // Wait for its frame without another poll or a provider turn fixing it.
+  const verified = () =>
+    f.h.api.keys.get('rex:2,3').presented.target?.rexSettings?.viewHash;
   const deadline = Date.now() + 1000;
-  while (f.face(2, 0)[1] !== 'GPT-6-Sol' && Date.now() < deadline)
+  while (!verified() && Date.now() < deadline)
     await new Promise((resolve) => setTimeout(resolve, 10));
   f.h.tick(500);
-  const before = f.screens.get('a').model;
-  await f.press(0);
+  await f.press(3);
   assert.deepEqual(
     f.h.socket.frames.filter((frame) => frame.event === 'showAlert'),
     [],
     'the first press must not fail with Agent view changed',
   );
-  assert.notEqual(f.screens.get('a').model, before);
+  assert.equal(f.screens.get('a').plan, true);
   assert.equal(f.screens.get('a').command, '');
-  assert.equal(f.face(2, 0)[1], 'GPT-6-Astra');
+  assert.deepEqual(f.face(2, 3), ['Mode', 'Plan']);
 });
 
-test('a failed startup recovery still refuses a Model press without its captured digest', async () => {
+test('a failed startup recovery still refuses a Mode press without its captured digest', async () => {
   const f = await fixture(1, { initialReadFailures: 2 });
   await f.h.api.refresh(false, true);
   f.h.tick(500);
   const before = f.h.calls.length;
-  await f.press(0);
-  assert.equal(f.h.api.keys.get('rex:2,0').feedback.message, 'Agent view…');
+  await f.press(3);
+  assert.equal(f.h.api.keys.get('rex:2,3').feedback.message, 'Agent view…');
   assert.equal(f.h.calls.length, before);
-  assert.equal(f.screens.get('a').model, 0);
+  assert.equal(f.screens.get('a').plan, false);
   assert.equal(f.screens.get('a').command, '');
 });
 
-test('a Codex setting updates its face and releases the press while optional metadata is pending', async () => {
+test('Codex Mode updates its face and releases the press while optional metadata is pending', async () => {
   const f = await fixture(1);
   const paused = f.pauseMetadata();
   let finished = false;
-  const press = f.press(1).then(() => {
+  const press = f.press(3).then(() => {
     finished = true;
   });
   try {
     await paused.started.promise;
     await new Promise(setImmediate);
-    assert.equal(f.screens.get('a').effort, 2);
-    assert.deepEqual(f.face(2, 1), ['Effort', 'xhigh']);
+    assert.equal(f.screens.get('a').plan, true);
+    assert.deepEqual(f.face(2, 3), ['Mode', 'Plan']);
     assert.equal(
       finished,
       true,
       'optional metadata must not hold the key queue',
     );
-    for (const column of [0, 2, 3]) {
-      f.h.tick(2500);
-      await f.press(column);
-      assert(!f.h.socket.frames.some((frame) => frame.event === 'showAlert'));
-    }
+    f.h.tick(2500);
+    await f.press(3);
+    assert.equal(f.screens.get('a').plan, false);
+    assert(!f.h.socket.frames.some((frame) => frame.event === 'showAlert'));
     f.h.change('a', { state: 'working', statusAt: 'next-turn' });
     f.screens.get('a').surface = 'working';
     await f.h.api.refresh();
@@ -218,58 +198,25 @@ test('a Codex setting updates its face and releases the press while optional met
   }
 });
 
-test('switching Codex agents and back cycles every offered setting without alerts', async () => {
-  const f = await fixture();
-  for (const selected of ['a', 'b', 'a']) {
+test('switching between Codex and Claude, Mode acts on the selected Codex agent only', async () => {
+  const f = await fixture(2, { mixed: true });
+  const codex = f.screens.get('a');
+  const claude = f.screens.get('b').view().text;
+  for (const selected of ['a', 'b', 'a', 'b']) {
     await f.select(selected);
-    const screen = f.screens.get(selected);
-    const other = f.screens.get(selected === 'a' ? 'b' : 'a');
-    const untouched = [
-      other.model,
-      other.effort,
-      other.permissions,
-      other.plan,
-    ];
-    for (const column of [0, 1, 2, 3]) {
-      const start = [
-        screen.model,
-        screen.effort,
-        screen.permissions,
-        screen.plan,
-      ][column];
-      const offered =
-        column === 0
-          ? screen.models.length
-          : column === 1
-            ? screen.levels.length
-            : column === 2
-              ? screen.profiles.length - 1
-              : 2;
-      const seen = new Set([start]);
-      for (let step = 0; step < offered; step++) {
-        f.h.tick(500);
-        await f.press(column);
-        seen.add(
-          [screen.model, screen.effort, screen.permissions, screen.plan][
-            column
-          ],
-        );
-      }
-      assert.equal(seen.size, offered);
-      assert.equal(
-        [screen.model, screen.effort, screen.permissions, screen.plan][column],
-        start,
-      );
+    const before = f.h.calls.length;
+    for (const plan of [true, false]) {
+      f.h.tick(500);
+      for (const column of [0, 1, 2, 3]) await f.press(column);
+      if (selected === 'b') continue;
+      assert.equal(codex.plan, plan);
+      // Codex names only Plan in its footer.
+      assert.deepEqual(f.face(2, 3), plan ? ['Mode', 'Plan'] : ['Mode', '']);
     }
-    assert.deepEqual(
-      [other.model, other.effort, other.permissions, other.plan],
-      untouched,
-    );
+    if (selected === 'b') assert.equal(f.h.calls.length, before);
+    assert.equal(f.screens.get('b').view().text, claude);
   }
-  assert.deepEqual(
-    f.h.socket.frames.filter((frame) => frame.event === 'showAlert'),
-    [],
-  );
+  assert.deepEqual([codex.model, codex.effort, codex.permissions], [0, 1, 0]);
 });
 
 test('Interrupt sends one Escape to the focused working Codex agent after switching away and back', async () => {
@@ -288,67 +235,6 @@ test('Interrupt sends one Escape to the focused working Codex agent after switch
       { block: selected, key: 'escape' },
     ]);
     f.h.change(selected, { state: 'idle' });
-  }
-  assert.deepEqual(
-    f.h.socket.frames.filter((frame) => frame.event === 'showAlert'),
-    [],
-  );
-});
-
-test('switching Codex to Claude and back cycles all settings and confirms each displayed value', async () => {
-  const f = await fixture(2, { mixed: true });
-  for (const selected of ['a', 'b', 'a', 'b']) {
-    await f.select(selected);
-    const screen = f.screens.get(selected);
-    const claude = screen instanceof ClaudeScreen;
-    const value = (column) =>
-      [
-        screen.model,
-        screen.effort,
-        claude ? screen.mode : screen.permissions,
-        claude ? screen.mode : screen.plan,
-      ][column];
-    const caption = (column) =>
-      [
-        screen.models[screen.model],
-        screen.levels[screen.effort],
-        claude
-          ? screen.modes[screen.mode]
-          : screen.profiles[screen.permissions],
-        claude ? screen.modes[screen.mode] : screen.plan ? 'Plan' : 'Default',
-      ][column];
-    for (const column of claude ? [0, 1, 2] : [0, 1, 2, 3]) {
-      const offered =
-        column === 0
-          ? screen.models.length
-          : column === 1
-            ? screen.levels.length
-            : claude
-              ? screen.modes.length
-              : column === 2
-                ? screen.profiles.length - 1
-                : 2;
-      const start = value(column),
-        seen = new Set([start]);
-      for (let step = 0; step < offered; step++) {
-        f.h.tick(500);
-        await f.press(column);
-        seen.add(value(column));
-        const shown = f
-          .face(2, column)
-          .slice(1)
-          .join(' ')
-          .replace(/\?$/, '')
-          .toLowerCase();
-        const expected =
-          column === 3 && !claude && !screen.plan
-            ? ''
-            : caption(column).toLowerCase().replace('extra high', 'xhigh');
-        assert.equal(shown, expected, selected + ' column ' + column);
-      }
-      assert.equal(seen.size, offered);
-      assert.equal(value(column), start);
-    }
   }
   assert.deepEqual(
     f.h.socket.frames.filter((frame) => frame.event === 'showAlert'),

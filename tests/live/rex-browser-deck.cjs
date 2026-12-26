@@ -12,9 +12,6 @@ const { ClaudeControls } = require('../../src/agents/claude/controls');
 const {
   readCodexSettings,
 } = require('../../src/agents/codex/keyboard-settings');
-const {
-  readClaudeSettings,
-} = require('../../src/agents/claude/keyboard-settings');
 
 // A headless Rex server has no Mac display client. The test host exposes just
 // the owned session as its display and checks the real foreground before I/O.
@@ -29,16 +26,12 @@ async function checkBrowserDeck({
   read,
   hookPlugin,
   companion,
-  onCycle,
 }) {
   const panes = [
     { provider, topology, block, repo, assertOwnedPane, read },
     ...(companion ? [companion] : []),
   ];
   let active = panes[0];
-  const cycles = [];
-  const session = topology.session_id;
-  const route = ['-s', session, '-b', block];
   function paneFor(sessionId, blockId) {
     const pane = panes.find(
       (pane) =>
@@ -197,12 +190,11 @@ async function checkBrowserDeck({
               options,
             ),
         );
-      bridge.inspectClaudeKeyboard = (a, _, _dir, surface) =>
+      bridge.inspectClaudeKeyboard = (a) =>
         require('../../src/agents/claude/keyboard-identity').claudeKeyboardIdentity(
           a,
           undefined,
           path.join(repo, '../home/.claude'),
-          surface,
         );
       const state = require('../../src/agents/claude/state');
       bridge.claude = new ClaudeControls(bridge, {
@@ -398,12 +390,8 @@ async function checkBrowserDeck({
       return '';
     }
     const press = (column, heading) => pressAt(2, column, heading);
-    if ((companion && action === 'ready') || action === 'effort-cycle') {
-      const visits =
-        action === 'effort-cycle'
-          ? [panes[0]]
-          : [panes[0], companion, panes[0]];
-      for (const pane of visits) {
+    if (action === 'ready') {
+      for (const pane of [panes[0], companion, panes[0]]) {
         const index = runtime.bridge.slots.findIndex(
           (slot) =>
             slot.session === pane.topology.session_id &&
@@ -418,81 +406,22 @@ async function checkBrowserDeck({
           snapshot().keys[index].selected,
           'Selection dot did not follow the owned agent',
         );
-        const settings =
-          pane.provider === 'codex' ? readCodexSettings : readClaudeSettings;
-        for (const [column, heading, field] of action === 'effort-cycle'
-          ? [[1, 'Effort', 'effort']]
-          : [
-              [0, 'Model', 'model'],
-              [1, 'Effort', 'effort'],
-              [2, 'Permissions', 'permissions'],
-              ...(pane.provider === 'codex' ? [[3, 'Mode', 'plan']] : []),
-            ]) {
-          const seen = new Set();
-          let first,
-            wrapped = false;
-          for (let step = 0; step < 50; step++) {
-            const label = await press(column, heading);
-            assert(
-              label || field === 'plan',
-              heading + ' did not update its face',
-            );
-            let native = settings(await pane.read())[field];
-            if (pane.provider === 'codex' && field === 'permissions') {
-              const route = ['-s', pane.topology.session_id, '-b', pane.block];
-              visible();
-              command(['send', ...route, '/permissions']);
-              await delay(250);
-              visible();
-              command(['send-key', ...route, 'enter']);
-              await delay(600);
-              native = settings(await pane.read()).permissions;
-              assert(native, 'Native permission selection was not readable');
-              visible();
-              command(['send-key', ...route, 'escape']);
-            }
-            const observed = runtime.selected()?.rexSettings?.[field];
-            const value = String(native || observed || label || 'default')
-              .toLowerCase()
-              .replace(/\?$/, '');
-            const caption = label.toLowerCase();
-            assert(
-              caption === value ||
-                (caption.endsWith('…') &&
-                  value.startsWith(caption.slice(0, -1))) ||
-                (!caption && field === 'plan'),
-              heading + ' face disagreed with its native setting',
-            );
-            if (first === undefined) first = value;
-            else if (value === first) {
-              wrapped = true;
-              break;
-            }
-            assert(
-              !seen.has(value),
-              heading + ' repeated before completing its cycle',
-            );
-            seen.add(value);
-            if (native && observed)
-              assert.equal(
-                String(observed).replace(/\?$/, '').toLowerCase(),
-                native.toLowerCase(),
-              );
-            assert.notEqual(value, 'full access');
-          }
-          assert(
-            wrapped && seen.size >= 2,
-            heading + ' did not complete a native option cycle',
-          );
-          cycles.push({
-            provider: pane.provider,
-            button: heading,
-            options: seen.size,
-          });
-          onCycle?.(cycles.at(-1));
+        assert.deepEqual(
+          [0, 1, 2].flatMap((column) => snapshot().keys[10 + column].labels),
+          [],
+          'A ready agent has no Model, Effort or Permissions key',
+        );
+        if (pane.provider === 'claude') {
+          assert.deepEqual(snapshot().keys[13].labels, []);
+          continue;
         }
+        const mode = async () => readCodexSettings(await pane.read()).plan;
+        assert.equal(await press(3, 'Mode'), 'Plan');
+        assert.equal(await mode(), 'Plan');
+        await press(3, 'Mode');
+        assert.notEqual(await mode(), 'Plan');
       }
-      return { cycles };
+      return;
     }
     if (['queue', 'down', 'confirm', 'submit'].includes(action)) {
       const [column, heading] = {
@@ -504,56 +433,9 @@ async function checkBrowserDeck({
       await press(column, heading);
       return;
     }
-    if (action === 'interrupt') {
-      await press(4, 'Interrupt');
-      assert.equal(escapes, 1, 'One press must deliver exactly one Escape');
-      return;
-    }
-    const before =
-      provider === 'claude'
-        ? readClaudeSettings(await read()).permissions
-        : undefined;
-    const caption = await press(2, 'Permissions');
-    if (provider === 'claude') {
-      const after = readClaudeSettings(await read()).permissions;
-      assert(after && after !== before, 'Claude permissions did not change');
-      assert.equal(caption.toLowerCase(), after.toLowerCase());
-    } else {
-      assert(
-        caption && caption !== 'Press to cycle',
-        'Codex did not acknowledge a profile',
-      );
-      visible();
-      command(['send', ...route, '/permissions']);
-      await delay(250);
-      visible();
-      command(['send-key', ...route, 'enter']);
-      await delay(600);
-      assert.equal(readCodexSettings(await read()).permissions, caption);
-      visible();
-      command(['send-key', ...route, 'escape']);
-    }
-    const settings =
-      provider === 'codex' ? readCodexSettings : readClaudeSettings;
-    if (provider === 'codex') {
-      assert.equal(await press(3, 'Mode'), 'Plan');
-      assert.equal(settings(await read()).plan, 'Plan');
-      await press(3, 'Mode');
-      assert.notEqual(settings(await read()).plan, 'Plan');
-    }
-    const readSetting = async (column, heading, field) => {
-      const label = await press(column, heading);
-      assert(
-        label && label !== 'Press to cycle',
-        heading + ' key did not report the applied value',
-      );
-      const after = settings(await read())[field];
-      if (after) assert.equal(label.toLowerCase(), after.toLowerCase());
-      await runtime.refresh(true, true);
-    };
-    await readSetting(1, 'Effort', 'effort');
-    await readSetting(0, 'Model', 'model');
-    await readSetting(1, 'Effort', 'effort');
+    assert.equal(action, 'interrupt');
+    await press(4, 'Interrupt');
+    assert.equal(escapes, 1, 'One press must deliver exactly one Escape');
   } finally {
     publish = undefined;
     clearImmediate(pendingRender);

@@ -14,7 +14,7 @@ const {
 } = require('./environment.cjs');
 const { spawnSync } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
-const { checkPicker } = require('./rex-picker.cjs');
+const { checkPane } = require('./rex-pane.cjs');
 const { readRexApi } = require('../../src/terminals/rex/diagnostics');
 const { discoverRex } = require('../../src/platform/paths');
 const reason = authorization('rex');
@@ -221,21 +221,16 @@ test(
       `Owned Rex API ${api.revision}, minimum ${api.minimum}; process, format/cursor and program status verified`,
     );
     if (providers) {
-      const cases = ['permissions', 'plan', 'interrupt', 'queue', 'choice'];
+      const cases = ['interrupt', 'queue', 'choice'];
       if (process.env.ASW_LIVE_REX_BROWSER === '1') cases.push('browser-ready');
+      const casesFor = {
+        claude: cases,
+        codex: ['plan', ...cases, 'interrupt-stream', 'interrupt-stream-early'],
+      };
       const selectedCases = process.env.ASW_LIVE_REX_CASES?.split(',');
       if (selectedCases) {
-        const names = ['codex', 'claude'].flatMap((provider) =>
-          (provider === 'claude'
-            ? [
-                ...cases,
-                'effort',
-                'effort-fresh',
-                'effort-history',
-                'effort-max',
-              ]
-            : [...cases, 'interrupt-stream', 'interrupt-stream-early']
-          ).map((name) => provider + '-' + name),
+        const names = Object.entries(casesFor).flatMap(([provider, own]) =>
+          own.map((name) => provider + '-' + name),
         );
         assert(
           selectedCases.every((name) => names.includes(name)),
@@ -252,61 +247,21 @@ test(
         assert(release, 'Provider CLI version unavailable');
         t.diagnostic(provider + ' CLI ' + release[0]);
         if (process.env.ASW_LIVE_REX_STATES === '1') {
-          for (const scenario of provider === 'claude'
-            ? [
-                ...cases,
-                'effort',
-                'effort-fresh',
-                'effort-history',
-                'effort-max',
-              ]
-            : [...cases, 'interrupt-stream', 'interrupt-stream-early']) {
+          for (const scenario of casesFor[provider]) {
             if (
               selectedCases &&
               !selectedCases.includes(provider + '-' + scenario)
             )
               continue;
             await t.test(provider + ' ' + scenario, async () => {
-              let resume = [];
-              if (scenario === 'effort-history') {
-                const sessionId = require('node:crypto').randomUUID();
-                const child = owned.spawn(
-                  'claude',
-                  [
-                    '--model',
-                    'haiku',
-                    '--session-id',
-                    sessionId,
-                    '--tools',
-                    '',
-                    '-p',
-                    'Reply with the word green.',
-                  ],
-                  { ...options, cwd: repo },
-                );
-                await new Promise((resolve, reject) => {
-                  const timer = setTimeout(
-                    () => reject(Error('Disposable Haiku turn timed out')),
-                    45000,
-                  );
-                  child.once('exit', (code) => {
-                    clearTimeout(timer);
-                    if (code === 0) resolve();
-                    else reject(Error('Disposable Haiku turn failed'));
-                  });
-                });
-                resume = ['--resume', sessionId];
-              }
               const companion =
                 scenario === 'browser-ready'
-                  ? await checkPicker({
+                  ? await checkPane({
                       provider: provider === 'codex' ? 'claude' : 'codex',
                       args:
                         provider === 'codex'
                           ? ['--model', 'haiku']
                           : ['--model', 'gpt-6-luna', '--no-daemon'],
-                      scenario: 'companion-' + provider,
-                      prepareOnly: true,
                       command,
                       repo,
                       owned,
@@ -317,41 +272,30 @@ test(
                       large: true,
                     })
                   : undefined;
-              const result = await checkPicker({
+              await checkPane({
                 companion,
-                onCycle: (cycle) =>
-                  console.log('Native cycle ' + JSON.stringify(cycle)),
                 hookPlugin:
                   provider === 'claude' && !claudeHooks
                     ? undefined
                     : hookPlugin,
                 provider,
                 args:
-                  scenario === 'effort-fresh'
-                    ? []
-                    : scenario === 'effort-max'
-                      ? ['--model', 'opus', '--effort', 'max']
-                      : scenario.startsWith('effort')
-                        ? ['--model', 'sonnet', '--effort', 'xhigh', ...resume]
-                        : provider === 'claude' &&
-                            ['queue', 'interrupt'].includes(scenario)
-                          ? [...args, '--allowedTools', 'Bash(sleep 14)']
-                          : args,
+                  provider === 'claude' &&
+                  ['queue', 'interrupt'].includes(scenario)
+                    ? [...args, '--allowedTools', 'Bash(sleep 14)']
+                    : args,
                 command,
                 repo,
                 owned,
-                large:
-                  provider !== 'claude' ||
-                  !['effort', 'interrupt'].includes(scenario),
+                large: provider !== 'claude' || scenario !== 'interrupt',
                 scenario,
               });
-              if (result?.cycles) t.diagnostic(JSON.stringify(result.cycles));
             });
           }
           continue;
         }
-        await t.test(provider + ' native model picker', async () => {
-          await checkPicker({
+        await t.test(provider + ' opens at a readable prompt', async () => {
+          await checkPane({
             provider,
             args,
             command,
@@ -361,21 +305,6 @@ test(
           });
         });
       }
-      if (process.env.ASW_LIVE_REX_STATES === '1') return;
-      await t.test(
-        'Claude enlarged model picker opens and cancels',
-        async () => {
-          await checkPicker({
-            provider: 'claude',
-            args: ['--model', 'haiku'],
-            command,
-            repo,
-            owned,
-            large: true,
-            hookPlugin,
-          });
-        },
-      );
     }
   },
 );

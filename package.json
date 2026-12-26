@@ -12,7 +12,7 @@
   "scripts": {
     "test": "node --import tsx --test",
     "test:hooks": "node --import tsx --test tests/unit/claude-hooks-only.test.js tests/unit/claude-controls.test.js tests/unit/codex-hook*.test.js tests/integration/codex-hook-controls.test.js",
-    "test:no-hooks": "node --import tsx --test tests/unit/claude-pane-picker.test.js tests/unit/rex-keyboard-settings.test.js tests/integration/new-agent-selection.test.js",
+    "test:no-hooks": "node --import tsx --test tests/unit/claude-pane.test.js tests/unit/rex-keyboard-settings.test.js tests/integration/new-agent-selection.test.js",
     "test:golden": "node --import tsx --test tests/integration/golden.test.js",
     "test:distribution": "node --import tsx --test tests/integration/distribution.test.js",
     "test:coverage": "node scripts/tool.mjs c8 node --import tsx --test",
@@ -46,6 +46,7 @@
     "marketplace:check": "node scripts/marketplace-check.mjs",
     "release:check": "node scripts/release-readiness.mjs",
     "deck:preview": "node --import tsx scripts/virtual-deck.mjs",
+    "compat:claude": "node --import tsx scripts/claude-screens.mjs",
     "compat:codex": "node --import tsx scripts/codex-protocol.mjs",
     "poc:rex-hook": "node --import tsx scripts/poc-rex-hook.mjs",
     "test:e2e": "node scripts/tool.mjs @playwright/test test",

@@ -403,22 +403,23 @@ records which events an owned server sends for titles, statuses, panes, sessions
 DeckShep's own reads, then stops and restarts that server. The report holds event and
 field names, a few fixed words and times, and no other values.
 
-Add `ASW_LIVE_REX_PROVIDERS=1 ASW_LIVE_AUTH=signed-in` for the native picker
+Add `ASW_LIVE_REX_PROVIDERS=1 ASW_LIVE_AUTH=signed-in` for the native prompt
 checks using disposable Codex Luna (with `--no-daemon`) and Claude Haiku panes.
 Claude runs hook-free by default. Add `ASW_LIVE_REX_CLAUDE_HOOKS=1` to
 install the bundled Claude hooks in the disposable home. Each interactive
 Claude case then validates its hook record against the actual foreground PID,
 process start, version and working directory before exercising native controls.
-The probes open a model picker and attempt Escape after recognition. They
-send no inference prompts. GUI focus, Stream Deck routing and physical key
+The probes check that DeckShep reads the empty prompt. They send no inference prompts
+and press no key. GUI focus, Stream Deck routing and physical key
 timing require separate verification.
 
 For the provider state matrix, use the same command with
 `ASW_LIVE_REX_PROVIDERS=1 ASW_LIVE_REX_STATES=1 ASW_LIVE_AUTH=signed-in`.
-This starts fresh Luna and Haiku panes for each of five cases. Permissions and
-Mode run from an empty composer. Interrupt requires an active turn, Queue
+This starts fresh Luna and Haiku panes for each case. Codex's Mode runs from an
+empty composer. Interrupt requires an active turn, Queue
 checks that two distinct answers appear in order, and choice selection checks
-the highlight and the provider's answer. The latter three cases use inference.
+the highlight and the provider's answer. The latter three cases
+use inference.
 The private-server checks cover native CLI behavior. The virtual deck and
 controller suites cover button mapping, stale presses, opt-in and display state.
 
@@ -438,15 +439,12 @@ installed Stream Deck plugin or capture the developer's active host connection.
 
 For browser-driven native checks, add `ASW_LIVE_REX_BROWSER=1` to the Rex
 state-matrix command. Select `codex-browser-ready,claude-browser-ready` with
-`ASW_LIVE_REX_CASES` for full Model, Effort, Permissions and Codex Mode cycles.
-Each case creates an additional disposable agent of the other provider, clicks
-the agent tiles to switch away and back, and repeats the cycles after selection.
-Cycles must wrap without a warning and the displayed value must match the native
-observation, allowing only the renderer's width ellipsis. Full Access stays outside
-the Permissions cycle. These cases make no inference requests unless Codex hooks
-need the short identity-priming prompt described below.
-`claude-effort-max` is a focused browser cycle starting from native max effort.
-It covers the diamond badge and its expiry while the slider is open.
+`ASW_LIVE_REX_CASES` for agent selection and Codex Mode.
+Each case creates an additional disposable agent of the other provider and clicks
+the agent tiles to switch away and back. The three places that Model, Effort and
+Permissions left must be blank, and Codex Mode must enter Plan and leave it again.
+These cases make no inference requests unless Codex hooks need the short
+identity-priming prompt described below.
 Queue, choice, and Interrupt cases also use browser clicks with this flag. Playwright clicks
 the rendered web-deck key, forwards its pointer events to the plugin controller,
 and checks the disposable CLI. The headless server supplies an owned pane in
