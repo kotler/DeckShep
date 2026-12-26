@@ -111,7 +111,7 @@ Listening ends after two minutes, when the key leaves the deck, and when the plu
 | Did not start | Check Superwhisper, then press to try again. |
 | Did not stop | Press again, or stop it in Superwhisper. |
 
-This key has not been tried with a real dictation yet. Its tests use a stand-in for Superwhisper.
+Short dictations to Claude and ChatGPT [worked on a real deck](validation/2026-12-25-omarchy-microphone.md). Returning to the agent, discarding and the two minute limit are tested only with a stand-in for Superwhisper.
 
 ### Update an earlier Omarchy profile
 
