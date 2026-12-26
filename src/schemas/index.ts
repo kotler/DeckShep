@@ -297,6 +297,11 @@ export const rexResponse = z.union([
   z.boolean(),
   z.string(),
 ]);
+/** What a Rex terminal answers to `size`, in characters. */
+export const rexPaneSize = z.object({
+  rows: z.int().positive(),
+  columns: z.int().positive(),
+});
 /** One line of `rex events --all --json`. Only what decides whether to look
  * again is named here, and the rest is dropped: events can carry copied text,
  * titles and paths. */
@@ -412,6 +417,7 @@ export const schemas = {
   config,
   globalSettings,
   rexResponse,
+  rexPaneSize,
   rexEvent,
   visiblePane,
   herdrFrame,

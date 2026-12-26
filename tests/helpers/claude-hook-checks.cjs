@@ -136,7 +136,7 @@ function fits(rows, columns, tool, make) {
     async press(claude, _step, hook) {
       await go(claude);
       const held = await hook.shown(claude);
-      assert.equal(claudeAskFits(held.ask, { rows, cols: columns }), true);
+      assert.equal(claudeAskFits(held.ask, { rows, columns }), true);
       const { text } = await claude.until(shows('esc to cancel'), 'request');
       assert.doesNotMatch(text, /more lines?\b/, 'Claude cut the request');
     },
@@ -146,12 +146,12 @@ const suggestions = [
   { type: 'addDirectories', directories: ['x'.repeat(60)], destination: 's' },
   { type: 'setMode', mode: 'acceptEdits', destination: 'session' },
 ];
-function tallest(rows, cols, tool, make) {
+function tallest(rows, columns, tool, make) {
   let size = 0;
   const kind = tool === 'AskUserQuestion' ? 'question' : 'approval';
   for (let next = 1; next < 2000; next++) {
     const { input } = make(next);
-    if (claudeAskFits({ kind, tool, input, suggestions }, { rows, cols }))
+    if (claudeAskFits({ kind, tool, input, suggestions }, { rows, columns }))
       size = next;
     else break;
   }

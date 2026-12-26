@@ -129,13 +129,12 @@ function rowsOf(value: unknown, columns: number): number {
  */
 export function claudeAskFits(
   ask: ClaudeAsk,
-  { rows, cols }: { rows?: unknown; cols?: unknown },
+  { rows, columns }: { rows: number; columns: number },
 ): boolean {
   const { tool, input } = ask;
-  if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols)) return false;
-  const columns = Math.floor(((cols as number) - 10) * 0.75);
-  if (columns < 40) return false;
-  const count = (value: unknown) => rowsOf(value, columns);
+  const usable = Math.floor((columns - 10) * 0.75);
+  if (usable < 40) return false;
+  const count = (value: unknown) => rowsOf(value, usable);
   if (ask.kind === 'question') {
     const [asked] = input.questions as Record<string, unknown>[];
     const options = asked.options as Record<string, unknown>[];
@@ -149,7 +148,7 @@ export function claudeAskFits(
       (sum, value) => sum + count(value),
       QUESTION_FRAME_ROWS,
     );
-    return needed <= (rows as number);
+    return needed <= rows;
   }
   const shown = Object.hasOwn(shownFields, tool) && shownFields[tool];
   if (!shown || Object.keys(input).some((name) => !shown.includes(name)))
@@ -158,5 +157,5 @@ export function claudeAskFits(
   for (const value of Object.values(input)) needed += count(value);
   // The other choices name folders and rules, so they can wrap too.
   if (ask.suggestions) needed += count(ask.suggestions) - 1;
-  return needed <= (rows as number);
+  return needed <= rows;
 }

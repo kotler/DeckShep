@@ -1846,7 +1846,7 @@ async function asking(t, name, change = () => {}) {
   const claude = provider === 'claude';
   f.told = [];
   f.hooked = claude;
-  f.size = { rows: 60, cols: 120 };
+  f.size = { rows: 60, columns: 120 };
   if (!claude)
     f.request = fs.readFileSync(
       path.join(__dirname, '../fixtures/requests', name + '.txt'),

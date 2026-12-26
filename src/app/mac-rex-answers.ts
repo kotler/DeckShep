@@ -11,6 +11,7 @@ import {
 } from '../agents/claude/permission-request';
 import { codexRequest } from '../agents/codex/request-screen';
 import type { ScreenRequest } from '../agents/shared/request-screen';
+import { validate } from '../schemas';
 import type { ClaudeRequest, ClaudeRequests } from './claude-requests';
 import { together } from './mac-rex-reads';
 import { processKey } from './rex-keyboard-settings';
@@ -169,7 +170,7 @@ export class MacRexAnswers {
     );
     this.bridge.checkSource?.();
     const hook = this.requests?.find(waiting);
-    return hook && claudeAskFits(hook.ask, size ?? {})
+    return hook && claudeAskFits(hook.ask, validate('rexPaneSize', size))
       ? {
           agent: { ...raw },
           kind: hook.ask.kind,

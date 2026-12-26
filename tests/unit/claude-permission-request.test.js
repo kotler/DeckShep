@@ -25,7 +25,7 @@ const question = (option = {}, count = 2) => ({
 });
 const lines = (count) =>
   Array.from({ length: count }, (_, n) => 'touch file-' + n).join('\n');
-const pane = { rows: 40, cols: 100 };
+const pane = { rows: 40, columns: 100 };
 
 test('each answer is the documented decision for that one request', () => {
   const decision = (ask, action) =>
@@ -57,8 +57,11 @@ test('each answer is the documented decision for that one request', () => {
 test('a request that the pane may cut off does not fit', () => {
   assert.equal(claudeAskFits(bash(lines(20)), pane), true);
   assert.equal(claudeAskFits(bash(lines(21)), pane), false);
-  assert.equal(claudeAskFits(bash(lines(4)), { rows: 24, cols: 100 }), true);
-  assert.equal(claudeAskFits(bash(lines(5)), { rows: 24, cols: 100 }), false);
+  assert.equal(claudeAskFits(bash(lines(4)), { rows: 24, columns: 100 }), true);
+  assert.equal(
+    claudeAskFits(bash(lines(5)), { rows: 24, columns: 100 }),
+    false,
+  );
   // One long line wraps, and wide characters wrap sooner.
   assert.equal(claudeAskFits(bash('x'.repeat(67 * 20)), pane), true);
   assert.equal(claudeAskFits(bash('x'.repeat(67 * 20 + 1)), pane), false);
@@ -77,11 +80,9 @@ test('a request that the pane may cut off does not fit', () => {
   const suggested = { permission_suggestions: ['x'.repeat(600)] };
   assert.equal(claudeAskFits(bash(lines(12), suggested), pane), false);
   for (const size of [
-    {},
-    { rows: 40 },
-    { rows: '40', cols: 100 },
-    { rows: 40, cols: 60 },
-    { rows: NaN, cols: 100 },
+    { rows: 40, columns: 60 },
+    { rows: NaN, columns: 100 },
+    { rows: 40, columns: NaN },
   ])
     assert.equal(claudeAskFits(bash('touch a'), size), false);
 });
@@ -104,8 +105,8 @@ test('only requests whose dialog shows all of it are answered', () => {
     assert.equal(fits(tool, {}), false, tool);
   const ask = (option, count) =>
     readClaudeAsk(event('AskUserQuestion', question(option, count)));
-  assert.equal(claudeAskFits(ask({}, 4), { rows: 24, cols: 100 }), true);
-  assert.equal(claudeAskFits(ask({}, 4), { rows: 20, cols: 100 }), false);
+  assert.equal(claudeAskFits(ask({}, 4), { rows: 24, columns: 100 }), true);
+  assert.equal(claudeAskFits(ask({}, 4), { rows: 20, columns: 100 }), false);
   assert.equal(claudeAskFits(ask({ preview: 'a' }), pane), false);
   assert.equal(
     claudeAskFits(ask({ description: 'word '.repeat(300) }), pane),

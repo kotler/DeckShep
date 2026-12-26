@@ -3314,7 +3314,7 @@ async function rexRequest(t, name, options) {
   const { r, f } = made;
   if (statusAt) r.statusAt = statusAt;
   if (claude) {
-    r.size = { rows: 60, cols: 120 };
+    r.size = { rows: 60, columns: 120 };
     r.since = ASKED - 50;
     made.hook = claudeHook(f, 'PermissionRequest', claudeEvents[kind], {
       pid: r.panes[0].pid,
@@ -3528,7 +3528,8 @@ test('Mac Rex drops an answer when anything about the request has changed', asyn
         claudeHook(f, 'PermissionRequest', claudeEvents.command, {
           helper: true,
         }),
-      small: (r) => (r.size = { rows: 20, cols: 120 }),
+      small: (r) => (r.size = { rows: 20, columns: 120 }),
+      unsized: (r) => (r.size = { rows: 60, cols: 120 }),
     },
   };
   // The last look is at the request alone, just before the answer.
