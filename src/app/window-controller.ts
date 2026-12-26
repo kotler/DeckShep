@@ -30,7 +30,9 @@ import {
   type WindowRef,
   type WindowObservation,
 } from '../domain/window-roster';
+import { MotionCues, outranks, type CueKind } from '../domain/motion-cues';
 import { ShepVisits } from '../domain/shep-visits';
+import { cueFrames, CUE_FRAME_MS } from '../render/cues';
 import {
   SHEP_POSES,
   SHEP_POSE_MS,
@@ -141,6 +143,7 @@ export interface DictationPort {
   listen(changed: () => void): void;
 }
 const MICROPHONE = 12;
+const ATTENTION = 5 + windowControls.indexOf('attention');
 const tones = {
   go: { color: '#2b654c', accent: '#28ad82' },
   stop: { color: '#893748', accent: '#d34263' },
@@ -153,7 +156,7 @@ export interface WindowPort {
   /** Independent observations and source-local press checks for a combined port. */
   listen?(publish: (view: WindowObservation) => void): void;
   readonly recheck?: (
-    target?: WindowRef,
+    target: WindowRef,
     press?: GuardContext,
   ) => Promise<boolean>;
   toggleGroups(expected: boolean, check: () => void): void;
@@ -181,6 +184,8 @@ export interface WindowPort {
   readonly longTitles?: boolean;
   /** The Collapse key offers to sort the row while there are no gaps. */
   readonly sorts?: boolean;
+  /** A press that only changes the layout uses the slots on the keys, without a read. */
+  readonly localLayout?: boolean;
   /** Row three. Without it the row stays blank. */
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   /** The microphone key in row three. */
@@ -229,6 +234,17 @@ interface Visit {
   scene: ShepScene;
   /** Any change to this ends the visit. */
   around: string;
+  at: number;
+  timer?: NodeJS.Timeout;
+}
+/** One key moves once, for news or a finished jump (ADR 0011). */
+interface Cue {
+  key: Key;
+  id: string;
+  kind: CueKind;
+  /** The agent's process and state, which end the cue when they change. */
+  about: string;
+  frame: number;
   at: number;
   timer?: NodeJS.Timeout;
 }
@@ -332,6 +348,10 @@ export class WindowController {
   readonly #phases = new Map<string, { stamp: string; at: number }>();
   readonly #visits = new ShepVisits();
   #visit?: Visit;
+  readonly #cues = new MotionCues();
+  #cue?: Cue;
+  /** Where Attention went, until the dot is there. `from` is what was shown before. */
+  #heading?: { id: string; from?: string | null; until: number };
   #reading?: Promise<boolean>;
   #queue: Promise<void> = Promise.resolve();
   constructor(
@@ -364,6 +384,7 @@ export class WindowController {
     this.#gestures.cancel(id);
     const replaced = this.#keys.get(id);
     if (replaced) this.clearReceipt(replaced);
+    if (replaced && this.#cue?.key === replaced) this.endCue();
     const key = { id, position, appearance: ++this.#appearance };
     this.#keys.set(id, key);
     this.host.deliver({
@@ -379,6 +400,7 @@ export class WindowController {
     const key = this.#keys.get(id);
     this.#keys.delete(id);
     if (key) this.clearReceipt(key);
+    if (key && this.#cue?.key === key) this.endCue();
     if (key?.talk) key.talk.over = true;
     // Nobody could stop it from the deck any more.
     if (key?.position === MICROPHONE) this.source.dictation?.stop();
@@ -387,7 +409,7 @@ export class WindowController {
       this.#online = false;
       this.#stepFrom = undefined;
       this.#completion.interruptDwell();
-      this.#visits.interrupt();
+      this.unwatched();
       if (this.#jump) this.#jump.interrupted = true;
     }
   }
@@ -502,6 +524,14 @@ export class WindowController {
     ]);
     for (const id of this.#phases.keys())
       if (!live.has(id)) this.#phases.delete(id);
+    const alerts = r.snapshot?.appAlerts ?? [];
+    const news = this.#cues.observe(
+      [...r.slots, ...alerts.map((agent) => ({ id: agent.id, agent }))],
+      next.cached,
+    );
+    // One key at most. News that no key shows is dropped, and so is the rest.
+    const first = news.find(({ id }) => this.keyOf(id));
+    if (first) this.startCue(first.id, first.kind);
   }
   /** Hyprland switches workspaces by focusing the window last used there, then
    * the requested one. Allow one such stop on the way to the target. The read
@@ -524,7 +554,7 @@ export class WindowController {
     if (this.source.generation !== this.#generation) {
       this.#online = false;
       this.#completion.interruptDwell();
-      this.#visits.interrupt();
+      this.unwatched();
       if (this.#jump) this.#jump.interrupted = true;
     }
     if (address !== undefined) {
@@ -548,7 +578,9 @@ export class WindowController {
     target?: WindowRef,
     press?: GuardContext,
   ): Promise<boolean> {
-    if ((target || press) && this.source.recheck)
+    if (press && !target && this.source.localLayout)
+      return this.visible && this.#online;
+    if (target && this.source.recheck)
       return this.visible && this.source.recheck(target, press);
     if (this.#reading) {
       const previous = await this.#reading;
@@ -568,7 +600,7 @@ export class WindowController {
       .catch(() => {
         this.#online = false;
         this.#completion.interruptDwell();
-        this.#visits.interrupt();
+        this.unwatched();
         return false;
       })
       .finally(() => {
@@ -576,6 +608,12 @@ export class WindowController {
         this.drawAll();
       });
     return this.#reading;
+  }
+  /** What happens now goes unseen, so it is no news afterwards. */
+  private unwatched(): void {
+    this.#visits.interrupt();
+    this.#cues.interrupt();
+    this.#heading = undefined;
   }
   /** Redraws pulsing states and the busy ring between desktop reads. */
   animate(): void {
@@ -660,11 +698,13 @@ export class WindowController {
       color: statusColors[paletteState(agent.state)],
       state: agent.state,
       pulse: this.themed ? 0 : this.pulse(group ? group.id : agent.id, agent),
-      // One clock for every key, so the dots move together. They rest during a visit.
+      // One clock for every key, so the dots move together. They rest during a visit or cue.
       ...(this.themed && agent.state === 'working' && this.animated()
         ? {
             workFrame:
-              Math.floor((this.#visit?.at ?? this.now()) / WORK_FRAME_MS) % 3,
+              Math.floor(
+                ((this.#visit ?? this.#cue)?.at ?? this.now()) / WORK_FRAME_MS,
+              ) % 3,
           }
         : {}),
       ...(this.themed && !group ? this.place(agent) : {}),
@@ -1064,6 +1104,7 @@ export class WindowController {
     };
     // The result, or a newer state, replaces the mark instead of following it.
     if (key.receipt?.subject !== face.subject) this.clearReceipt(key);
+    if (this.#cue?.key === key && !this.fits(this.#cue)) this.endCue();
     this.publish(key);
   }
   /** Sends the key's face with the mark of its press, without reading it again. */
@@ -1072,8 +1113,15 @@ export class WindowController {
     const press = this.pressMark(key);
     const { spec } = key.display;
     const shep = this.#visit?.key === key && this.pose(this.#visit);
+    const cue = this.#cue?.key === key ? this.#cue : undefined;
     const image = this.#frames.image(
-      press ? { ...spec, press } : shep ? { ...spec, shep } : spec,
+      press
+        ? { ...spec, press }
+        : cue
+          ? { ...spec, cue: { kind: cue.kind, frame: cue.frame } }
+          : shep
+            ? { ...spec, shep }
+            : spec,
     );
     if (image !== key.image) {
       key.image = image;
@@ -1099,6 +1147,7 @@ export class WindowController {
   /** Marks a press at once, on the face that was pressed. */
   private receive(key: Key, subject: string): void {
     this.clearReceipt(key);
+    if (this.#cue?.key === key) this.endCue();
     key.receipt = { subject, timers: [] };
     this.publish(key);
   }
@@ -1109,7 +1158,7 @@ export class WindowController {
   /** What a visit must not outlast or cover: who is where, what else needs the user,
    * which reply is new, and the dot. Undefined while no visit may start. */
   private around(): string | undefined {
-    if (!this.shep() || !this.animated() || !this.themed) return;
+    if (!this.shep() || !this.animated() || !this.themed || this.#cue) return;
     const r = this.roster;
     if (!this.#online || r.listing) return;
     const now = this.now();
@@ -1199,7 +1248,91 @@ export class WindowController {
     if (redraw && this.#keys.get(visit.key.id) === visit.key)
       this.publish(visit.key);
   }
+  /** The key that stands for an agent now: its own, its group's, or Attention. */
+  private keyOf(id: string): Key | undefined {
+    const r = this.roster;
+    const index = r.listing
+      ? r.groups.findIndex((group) => r.group(group).shown?.id === id)
+      : r.row.findIndex((slot) => slot.id === id);
+    const position = index - r.page * 5;
+    const at = (wanted: number) =>
+      [...this.#keys.values()].find((key) => key.position === wanted);
+    const own = index >= 0 && position < 5 ? at(position) : undefined;
+    if (own) return own;
+    const next = r.attention(this.#active);
+    return next && !next.here && next.agent.id === id
+      ? at(ATTENTION)
+      : undefined;
+  }
+  private about(id: string): string | undefined {
+    const { slots, snapshot } = this.roster;
+    const agent =
+      slots.find((slot) => slot.id === id)?.agent ??
+      snapshot?.appAlerts?.find((alert) => alert.id === id);
+    return agent && JSON.stringify([agent.binding, agent.state]);
+  }
+  /** The key still stands for the agent, which is as it was. */
+  private fits({ key, id, kind, about }: Cue): boolean {
+    return (
+      this.#online &&
+      this.animated() &&
+      this.themed &&
+      this.keyOf(id) === key &&
+      this.about(id) === about &&
+      (kind !== 'arrived' || this.dot?.id === id)
+    );
+  }
+  /** Moves the agent's key for its news, or drops it. The caller draws every key. */
+  private startCue(id: string, kind: CueKind): void {
+    if (!this.animated() || !this.themed) return;
+    if (this.#cue && !this.fits(this.#cue)) this.endCue();
+    if (this.#cue && !outranks(kind, this.#cue.kind)) return;
+    const key = this.keyOf(id);
+    // A press and its answer matter more to whoever pressed.
+    if (
+      !key ||
+      key.down ||
+      key.receipt ||
+      (key.feedback?.until ?? 0) > this.now()
+    )
+      return;
+    this.endCue();
+    const about = this.about(id)!;
+    this.#cue = { key, id, kind, about, frame: 0, at: this.now() };
+    this.nextFrame(this.#cue);
+  }
+  private nextFrame(cue: Cue): void {
+    cue.timer = setTimeout(() => {
+      if (this.#cue !== cue) return;
+      if (++cue.frame < cueFrames[cue.kind]) this.nextFrame(cue);
+      else this.endCue();
+      this.publish(cue.key);
+    }, CUE_FRAME_MS);
+  }
+  /** Drops the remaining frames. The caller draws the key. */
+  private endCue(): void {
+    clearTimeout(this.#cue?.timer);
+    this.#cue = undefined;
+  }
+  /** Only the dot itself confirms where Attention went. */
+  private receiveArrival(): void {
+    const heading = this.#heading;
+    if (!heading) return;
+    const { id, from, until } = heading;
+    const { shown } = this.roster.snapshot ?? {};
+    if (this.now() > until) this.#heading = undefined;
+    // Rex with several sessions reports only the pane that is shown. If that was the
+    // same before the press, it proves nothing.
+    else if (
+      this.roster.at(this.#active)?.id === id ||
+      (shown === id && from !== id)
+    ) {
+      this.#heading = undefined;
+      this.startCue(id, 'arrived');
+    }
+  }
   private drawAll(): void {
+    this.receiveArrival();
     this.receiveShep();
     for (const key of this.#keys.values()) this.draw(key);
   }
@@ -1298,6 +1431,7 @@ export class WindowController {
   private notice(key: Key, message: string): void {
     if (this.#keys.get(key.id) !== key) return;
     this.clearReceipt(key);
+    if (this.#cue?.key === key) this.endCue();
     key.feedback = { text: message, until: this.now() + 1200 };
     this.draw(key);
   }
@@ -1466,6 +1600,8 @@ export class WindowController {
       interrupted: false,
     };
     this.#jump = jump;
+    this.#heading = undefined;
+    const from = r.snapshot.shown;
     const revision = this.source.revision;
     const binding = target.conversation
       ? r.slots.find((slot) => slot.id === jump.to)?.agent?.binding
@@ -1540,7 +1676,14 @@ export class WindowController {
         throw Error('Focus unknown');
       this.#stepFrom =
         requestOnly && target.stableId === 'rex' ? jump.to : undefined;
-      if (press.action === 'attention') r.lastAttention = jump.to;
+      if (press.action === 'attention') {
+        r.lastAttention = jump.to;
+        this.#heading = {
+          id: jump.to,
+          from,
+          until: this.now() + REQUESTED_MS,
+        };
+      }
       await this.leaveList(press);
       if (press.action !== 'tile' && (!requestOnly || this.arrived(jump))) {
         const shown = r.slots.find(

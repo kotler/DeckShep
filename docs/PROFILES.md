@@ -193,6 +193,22 @@ For **Next agent**, the time counts from when you let go or the hold begins. The
 when the result arrives. Pressing the same key again before that does nothing. If DeckShep
 refuses the press, the key says why, such as **Press again**.
 
+### What moves on Mac
+
+When something new happens to an agent, its whole key moves once:
+
+| What happened | How the key moves |
+| --- | --- |
+| An agent asks or needs approval | It beats twice, like a heart |
+| An error | It shakes from side to side |
+| A finished reply | It hops |
+| **Attention** has reached its agent | That agent's key pops up |
+
+If the agent has no key on this page, **Attention** shows it when it goes to that agent. Only
+one key does this at a time, and a request comes before an error or a finished reply. Nothing
+is repeated or saved up while the deck shows another profile. A press works as always. Turn
+off **Animate working keys** under **Advanced** to stop all of this.
+
 ### Choose a theme
 
 **Theme** in the Mac key settings changes how every Mac key looks. It changes no
