@@ -195,65 +195,108 @@ export function writeDesktopReport(
     if (next) writeOwned(file, next);
   });
 }
+/** The process is known to be over, not just unreadable for a moment. */
+function ended({ pid, start }: Owner, proc: Procfs): boolean {
+  try {
+    return proc.stat(pid).start !== start;
+  } catch (error) {
+    return ['ENOENT', 'ESRCH'].includes(
+      (error as NodeJS.ErrnoException).code ?? '',
+    );
+  }
+}
+export interface DesktopReports {
+  /** The newest status of each chat. */
+  reports: DesktopReport[];
+  /** Chats whose record exists but could not be confirmed. True means that a
+   * record could not be read, so it may be about any chat. */
+  doubted: ReadonlySet<string> | true;
+}
 export function desktopReports(
   provider: WindowProvider,
   owner: Owner,
   cfg: ReturnType<typeof readConfig>,
   proc: Procfs,
   packages = desktopPackages,
-): DesktopReport[] {
-  const result: DesktopReport[] = [];
+): DesktopReports {
   const setup = cfg[provider];
-  if (!setup) return result;
+  const newest = new Map<
+    string,
+    { chat?: string; activity?: DesktopReport['activity']; at: number }
+  >();
+  const doubted = new Set<string>();
+  const doubtful = (): DesktopReports => ({ reports: [], doubted: true });
+  if (!setup) return { reports: [], doubted };
+  let dir: string, files: string[];
   try {
-    const dir = desktopDir(provider, owner);
+    dir = desktopDir(provider, owner);
     ownedDirectory(dir, true);
-    const files = fs.readdirSync(dir);
-    if (files.length > 4096) return result;
-    for (const file of files.sort()) {
-      const match =
-        /^(\d+)-(\d+)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json$/.exec(
-          file,
-        );
-      if (!match) continue;
-      const [, reporterPid, reporterStart, session] = match;
-      let event: ReturnType<typeof parse<'omarchyRequest'>>;
-      try {
-        event = parse(
-          'omarchyRequest',
-          readOwned(path.join(dir, file), true, 4096),
-        );
-        if (
-          event.desktop?.pid !== owner.pid ||
-          event.desktop.start !== owner.start ||
-          event.epoch !== setup.epoch ||
-          event.provider !== provider ||
-          event.session !== session ||
-          event.pid !== Number(reporterPid) ||
-          event.start !== reporterStart ||
-          !event.revision
-        )
-          continue;
-        const live = desktopWorkerOwner(
-          provider,
-          { pid: event.pid, start: event.start },
-          setup.executable,
-          proc,
-          packages,
-        );
-        if (live?.pid !== owner.pid || live.start !== owner.start) continue;
-      } catch {
+    files = fs.readdirSync(dir);
+  } catch (error) {
+    // No observed desktop events yet, unless the folder cannot be read.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
+      ? { reports: [], doubted }
+      : doubtful();
+  }
+  if (files.length > 4096) return doubtful();
+  let unread = false;
+  for (const name of files) {
+    const match =
+      /^(\d+)-(\d+)-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.json$/.exec(
+        name,
+      );
+    if (!match) continue;
+    const [, reporterPid, reporterStart, session] = match;
+    const file = path.join(dir, name);
+    let event: StatusRecord, at: number;
+    try {
+      at = fs.lstatSync(file).mtimeMs;
+      event = parse('omarchyRequest', readOwned(file, true, 4096));
+    } catch (error) {
+      // The session may have ended since the folder was listed.
+      unread ||= (error as NodeJS.ErrnoException).code !== 'ENOENT';
+      continue;
+    }
+    if (
+      event.desktop?.pid !== owner.pid ||
+      event.desktop.start !== owner.start ||
+      event.epoch !== setup.epoch ||
+      event.provider !== provider ||
+      event.session !== session ||
+      event.pid !== Number(reporterPid) ||
+      event.start !== reporterStart ||
+      !event.revision
+    )
+      continue;
+    const chat = provider === 'codex' ? session : event.desktop.chat;
+    const worker = { pid: event.pid, start: event.start };
+    const over = ended(worker, proc);
+    if (!over) {
+      const live = desktopWorkerOwner(
+        provider,
+        worker,
+        setup.executable,
+        proc,
+        packages,
+      );
+      if (live?.pid !== owner.pid || live.start !== owner.start) {
+        if (chat) doubted.add(chat);
         continue;
       }
-      const activity = reportedActivity(event);
-      if (activity)
-        result.push({
-          chat: provider === 'codex' ? session : event.desktop.chat,
-          activity,
-        });
     }
-  } catch {
-    /* No observed desktop events yet. */
+    // A reply stays unread after its worker exits. Anything else needs one, but
+    // still replaces what an earlier worker of the chat had reported.
+    const activity =
+      over && !event.completion ? undefined : reportedActivity(event);
+    const key = chat ?? session;
+    if (at >= (newest.get(key)?.at ?? 0))
+      newest.set(key, { chat, activity, at });
   }
-  return result;
+  return {
+    // An older record of a doubted chat says nothing about it now.
+    reports: [...newest.values()].flatMap(({ chat, activity }) =>
+      !activity || (chat && doubted.has(chat)) ? [] : { chat, activity },
+    ),
+    doubted: unread || doubted,
+  };
 }

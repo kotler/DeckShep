@@ -2,10 +2,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { exec } from '../platform/exec';
-import { ownedDirectory } from '../platform/owned-files';
-import { parse } from '../schemas';
-import { chatLabel, folderName, type ChatList, type ChatReader } from './chats';
+import { exec } from '../../platform/exec';
+import { ownedDirectory } from '../../platform/owned-files';
+import { parse } from '../../schemas';
+import {
+  chatLabel,
+  folderName,
+  type ChatList,
+  type ChatReader,
+} from '../shared/desktop-chats';
 
 // `title` repeats the first prompt, so it is never read: `name` is the title.
 // Review and helper threads have a JSON source. Terminal threads name another
@@ -39,7 +44,7 @@ export class CodexChats implements ChatReader {
       this.query(this.file(), QUERY),
       this.shown(),
     ]);
-    const threads = parse('macCodexThreads', output);
+    const threads = parse('desktopCodexThreads', output);
     return {
       chats: threads.map(({ id, name, cwd, active }) => ({
         id,
@@ -57,7 +62,7 @@ export class CodexChats implements ChatReader {
       const stamp = stampOf(file);
       if (this.#route?.stamp !== stamp) {
         const [{ route }] = parse(
-          'macCodexRoute',
+          'desktopCodexRoute',
           await this.query(file, ROUTE),
         );
         this.#route = { stamp, shown: chatRoute.exec(route)?.[1] ?? null };

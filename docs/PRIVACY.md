@@ -39,6 +39,7 @@ and ChatGPT desktop apps, unless you turn off **Show Claude chats** or **Show Ch
 chats** under **Advanced**. These start on for a new user. It uses each chat's ID, title, folder, times,
 origin, archived flag and which chat is on screen. Titles and
 folder names appear on your keys, and none of these records is copied to disk.
+The Omarchy preview reads the same records on Linux, only after `desktop enable` for that app.
 **Turn on status and controls** adds hooks to that app. Status stores session and chat IDs,
 process identity, the reported state and hashed tool identifiers in the private plugin
 folder. Controls, which you can turn off on their own, add

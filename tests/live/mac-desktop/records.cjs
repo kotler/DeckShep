@@ -1,8 +1,8 @@
 // The real chat readers, and what they skip without saying so.
 const fs = require('node:fs');
 const path = require('node:path');
-const { ClaudeChats } = require('../../../src/mac/claude-chats');
-const { CodexChats } = require('../../../src/mac/codex-chats');
+const { ClaudeChats } = require('../../../src/agents/claude/desktop-chats');
+const { CodexChats } = require('../../../src/agents/codex/desktop-chats');
 const { readOwned } = require('../../../src/platform/owned-files');
 const { parse } = require('../../../src/schemas');
 
@@ -24,7 +24,10 @@ function claudeRecords(root) {
       if (!id) continue;
       const file = path.join(folder, name);
       try {
-        const session = parse('macClaudeSession', readOwned(file, false, 4e6));
+        const session = parse(
+          'desktopClaudeSession',
+          readOwned(file, false, 4e6),
+        );
         if (session.sessionId !== id) throw Error('Session mismatch');
         found.read++;
         if (session.lastFocusedAt) found.focused++;
@@ -66,7 +69,7 @@ function chatReader(machine, provider) {
     list: () => reader.list(),
     titles: () =>
       new Map(
-        parse('macCodexThreads', output).map(({ id, name }) => [id, name]),
+        parse('desktopCodexThreads', output).map(({ id, name }) => [id, name]),
       ),
   };
 }

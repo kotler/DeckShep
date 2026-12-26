@@ -1,3 +1,4 @@
+import { desktopChatSchemas } from './desktop-chats';
 import { macSchemas } from './mac';
 import { omarchySchemas } from './omarchy';
 import { z } from 'zod';
@@ -399,6 +400,7 @@ export const hostEvent = z
   })
   .passthrough();
 export const schemas = {
+  ...desktopChatSchemas,
   ...macSchemas,
   ...omarchySchemas,
   ...herdrAppSchemas,

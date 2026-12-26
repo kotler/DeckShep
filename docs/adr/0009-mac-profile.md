@@ -12,7 +12,8 @@ on the Mac. The first release shows local coding chats in the ChatGPT/Codex and
 Claude desktop apps. Rex and Herdr App agents join later, and their own profiles
 stay unchanged.
 
-- **Keys are chats.** Omarchy defaults to window keys. Both Mac apps normally
+- **Keys are chats.** Omarchy defaults to window keys. Since
+  2026-12-26 its opt-in chat keys use the same records and rules. Both Mac apps normally
   use one main window, so window keys would give two keys in total. An app key
   is the fallback.
 - **Chat lists come from local records, by opt-in.** DeckShep reads the apps' own
