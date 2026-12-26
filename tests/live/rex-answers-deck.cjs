@@ -15,7 +15,8 @@ const APPROVE = 0,
 /** The Rex profile's part of the plugin, with the hook built for this run. */
 function answers(control) {
   const machine = { controls: control };
-  const said = [];
+  const said = [],
+    asked = [];
   let hook;
   const terminal = new TerminalRequests(
     () => !!hook?.enabled(),
@@ -31,15 +32,17 @@ function answers(control) {
       openControlSocket(at(machine).socket, {
         ...ports,
         check: senderCheck(machine),
-        request: (request) =>
-          ports.request({
+        request: (request) => {
+          asked.push(1);
+          return ports.request({
             ...request,
             async answer(output) {
               const result = await request.answer(output);
               if (output) said.push(result);
               return result;
             },
-          }),
+          });
+        },
       }),
   });
   return {
@@ -58,7 +61,7 @@ function answers(control) {
       target.apply();
       hook = target;
       try {
-        await steps({ ...options, said, settings });
+        await steps({ ...options, said, asked, settings });
       } finally {
         target.preview(false);
         target.apply();
@@ -82,6 +85,7 @@ async function steps({
   show,
   sent,
   said,
+  asked,
   settings,
 }) {
   const route = ['-s', pane.topology.session_id, '-b', pane.block];
@@ -93,6 +97,16 @@ async function steps({
   const state = () =>
     runtime.bridge.navigationAgents?.find(({ app }) => app === 'claude-code')
       ?.state;
+  /** How far the run came, in counts and names only: never Claude's text. */
+  function progress() {
+    const files = fs.readdirSync(repo).filter((name) => /^trial-/.test(name));
+    const tools = transcript()
+      .flatMap(({ message }) =>
+        Array.isArray(message?.content) ? message.content : [],
+      )
+      .filter(({ type }) => type === 'tool_use').length;
+    return `hook requests: ${asked.length}, tool calls: ${tools}, files: ${JSON.stringify(files)}`;
+  }
   async function until(check, what, timeout = 60_000) {
     const end = Date.now() + timeout;
     for (;;) {
@@ -100,7 +114,7 @@ async function steps({
       if (await check()) return;
       if (Date.now() > end)
         throw Error(
-          `${what} was not seen. Row: ${JSON.stringify(row())}, state: ${state()}`,
+          `${what} was not seen. Row: ${JSON.stringify(row())}, state: ${state()}, ${progress()}`,
         );
       await delay(250);
     }
@@ -161,6 +175,7 @@ async function steps({
   /** Claude's own transcript in the disposable home. */
   function transcript() {
     const root = path.join(repo, '../home/.claude/projects');
+    if (!fs.existsSync(root)) return [];
     return fs
       .readdirSync(root, { recursive: true })
       .filter((name) => String(name).endsWith('.jsonl'))
@@ -208,12 +223,12 @@ async function steps({
       () => shows('Option 1', 'Option 2', 'Option 3', '', ''),
       'Option keys',
     );
-    const asked = transcript()
+    const question = transcript()
       .flatMap(({ message }) =>
         Array.isArray(message?.content) ? message.content : [],
       )
       .findLast(({ name }) => name === 'AskUserQuestion');
-    const second = asked.input.questions[0].options[1].label;
+    const second = question.input.questions[0].options[1].label;
     await answer(OPTION_2);
     await until(() => idle() && replied(second), 'The second option');
     passed('Option 2');
@@ -222,9 +237,12 @@ async function steps({
     await until(approval, 'Approval keys');
     type('send-key', 'enter');
     await delay(150);
-    await refuse(DENY);
+    // The key is refused, or it has already cleared and does nothing.
+    const before = said.length;
+    if (!(await press(DENY))) assert.equal(row()[DENY], '');
+    assert.equal(said.length, before);
     await until(() => made('trial-4') && idle(), 'The answer given in Rex');
-    passed('A press after an answer in Rex is refused');
+    passed('A press after an answer in Rex sends nothing');
 
     await bash('touch trial-5');
     await until(approval, 'Approval keys');

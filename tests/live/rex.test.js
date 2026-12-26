@@ -260,7 +260,8 @@ test(
                 return checkPane({
                   scenario,
                   provider,
-                  args,
+                  // Claude can start in auto mode, where it seldom asks.
+                  args: [...args, '--permission-mode', 'manual'],
                   command,
                   repo,
                   owned,
