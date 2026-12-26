@@ -499,6 +499,9 @@ class ClaudeControls {
       composerSupported: agent.backend !== 'herdr',
       nativeVerified: false,
     };
+    // In Rex a waiting Claude is answered through its hook (ADR 0012), so only
+    // Herdr needs to know what its menu says.
+    const readsMenu = agent.backend === 'herdr';
     const key: string = actor(a),
       previous: any = this.bindings.get(key);
     let sameRoot: boolean = false;
@@ -620,7 +623,7 @@ class ClaudeControls {
       ) {
         a.state = 'unknown';
         a.kind = null;
-        if (r.kind === 'question' && controlsFresh)
+        if (readsMenu && r.kind === 'question' && controlsFresh)
           try {
             const d:
               | {
@@ -667,7 +670,7 @@ class ClaudeControls {
       if (
         a.claudeControlsEnabled &&
         !['auth', 'form'].includes(a.kind) &&
-        (a.state === 'blocked' ||
+        ((readsMenu && a.state === 'blocked') ||
           (this.picker?.actor === key && !this.picker.pending))
       ) {
         const owned: boolean =

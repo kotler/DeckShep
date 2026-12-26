@@ -7,7 +7,8 @@ Working. Herdr row three stays blank. In Rex, **Approve** and **Deny and stop** 
 passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. Codex's
 other answer keys are built but switched off in the code. The owner chose Claude's hook
 for its answers on 2026-12-26, and they passed
-[their own trial](../validation/2026-12-26-rex-claude-hook-trial.md). The microphone key and the
+[their own trial](../validation/2026-12-26-rex-claude-hook-trial.md). The Rex profile answers
+Claude the same way since 2026-12-26. The microphone key and the
 physical deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
@@ -30,7 +31,8 @@ The Rex and Herdr App profiles keep shipping until the Mac profile has passed a
 trial on a physical deck. The owner then decides whether they stay. The Herdr App
 profile stays unchanged. The Rex profile lost **Model**, **Effort** and
 **Permissions** on 2026-12-25, when the owner decided that it follows the Mac profile
-here ([below](#keys-that-left-the-rex-profile)).
+here ([below](#keys-that-left-the-rex-profile)). Its Claude answer keys changed on
+2026-12-26 ([below](#claudes-answer-keys-in-the-rex-profile)).
 
 ### Row three for a Rex agent
 
@@ -72,6 +74,30 @@ are its permission modes. DeckShep therefore no longer reads the screen of an id
 Claude in Rex.
 
 The experimental Herdr TUI build keeps its own Model, Effort and Permissions keys.
+
+### Claude's answer keys in the Rex profile
+
+Until 2026-12-26, a waiting Claude had **Up**, **Down**, **Confirm** and **Esc** in the Rex
+profile. DeckShep read Claude's menu to know when they were safe, so an update of Claude
+that reworded a menu turned them off. The owner chose to move them to Claude's hook. The
+row is now the one that the Mac profile has for **Approve** and **Asking**, with the same
+code, checks and [limits](#claude-the-hook).
+
+- DeckShep no longer reads the menu of a waiting Claude in Rex, and types nothing for it. A
+  key that was saved as one of the old actions stays blank while Claude is selected.
+- **What was lost:** the old keys could also answer file edits, MCP tools, plans and
+  questions with several answers. Those are answered in Rex now, and the first key says so.
+- The keys need **Enable Claude native controls** and visible-pane checks, as before, and
+  now the hook instead of the metadata hooks. **Claude answers** in the settings of a Rex
+  key installs it. It is the same hook as Claude's controls in the Mac profile.
+- The two profiles have their own consent. A request is held only while a profile allows it,
+  and withdrawing one profile's consent lets go only of what the other may not answer.
+- As with the other keys of this profile, Rex need not be the app in front. The Claude has to be in
+  Rex's visible pane, which DeckShep checks again right before the answer.
+- An answer consumes one permit of the Rex profile (ADR 0002).
+
+Codex keeps **Up**, **Down**, **Confirm** and **Esc** here. So does Claude in the
+experimental Herdr TUI build, which has no such hook.
 
 ### What a Rex answer key has to prove
 
@@ -195,7 +221,7 @@ made-up model, showed that it answers without Enter, whatever is highlighted.
   answered in Rex.
 - Per-key overrides are not in the Mac profile. Rex sessions and Herdr spaces are groups
   inside their app only.
-- Until its trial passes, any other Rex request can be answered from the deck only in the
-  Rex profile.
+- Any other Codex request can be answered from the deck only in the Rex profile. Any other
+  Claude request has to be answered in Rex.
 - New Mac settings follow the existing downgrade rule: an older DeckShep starts from
   defaults with consent off.

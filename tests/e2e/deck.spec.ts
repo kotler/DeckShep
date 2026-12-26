@@ -524,7 +524,7 @@ test('revoking visible-pane consent refuses the next keyboard setting before inp
   expect(await trace(page)).toEqual([focus(), focus()]);
 });
 
-test('a manually opened Claude picker shows session-only Apply', async ({
+test('a Claude menu in Rex has no key, and a press sends nothing to it', async ({
   page,
 }) => {
   const value = scenario('claude-mixed');
@@ -540,7 +540,12 @@ test('a manually opened Claude picker shows session-only Apply', async ({
     allowClipboardFocus: true,
   });
   await command(page, 'press', 0, 1);
-  expect(await labels(page, 2, 2)).toEqual(['Apply', 'this session']);
+  expect(await labels(page, 2, 0)).toEqual(['Check Rex', 'Set up', 'answers']);
+  await command(page, 'press', 2, 0);
+  for (let col = 1; col < 5; col++) {
+    expect(await labels(page, 2, col)).toEqual([]);
+    await command(page, 'press', 2, col);
+  }
   expect(await trace(page)).toEqual([focus('b')]);
 });
 

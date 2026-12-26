@@ -10,7 +10,8 @@ const { Bridge } = require('../../../src/app/session'),
   } = require('../../../src/agents/claude/controls'),
   defaults = require('../../../com.kotl3r.deckshep.sdPlugin/config.json');
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
-function fixture() {
+/** With `herdr`, Claude's menus are read and answered (ADR 0012). */
+function fixture({ herdr = false } = {}) {
   const raw = {
     session: 's',
     window: 'w',
@@ -21,6 +22,7 @@ function fixture() {
     cwd: '/project',
     state: 'unknown',
     project: 'project',
+    ...(herdr ? { backend: 'herdr', atBottom: true } : {}),
   };
   const p = {
       pid: 42,

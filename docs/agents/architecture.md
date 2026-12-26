@@ -92,11 +92,14 @@ plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook
 | Row 3, ready                |            |          |          | Mode (Codex) | Interrupt           |
 | Row 3, working              | Steer      | Queue    |          |              | Interrupt           |
 | Row 3, background           |            |          |          |              | Stop                |
-| Row 3, question or approval | Up         | Down     | Confirm  | Esc          | Interrupt or Toggle |
+| Row 3, Codex waits          | Up         | Down     | Confirm  | Esc          | Interrupt or Toggle |
+| Row 3, Claude asks          | Option 1   | Option 2 | Option 3 | Option 4     |                     |
+| Row 3, Claude wants a yes   | Approve    | Deny     |          |              | Deny and stop       |
 
 This is the Rex profile. The experimental Herdr TUI build also has Model, Effort
 and Permissions (`rexProfileAction` in `src/domain/layout.ts` leaves them out of
-Rex, [ADR 0012](../adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)).
+Rex, [ADR 0012](../adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)),
+and Claude there keeps the row that Codex has here.
 
 Row 2 keys appear only when useful: Next with two or more agents, Page with
 more than one bank of five, Collapse with gaps, Attention when another agent is
@@ -254,6 +257,8 @@ session. `claudeWait` in `keyboard-identity.ts` reads from Claude's own record w
 request is still open, and `claudeAskFits` in `agents/claude/permission-request.ts` whether
 the pane is large enough to show all of it. Without **Allow Rex controls** the
 held requests are off and a terminal's hook is let go at once.
+`rex-claude-answers.ts` gives the Rex profile the same Claude keys. Each profile has its own
+view of `terminal-requests.ts`, with its own consent.
 The row clears until the next ordinary poll and rearms after 350 ms.
 A press never waits for a background read of Rex. Its snapshot replaces older
 reads. `checkSource()` then stops them before their next command or shared

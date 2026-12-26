@@ -11,7 +11,8 @@ const { Bridge } = require('../../src/app/session'),
   } = require('../../src/agents/claude/controls'),
   defaults = require('../../com.kotl3r.deckshep.sdPlugin/config.json');
 const hash = (s) => crypto.createHash('sha256').update(s).digest('hex');
-function fixture(hooksOnly = false) {
+/** With `herdr`, Claude's menus are read and answered (ADR 0012). */
+function fixture({ hooksOnly = false, herdr = false } = {}) {
   const raw = {
     session: 's',
     window: 'w',
@@ -22,6 +23,7 @@ function fixture(hooksOnly = false) {
     cwd: '/project',
     state: 'unknown',
     project: 'project',
+    ...(herdr ? { backend: 'herdr', atBottom: true } : {}),
   };
   const p = {
       pid: 42,
@@ -136,7 +138,7 @@ function fixture(hooksOnly = false) {
   return { b, controls, r, p, raw, state, calls, text, invoke };
 }
 test('a fresh hook-bound Claude turn interrupts once without a status line', async () => {
-  const f = fixture(true);
+  const f = fixture({ hooksOnly: true });
   delete f.r.metadataAt;
   Object.assign(f.r, {
     establishedBy: 'UserPromptSubmit',
@@ -160,7 +162,7 @@ test('a fresh hook-bound Claude turn interrupts once without a status line', asy
 });
 
 test('hook-bound Interrupt tolerates spinner repaints but refuses a changed composer', async () => {
-  const f = fixture(true);
+  const f = fixture({ hooksOnly: true });
   Object.assign(f.r, {
     establishedBy: 'UserPromptSubmit',
     establishedAt: 9999,
@@ -226,7 +228,7 @@ test('claude controls', async () => {
   assert.throws(() =>
     dialog(nativeReview + '\nAuthentication required', 'question'),
   );
-  const reviewState = fixture();
+  const reviewState = fixture({ herdr: true });
   Object.assign(reviewState.r, {
     state: 'blocked',
     kind: 'question',
@@ -469,7 +471,7 @@ test('claude controls', async () => {
     'a modal cannot mask a root session change',
   );
   for (const kind of ['question', 'permission']) {
-    const pausedRequest = fixture();
+    const pausedRequest = fixture({ herdr: true });
     await pausedRequest.b.focused();
     pausedRequest.r.state = 'blocked';
     pausedRequest.r.kind = kind;
@@ -488,7 +490,7 @@ test('claude controls', async () => {
     );
     assert.equal(pausedRequest.calls.at(-1).args.at(-1), 'enter');
   }
-  const unconfirmedRequest = fixture();
+  const unconfirmedRequest = fixture({ herdr: true });
   unconfirmedRequest.r.metadataAt = null;
   unconfirmedRequest.r.state = 'blocked';
   unconfirmedRequest.r.kind = 'question';
@@ -501,7 +503,7 @@ test('claude controls', async () => {
     false,
     'waiting UI cannot establish root identity without an earlier matching heartbeat',
   );
-  const efficient = fixture();
+  const efficient = fixture({ herdr: true });
   efficient.r.state = 'blocked';
   efficient.r.kind = 'permission';
   efficient.r.requestId = 'request';
@@ -523,7 +525,7 @@ test('claude controls', async () => {
     'one initial and one final focus check per Claude waiting key',
   );
   assert.equal(efficient.calls.length, 1);
-  const selectionRace = fixture();
+  const selectionRace = fixture({ herdr: true });
   selectionRace.r.state = 'blocked';
   selectionRace.r.kind = 'permission';
   selectionRace.r.requestId = 'request';
@@ -623,7 +625,7 @@ test('claude controls', async () => {
   running.state.workingHint = false;
   await assert.rejects(() => running.b.interrupt());
   for (const kind of ['question', 'permission']) {
-    const x = fixture();
+    const x = fixture({ herdr: true });
     x.r.state = 'blocked';
     x.r.kind = kind;
     x.r.requestId = 'request-one';
@@ -633,7 +635,7 @@ test('claude controls', async () => {
     );
     assert.equal(x.calls.at(-1).args.at(-1), 'enter');
   }
-  const multi = fixture();
+  const multi = fixture({ herdr: true });
   multi.r.state = 'blocked';
   multi.r.kind = 'question';
   multi.r.requestId = 'checkbox-request';
@@ -646,7 +648,7 @@ test('claude controls', async () => {
   const toggles = multi.calls.length;
   await assert.rejects(() => multi.b.questionKey('space'));
   assert.equal(multi.calls.length, toggles);
-  const unstable = fixture();
+  const unstable = fixture({ herdr: true });
   unstable.r.state = 'blocked';
   unstable.r.kind = 'permission';
   unstable.r.requestId = 'approval';
@@ -660,7 +662,7 @@ test('claude controls', async () => {
     ),
   );
   assert.equal(unstable.calls.length, 0);
-  const redraw = fixture();
+  const redraw = fixture({ herdr: true });
   redraw.r.state = 'blocked';
   redraw.r.kind = 'permission';
   redraw.r.requestId = 'request';
@@ -708,7 +710,7 @@ test('claude controls', async () => {
     ),
   );
   assert.equal(newTurn.calls.length, 0);
-  const changed = fixture();
+  const changed = fixture({ herdr: true });
   changed.r.state = 'blocked';
   changed.r.kind = 'permission';
   changed.r.requestId = 'request-one';
@@ -806,4 +808,24 @@ test('claude controls', async () => {
   console.log(
     'PASS Claude native picker/effort navigation, explicit Confirm, no mode expansion, staged/edited/uncertain Send, provider-specific Queue/Send-now, guarded Interrupt, waiting-request/session changes, rebindings, opt-in and unsupported-version refusal',
   );
+});
+
+test('a waiting Claude in Rex: its menu is neither read nor answered', async () => {
+  for (const kind of ['question', 'permission']) {
+    const f = fixture();
+    Object.assign(f.r, { state: 'blocked', kind, requestId: 'request' });
+    f.state.dialog = kind;
+    const agent = await f.b.focused();
+    assert.equal(agent.kind, kind);
+    assert.equal(agent.claudeViewHash, undefined);
+    assert.equal(f.state.viewReads, 0);
+    await assert.rejects(
+      () =>
+        kind === 'question'
+          ? f.b.questionKey('enter')
+          : f.b.approvalKey('enter'),
+      /view unavailable/,
+    );
+    assert.deepEqual(f.calls, []);
+  }
 });

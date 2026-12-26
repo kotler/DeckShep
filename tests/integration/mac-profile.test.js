@@ -24,6 +24,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
     hooksOn: true,
   };
   f.terminal = new TerminalRequests(() => f.hooksOn);
+  f.requests = f.terminal.profile();
   f.commands = [];
   f.looks = [];
   f.quit = () => false;
@@ -72,7 +73,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
       return f.front === 'herdr';
     },
     controls: { claude: controls('claude'), codex: controls('codex') },
-    claudeRequests: f.terminal,
+    claudeRequests: { mac: f.requests },
     source: (settings) =>
       (f.source = new MacSource(
         settings,
@@ -3582,7 +3583,7 @@ test('Mac Rex answers although another Claude asks during the press', async (t) 
   const asked = [];
   // It asks at every look at the request, also the last one before the answer.
   bridge.inspectClaudeWait = async function (...args) {
-    f.terminal.follow([r.panes[0].pid, other.pid]);
+    f.requests.follow([r.panes[0].pid, other.pid]);
     asked.push(claudeHook(f, 'PermissionRequest', claudeEvents.command, other));
     return inspectClaudeWait.apply(this, args);
   };

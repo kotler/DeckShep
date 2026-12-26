@@ -5,6 +5,21 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Changed
+
+- Rex profile: a waiting Claude has **Approve**, **Deny** and **Deny and stop**, or up to
+  four options, as in the Mac profile. They replace **Up**, **Down**, **Confirm** and
+  **Esc** and go through Claude's own hook, so an update of Claude that rewords its menus
+  no longer turns them off. To get them, click **Turn on Claude answers** in the settings
+  of a Rex key. If Claude's controls are already on in the Mac profile, there is nothing
+  to turn on. See [Profiles](docs/PROFILES.md#key-map-stream-deck-mk2-53).
+
+### Removed
+
+- Rex profile: answering Claude's file edits, MCP tools, plans, long requests and questions
+  with several answers from the deck. The first key says **Answer in Rex** for them. Codex keeps its
+  keys.
+
 ## [1.6.0-beta.3] — 2026-12-26
 
 ### Removed
