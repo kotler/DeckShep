@@ -220,7 +220,10 @@ export function desktopReports(
   packages = desktopPackages,
 ): DesktopReports {
   const setup = cfg[provider];
-  const newest = new Map<string, DesktopReport & { at: number }>();
+  const newest = new Map<
+    string,
+    { chat?: string; activity?: DesktopReport['activity']; at: number }
+  >();
   const doubted = new Set<string>();
   const doubtful = (): DesktopReports => ({ reports: [], doubted: true });
   if (!setup) return { reports: [], doubted };
@@ -267,10 +270,8 @@ export function desktopReports(
       continue;
     const chat = provider === 'codex' ? session : event.desktop.chat;
     const worker = { pid: event.pid, start: event.start };
-    // A reply stays unread after its worker exits. Anything else needs one.
-    if (ended(worker, proc)) {
-      if (!event.completion) continue;
-    } else {
+    const over = ended(worker, proc);
+    if (!over) {
       const live = desktopWorkerOwner(
         provider,
         worker,
@@ -283,15 +284,18 @@ export function desktopReports(
         continue;
       }
     }
-    const activity = reportedActivity(event);
+    // A reply stays unread after its worker exits. Anything else needs one, but
+    // still replaces what an earlier worker of the chat had reported.
+    const activity =
+      over && !event.completion ? undefined : reportedActivity(event);
     const key = chat ?? session;
-    if (activity && at >= (newest.get(key)?.at ?? 0))
+    if (at >= (newest.get(key)?.at ?? 0))
       newest.set(key, { chat, activity, at });
   }
   return {
     // An older record of a doubted chat says nothing about it now.
     reports: [...newest.values()].flatMap(({ chat, activity }) =>
-      chat && doubted.has(chat) ? [] : { chat, activity },
+      !activity || (chat && doubted.has(chat)) ? [] : { chat, activity },
     ),
     doubted: unread || doubted,
   };

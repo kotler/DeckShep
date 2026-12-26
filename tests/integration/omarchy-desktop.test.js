@@ -1280,6 +1280,49 @@ test('a finished reply outlasts its worker, but not a request or an archived cha
   assert.match(f.frames.get('k9'), quiet);
 });
 
+test('an earlier worker’s reply does not return once a later one has ended', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send, fact } = worker(f, 'claude');
+  send('StopFailure');
+  const folder = path.join(f.dir, 'deckshep-omarchy/desktop-claude-22-20');
+  fs.utimesSync(path.join(folder, '88-30-' + first + '.json'), 1, 1);
+  fact.start = '31';
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Error');
+  send('UserPromptSubmit');
+  send('Interrupt');
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Ready');
+  fact.start = '32';
+  await f.app.refresh();
+  assert.notEqual(text(f, 'k0').at(-1), 'Error');
+  assert.match(f.frames.get('k9'), quiet);
+});
+
+test('a Claude report without a chat ID stays with the window and makes no chat Ready', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send } = worker(f, 'claude');
+  send('UserPromptSubmit', first, undefined, 'unnamed');
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'No status');
+  send('Stop', first, undefined, 'unnamed');
+  await f.app.refresh();
+  assert.deepEqual(text(f, 'k9'), ['Done', '1 agent']);
+  await f.tap(9);
+  assert.deepEqual(f.writes, ['b']);
+});
+
+test('the Codex chat on screen only needs its window', async (t) => {
+  const f = fixture(t);
+  f.enable(true, false);
+  await f.app.refresh();
+  await f.tap(0);
+  assert.deepEqual(f.writes, ['a']);
+  assert.match(f.frames.get('k0'), /id="selected-agent"/);
+});
+
 test('a Claude chat already on screen is opened again, and the jump is confirmed by what Claude records', async (t) => {
   const f = fixture(t);
   f.enable(false, true);
@@ -1311,8 +1354,12 @@ test('without the Codex view on screen, a jump needs its window and the dot mark
   await f.tap(1);
   assert.deepEqual(f.writes, ['codex://threads/' + second]);
   assert.equal(f.app.roster.snapshot.active, 'a');
-  assert.equal(f.app.roster.focused.id, 'a/' + second);
+  assert.match(f.frames.get('k1'), /id="selected-agent"/);
   assert.doesNotMatch(f.frames.get('k1'), />unknown</);
+  // Not knowing the chat, DeckShep cannot say that its reply was seen.
+  f.desktop.active = 'ed';
+  await f.app.refresh();
+  assert.doesNotMatch(f.frames.get('k1'), /id="selected-agent"/);
 });
 
 test(

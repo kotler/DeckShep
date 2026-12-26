@@ -28,7 +28,10 @@ import {
   type ChatList,
   type ChatReader,
 } from '../agents/shared/desktop-chats';
-import { activityFor } from '../agents/shared/desktop-status';
+import {
+  activityFor,
+  type DesktopReport,
+} from '../agents/shared/desktop-status';
 
 type Config = ReturnType<typeof readConfig>;
 interface AppWindow {
@@ -71,6 +74,23 @@ function ownsDefaultProfile(app: AppWindow): boolean {
     return false;
   }
 }
+/** What a chat's key or its window's key says. Beside chat keys, the window stands
+ * for the chats without one: a request must not be missed, but the finished reply
+ * of a known chat is no news there, because that chat is archived or left out. */
+function says(
+  reports: DesktopReport[],
+  conversation: string | undefined,
+  known: string[],
+) {
+  const unnamed = !conversation && known.length > 0;
+  return activityFor(
+    unnamed
+      ? reports.filter((r) => !r.chat || r.activity.state !== 'done')
+      : reports,
+    conversation,
+    known,
+  );
+}
 export class DesktopApps {
   /** The chat keys each app window had when its list last worked. */
   private previous = new Map<string, string[]>();
@@ -83,7 +103,7 @@ export class DesktopApps {
     private readonly images = desktopPackages,
     private readonly readers = chatReaders(),
     private readonly open = (image: string, uri: string) =>
-      exec(image, [uri], { timeout: 5000 }).then(() => {}),
+      exec(image, [uri], { timeout: 3000 }).then(() => {}),
     private readonly now: () => number = Date.now,
   ) {
     this.screen = new ShownChats(now);
@@ -165,8 +185,10 @@ export class DesktopApps {
   ): boolean {
     const epoch = config[provider]?.epoch;
     if (!epoch || !status) return false;
-    const { doubted } = status;
+    const { doubted, reports } = status;
     return (
+      // A report that names no chat may be about any of them.
+      reports.every(({ chat }) => chat) &&
       this.heard.get(provider) === epoch &&
       doubted !== true &&
       !doubted.has(conversation)
@@ -206,15 +228,13 @@ export class DesktopApps {
       );
       for (const chat of [...recent, undefined]) {
         const conversation = chat?.id;
-        const { status: reported, alert } = activityFor(
+        const { status: reported, alert } = says(
           reports,
           conversation,
           app.known,
         );
-        // A request from a chat without a key must not be missed. Its finished
-        // reply is no news: the chat is archived, or not one of this list's.
         const windowAlert = !conversation && !!recent.length;
-        if (windowAlert && (!alert || alert.state === 'done')) continue;
+        if (windowAlert && !alert) continue;
         const id = selectionId({
           instance: result.instance,
           stableId,
@@ -291,10 +311,11 @@ export class DesktopApps {
     focusWindow: (target: WindowRef, check: () => void) => Promise<void>,
     config: Config,
   ): Promise<void> {
-    let { known } = app;
-    const alert = (reports = app.status?.reports) =>
-      activityFor(reports, target.conversation, known).alert;
+    let known = app.known ?? [];
+    const alert = (reports = app.status?.reports ?? []) =>
+      says(reports, target.conversation, known).alert;
     const waiting = alert();
+    const physical = { instance: target.instance, stableId: target.stableId };
     const before = () => {
       this.check(app);
       if (waiting) {
@@ -310,13 +331,12 @@ export class DesktopApps {
       check();
     };
     if (!target.conversation) {
-      if (waiting && known?.length) {
+      if (waiting && known.length) {
         const list = await this.list(app);
         if (!list) throw Error('Conversation changed');
         known = list.chats.map(({ id }) => id);
       }
-      const { instance, stableId } = target;
-      return focusWindow({ instance, stableId }, before);
+      return focusWindow(physical, before);
     }
     const id = desktopConversation[app.provider].parse(target.conversation);
     // A stale link takes the user away from what they were reading.
@@ -330,11 +350,14 @@ export class DesktopApps {
       list.shown !== app.list?.shown
     )
       throw Error('Conversation changed');
+    // ChatGPT names the view on screen, so this chat only needs its window.
+    if (app.provider === 'codex' && list.shown === id)
+      return focusWindow(physical, before);
     const shown = this.screen.shown(app.provider, !!app.front, list);
     before();
     const at = this.now();
-    // The link also raises the window. A chat that is on screen already is opened
-    // again, because another view of the app may cover it.
+    // The link also raises the window. Another view may cover the chat that Claude
+    // last showed, so that one is opened again.
     await this.open(this.images[app.provider], chatLinks[app.provider] + id);
     this.screen.opened(app.provider, { id, at, before: shown });
   }

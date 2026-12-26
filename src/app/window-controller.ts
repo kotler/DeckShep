@@ -642,7 +642,10 @@ export class WindowController {
   private get dot() {
     const r = this.roster;
     const active = r.at(this.#active);
-    if (active || !this.source.keepsDot) return active;
+    if (active) return active;
+    // The app in front does not say which chat it shows, so this is a guess.
+    if (!this.source.keepsDot)
+      return r.at(r.snapshot?.used?.get(this.#active ?? '') ?? null);
     const slot = (id: string | null) => r.slots.find((s) => s.id === id);
     const [reported = null] = r.snapshot?.displayed?.values() ?? [];
     return slot(r.lastAgent) ?? slot(reported);
