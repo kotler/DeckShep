@@ -264,7 +264,8 @@ const sortNames: Record<SortOrder, string> = {
   session: 'Session',
   space: 'Space',
   status: 'Status',
-  age: 'Age',
+  oldest: 'Oldest',
+  youngest: 'Youngest',
   done: 'Time in Done',
 };
 const providerIcons: Record<WindowProvider, string> = {

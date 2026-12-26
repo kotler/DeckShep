@@ -167,13 +167,16 @@ choice for each app. A session or space without a name has a number, such as
 When there are no gaps to close, the **Collapse** key becomes **Sort by** and names the
 order that a press applies. The next press applies the next order.
 
-- With all agents in one row: **App**, **Status**, **Age**, **Time in Done**.
-- With **Group by app** on: **Project**, **Session**, **Space**, **Status**, **Age**,
-  **Time in Done**. **Session** and **Space** appear only if there are several.
+- With all agents in one row: **App**, **Status**, **Oldest**, **Youngest**, **Time in
+  Done**.
+- With **Group by app** on: **Project**, **Session**, **Space**, **Status**, **Oldest**,
+  **Youngest**, **Time in Done**. **Session** and **Space** appear only if there are
+  several.
 
 **Status** starts with agents that wait for you, then errors, finished replies and working
-agents. **Age** starts with the agent that DeckShep has known longest, counted
-from when the profile started. **Time in Done** starts with the finished reply that has waited
+agents. **Oldest** starts with the agent that DeckShep has known longest, and **Youngest**
+with the one it found last. DeckShep counts from when the profile started, so agents that
+were already there have the same age and keep their order. **Time in Done** starts with the finished reply that has waited
 longest.
 
 Each press sorts once. Keys then stay in place, even if a status changes, until you press

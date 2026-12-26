@@ -70,7 +70,7 @@ The **Mac** profile works with local Claude Code chats in the Claude app, local 
 
 Tap a key to open its chat or agent. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
-**Group by app** gives each app one key with its count. Press an app to see its agents, and **Back** to return. Inside Rex you can also group by session, and inside Herdr App by space. **Sort by** puts the agents in the order the key names, such as status or age, and offers another order for the next press. When a closed agent leaves a gap, **Collapse** takes its place. [Group and sort agents](docs/PROFILES.md#group-and-sort-agents-on-mac)
+**Group by app** gives each app one key with its count. Press an app to see its agents, and **Back** to return. Inside Rex you can also group by session, and inside Herdr App by space. **Sort by** puts the agents in the order the key names, such as status or oldest first, and offers another order for the next press. When a closed agent leaves a gap, **Collapse** takes its place. [Group and sort agents](docs/PROFILES.md#group-and-sort-agents-on-mac)
 
 **What is on by default?** For a new user, DeckShep shows chats and agents, opens them when you press their key, and has the microphone key ready for you to allow in macOS. It reads titles, folders and times on this Mac and doesn’t save them. Hooks, the clipboard and keys sent to Rex stay off until you turn them on. Every switch is under **Advanced**.
 
