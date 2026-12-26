@@ -10,7 +10,7 @@ installed plugin and a physical deck were not part of it.
 Plain `codex` never showed an approval in this folder, so Codex ran with `-s read-only` and
 `-a on-request`. Each result is from a single run.
 
-## Results
+## First run
 
 | Step                         | Claude                                                     | Codex                                        |
 | ---------------------------- | ---------------------------------------------------------- | -------------------------------------------- |
@@ -35,13 +35,42 @@ Plain `codex` never showed an approval in this folder, so Codex ran with `-s rea
 
 - **Claude showed no approval keys.** A signed-in Claude Code adds the hint `ctrl+x r to
 report unwanted prompt`. Captures without an account do not have it, so DeckShep did not
-  know the layout. It is accepted since. The approval keys still need a run.
+  know the layout. It is accepted since.
 - **A waiting Codex agent could not be opened from its key.** Codex switches the start of
   its title between `[ ! ] Action Required` and `[ . ] Action Required` every second.
   DeckShep took that for a rename. It now leaves this part out of the title.
 
+## Second run, 2026-12-26
+
+The owner authorized one more run on the same Mac and versions, with new agents, at commit
+`e2664f6`. That is the code after the fixes above and after a review made the reader of
+Codex requests stricter.
+
+**Codex:** every step passed.
+
+- The agent's own key worked while its title blinked: 5 of 5 presses were sent.
+- **Approve** ran only the one command, also with "don't ask again" highlighted. Codex asked
+  again next time and no rule was added. **Deny and stop** ended the turn.
+- A press after an answer in Rex, a second quick press and a press after a switch to another
+  pane were refused.
+- The row was blank for a 45-line command, a file edit and a command that holds the text of
+  another request.
+
+**Claude approvals:** the keys appeared and every step passed. Moving the highlight off
+**Yes** removes `tab to amend` from the hints. That probably changed the text that DeckShep
+compares, so the first press after it was refused and the second one worked.
+
+- Of 27 presses, 15 were sent, 12 were refused and none was uncertain. The time to the write
+  was 537 to 602 ms.
+- The checksums of the settings, hook and rule files were the same before and after.
+- **A Codex question got no keys.** Codex queues it and opens it with `⇧←`, in a layout that
+  DeckShep does not know, and the agent's status stays **Working**.
+- With three sessions open in Rex, Claude's row once stayed blank for at least 10 seconds
+  after a pane switch. Pressing the agent's key fixed it.
+
 ## What this proves
 
 **Approve** and **Deny and stop** for Codex are in `provenAnswers`. Everything else stays
-blank in the plugin: Codex's **Deny** and options, and every Claude answer. Claude's options
-worked, but they wait for the decision on whether a hook answers Claude in Rex.
+blank in the plugin: Codex's **Deny** and options, and every Claude answer. Claude's
+**Approve**, **Deny and stop** and options worked, but they wait for the decision on whether
+a hook answers Claude in Rex.

@@ -11,16 +11,16 @@ error text. The test stopped at that assertion, so its later ones did not run.
 The recorded numbers below meet each of them. The step was then removed. The
 changed test has not been run.
 
-| Step | Looks | First look |
-| --- | --- | --- |
-| The commands of one regular check | 0 | |
-| Six title changes | 0 | |
-| **Working**, then four repeats | 1, then 0 | 44 ms |
-| Question, done, cleared | 1 each | 42 to 44 ms |
-| Window opened, focused, closed | 2, 1, 1 | 117 to 182 ms |
-| Session renamed, created, ended | 1, 2, 1 | 127, 139, 744 ms |
-| Server stopped | 1 | stream end noticed after 46 ms |
-| Server started again | 2 | 1195 ms |
+| Step                              | Looks     | First look                     |
+| --------------------------------- | --------- | ------------------------------ |
+| The commands of one regular check | 0         |                                |
+| Six title changes                 | 0         |                                |
+| **Working**, then four repeats    | 1, then 0 | 44 ms                          |
+| Question, done, cleared           | 1 each    | 42 to 44 ms                    |
+| Window opened, focused, closed    | 2, 1, 1   | 117 to 182 ms                  |
+| Session renamed, created, ended   | 1, 2, 1   | 127, 139, 744 ms               |
+| Server stopped                    | 1         | stream end noticed after 46 ms |
+| Server started again              | 2         | 1195 ms                        |
 
 Times start with the step and include the command that made the change.
 
