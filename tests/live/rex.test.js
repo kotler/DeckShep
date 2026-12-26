@@ -223,8 +223,10 @@ test(
     if (providers) {
       const cases = ['interrupt', 'queue', 'choice'];
       if (process.env.ASW_LIVE_REX_BROWSER === '1') cases.push('browser-ready');
+      // Only rex-answers.cjs can start this one, because the hook checks it.
+      const control = process.env.ASW_LIVE_REX_ANSWERS;
       const casesFor = {
-        claude: cases,
+        claude: control ? [...cases, 'answers'] : cases,
         codex: ['plan', ...cases, 'interrupt-stream', 'interrupt-stream-early'],
       };
       const selectedCases = process.env.ASW_LIVE_REX_CASES?.split(',');
@@ -254,6 +256,25 @@ test(
             )
               continue;
             await t.test(provider + ' ' + scenario, async () => {
+              if (scenario === 'answers')
+                return checkPane({
+                  scenario,
+                  provider,
+                  args,
+                  command,
+                  repo,
+                  owned,
+                  large: true,
+                  hookPlugin: claudeHooks ? hookPlugin : undefined,
+                  control,
+                  companion: {
+                    provider: 'cat',
+                    topology: session,
+                    block: window.focused_block_id,
+                    repo,
+                    assertOwnedPane: () => owned.assert(foreground.pid),
+                  },
+                });
               const companion =
                 scenario === 'browser-ready'
                   ? await checkPane({
