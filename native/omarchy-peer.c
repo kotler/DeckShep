@@ -8,27 +8,14 @@
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <poll.h>
 #include <sys/un.h>
 #include <unistd.h>
 
 /* Fixture boundary for a future Omarchy control broker. It reports facts from
  * the accepted socket and procfs; it never accepts identity claims in payload. */
-static int read_all(int fd, char *buf, size_t cap, size_t *used) {
-  *used = 0;
-  while (*used < cap) {
-    ssize_t n = read(fd, buf + *used, cap - *used);
-    if (n == 0) return 0;
-    if (n < 0) {
-      if (errno == EINTR) continue;
-      return -1;
-    }
-    *used += (size_t)n;
-  }
-  return 1;
-}
-
-static int process_facts(pid_t pid, uid_t uid, pid_t *parent, unsigned long long *start,
-                         char *exe, size_t exe_cap) {
+static int process_facts(pid_t pid, uid_t uid, pid_t *parent, pid_t *session,
+                         unsigned long long *start, char *exe, size_t exe_cap) {
   char path[64], statbuf[4096];
   struct stat info;
   snprintf(path, sizeof(path), "/proc/%ld", (long)pid);
@@ -81,8 +68,22 @@ static int process_facts(pid_t pid, uid_t uid, pid_t *parent, unsigned long long
   if (len <= 0 || (size_t)len >= exe_cap - 1) return -1;
   exe[len] = '\0';
   *parent = (pid_t)ppid;
+  *session = (pid_t)values[1];
   *start = found;
   return 0;
+}
+
+static int same_image(const char *actual, const struct stat *expected) {
+  struct stat found;
+  return !stat(actual, &found) && S_ISREG(found.st_mode) &&
+         found.st_dev == expected->st_dev && found.st_ino == expected->st_ino;
+}
+
+static int peer_alive(int pidfd) {
+  struct pollfd item = {.fd = pidfd, .events = POLLIN};
+  int result;
+  do result = poll(&item, 1, 0); while (result < 0 && errno == EINTR);
+  return result == 0;
 }
 
 static void remove_owned(const char *file, const struct stat *own) {
@@ -91,8 +92,14 @@ static void remove_owned(const char *file, const struct stat *own) {
     unlink(file);
 }
 
-static int serve(const char *file) {
+static int serve(const char *file, const char *peer_image, pid_t expected_parent,
+                 unsigned long long expected_parent_start,
+                 const char *parent_image) {
   if (!file || file[0] != '/' || strlen(file) >= sizeof(((struct sockaddr_un *)0)->sun_path))
+    return 2;
+  struct stat peer_expected, parent_expected;
+  if (stat(peer_image, &peer_expected) || !S_ISREG(peer_expected.st_mode) ||
+      stat(parent_image, &parent_expected) || !S_ISREG(parent_expected.st_mode))
     return 2;
   char directory[PATH_MAX];
   size_t file_len = strlen(file);
@@ -143,30 +150,104 @@ static int serve(const char *file) {
     remove_owned(file, &own);
     return 3;
   }
-  char request[32];
-  size_t used = 0;
-  int read_result = read_all(client, request, sizeof(request), &used);
-  if (read_result != 0 || used != 6 || memcmp(request, "prove\n", 6)) {
+  int pidfd = -1;
+  socklen_t pidfdlen = sizeof(pidfd);
+  if (getsockopt(client, SOL_SOCKET, SO_PEERPIDFD, &pidfd, &pidfdlen) ||
+      pidfdlen != sizeof(pidfd) || pidfd < 0 || !peer_alive(pidfd)) {
+    if (pidfd >= 0) close(pidfd);
     close(client);
+    remove_owned(file, &own);
+    return 3;
+  }
+  int passcred = 1;
+  if (setsockopt(client, SOL_SOCKET, SO_PASSCRED, &passcred, sizeof(passcred))) {
+    close(pidfd);
+    close(client);
+    remove_owned(file, &own);
+    return 3;
+  }
+  char request[32] = {0};
+  struct iovec iov = {.iov_base = request, .iov_len = sizeof(request)};
+  char control[CMSG_SPACE(sizeof(struct ucred))] = {0};
+  struct msghdr message = {
+      .msg_iov = &iov,
+      .msg_iovlen = 1,
+      .msg_control = control,
+      .msg_controllen = sizeof(control),
+  };
+  ssize_t used;
+  do used = recvmsg(client, &message, MSG_CMSG_CLOEXEC); while (used < 0 && errno == EINTR);
+  struct cmsghdr *cmsg = CMSG_FIRSTHDR(&message);
+  if (used != 6 || memcmp(request, "prove\n", 6) || (message.msg_flags & MSG_CTRUNC) ||
+      !cmsg || cmsg->cmsg_level != SOL_SOCKET || cmsg->cmsg_type != SCM_CREDENTIALS ||
+      cmsg->cmsg_len != CMSG_LEN(sizeof(struct ucred)) || CMSG_NXTHDR(&message, cmsg)) {
+    close(client);
+    close(pidfd);
     remove_owned(file, &own);
     return 4;
   }
-  pid_t parent = 0;
-  unsigned long long start = 0;
-  char exe[PATH_MAX];
-  if (process_facts(cred.pid, cred.uid, &parent, &start, exe, sizeof(exe))) {
+  struct ucred sent;
+  memcpy(&sent, CMSG_DATA(cmsg), sizeof(sent));
+  if (sent.pid != cred.pid || sent.uid != cred.uid || sent.gid != cred.gid) {
     close(client);
+    close(pidfd);
     remove_owned(file, &own);
     return 5;
   }
-  int size = dprintf(client, "peer %ld %lu %ld %llu %s\n", (long)cred.pid,
-                     (unsigned long)cred.uid, (long)parent, start, exe);
+  pid_t parent = 0, session = 0, parent_of_parent = 0, parent_session = 0;
+  unsigned long long start = 0, parent_start = 0;
+  char exe[PATH_MAX];
+  if (process_facts(cred.pid, cred.uid, &parent, &session, &start, exe, sizeof(exe))) {
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 6;
+  }
+  if (parent != expected_parent) {
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 8;
+  }
+  if (process_facts(parent, cred.uid, &parent_of_parent, &parent_session,
+                    &parent_start, exe, sizeof(exe))) {
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 9;
+  }
+  if (parent_start != expected_parent_start || session != parent_session) {
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 10;
+  }
+  char peer_path[64], parent_path[64];
+  snprintf(peer_path, sizeof(peer_path), "/proc/%ld/exe", (long)cred.pid);
+  snprintf(parent_path, sizeof(parent_path), "/proc/%ld/exe", (long)parent);
+  if (!peer_alive(pidfd) || !same_image(peer_path, &peer_expected) ||
+      !same_image(parent_path, &parent_expected)) {
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 7;
+  }
+  int size = dprintf(client, "peer %ld %lu %ld %llu %d\n", (long)cred.pid,
+                     (unsigned long)cred.uid, (long)parent, start, (int)session);
+  close(pidfd);
   close(client);
   remove_owned(file, &own);
   return size > 0 ? 0 : 6;
 }
 
 int main(int argc, char **argv) {
-  if (argc != 2) return 2;
-  return serve(argv[1]);
+  if (argc != 6) return 2;
+  char *end = NULL;
+  errno = 0;
+  long expected_parent = strtol(argv[3], &end, 10);
+  if (errno || end == argv[3] || *end || expected_parent < 2) return 2;
+  errno = 0;
+  unsigned long long expected_start = strtoull(argv[4], &end, 10);
+  if (errno || end == argv[4] || *end || !expected_start) return 2;
+  return serve(argv[1], argv[2], (pid_t)expected_parent, expected_start, argv[5]);
 }

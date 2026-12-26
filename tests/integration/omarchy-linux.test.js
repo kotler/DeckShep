@@ -7,7 +7,7 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createInterface } = require('node:readline');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 require('../helpers/omarchy-lock');
 const { Hyprland } = require('../../src/omarchy/hyprland');
 const { WindowController } = require('../../src/app/window-controller');
@@ -445,6 +445,8 @@ test(
             session_id: session,
             hook_event_name: e,
             tool_name: tool,
+            tool_use_id:
+              e === 'PermissionRequest' ? 'opaque-permission-id' : undefined,
             tool_input: { text: 'private fixture' },
           }),
         ),
@@ -474,6 +476,10 @@ test(
     hook('PermissionRequest', 'Bash');
     writeOwned(registration, { ...state, status: 'waiting' });
     assert.equal(activity().state, 'approval');
+    assert.equal(
+      JSON.parse(readOwned(privateFile, true)).requestTool,
+      createHash('sha256').update('opaque-permission-id').digest('hex'),
+    );
     assert.notEqual(activity().attentionId, first);
     hook('PermissionRequest', 'AskUserQuestion');
     assert.equal(activity().state, 'question');
