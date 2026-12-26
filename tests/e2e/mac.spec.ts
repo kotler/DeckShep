@@ -190,7 +190,7 @@ test('Sort by orders the chats once for each press', async ({ page }) => {
   await expect.poll(() => labels(page, 1, 2)).toEqual(['Sort by', 'Status']);
   await command(page, 'advance', 500);
   await key(page, 1, 2).click();
-  await expect.poll(() => labels(page, 1, 2)).toEqual(['Sort by', 'Age']);
+  await expect.poll(() => labels(page, 1, 2)).toEqual(['Sort by', 'Oldest']);
   expect(await status()).toEqual(['Asking', 'Asks', 'Done', 'Working', 'Idle']);
   await command(page, 'changeApps', {
     states: { ['local_' + id(3)]: 'approval' },

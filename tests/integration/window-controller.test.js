@@ -177,7 +177,7 @@ test('the Collapse key sorts while there are no gaps, one order per press', asyn
   assert.deepEqual(shown(f), ['two', 'one', 'three', 'five', 'four']);
   await f.tap(7);
   assert.deepEqual(shown(f), ['five', 'two', 'one', 'three', 'four']);
-  shows(f, 7, 'Sort by', 'Age');
+  shows(f, 7, 'Sort by', 'Oldest');
   assert.deepEqual(f.calls, []);
 });
 

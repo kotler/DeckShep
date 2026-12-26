@@ -18,6 +18,8 @@ preview artifacts use `-beta.N` release tags.
 
 ### Changed
 
+- Mac profile: **Sort by** offers **Oldest** and **Youngest** instead of **Age**. Oldest is
+  the order that Age had.
 - Mac profile: **Page** and the other keys that only change the layout no longer wait for a
   reading of the apps.
 - Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead

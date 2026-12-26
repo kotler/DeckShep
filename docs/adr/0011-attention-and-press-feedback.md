@@ -124,12 +124,13 @@ offers the next one. There is no menu, hold or double-tap delay.
 
 On 2026-12-24 the owner added **Time in Done** for every view, and **Project**,
 **Session** and **Space** for agents grouped by app. The Mac profile has this key.
-The other profiles do not have it yet.
+The other profiles do not have it yet. On 2026-12-26 the owner split **Age**
+into **Oldest** and **Youngest**.
 
 | View | Successive taps when Collapse is absent |
 | --- | --- |
-| Ungrouped | App → Status → Age → Time in Done → App |
-| Grouped by app, on the app list and inside an app, session or space | Project → Session → Space → Status → Age → Time in Done → Project |
+| Ungrouped | App → Status → Oldest → Youngest → Time in Done → App |
+| Grouped by app, on the app list and inside an app, session or space | Project → Session → Space → Status → Oldest → Youngest → Time in Done → Project |
 
 Skip **App** while the row is grouped by app or has only one app. Offer
 **Session** only where Rex agents in view span several sessions, and **Space** the
@@ -142,7 +143,7 @@ never sorts agents. The key is blank when no two agents could change places.
 | App | Alphabetical by displayed app name, keeping agents from the same app together. |
 | Project | Alphabetical by folder name. Agents without a known folder come last. |
 | Session, Space | Alphabetical by the name on its group key. |
-| Age | Oldest first, measured from when this roster first saw the agent. A status change never resets its age. |
+| Oldest, Youngest | The longest or the shortest known agent first, measured from when this roster first saw it. A status change never resets its age. |
 | Time in Done | Unseen Done first, the longest wait at the front. Rex and the desktop hooks report when a reply finished. Herdr does not, so its wait starts when DeckShep first sees it. |
 
 Sort once across all pages of the current agent list. Inside a group, sort

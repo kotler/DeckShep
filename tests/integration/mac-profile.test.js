@@ -2573,7 +2573,8 @@ test('Time in Done uses the time that Rex reports', async () => {
   await flush();
   const titles = () => [2, 3].map((k) => f.text(k)[0]);
   assert.deepEqual(titles(), ['North', 'South']);
-  for (const order of ['App', 'Status', 'Age', 'Time in Done']) {
+  const orders = ['App', 'Status', 'Oldest', 'Youngest', 'Time in Done'];
+  for (const order of orders) {
     assert.deepEqual(f.text(7), ['Sort by', order]);
     await f.press(7);
   }
