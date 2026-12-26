@@ -5,8 +5,17 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Added
+
+- Mac profile: a key moves once when something new happens to its agent. It beats like a heart
+  for a question or approval, shakes for an error and hops for a finished reply. When
+  **Attention** has reached its agent, that key pops up. **Animate working keys** turns this
+  off. See [Profiles](docs/PROFILES.md#what-moves-on-mac).
+
 ### Changed
 
+- Mac profile: **Page** and the other keys that only change the layout no longer wait for a
+  reading of the apps.
 - Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
   of at the next two-second check. DeckShep listens to Rex's own events for this, only
   while a key can show a Rex agent. If Rex does not offer them, the check works as before.

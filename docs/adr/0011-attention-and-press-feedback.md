@@ -2,8 +2,11 @@
 
 Status: proposed, 2026-12-23. First trial on the Rex profile with Signal artwork
 on the 15-key Stream Deck MK.2. The Mac profile has its key themes, its named Attention
-destination, **Sort by**, [press feedback](#how-a-key-responds) and
-[Shep](#shep-and-the-occasional-sheep). The rest changes no shipped behavior.
+destination, **Sort by**, [press feedback](#how-a-key-responds), [motion cues](#when-motion-earns-a-place)
+and [Shep](#shep-and-the-occasional-sheep). That is all of this proposal that can be built for it.
+The Rex and Herdr App profiles stay unchanged until the owner decides whether they stay
+([ADR 0012](0012-mac-profile-for-every-agent.md)). The trials with people under
+[Scope and acceptance](#scope-and-acceptance) have not been run.
 
 ## Decision
 
@@ -229,8 +232,9 @@ The Mac profile has this feedback since 2026-12-24, in both themes:
   image without it. An app that comes forward before its chat does not end the mark.
 - A press that is refused still shows its reason. There was no host alert to keep.
 
-Rex, Herdr App and Omarchy keep the turning ring. The Mac profile does not yet page before
-its reading ends.
+Rex, Herdr App and Omarchy keep the turning ring. Since 2026-12-25 **Page** and the other Mac
+keys that only change the layout act on the slots that the keys show, without a reading. A
+press still waits for an earlier one.
 
 Keep three delays separate.
 
@@ -288,6 +292,38 @@ After ten seconds of work, someone should be able to leave and return to
 the same name and status. Show a known step only when observed. Never infer
 a stall from elapsed time. With motion off, retain static press feedback,
 text and shape. Drop decorative frames first when several things change at once.
+
+The Mac profile has these cues since 2026-12-25, in both themes. The animation switch stops
+them. What the table left open is settled like this:
+
+- **The whole key moves, and nothing is drawn on it.** The owner did not like the edges and
+  lines of the table above. The deck's keys are recessed, so their edges are hard to see.
+- A new question or approval beats twice like a heart, in 0.8 seconds. An error shakes the
+  key from side to side for half a second. A new Done hops, also for half a second. Where a
+  confirmed **Attention** jump ended, the key pops up in 0.3 seconds.
+- People found icons that move in place far better than a new color, also at the edge of
+  their view, and small or jerky motion as well as large or smooth
+  ([Bartram, Ware and Calvert, 2003](https://www.interruptions.net/literature/Bartram-IJHCS03.pdf)).
+  Zoom distracted more than a short move, so only a request gets the repeated zoom. Something
+  that grows also takes attention, unlike something that shrinks
+  ([Franconeri and Simons, 2003](https://visualcognition.psych.northwestern.edu/publications/FranconeriSimons_Motion.pdf)).
+- People read a heartbeat as "needs attention", a head shaking no as "cannot complete" and a
+  bounce as "newly available"
+  ([Harrison and others, 2011](https://faculty.washington.edu/garyhs/docs/harrison-CHI2011-kineticons.pdf)).
+- They play at ten images a second, which is Elgato's limit. The dots of every **Working**
+  agent stand still meanwhile, and a cue ends a visit of Shep. The text moves with its key
+  and stays whole.
+- The pop comes once the dot itself has arrived. Without that report within six seconds
+  there is none.
+- The cue is on the agent's own key, or on its group's key if that shows this agent, or on
+  **Attention** if that goes to it. Otherwise there is none.
+- News is a new state, or a new request ID in the same state. Rex may report only a time, and
+  Herdr has no ID at all, so there a second request in the same state may go unmarked.
+- The first reading of an agent is silent, also after the deck was hidden or a reading of
+  the desktop failed.
+- News of the same or a higher rank replaces a running cue. Lower news is dropped.
+- A press on the key ends its cue. A cue is no part of the press stamp and does not restart
+  the arming time.
 
 ### Shep and the occasional sheep
 
