@@ -32,11 +32,13 @@ interface Held extends ClaudeRequest {
   arrival: Arrival;
 }
 interface Session {
-  /** When its last requests came, also those that only Claude can answer.
+  /** When its last requests came, also those of helper agents and those that only
+   * Claude can answer. Claude notes one time for as long as any of them waits.
    * Two can come in the same millisecond, so each keeps its own object. */
   arrivals: Arrival[];
-  /** A helper agent asked something, and nothing says when that is over. Its
-   * dialog can be on screen while the main agent's request waits behind it. */
+  /** A helper agent asked something, and nothing says when that is over. The next
+   * prompt lifts this. Claude also sends one when a helper reports back, while
+   * another helper can still wait, so `arrivals` has them too. */
   helper: boolean;
   held?: Held;
 }
@@ -99,6 +101,8 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
   wants({ name, session: id, terminal, raw }: ControlEvent): boolean {
     if (!terminal || !this.enabled) return false;
     const session = this.session(id);
+    if (name === 'PermissionRequest')
+      session.arrivals = [...session.arrivals, terminal].slice(-MAX_ARRIVALS);
     if (terminal.helper) {
       if (name === 'PermissionRequest') {
         session.helper = true;
@@ -108,7 +112,6 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
     }
     switch (name) {
       case 'PermissionRequest':
-        session.arrivals = [...session.arrivals, terminal].slice(-MAX_ARRIVALS);
         // Answering in the terminal does not end the earlier hook.
         this.release(session);
         return !session.helper && !!readClaudeAsk(raw);

@@ -252,8 +252,8 @@ the control hook: `src/mac/control-socket.ts` accepts it, `terminalWorker` in `w
 names the Claude that started it, and `terminal-requests.ts` holds one request for each
 session. `claudeWait` in `keyboard-identity.ts` reads from Claude's own record whether that
 request is still open, and `claudeAskFits` in `agents/claude/permission-request.ts` whether
-the pane is large enough to show all of it. While no Claude answer is proven, the held
-requests are off and a terminal's hook is let go at once.
+the pane is large enough to show all of it. Without **Allow Rex controls** the
+held requests are off and a terminal's hook is let go at once.
 The row clears until the next ordinary poll and rearms after 350 ms.
 A press never waits for a background read of Rex. Its snapshot replaces older
 reads. `checkSource()` then stops them before their next command or shared

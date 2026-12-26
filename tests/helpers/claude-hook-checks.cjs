@@ -26,9 +26,13 @@ async function openHook() {
   const file = path.join(folder, 'controls/hook.sock');
   const requests = new TerminalRequests(() => true);
   const found = [];
+  let asked = 0;
   requests.allow(true);
   const server = await openControlSocket(file, {
-    wants: (event) => requests.wants(event),
+    wants(event) {
+      if (event.name === 'PermissionRequest') asked++;
+      return requests.wants(event);
+    },
     check: async () => {
       // The newest stand-in belongs to the event that is being checked.
       const facts = await processes();
@@ -49,21 +53,24 @@ async function openHook() {
   ]
     .map((part) => `'${part}'`)
     .join(' ');
+  const now = (claude) => {
+    const { pid, status, statusUpdatedAt, sessionId } =
+      claude.registration() ?? {};
+    const since = status === 'waiting' ? statusUpdatedAt : undefined;
+    const start = found.at(-1)?.start;
+    return {
+      since,
+      held: since && requests.find({ pid, start, session: sessionId, since }),
+    };
+  };
   return {
+    asked: () => asked,
+    now,
     settings: controlPlan('claude', {}, { add: command, remove: [] }),
     /** The request that Claude shows now, once its own record says so. */
     async shown(claude) {
       for (let n = 0; n < 200; n++) {
-        const { pid, start } = found.at(-1) ?? {};
-        const record = pid && claude.registration(pid);
-        const held =
-          record?.status === 'waiting' &&
-          requests.find({
-            pid,
-            start,
-            session: record.sessionId,
-            since: record.statusUpdatedAt,
-          });
+        const { held } = now(claude);
         if (held) return held;
         await delay(25);
       }
@@ -208,6 +215,48 @@ const hookChecks = {
       const answer = claudeAnswer(second.ask, 'approve');
       assert.equal(await second.answer(answer), 'printed');
       await claude.until(() => claude.api.results.length === 2, 'result');
+    },
+  },
+  // A helper agent and the main one ask at once. Nothing says whose request is on
+  // screen, and Claude keeps one time until both are answered.
+  'hook helper': {
+    hook: true,
+    turns: [
+      {
+        tool: 'Agent',
+        input: {
+          description: 'Help',
+          prompt: 'Help',
+          subagent_type: 'general-purpose',
+          run_in_background: true,
+        },
+      },
+      bash('touch a'),
+      bash('touch b'),
+    ],
+    async press(claude, _step, hook) {
+      await go(claude);
+      const dialog = ({ text }) => /^ touch [ab]\s*$/m.exec(text)?.[0].trim();
+      const blank = async () => {
+        for (let n = 0; n < 20; n++) {
+          assert.equal(hook.now(claude).held, undefined);
+          await delay(25);
+        }
+        return hook.now(claude).since;
+      };
+      await claude.until(
+        (view) => hook.asked() > 1 && dialog(view),
+        'requests',
+      );
+      const first = dialog(claude.view());
+      const since = await blank();
+      assert.ok(since, 'Claude does not say that it waits');
+      claude.press('enter');
+      await claude.until((view) => {
+        const next = dialog(view);
+        return next && next !== first;
+      }, 'second request');
+      assert.equal(await blank(), since, 'Claude noted a new time');
     },
   },
   'hook fits 32': fits(32, 100, 'Bash', note),

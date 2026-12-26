@@ -22,12 +22,12 @@ import type { ReplyKey } from './window-controller';
 export type ProvenAnswers = Readonly<
   Record<ProviderId, ReadonlySet<RexAnswer>>
 >;
-/** See docs/validation/2026-12-25-rex-answer-keys-trial.md. That trial answered
- * Claude with a key in the terminal. Its hook has not had one. While a provider has
- * no answers, DeckShep neither reads nor holds its requests in Rex. */
+/** Codex: docs/validation/2026-12-25-rex-answer-keys-trial.md. Claude's hook:
+ * docs/validation/2026-12-26-rex-claude-hook-trial.md. While a provider has no
+ * answers, DeckShep neither reads nor holds its requests in Rex. */
 export const provenAnswers: ProvenAnswers = {
   codex: new Set(['approve', 'denyAndStop']),
-  'claude-code': new Set(),
+  'claude-code': new Set(['approve', 'deny', 'denyAndStop', ...claudeOptions]),
 };
 /** A second press meant for Deny must not become Queue or Interrupt, and Rex
  * needs a moment to show that the request is gone. */
@@ -164,12 +164,14 @@ export class MacRexAnswers {
     );
   }
   async #claude(raw: AgentSnapshot): Promise<Shown | undefined> {
+    const { requests } = this;
+    if (!requests?.enabled) return undefined;
     const [waiting, size] = await together(
       this.bridge.inspectClaudeWait(raw),
       this.bridge.method(raw, 'size'),
     );
     this.bridge.checkSource?.();
-    const hook = this.requests?.find(waiting);
+    const hook = requests.find(waiting);
     return hook && claudeAskFits(hook.ask, validate('rexPaneSize', size))
       ? {
           agent: { ...raw },

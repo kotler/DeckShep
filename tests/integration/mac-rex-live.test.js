@@ -1963,7 +1963,7 @@ test('the page refuses an answer when the request changed, and names why a row i
       (f) => (f.asks = false),
       /The Claude hook brought no request/,
     ],
-    ['claude/command', (f) => (f.hooked = false), /brought no request/],
+    ['claude/command', (f) => (f.hooked = false), /The Claude hook is off/],
     [
       'claude/command',
       (f) => f.register({ status: 'busy' }),

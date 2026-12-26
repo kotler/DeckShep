@@ -215,7 +215,7 @@ function deck(mac, log, { now, stopped, connector, open }) {
     macRexAnswers: true,
   };
   const front = foreground(mac.run, log, now);
-  const three = row(now);
+  const three = row(now, !!open);
   const provider = records(mac, log, connector);
   const keys = [];
   const terminal = claudeRequests(

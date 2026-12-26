@@ -187,7 +187,10 @@ function fillApps(status: any) {
     ? 'Hidden. Turn on Show Rex agents under Advanced.'
     : (counts.rex ? count(counts.rex, 'agent') + '.' : 'No agents found.') +
       (all
-        ? ' Controls are on.'
+        ? ' Controls are on.' +
+          (allowControls.claude
+            ? ''
+            : ' To answer Claude, also turn on its status and controls.')
         : on
           ? ' Controls are partly on, from an earlier version.'
           : ' Controls are off.');

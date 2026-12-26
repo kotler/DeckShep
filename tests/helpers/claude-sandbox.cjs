@@ -288,10 +288,12 @@ async function openClaude({
       }
     },
     /** What Claude says about itself in its own folder. */
-    registration(pid) {
+    registration() {
       try {
-        const file = path.join(home, '.claude/sessions', pid + '.json');
-        return JSON.parse(fs.readFileSync(file, 'utf8'));
+        const folder = path.join(home, '.claude/sessions');
+        const [file] = fs.globSync('[0-9]*.json', { cwd: folder });
+        const record = fs.readFileSync(path.join(folder, file), 'utf8');
+        return { ...JSON.parse(record), pid: Number.parseInt(file, 10) };
       } catch {
         return undefined;
       }

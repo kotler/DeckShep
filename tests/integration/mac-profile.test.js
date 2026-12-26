@@ -3337,14 +3337,17 @@ const rowFor = {
 const approves = { codex: 'y', claude: 'allow' };
 const questionRow = ['Option 1', 'Option 2', 'Option 3', '', ''];
 
-test('Mac Rex shows only the answers that a live trial has proven', async () => {
+test('Mac Rex shows only the answers that a live trial has proven', async (t) => {
   const { provenAnswers } = require('../../src/app/mac-rex-answers');
   assert.deepEqual(
     [...provenAnswers.codex],
     ['approve', 'denyAndStop'],
     'Add an answer only with its record in docs/validation.',
   );
-  assert.deepEqual([...provenAnswers['claude-code']], []);
+  assert.deepEqual(
+    [...provenAnswers['claude-code']],
+    [...require('../../src/domain/chat-replies').rexAnswers],
+  );
   for (const name of ['codex/question', 'codex/edits']) {
     const { r, f } = await rexRow('codex', {
       state: name.endsWith('question') ? 'question' : 'permission',
@@ -3356,7 +3359,8 @@ test('Mac Rex shows only the answers that a live trial has proven', async () => 
   }
   // Without an answer to offer, Claude's hook is not held for a moment, and
   // nothing listens for it.
-  const { r, f } = await rexRow('claude', { state: 'permission' });
+  const { r, f, hook } = await rexRequest(t, 'claude/command', { proven: [] });
+  assert.equal(hook, undefined);
   assert.equal(f.terminal.enabled, false);
   assert.equal(f.ports, undefined);
   const event = { name: 'PermissionRequest', session: uuid(1) };
@@ -3798,9 +3802,7 @@ test('Mac Rex shows only the two Working keys. Each blank or dimmed key is inert
           ? ['', 'Queue Enable Claude', '', '', 'Interrupt Enable Claude']
           : blankRow;
       assert.deepEqual(f.row(), row, provider + state);
-      // Only Codex has proven answers, so only its requests are read.
-      const asks =
-        provider === 'codex' && ['permission', 'question'].includes(state);
+      const asks = ['permission', 'question'].includes(state);
       if (!working && !asks) assert.equal(r.counts.process, 0);
       if (!working && !background)
         assert.deepEqual(

@@ -12,6 +12,8 @@ export interface ClaudeRequest {
 }
 /** Requests that DeckShep's Claude hook brought from terminals. */
 export interface ClaudeRequests {
+  /** Whether the hook is on and may be answered here. */
+  readonly enabled: boolean;
   /** Follows consent. Without it every request goes straight to Claude. */
   allow(on: boolean): void;
   /** The agents that have a key. Nobody could answer another one here. */

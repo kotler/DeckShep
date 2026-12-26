@@ -192,6 +192,20 @@ test('after a request of a helper agent, the keys wait for the next prompt', () 
   assert.deepEqual(main.answers, passed);
 });
 
+test('a helper that still waits keeps the keys off after another one reports', () => {
+  // As Claude Code 2.1.358 sent them: two helpers ask, the first is answered and
+  // reports, and the main agent asks while the second one is on screen.
+  const f = fixture();
+  f.ask({ helper: true });
+  f.ask({ helper: true, at: NOW + 1 });
+  f.send('UserPromptSubmit', { at: NOW + 1000 });
+  f.ask({ at: NOW + 1100 });
+  assert.equal(f.find({ since: NOW + 7 }), undefined);
+  // All were answered, and Claude began to wait anew.
+  f.ask({ at: NOW + 9000 });
+  assert.ok(f.find({ since: NOW + 8950 }));
+});
+
 test('old sessions are forgotten, but not one that waits', () => {
   const f = fixture();
   f.ask();

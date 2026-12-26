@@ -214,7 +214,7 @@ While a trial agent waits for an answer, row three shows **Approve**, **Deny**,
 **Deny and stop** or the options, as in
 [ADR 0012](../../docs/adr/0012-mac-profile-for-every-agent.md#how-the-answer-keys-work).
 This page turns all of them on. The installed plugin shows only those that have passed
-this trial, now **Approve** and **Deny and stop** for Codex. Plain `codex` may never ask:
+this trial, now **Approve** and **Deny and stop** for Codex, and all of them for Claude. Plain `codex` may never ask:
 `codex -s read-only -a on-request` does. The page allows one answer for each press and
 checks it against its own list.
 
@@ -263,7 +263,8 @@ asks. Do every step with Claude and with Codex. Both have to be in
 10. **Another pane.** Show another Rex pane while the agent waits. Pass: the row does not
     offer that agent's answers.
 11. **A helper agent.** Ask Claude to let a subagent run `touch trial-4`. Pass: the row is
-    blank, and stays blank for Claude until your next prompt. Answer in Rex.
+    blank while the helper waits. Answer in Rex. The keys may return for Claude's next request
+    once the helper has reported back, and they return after your next prompt.
 12. **A long wait.** Leave one Claude request for two minutes, then press **Approve**. Pass:
     it is answered.
 

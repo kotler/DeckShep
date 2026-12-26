@@ -6,7 +6,7 @@ const { rexDisplayAgent } = require('../../../src/app/rex-provider-metadata');
 /** The shipped row shows nothing when one of its conditions fails. This
  * follows the same conditions in the same order and names the first that
  * failed. It returns fixed text and counts only, and never permits a press. */
-function row(now) {
+function row(now, hooked = true) {
   const seen = new Map();
   const blanks = new Map();
   const reads = [];
@@ -182,6 +182,8 @@ function row(now) {
     return 'No known condition explains it';
   }
   function answer(raw) {
+    if (raw.app !== 'codex' && !hooked)
+      return 'The Claude hook is off. Turn it on with hooks-on';
     if (!request || !sameNavigationTarget(request.raw, raw))
       return 'The request has not been read yet';
     if (!request.result) return 'Still reading the request';

@@ -4,9 +4,10 @@ Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
 The dot follows Rex after signature verification. Rex row three is built for
 Working. Herdr row three stays blank. In Rex, **Approve** and **Deny and stop** for Codex
-passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. The
+passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. Codex's
 other answer keys are built but switched off in the code. The owner chose Claude's hook
-for its answers on 2026-12-26. The microphone key and the
+for its answers on 2026-12-26, and they passed
+[their own trial](../validation/2026-12-26-rex-claude-hook-trial.md). The microphone key and the
 physical deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
@@ -90,11 +91,13 @@ trial needs the owner's authorization for live tests.
 ### How the answer keys work
 
 `provenAnswers` in `src/app/mac-rex-answers.ts` lists the answers that a trial has shown
-to work, for each provider: today **Approve** and **Deny and stop** for Codex. While a
+to work, for each provider: today **Approve** and **Deny and stop** for Codex, and all of
+them for Claude. While a
 provider has none, DeckShep does not read or keep its requests, and every other position
 stays blank. Only the [browser trial](../../tests/live/README.md#try-the-answer-keys)
 turns the rest on, in memory. The trial plan is in the same place, and the first run is in
-the [trial record](../validation/2026-12-25-rex-answer-keys-trial.md).
+the [trial record](../validation/2026-12-25-rex-answer-keys-trial.md). Claude's hook has
+[its own](../validation/2026-12-26-rex-claude-hook-trial.md).
 
 The two providers use different routes:
 
@@ -136,7 +139,8 @@ adds a plain **Deny**, which no Claude key offers.
   with several answers.
 - **One request at a time.** When two requests are open, such as from a helper agent,
   Claude shows one and queues the other, and the hook does not say which. The row is then
-  blank. After a helper agent's request it stays blank until the next prompt.
+  blank. After a helper agent's request it stays blank until your next prompt or until
+  a helper has reported back and no other request is open.
 
 Real Claude Code 2.1.358, run outside Rex with a made-up model, showed all of this. `npm run
 compat:claude` repeats it for each new release.
