@@ -15,6 +15,10 @@ The owner tried the microphone key on a physical MK.2 with real speech, after
 The owner reported that dictation worked for both Claude and ChatGPT. They did not say
 whether that was in the desktop apps, in terminals or in both.
 
+They also noted that the words go to the app in front when dictation stops, not to the one
+where it began. Between two agents that is intended. They did not say whether it also
+happened in a window without an agent, where the key should not stop dictation.
+
 A log of Superwhisper's phase, read about ten times a second, shows four dictations in
 that time. It holds no text and does not say which key or window was used.
 

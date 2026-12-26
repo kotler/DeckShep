@@ -11,6 +11,8 @@ const {
   SHEP_POSES,
 } = require('../../src/render/shep');
 
+const { cueFrames, CUE_FRAME_MS } = require('../../src/render/cues');
+
 const THEMES = Object.keys(themeNames);
 const LIVE = {
   ready: 'Ready',
@@ -494,6 +496,72 @@ for (const style of THEMES)
     for (const press of MARKS)
       assert.doesNotMatch(agent(style, 'working', { press, shep }), /"shep"/);
     assert.doesNotMatch(control(style, { shep }), /"shep"/);
+  });
+
+for (const style of THEMES)
+  test(`${style}: a cue moves the whole key, and no text leaves it`, () => {
+    const states = {
+      waiting: ['question', 'approval'],
+      error: ['error'],
+      done: ['done'],
+      arrived: ['question', 'approval', 'error', 'done'],
+    };
+    const check = (draw, cue) => {
+      const plain = draw({}),
+        image = draw({ cue });
+      const [open, x, y, scale] = image.match(
+        /<g id="cue-\w+" transform="translate\((\S+) (\S+)\) scale\((\S+)\)">/,
+      );
+      assert.equal(
+        image.replace(open, '').replace('</g></svg>', '</svg>'),
+        plain,
+        'the face itself stays the same',
+      );
+      for (const [element] of plain.matchAll(/<text\b[^>]*>[^<]*<\/text>/g)) {
+        const [left, top, width, height] = [
+          ...textBox(element).matchAll(/="([^"]*)"/g),
+        ].map(([, value]) => Number(value) * scale);
+        const box = [left + +x, top + +y];
+        box.push(box[0] + width, box[1] + height);
+        assert.ok(
+          box.every((edge) => edge >= 1 && edge <= 143),
+          `${cue.kind} ${cue.frame}: ${box} for ${element}`,
+        );
+      }
+      return image;
+    };
+    for (const [kind, count] of Object.entries(cueFrames)) {
+      const seen = new Set();
+      for (let frame = 0; frame < count; frame++) {
+        const cue = { kind, frame };
+        for (const state of states[kind])
+          for (const badge of kind === 'arrived'
+            ? ['selected']
+            : ['', 'selected'])
+            seen.add(
+              check((extra) => agent(style, state, { badge, ...extra }), cue),
+            );
+        if (kind !== 'arrived')
+          check(
+            (extra) =>
+              svg({
+                style,
+                icon: 'attention',
+                lines: ['Waiting', '3 agents'],
+                attention: { to: 'Deploy', kind, total: 3 },
+                ...extra,
+              }),
+            cue,
+          );
+      }
+      assert.ok(seen.size >= 3 * states[kind].length, `${kind} moves`);
+      // Elgato's limit, and no longer than a second.
+      assert.ok(CUE_FRAME_MS >= 100 && count * CUE_FRAME_MS <= 1000);
+    }
+    const cue = { kind: 'waiting', frame: 0 };
+    for (const press of MARKS)
+      assert.doesNotMatch(agent(style, 'question', { press, cue }), /"cue-/);
+    assert.doesNotMatch(control(style, { cue }), /"cue-/);
   });
 
 test("Shep's art matches its strips", () => {

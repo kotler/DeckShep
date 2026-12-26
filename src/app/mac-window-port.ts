@@ -42,6 +42,8 @@ interface Reading {
   /** Only the newest read may publish. */
   latest?: Promise<boolean>;
   started?: number;
+  /** How long the read may take before its slots count as unavailable. */
+  grace?: number;
   order?: number;
 }
 
@@ -66,6 +68,7 @@ export class MacWindowPort implements WindowPort {
   readonly keepsDot = true;
   readonly longTitles = true;
   readonly sorts = true;
+  readonly localLayout = true;
   readonly reopens = true;
   readonly #desktop: Reading = {};
   readonly #sources = new Map<TerminalSource, Reading>();
@@ -207,6 +210,7 @@ export class MacWindowPort implements WindowPort {
   ) {
     if (r.pending && !(press && source?.replacesReads)) return r.pending;
     r.started = this.now();
+    r.grace = 1500;
     const order = ++this.#sequence;
     const work = source
       ? source.snapshot(press, target)
@@ -257,21 +261,38 @@ export class MacWindowPort implements WindowPort {
     ]) {
       if (
         reading.pending &&
-        this.now() - reading.started! >= 1500 &&
+        this.now() - reading.started! >= reading.grace! &&
         reading.view?.agents.length
       ) {
         reading.view = unavailable(reading.view);
         this.#publish?.(this.#combined());
       }
     }
-    for (const [source, reading] of scheduled) {
-      if (source.busy || reading.pending) continue;
-      const read = this.#read(reading, source);
-      void read.then(() => {
-        if (this.#sources.get(source) === reading && reading.latest === read)
-          this.#publish?.(this.#combined(reading));
-      });
-    }
+    for (const [source, reading] of scheduled) this.#poll(source, reading);
+  }
+
+  #poll(source: TerminalSource, reading: Reading) {
+    if (source.busy || reading.pending) return;
+    const read = this.#read(reading, source);
+    void read.then(() => {
+      if (this.#sources.get(source) === reading && reading.latest === read)
+        this.#publish?.(this.#combined(reading));
+    });
+  }
+
+  /** The terminal reported a change. A read under way can have missed it, so
+   * another follows. It starts between two ticks, so it gets a whole one. */
+  async terminalChanged(terminal: TerminalApp) {
+    this.configure();
+    const source = this.terminals.find((s) => s.terminal === terminal);
+    const reading = source && this.#sources.get(source);
+    if (!reading) return;
+    await reading.pending;
+    if (this.#sources.get(source) !== reading) return;
+    if (source.busy || reading.pending) return;
+    this.#poll(source, reading);
+    reading.grace = 2000;
+    await reading.pending;
   }
 
   async snapshot() {
@@ -289,9 +310,7 @@ export class MacWindowPort implements WindowPort {
     return this.#sources.size ? this.#recheck.bind(this) : undefined;
   }
 
-  async #recheck(target?: WindowRef, press?: GuardContext) {
-    // Local layout changes use the same combined slots that the keys show.
-    if (!target) return true;
+  async #recheck(target: WindowRef, press?: GuardContext) {
     const owner = this.#owner(target);
     const r = owner ? this.#sources.get(owner) : this.#desktop;
     if (!r) return false;

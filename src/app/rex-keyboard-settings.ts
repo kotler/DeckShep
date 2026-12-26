@@ -26,7 +26,7 @@ const { assertContext } = require('../guards/context');
 
 export const rexSettingsAction = (action: string) =>
   ['model', 'effort', 'permissions', 'plan'].includes(action);
-function processKey(
+export function processKey(
   fact: { codex: boolean; pid: number; startedAt: string; image: string },
   pid: number,
 ) {

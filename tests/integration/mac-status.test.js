@@ -583,3 +583,14 @@ test('a finished reply tells when it arrived, and nothing else does', async () =
   fs.utimesSync(path.join(directory(), files()[0]), 1e9, 1e9);
   assert.equal((await read('claude'))[0].doneAt, 1e12);
 });
+
+test('a status tells when its app was started', async () => {
+  allow('codex');
+  await send('codex', 'UserPromptSubmit');
+  const { desktop } = JSON.parse(
+    fs.readFileSync(path.join(directory(), files()[0]), 'utf8'),
+  );
+  const [{ appStartedAt }] = await read('codex');
+  assert.ok(appStartedAt > 0);
+  assert.equal(appStartedAt, desktop.start * 1000);
+});

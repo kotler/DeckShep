@@ -7,6 +7,7 @@ import { modeOf } from '../domain/layout';
 import { sameNavigationTarget } from '../domain/navigation';
 import type { AgentSnapshot, PressContext } from '../domain/types';
 import { snapshot } from '../guards/context';
+import type { ProvenAnswers } from './mac-rex-answers';
 import { together } from './mac-rex-reads';
 import { observeSettings, performRexKeyboard } from './rex-keyboard-settings';
 import {
@@ -21,6 +22,8 @@ export interface ControlDependencies {
   metadataFactory(bridge: Bridge): {
     refresh(agents: AgentSnapshot[], force: boolean): Promise<AgentSnapshot[]>;
   };
+  /** The live trial page tries answers that are not proven yet. */
+  answers?: ProvenAnswers;
   /** The live trial page names the check that refused a press. */
   refused?(error: unknown): void;
 }
@@ -156,7 +159,7 @@ export class MacRexControls {
     }
   }
 
-  keys(): (ReplyKey<RexAction> | undefined)[] {
+  keys(): (ReplyKey<'queue' | 'interrupt'> | undefined)[] {
     const a = this.#shown,
       backend = this.bridge.delivery?.backend;
     if (!this.#focus || !a?.statusAt || !backend) return [];
@@ -200,6 +203,10 @@ export class MacRexControls {
     if (!this.keys().some((k) => k?.key === key && k.action === action))
       throw Error('Rex control changed');
     return structuredClone(this.#shown!);
+  }
+
+  permits(press: PressContext, input: InputAction, writes: number) {
+    return permitsRexWrite(press, input, writes);
   }
 
   async verify(context: PressContext) {

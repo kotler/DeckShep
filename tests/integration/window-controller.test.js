@@ -177,7 +177,7 @@ test('the Collapse key sorts while there are no gaps, one order per press', asyn
   assert.deepEqual(shown(f), ['two', 'one', 'three', 'five', 'four']);
   await f.tap(7);
   assert.deepEqual(shown(f), ['five', 'two', 'one', 'three', 'four']);
-  shows(f, 7, 'Sort by', 'Age');
+  shows(f, 7, 'Sort by', 'Oldest');
   assert.deepEqual(f.calls, []);
 });
 
@@ -949,4 +949,301 @@ test("a press during Shep's visit opens the agent that the key names", async (t)
   assert.equal(f.mark(0), 'in');
   await f.app.keyUp('k0');
   assert.deepEqual(f.calls, ['claude-app/one']);
+});
+
+/** Why a key moves, if it does. */
+const cueOf = (image) => /<g id="cue-(\w+)"/.exec(image)?.[1] ?? '';
+/** A themed deck of three working agents, and the keys that move. */
+async function cued(t, terminals = [], shows = {}) {
+  const f = await timed(t, terminals, shows);
+  for (const agent of f.agents) agent.state = 'working';
+  await f.app.refresh();
+  f.images.length = 0;
+  const set = async (n, state, attentionId = `${state}-${n}`) => {
+    Object.assign(f.agents[n], {
+      state,
+      attentionId: ['working', 'ready'].includes(state) ? null : attentionId,
+    });
+    await f.app.refresh();
+  };
+  const cues = () =>
+    [...f.frames].flatMap(([id, image]) =>
+      cueOf(image) ? [`${id} ${cueOf(image)}`] : [],
+    );
+  const step = (n = 1) => {
+    for (let i = 0; i < n; i++) f.pass(100);
+  };
+  return { ...f, shows, set, cues, step };
+}
+
+for (const [state, kind, frames] of [
+  ['question', 'waiting', 8],
+  ['approval', 'waiting', 8],
+  ['error', 'error', 5],
+  ['done', 'done', 5],
+])
+  test(`a new ${state} moves once on its key, from its first image`, async (t) => {
+    const f = await cued(t);
+    await f.set(1, state);
+    // The state and the first frame arrive together.
+    assert.deepEqual(
+      f.images.filter(([id]) => id === 'k1').map(([, image]) => cueOf(image)),
+      [kind],
+    );
+    assert.deepEqual(f.cues(), ['k1 ' + kind]);
+    f.images.length = 0;
+    f.step(frames - 1);
+    f.app.animate();
+    assert.deepEqual(f.cues(), ['k1 ' + kind]);
+    f.step();
+    assert.deepEqual(f.cues(), []);
+    // Only this key moved, with at most ten images a second.
+    assert.ok(f.images.every(([id]) => id === 'k1'));
+    assert.ok(f.images.length <= frames);
+    f.images.length = 0;
+    f.step(40);
+    await f.app.refresh();
+    assert.deepEqual(f.sent(1), [], 'no timer is left, and no replay');
+  });
+
+test('one key moves at a time, and the more urgent news wins', async (t) => {
+  const f = await cued(t);
+  f.agents[0].state = 'done';
+  f.agents[0].attentionId = 'reply';
+  await f.set(2, 'error');
+  assert.deepEqual(f.cues(), ['k2 error']);
+  await f.set(1, 'approval');
+  assert.deepEqual(f.cues(), ['k1 waiting']);
+  await f.set(2, 'working');
+  await f.set(2, 'error', 'second');
+  assert.deepEqual(f.cues(), ['k1 waiting'], 'less urgent news is dropped');
+  f.step(8);
+  assert.deepEqual(f.cues(), [], 'and has no turn afterwards');
+});
+
+test('news of a hidden agent moves on Attention, or on nothing', async (t) => {
+  const more = ['a', 'b', 'c', 'd'].map((name) => ['rex', 'claude', name]);
+  const f = await cued(t, more);
+  await f.set(6, 'approval');
+  assert.deepEqual(f.cues(), ['k9 waiting']);
+  f.step(8);
+  await f.set(5, 'done');
+  assert.deepEqual(f.cues(), [], 'Attention goes to the approval');
+  await f.set(6, 'working');
+  assert.deepEqual(f.cues(), [], 'the older reply is not new any more');
+  await f.tap(6);
+  assert.deepEqual(f.cues(), [], 'paging replays nothing');
+});
+
+test('in the app list, the group key moves if it shows the agent', async (t) => {
+  const f = await cued(t);
+  f.source.grouped = true;
+  await f.app.refresh();
+  await f.set(1, 'question');
+  assert.deepEqual(f.cues(), ['k0 waiting']);
+  f.step(8);
+  await f.set(0, 'done');
+  assert.deepEqual(f.cues(), [], 'its key and Attention show the question');
+});
+
+test('a group key stops moving when the request is answered', async (t) => {
+  const f = await cued(t);
+  f.source.grouped = true;
+  await f.app.refresh();
+  await f.set(1, 'question');
+  f.step();
+  assert.deepEqual(f.cues(), ['k0 waiting']);
+  await f.set(1, 'working');
+  assert.deepEqual(f.cues(), []);
+});
+
+test('less urgent news does not stop Attention, count or not', async (t) => {
+  const more = ['a', 'b', 'c', 'd'].map((name) => ['rex', 'claude', name]);
+  const f = await cued(t, more);
+  await f.set(6, 'approval');
+  f.step(2);
+  await f.set(0, 'done');
+  assert.match(f.frames.get('k9'), />2 total</);
+  assert.deepEqual(f.cues(), ['k9 waiting']);
+  f.step(6);
+  assert.deepEqual(f.cues(), []);
+});
+
+test('the pop ends when the dot goes', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'error');
+  f.step(5);
+  await f.tap(9);
+  assert.deepEqual(f.cues(), ['k1 arrived']);
+  f.source.active = 'claude-app/one';
+  await f.app.refresh();
+  assert.deepEqual(f.cues(), []);
+});
+
+test('with two Rex sessions, a newly shown pane pops, an old one does not', async (t) => {
+  for (const before of [undefined, 'rex/four']) {
+    const f = await cued(t, [['rex', 'claude', 'four']]);
+    const { snapshot } = f.source;
+    let shown = before;
+    f.source.snapshot = async () => ({ ...(await snapshot()), shown });
+    f.source.keepsDot = true;
+    await f.set(3, 'error');
+    f.step(5);
+    f.source.focus = async (_target, check) => {
+      check();
+      return 'requested';
+    };
+    await f.tap(9);
+    assert.deepEqual(f.cues(), []);
+    shown = 'rex/four';
+    await f.app.refresh();
+    assert.deepEqual(f.cues(), before ? [] : ['k3 arrived']);
+    t.mock.timers.reset();
+  }
+});
+
+for (const [what, end] of [
+  ['its answer', (f) => f.set(1, 'working')],
+  ['a press on its key', (f) => f.app.keyDown('k1')],
+  ['a new agent', (f) => ((f.agents[1].binding = 'x'), f.app.refresh())],
+  [
+    'the animation switch',
+    (f) => ((f.shows.animated = false), f.app.animate()),
+  ],
+  ['grouping', (f) => ((f.source.grouped = true), f.app.refresh())],
+  ['its key leaving', (f) => (f.app.disappear('k1'), f.app.appear('k1', 1))],
+  [
+    'a lost connection',
+    (f) => {
+      const { snapshot } = f.source;
+      f.source.snapshot = async () => {
+        f.source.snapshot = snapshot;
+        throw Error('gone');
+      };
+      return f.app.refresh();
+    },
+  ],
+])
+  test(`${what} drops the rest of the move, which does not start again`, async (t) => {
+    const f = await cued(t);
+    await f.set(1, 'question');
+    f.step(2);
+    assert.deepEqual(f.cues(), ['k1 waiting']);
+    await end(f);
+    assert.deepEqual(f.cues(), []);
+    f.images.length = 0;
+    f.shows.animated = true;
+    f.source.grouped = false;
+    f.step(8);
+    await f.app.refresh();
+    f.app.animate();
+    assert.deepEqual(f.cues(), []);
+    assert.ok(f.images.every(([, image]) => !cueOf(image)));
+  });
+
+test('what happened while the deck was hidden is no news', async (t) => {
+  const f = await cued(t);
+  for (let k = 0; k < 10; k++) f.app.disappear('k' + k);
+  Object.assign(f.agents[1], { state: 'question', attentionId: 'q' });
+  for (let k = 0; k < 10; k++) f.app.appear('k' + k, k);
+  await f.app.refresh();
+  assert.match(f.frames.get('k1'), />Asking</);
+  assert.deepEqual(f.cues(), []);
+});
+
+test('with animation off, and on Omarchy, nothing moves', async (t) => {
+  const f = await cued(t, [], { animated: false });
+  await f.set(1, 'question');
+  assert.deepEqual(f.cues(), []);
+  const o = deck('omarchy');
+  await o.app.refresh();
+  Object.assign(o.agents[1], { state: 'question', attentionId: 'q' });
+  await o.app.refresh();
+  assert.equal(cueOf(o.frames.get('k1')), '');
+});
+
+test('a move changes no press: the key keeps its target and arming time', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'approval');
+  f.step(4); // 400 ms after the state appeared.
+  f.app.keyDown('k1');
+  assert.equal(f.mark(1), 'in');
+  await f.app.keyUp('k1');
+  assert.deepEqual(f.calls, ['claude-app/two']);
+});
+
+test('the key pops once when Attention has arrived, and only then', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'approval');
+  f.step(8);
+  await f.tap(9);
+  assert.deepEqual(f.calls, ['claude-app/two']);
+  assert.match(f.frames.get('k1'), /selected-agent/);
+  assert.deepEqual(f.cues(), ['k1 arrived']);
+  f.step(5);
+  assert.deepEqual(f.cues(), []);
+  await f.tap(0);
+  assert.deepEqual(f.cues(), [], 'other jumps move nothing');
+});
+
+test('a request that Attention only passed on pops when the dot follows', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'error');
+  f.step(5);
+  f.source.focus = async (_target, check) => {
+    check();
+    return 'requested';
+  };
+  await f.tap(9);
+  assert.deepEqual(f.cues(), []);
+  f.source.active = 'claude-app/two';
+  await f.app.refresh();
+  assert.deepEqual(f.cues(), ['k1 arrived']);
+  f.step(5);
+  // Much later, the same dot says nothing about the press.
+  f.source.active = null;
+  await f.set(1, 'error', 'again');
+  f.step(5);
+  await f.tap(9);
+  f.wait(6001);
+  f.source.active = 'claude-app/two';
+  await f.app.refresh();
+  assert.deepEqual(f.cues(), []);
+});
+
+test('a new request takes the place of the pop', async (t) => {
+  const f = await cued(t);
+  await f.set(1, 'error');
+  f.step(5);
+  await f.tap(9);
+  assert.deepEqual(f.cues(), ['k1 arrived']);
+  await f.set(2, 'question');
+  assert.deepEqual(f.cues(), ['k2 waiting']);
+});
+
+test('a finished reply ends a visit of Shep and moves alone', async (t) => {
+  const f = await working(t);
+  f.tick(MINUTE);
+  assert.deepEqual(f.visible(), ['k0']);
+  Object.assign(f.agents[2], { state: 'done', attentionId: 'reply' });
+  await f.app.refresh();
+  assert.deepEqual(f.visible(), []);
+  assert.equal(cueOf(f.frames.get('k2')), 'done');
+});
+
+test('Page turns at once on Mac, while a reading is under way', async (t) => {
+  const more = ['a', 'b', 'c', 'd'].map((name) => ['rex', 'claude', name]);
+  const f = await timed(t, more);
+  f.source.localLayout = true;
+  const read = f.hold('snapshot');
+  const pending = f.app.refresh();
+  await f.tap(6);
+  shows(f, 6, 'Page', '2/2');
+  // The keys and their presses changed together, so an unarmed press refuses.
+  f.app.keyDown('k0');
+  await f.app.keyUp('k0');
+  shows(f, 0, 'Press', 'again');
+  assert.deepEqual(f.calls, []);
+  read();
+  await pending;
 });

@@ -5,7 +5,7 @@ const { deck } = require('./deck.cjs');
 const { report, stats } = require('./report.cjs');
 
 const about =
-  'These keys can send your typed message or stop a real trial agent. This page substitutes a browser check while it has the keyboard just after Rex. A real deck does not need it.';
+  'These keys can send your typed message, answer a request or stop a real trial agent. This page substitutes a browser check while it has the keyboard just after Rex. A real deck does not need it.';
 /** From the first trial agent, so that starting one does not use up the time. */
 const LIMIT_MS = 20 * 60 * 1000;
 const OVERALL_MS = 60 * 60 * 1000;

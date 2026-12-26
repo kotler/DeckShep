@@ -28,6 +28,8 @@ needs a macOS permission to control other apps.
 **Codex and Claude share one layout**, as the owner asked on 2026-12-23. In the
 same state, a position does the same thing in both apps, even when DeckShep
 reaches it differently. A position never gets a second meaning for one app. A
+key that would work once something is fixed is grey and
+[says what](#why-a-working-chat-has-no-stop-key), instead of blank. A
 control that works in only one app is blank in the other, as
 [approvals and questions](#approvals-and-questions-in-codex) are for Codex.
 
@@ -70,6 +72,27 @@ works, so a late press meant for **Queue** can become **Deny** but never
   still finish, and Codex tools that skip hooks, such as web search, are not
   stopped. The request ends with the turn.
 
+### Why a working chat has no stop key
+
+Accepted by the owner on 2026-12-25, after a working Codex chat had no **Stop next
+step** and nothing on the deck said why. This replaces blank keys for untrusted hooks.
+While a chat works and its app's controls are on, **Queue** and **Stop** are grey, do
+nothing and give the reason on their second line:
+
+| Grey key says   | What DeckShep knows |
+| --------------- | ------------------- |
+| Restart ChatGPT | ChatGPT was started before its controls were turned on for the first time, and it reads hooks only when it starts. Claude reads them while it is open. |
+| No signal yet   | This chat's control hooks have not been heard since the plugin started. They may not be trusted, or the next message or tool brings the keys. |
+| Not connected   | DeckShep could not open the socket that the hooks use. It tries again at every reading. |
+
+- A reason is for display only. It never enables a control or stands in for a check.
+- The control setup record keeps the time of the first installation. After controls are
+  turned off and on, ChatGPT may still have the hooks, so the key says **No signal yet**.
+  So does a setup from before this change. An older DeckShep cannot read the new record
+  and treats controls as off.
+- DeckShep cannot see whether Codex trusts a hook, so no key claims that it does not.
+- The keys stay blank where the user turned controls off, where an app has no such
+  control, and in every state other than **Working**.
 
 ### The microphone key
 
@@ -276,7 +299,8 @@ the details. Leaving both apps blank was the alternative.
   proven controls for each app. A press goes through `deliver()` with a permit that
   names the chat, the action and the one request or turn on the key.
 - **Queue** and **Stop next step** appear only in a chat whose own control hooks have
-  been heard since the plugin started. Untrusted hooks therefore show no keys.
+  been heard since the plugin started. Until then they are grey and
+  [say why](#why-a-working-chat-has-no-stop-key).
 - The stored status is corrected in memory after an answer. Only the end of a stopped
   Claude turn is also written to the status record.
 - A chat's subagents are left alone: their events are refused, so **Stop next step**

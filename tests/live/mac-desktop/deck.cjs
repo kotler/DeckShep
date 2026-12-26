@@ -136,6 +136,7 @@ async function openDeck(
   const replies =
     answers &&
     new MacControls({
+      since: () => undefined,
       ...answers,
       open: (given) =>
         answers.open({

@@ -56,9 +56,10 @@ function roster(agents, { grouped = false, ...more } = {}) {
   };
 }
 
-test('the key goes round App, Status, Age and Time in Done', () => {
+test('the key goes round App, Status, Oldest, Youngest and Time in Done', () => {
   const f = roster([agent('rex/a'), agent('claude/b')]);
-  assert.deepEqual(f.cycle(5), ['app', 'status', 'age', 'done', 'app']);
+  const orders = ['app', 'status', 'oldest', 'youngest', 'done', 'app'];
+  assert.deepEqual(f.cycle(6), orders);
 });
 
 test('inside groups App makes way for Project, and Session or Space if there are several', () => {
@@ -71,14 +72,14 @@ test('inside groups App makes way for Project, and Session or Space if there are
     agent('claude/f'),
   ];
   const f = roster(agents, { grouped: true });
-  const rest = ['status', 'age', 'done'];
-  assert.deepEqual(f.cycle(6), ['project', 'session', 'space', ...rest]);
+  const rest = ['status', 'oldest', 'youngest', 'done'];
+  assert.deepEqual(f.cycle(7), ['project', 'session', 'space', ...rest]);
   f.r.enter('rex');
-  assert.deepEqual(f.cycle(5), ['project', 'session', ...rest]);
+  assert.deepEqual(f.cycle(6), ['project', 'session', ...rest]);
   f.r.enter('herdr');
-  assert.deepEqual(f.cycle(5), ['project', 'space', ...rest]);
+  assert.deepEqual(f.cycle(6), ['project', 'space', ...rest]);
   f.r.enter('claude');
-  assert.deepEqual(f.cycle(4), ['project', ...rest]);
+  assert.deepEqual(f.cycle(5), ['project', ...rest]);
 });
 
 test('switching to groups skips App, and back restores it', () => {
@@ -157,7 +158,7 @@ test('an agent that cannot be read keeps its folder and sorts last by status', (
   assert.deepEqual(f.ids(), ['rex/b', 'rex/a']);
 });
 
-test('Age is how long the deck has known the agent, whatever its status did', () => {
+test('age is how long the deck has known the agent, whatever its status did', () => {
   const [a, b, c] = ['a', 'b', 'c'].map((n) => agent('rex/' + n));
   const f = roster([a]);
   f.look({ agents: [a, b] });
@@ -165,8 +166,20 @@ test('Age is how long the deck has known the agent, whatever its status did', ()
   f.sort('status');
   assert.deepEqual(f.ids(), ['rex/c', 'rex/a', 'rex/b']);
   f.look({ agents: [{ ...a, state: 'error' }, b, c] });
-  f.sort('age');
+  f.sort('oldest');
   assert.deepEqual(f.ids(), ['rex/a', 'rex/b', 'rex/c']);
+  f.sort('youngest');
+  assert.deepEqual(f.ids(), ['rex/c', 'rex/b', 'rex/a']);
+});
+
+test('agents of the same age keep their order, oldest or youngest first', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((n) => agent('rex/' + n));
+  const f = roster([b, a]);
+  f.look({ agents: [b, a, c] });
+  f.sort('youngest');
+  assert.deepEqual(f.ids(), ['rex/c', 'rex/b', 'rex/a']);
+  f.sort('oldest');
+  assert.deepEqual(f.ids(), ['rex/b', 'rex/a', 'rex/c']);
 });
 
 test('Time in Done puts the longest wait first, an unknown time after it', () => {
@@ -269,7 +282,7 @@ test('sorting the session list moves its keys, and only this app', () => {
   assert.equal(f.r.placeName('s2'), 'Session 2');
   assert.equal(f.ids()[1], 'claude/x');
   f.r.place = 's1';
-  f.sort('age');
+  f.sort('oldest');
   assert.deepEqual(
     f.r.row.map(({ id }) => id),
     ['rex/a', 'rex/d'],
@@ -331,7 +344,7 @@ test('sorting keeps the page, and Attention goes on from the last visit', () => 
   const f = roster([...'gfedcba'].map(asks));
   f.r.page = 1;
   f.r.lastAttention = 'rex/f';
-  f.r.sort('age', () => '');
+  f.r.sort('oldest', () => '');
   assert.equal(f.r.page, 1);
   assert.equal(f.r.lastAttention, 'rex/f');
   assert.equal(f.r.attention(null).agent.id, 'rex/e');

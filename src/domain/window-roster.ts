@@ -109,7 +109,8 @@ export const sortOrders = [
   'session',
   'space',
   'status',
-  'age',
+  'oldest',
+  'youngest',
   'done',
 ] as const;
 export type SortOrder = (typeof sortOrders)[number];
@@ -479,7 +480,8 @@ export class WindowRoster {
         case 'space':
           return this.grouped && spread(order);
         case 'status':
-        case 'age':
+        case 'oldest':
+        case 'youngest':
         case 'done':
           return true;
       }
@@ -507,8 +509,10 @@ export class WindowRoster {
           return placeKinds[a.app] === order ? byName(place(a), place(b)) : 0;
         case 'status':
           return urgency(a) - urgency(b);
-        case 'age':
+        case 'oldest':
           return a.since - b.since;
+        case 'youngest':
+          return b.since - a.since;
         case 'done':
           // Infinity minus itself is no number.
           return wait(a) === wait(b) ? 0 : wait(a) - wait(b);

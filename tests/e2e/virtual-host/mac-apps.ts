@@ -77,6 +77,7 @@ export function virtualMac(
   const allowed = { claude: false, codex: false };
   let ports: Pick<ControlPorts, 'wants' | 'request'> | undefined;
   const started = clock();
+  const allowedAt: Partial<Record<WindowProvider, number>> = {};
   const reader = (provider: WindowProvider) => ({
     list: async () => {
       const app = current()?.apps[provider];
@@ -97,6 +98,7 @@ export function virtualMac(
     return [
       {
         chat: id,
+        appStartedAt: started,
         activity:
           state === 'ready' || state === 'working'
             ? { state, attentionId: null }
@@ -120,6 +122,7 @@ export function virtualMac(
     preview: () => ({ before: '{}', after: '{"hooks":{}}' }),
     apply: () => {
       allowed[provider] = !allowed[provider];
+      allowedAt[provider] = clock();
     },
   });
   return {
@@ -192,6 +195,7 @@ export function virtualMac(
         new MacControls(
           {
             enabled: (provider) => allowed[provider] && enabled[provider],
+            since: (provider) => allowedAt[provider],
             message: () => settings.read().queueMessage,
             open: async (given) => {
               ports = given;

@@ -22,12 +22,26 @@ export const rexRow = [
   undefined,
   'interrupt',
 ] as const;
-export type RexAction = NonNullable<(typeof rexRow)[number]>;
+/** Answers to the request that a Rex agent shows in its terminal (ADR 0012). */
+export const rexAnswers = [
+  'approve',
+  'deny',
+  'denyAndStop',
+  'option1',
+  'option2',
+  'option3',
+  'option4',
+] as const;
+export type RexAnswer = (typeof rexAnswers)[number];
+export const isRexAnswer = (action: string): action is RexAnswer =>
+  rexAnswers.some((name) => name === action);
+export type RexAction = NonNullable<(typeof rexRow)[number]> | RexAnswer;
 export function isWindowReply(
   app: string,
   action: string,
 ): action is ReplyAction | RexAction {
-  if (app === 'rex') return action === 'queue' || action === 'interrupt';
+  if (app === 'rex')
+    return action === 'queue' || action === 'interrupt' || isRexAnswer(action);
   return app !== 'herdr' && isReplyAction(action);
 }
 /** On Mac only the desktop apps have dictation that DeckShep may start (ADR 0010).

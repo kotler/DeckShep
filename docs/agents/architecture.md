@@ -18,15 +18,15 @@ nothing, guards import only domain, agents and terminals never import each
 other, app or plugin, only plugin imports the Stream Deck SDK, and only plugin
 imports from `src/omarchy` or `src/mac`; the other rows are conventions:
 
-| Layer | Holds | May import |
-| --- | --- | --- |
-| `src/domain` | types, layout tables, labels, capabilities, navigation ranking | nothing |
-| `src/guards` | press pipeline, permits, context stamps | domain |
-| `src/platform` | exec, paths, process info | node builtins, domain |
-| `src/agents/*`, `src/terminals/*` | providers and backends | domain, guards, platform, schemas; never each other, app or plugin |
-| `src/render` | `KeySpec`, frame cache, text metrics, SVG drawing | domain, platform |
-| `src/app` | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin |
-| `src/plugin` | entry points | the only place that imports `@elgato/streamdeck` |
+| Layer                             | Holds                                                          | May import                                                         |
+| --------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `src/domain`                      | types, layout tables, labels, capabilities, navigation ranking | nothing                                                            |
+| `src/guards`                      | press pipeline, permits, context stamps                        | domain                                                             |
+| `src/platform`                    | exec, paths, process info                                      | node builtins, domain                                              |
+| `src/agents/*`, `src/terminals/*` | providers and backends                                         | domain, guards, platform, schemas; never each other, app or plugin |
+| `src/render`                      | `KeySpec`, frame cache, text metrics, SVG drawing              | domain, platform                                                   |
+| `src/app`                         | controllers, delivery, key faces, gestures, preferences, setup | everything except plugin                                           |
+| `src/plugin`                      | entry points                                                   | the only place that imports `@elgato/streamdeck`                   |
 
 ### Event and render flow
 
@@ -55,6 +55,16 @@ imports from `src/omarchy` or `src/mac`; the other rows are conventions:
   fresh pane evidence. Before its first verified Codex view, a torn passive
   read gets one recovery read after 50 ms, with focus and lifetime rechecked
   before and after it. A failed recovery exposes no digest and grants no input.
+- `src/terminals/rex/events.ts` follows `rex events --all --json` while a Rex key, or a
+  Mac key with **Show Rex agents**, is on the deck. An event only starts the ordinary
+  read early. Its content is never evidence about a pane, moves no dot and permits no
+  input, so press guards do not know about it. The two-second check stays: Rex sends no
+  event for the app in front, the captions from providers or a lost stream. Client events
+  are ignored, because DeckShep's own commands connect clients. So are titles, which
+  agents animate, `session_view_changed`, which follows almost every event, and repeated
+  **Working** reports. A second passes after each look, and a waiting press goes first. An
+  ended stream is retried after 2 to 60 seconds. The event format was recorded
+  from Rex 1.0.1 (`docs/validation/2026-12-25-rex-events.md`).
 - Rendering: `render()` gathers per-key inputs, `src/app/key-face.ts` (pure)
   returns a `KeySpec` (`src/render/spec.ts`), and `src/render/frame.ts` caches
   the encoded image by spec. A tick that changes nothing builds and sends
@@ -75,14 +85,14 @@ plugin folder; root JS in `com.kotl3r.deckshep.sdPlugin/` (`deckshep-claude-hook
 
 ### Key map (5×3, one page, no folders)
 
-| | Column 1 | Column 2 | Column 3 | Column 4 | Column 5 |
-| --- | --- | --- | --- | --- | --- |
-| Row 1 | Agent | Agent | Agent | Agent | Agent |
-| Row 2 | Next agent | Page | Collapse | | Attention |
-| Row 3, ready | Model | Effort | Permissions | Mode | Interrupt |
-| Row 3, working | Steer | Queue | Permissions | | Interrupt |
-| Row 3, background | | | Permissions | | Stop |
-| Row 3, question or approval | Up | Down | Confirm | Esc | Interrupt or Toggle |
+|                             | Column 1   | Column 2 | Column 3    | Column 4 | Column 5            |
+| --------------------------- | ---------- | -------- | ----------- | -------- | ------------------- |
+| Row 1                       | Agent      | Agent    | Agent       | Agent    | Agent               |
+| Row 2                       | Next agent | Page     | Collapse    |          | Attention           |
+| Row 3, ready                | Model      | Effort   | Permissions | Mode     | Interrupt           |
+| Row 3, working              | Steer      | Queue    | Permissions |          | Interrupt           |
+| Row 3, background           |            |          | Permissions |          | Stop                |
+| Row 3, question or approval | Up         | Down     | Confirm     | Esc      | Interrupt or Toggle |
 
 Row 2 keys appear only when useful: Next with two or more agents, Page with
 more than one bank of five, Collapse with gaps, Attention when another agent is
@@ -145,6 +155,10 @@ not part of the subject, because it can change before the agent itself shows. Si
 With `macShep` on, `src/domain/shep-visits.ts` decides when Shep may visit a working agent's
 key, and `WindowController` keeps the one visit. `around()` lists what a visit must not
 outlast. Any change to it ends the visit before the next image, without an exit or a replay.
+`src/domain/motion-cues.ts` tells which wait, error or reply is new since the last reading.
+`WindowController` moves one key for it (`KeySpec.cue`, posed by `src/render/cues.ts`) as long
+as that key stands for the agent in the same state. Like `press` and `shep`, it stays out of the stamp.
+A port with `localLayout` (Mac) runs presses without a target on the published slots, without a read.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by
@@ -210,8 +224,8 @@ The combined port routes row three to the chat owner. A missing terminal
 source leaves the row blank. Only a **Working** Rex agent with the dot can
 show **Queue** in column 2 and **Interrupt** in column 5. Both need
 `macShowRexAgents`, `macRexVisiblePane` and `macRexControls`. Claude also needs
-`macRexClaudeControls`. The page writes the last three with one switch, **Allow Rex
-controls**. They default to off.
+`macRexClaudeControls`, and answers need `macRexAnswers`. The page writes all but the
+first with one switch, **Allow Rex controls**. They default to off.
 
 `mac-rex-controls.ts` reads provider metadata and process evidence separately
 from navigation. Queue needs a verified chat and turn. Interrupt can also use

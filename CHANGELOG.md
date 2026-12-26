@@ -11,9 +11,29 @@ preview artifacts use `-beta.N` release tags.
   or tap it to start and stop Superwhisper. The words go to the agent in front, unsent.
   If you leave the agent, DeckShep keeps the words until you return, pick another agent
   or discard them. See [Omarchy](docs/OMARCHY.md#dictate-to-an-agent).
+- Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
+  a command. If **Allow Rex controls** was already on, turn it on again to get them.
+  **Approve** runs only this one command. Other requests are still answered in Rex. See
+  [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
+- Mac profile: a key moves once when something new happens to its agent. It beats like a heart
+  for a question or approval, shakes for an error and hops for a finished reply. When
+  **Attention** has reached its agent, that key pops up. **Animate working keys** turns this
+  off. See [Profiles](docs/PROFILES.md#what-moves-on-mac).
+
+### Changed
+
+- Mac profile: **Sort by** offers **Oldest** and **Youngest** instead of **Age**. Oldest is
+  the order that Age had.
+- Mac profile: **Page** and the other keys that only change the layout no longer wait for a
+  reading of the apps.
+- Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
+  of at the next two-second check. DeckShep listens to Rex's own events for this, only
+  while a key can show a Rex agent. If Rex does not offer them, the check works as before.
 
 ### Fixed
 
+- Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
+  **Action Required** in its title used to cause **Press again**.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
   at a time.
 
