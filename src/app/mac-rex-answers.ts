@@ -91,12 +91,13 @@ export class MacRexAnswers {
     private readonly now: () => number,
     private readonly requests?: ClaudeRequests,
   ) {
-    requests?.listen((event) => this.#followed(event));
+    requests?.listen((event, pid) => this.#followed(event, pid));
   }
 
-  /** Claude's hook can be slower than the status in Rex. */
-  #followed(event: 'came' | 'ended') {
-    if (this.#focus?.app !== 'claude-code') return;
+  /** Claude's hook can be slower than the status in Rex. Another Claude's request
+   * must not disturb a press on this one. */
+  #followed(event: 'came' | 'ended', pid: number) {
+    if (this.#focus?.app !== 'claude-code' || this.#focus.pid !== pid) return;
     if (event === 'ended') this.changed();
     else if (this.#pending) this.#again = true;
     else void this.observe(this.#focus);

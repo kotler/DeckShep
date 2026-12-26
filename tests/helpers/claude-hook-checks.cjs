@@ -4,6 +4,7 @@
 // that belongs to what Claude shows. Only the hook program and the check of the
 // program itself are made up, because both need macOS.
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -31,11 +32,8 @@ async function openHook() {
     check: async () => {
       // The newest stand-in belongs to the event that is being checked.
       const facts = await processes();
-      const program = [...facts.values()]
-        .filter(({ parent }) => facts.get(parent))
-        .filter(({ pid }) => arguments_(pid).includes(file))
-        .toSorted((a, b) => b.pid - a.pid)[0];
-      const sender = terminalWorker('claude', program?.pid, facts);
+      const [program] = running(file).toSorted((a, b) => b - a);
+      const sender = terminalWorker('claude', program, facts);
       if (!sender) throw Error('No Claude above the hook');
       found.push(sender.worker);
       requests.follow([sender.worker.pid]);
@@ -77,13 +75,14 @@ async function openHook() {
     },
   };
 }
-function arguments_(pid) {
-  try {
-    return fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0');
-  } catch {
-    return [];
-  }
-}
+/** The processes that were started with this path. macOS has no /proc. */
+const running = (file) =>
+  execFileSync('/bin/ps', ['-x', '-ww', '-o', 'pid=,args='], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .filter((line) => line.includes(file))
+    .map((line) => Number.parseInt(line, 10));
 
 const bash = (command) => ({
   tool: 'Bash',
@@ -159,16 +158,13 @@ function tallest(rows, cols, tool, make) {
   assert.ok(size, 'Nothing fits');
   return size;
 }
-const write = (count) => ({
-  tool: 'Write',
-  input: { file_path: '/tmp/deckshep-sandbox-note.txt', content: lines(count) },
-});
 const fetch = (count) => ({
   tool: 'WebFetch',
   input: { url: 'https://example.test/', prompt: 'word '.repeat(count) },
 });
 const note = (count) => bash(`cat > note <<'END'\n${lines(count)}\nEND`);
 const wide = (count) => bash('touch ' + 'long-name '.repeat(count));
+const paths = (count) => bash('touch ' + `${'p'.repeat(50)} `.repeat(count));
 
 const hookChecks = {
   'hook approve': answered([bash('touch a')], 'approve', async (claude) => {
@@ -200,6 +196,8 @@ const hookChecks = {
       await go(claude);
       const first = await hook.shown(claude);
       await claude.until(shows('esc to cancel'), 'request');
+      // Requests that come within a moment of each other are left to Claude.
+      await delay(1500);
       claude.press('enter');
       await claude.until(() => claude.api.results.length, 'result');
       let second;
@@ -216,7 +214,8 @@ const hookChecks = {
   'hook fits 60': fits(60, 140, 'Bash', note),
   'hook fits narrow': fits(40, 70, 'Bash', note),
   'hook fits wide': fits(40, 100, 'Bash', wide),
-  'hook fits write': fits(40, 100, 'Write', write),
+  // Each path takes more than half a row, so most rows end early.
+  'hook fits paths': fits(40, 100, 'Bash', paths),
   'hook fits fetch': fits(40, 100, 'WebFetch', fetch),
   'hook fits question': fits(26, 100, 'AskUserQuestion', (n) =>
     question('word '.repeat(n)),

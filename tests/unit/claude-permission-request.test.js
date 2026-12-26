@@ -64,6 +64,14 @@ test('a request that the pane may cut off does not fit', () => {
   assert.equal(claudeAskFits(bash('x'.repeat(67 * 20 + 1)), pane), false);
   assert.equal(claudeAskFits(bash('字'.repeat(67 * 10 + 1)), pane), false);
   assert.equal(claudeAskFits(bash('\t'.repeat(200)), pane), false);
+  // Words just over half a row leave the rest of it empty.
+  const words = (count) => bash(Array(count).fill('x'.repeat(40)).join(' '));
+  assert.equal(claudeAskFits(words(20), pane), true);
+  assert.equal(claudeAskFits(words(21), pane), false);
+  // A longer word starts on a row of its own and fills the next ones.
+  const long = 'a ' + 'x'.repeat(67 * 19);
+  assert.equal(claudeAskFits(bash(long), pane), true);
+  assert.equal(claudeAskFits(bash(long + 'x'), pane), false);
   assert.equal(claudeAskFits(bash('a\r'.repeat(21)), pane), false);
   // The other choices can wrap as well.
   const suggested = { permission_suggestions: ['x'.repeat(600)] };
@@ -81,14 +89,10 @@ test('a request that the pane may cut off does not fit', () => {
 test('only requests whose dialog shows all of it are answered', () => {
   const fits = (tool, input) =>
     claudeAskFits(readClaudeAsk(event(tool, input)), pane);
+  // Their dialog also shows lines of the file, which can be many or long.
   const edit = { file_path: '/a', old_string: 'a', new_string: 'b' };
-  assert.equal(fits('Edit', edit), true);
-  assert.equal(fits('Edit', { ...edit, replace_all: false }), true);
-  assert.equal(fits('Edit', { ...edit, replace_all: true }), false);
-  assert.equal(fits('Edit', { ...edit, new_string: lines(10) }), true);
-  assert.equal(fits('Edit', { ...edit, new_string: lines(11) }), false);
-  assert.equal(fits('Write', { file_path: '/a', content: lines(19) }), true);
-  assert.equal(fits('Write', { file_path: '/a', content: lines(20) }), false);
+  assert.equal(fits('Edit', edit), false);
+  assert.equal(fits('Write', { file_path: '/a', content: 'a' }), false);
   assert.equal(fits('Read', { file_path: '/a' }), true);
   const url = 'https://example.test/';
   assert.equal(fits('WebFetch', { url, prompt: 'Sum it up' }), true);

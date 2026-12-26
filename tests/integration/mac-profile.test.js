@@ -3258,7 +3258,7 @@ function claudeHook(f, name, fields = {}, options = {}) {
   const event = {
     provider: 'claude',
     name,
-    session: uuid(1),
+    session: options.session ?? uuid(1),
     terminal: { at: options.at ?? ASKED, helper: !!options.helper },
     raw: Buffer.from(
       JSON.stringify({
@@ -3568,6 +3568,22 @@ test('Mac Rex drops an answer when anything about the request has changed', asyn
         assert.deepEqual(told(), [], [provider, name, when].join());
         assert.deepEqual(r.writes, []);
       }
+});
+
+test('Mac Rex answers although another Claude asks during the press', async (t) => {
+  const { r, f, bridge, told } = await rexRequest(t, 'claude/command');
+  const other = { pid: 77, session: uuid(2) };
+  const { inspectClaudeWait } = bridge;
+  const asked = [];
+  // It asks at every look at the request, also the last one before the answer.
+  bridge.inspectClaudeWait = async function (...args) {
+    f.terminal.follow([r.panes[0].pid, other.pid]);
+    asked.push(claudeHook(f, 'PermissionRequest', claudeEvents.command, other));
+    return inspectClaudeWait.apply(this, args);
+  };
+  await f.press(10);
+  assert.ok(asked.length > 1 && !asked.at(-1).signal.aborted);
+  assert.deepEqual(told(), ['allow']);
 });
 
 test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at the write', async (t) => {

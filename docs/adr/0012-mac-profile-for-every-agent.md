@@ -130,9 +130,10 @@ adds a plain **Deny**, which no Claude key offers.
   request, and the nearest Claude above it has to be the one in the Rex pane.
 - **The request has to be readable in Rex.** Claude cuts a tall request without saying so.
   DeckShep compares the request with the size of the pane and leaves the row blank unless
-  it surely fits. It knows the layout of Bash, Write, Edit, Read, WebFetch and a question
-  with one answer. MCP tools, plans, previews, and questions with several answers are
-  answered in Rex.
+  it surely fits. It knows the layout of Bash, Read, WebFetch and a question with one
+  answer. Write and Edit also show lines of the file on disk, and the hook does not say how
+  many, so they are answered in Rex. So are MCP tools, plans, previews, and questions
+  with several answers.
 - **One request at a time.** When two requests are open, such as from a helper agent,
   Claude shows one and queues the other, and the hook does not say which. The row is then
   blank. After a helper agent's request it stays blank until the next prompt.

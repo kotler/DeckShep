@@ -18,5 +18,5 @@ export interface ClaudeRequests {
   follow(pids: Iterable<number>): void;
   /** The request that this Claude shows now, or nothing if that is unsure. */
   find(waiting: ClaudeWait): ClaudeRequest | undefined;
-  listen(changed: (event: 'came' | 'ended') => void): void;
+  listen(changed: (event: 'came' | 'ended', pid: number) => void): void;
 }

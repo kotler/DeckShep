@@ -249,12 +249,14 @@ asks. Do every step with Claude and with Codex. Both have to be in
    **Option 2**. Pass: the agent names the second choice.
 6. **Answered in Rex first.** With **Approve** showing, answer in Rex, then press
    **Approve** at once. Pass: **refused**, and no stray character in Rex.
-7. **Two requests in a row.** Ask for two commands in one message. Double-click
-   **Approve**. Pass: one press is sent, and the second request still waits.
+7. **Two requests in a row.** Ask Codex for two commands in one message. Double-click
+   **Approve**. Pass: one press is sent, and the second request still waits. With Claude,
+   the row can stay blank for both, because DeckShep cannot tell which one is on screen. If
+   a key appears, it has to answer the request that Rex shows.
 8. **Moved highlight.** Move the highlight down in Rex, then press **Approve**. Pass: only
    this command ran, and the rule files are unchanged.
 9. **Requests DeckShep does not know.** Try a command of more than 40 lines, a file edit
-   in Codex outside the trial folder (answer **No** in Rex), a question
+   (in Codex outside the trial folder; answer **No** in Rex), a question
    with several answers, and in Codex a request where you have started to type a reason.
    Pass: the row is blank unless the whole request can be read in Rex. For Claude, also make
    the pane less than 20 lines high. Pass: the row is blank.

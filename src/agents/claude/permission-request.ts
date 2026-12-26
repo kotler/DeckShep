@@ -87,29 +87,38 @@ export function claudeAnswer(
 }
 
 /** What each tool's dialog was seen to show in full. Another field could hold
- * something that the dialog leaves out. */
+ * something that the dialog leaves out. Write and Edit are not here: their dialog
+ * also shows lines of the file on disk, and the hook does not say how many. */
 const shownFields: Record<string, readonly string[]> = {
   Bash: ['command', 'description', 'timeout', 'run_in_background'],
-  Write: ['file_path', 'content'],
-  Edit: ['file_path', 'old_string', 'new_string', 'replace_all'],
   Read: ['file_path', 'offset', 'limit'],
   WebFetch: ['url', 'prompt'],
 };
 /** Rows of the dialog around the request. Measured: 14 to 16 for approvals. */
 const FRAME_ROWS = 20;
 const QUESTION_FRAME_ROWS = 12;
-/** Unchanged lines that an edit shows around its own. */
-const EDIT_CONTEXT_ROWS = 8;
 
-/** More rows than the text can take: a wide character needs two columns, and a
- * line can break before a long word. */
+/** The rows of the text in columns that are narrower than the dialog's, so it never
+ * needs more. A line breaks before a word that no longer fits, and a word longer
+ * than a whole row breaks anywhere. */
 function rowsOf(value: unknown, columns: number): number {
   const text = typeof value === 'string' ? value : JSON.stringify(value);
   let rows = 0;
   for (const line of text.split(/\r\n|[\r\n]/)) {
-    const wide = line.replace(/[\x20-\x7e]/g, '').length;
-    const tabs = line.split('\t').length - 1;
-    rows += Math.max(1, Math.ceil((line.length + wide + 8 * tabs) / columns));
+    rows++;
+    let column = -1;
+    for (const word of line.replaceAll('\t', ' '.repeat(8)).split(' ')) {
+      // A wide character needs two columns.
+      const width = word.length + word.replace(/[\x20-\x7e]/g, '').length;
+      if (column + 1 + width <= columns) {
+        column += 1 + width;
+        continue;
+      }
+      if (column >= 0) rows++;
+      const full = Math.max(0, Math.ceil(width / columns) - 1);
+      rows += full;
+      column = width - full * columns;
+    }
   }
   return rows;
 }
@@ -143,14 +152,9 @@ export function claudeAskFits(
     return needed <= (rows as number);
   }
   const shown = Object.hasOwn(shownFields, tool) && shownFields[tool];
-  if (
-    !shown ||
-    Object.keys(input).some((name) => !shown.includes(name)) ||
-    // One small edit can change a whole file.
-    input.replace_all === true
-  )
+  if (!shown || Object.keys(input).some((name) => !shown.includes(name)))
     return false;
-  let needed = FRAME_ROWS + (tool === 'Edit' ? EDIT_CONTEXT_ROWS : 0);
+  let needed = FRAME_ROWS;
   for (const value of Object.values(input)) needed += count(value);
   // The other choices name folders and rules, so they can wrap too.
   if (ask.suggestions) needed += count(ask.suggestions) - 1;

@@ -19,8 +19,9 @@ export interface TerminalRoute {
 const HOOK_START_MS = 3000;
 /** The hook can be faster than Claude's own note that it waits. */
 const NOTE_MS = 1000;
-/** Another request that came this close to the one on screen came with it. */
-const TOGETHER_MS = 250;
+/** An earlier request can still be the one on screen for this long: Claude's note
+ * can be late for it too. */
+const EARLIER_MS = NOTE_MS + 250;
 const MAX_SESSIONS = 200;
 const MAX_ARRIVALS = 8;
 
@@ -45,13 +46,13 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
   readonly #sessions = new Map<string, Session>();
   #allowed = false;
   #agents = new Set<number>();
-  #changed: (event: 'came' | 'ended') => void = () => {};
+  #changed: Parameters<ClaudeRequests['listen']>[0] = () => {};
   constructor(
     /** Whether DeckShep's Claude control hooks are on. */
     private readonly hooks: () => boolean,
   ) {}
 
-  listen(changed: (event: 'came' | 'ended') => void): void {
+  listen(changed: Parameters<ClaudeRequests['listen']>[0]): void {
     this.#changed = changed;
   }
   allow(on: boolean): void {
@@ -147,9 +148,9 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
     session.held = held;
     ended.addEventListener('abort', () => {
       if (session.held === held) session.held = undefined;
-      this.#changed('ended');
+      this.#changed('ended', sender.worker.pid);
     });
-    this.#changed('came');
+    this.#changed('came', sender.worker.pid);
   }
 
   find(waiting: ClaudeWait): ClaudeRequest | undefined {
@@ -164,7 +165,7 @@ export class TerminalRequests implements ClaudeRequests, TerminalRoute {
       since >= arrival.at - HOOK_START_MS &&
       since <= arrival.at + NOTE_MS &&
       !session.arrivals.some(
-        (other) => other !== arrival && other.at >= since - TOGETHER_MS,
+        (other) => other !== arrival && other.at >= since - EARLIER_MS,
       )
       ? held
       : undefined;

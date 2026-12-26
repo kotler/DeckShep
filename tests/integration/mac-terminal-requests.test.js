@@ -11,7 +11,10 @@ function fixture() {
     if (f.hooks === 'broken') throw Error('Unreadable');
     return f.hooks;
   });
-  f.requests.listen(() => f.changes++);
+  f.requests.listen((_event, pid) => {
+    assert.equal(pid, 7);
+    f.changes++;
+  });
   f.requests.allow(true);
   f.requests.follow([7]);
   f.send = (name, options = {}) => {
@@ -142,7 +145,9 @@ test('requests that came together are left to Claude', () => {
   // Nothing says which of the two is on screen.
   assert.deepEqual(first.answers, passed);
   assert.equal(f.find(), undefined);
-  assert.equal(f.find({ since: NOW + 200 }), undefined);
+  // Claude's note of the first one can be up to a second late.
+  for (const late of [200, 251, 300, 900, 1020])
+    assert.equal(f.find({ since: NOW + late }), undefined, String(late));
   assert.deepEqual(second.answers, []);
   // One that only Claude can answer counts too.
   const plan = fixture();
@@ -152,9 +157,9 @@ test('requests that came together are left to Claude', () => {
   // The first was answered in the terminal, and the second came later.
   const later = fixture();
   later.ask();
-  later.ask({ at: NOW + 900 });
+  later.ask({ at: NOW + 1900 });
   assert.equal(later.find(), undefined);
-  assert.ok(later.find({ since: NOW + 850 }));
+  assert.ok(later.find({ since: NOW + 1850 }));
   // A newer request can overtake the sender check of an older one.
   const slow = fixture();
   const old = slow.ask({ unproven: true });
