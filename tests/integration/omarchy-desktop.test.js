@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
-const { spawn, spawnSync } = require('node:child_process');
+const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { randomUUID } = require('node:crypto');
 require('../helpers/omarchy-lock');
@@ -109,11 +109,24 @@ function fixture(t) {
     reads = [],
     frames = new Map();
   let time = 0;
+  // What each app's own records say, newest chat first.
   const IO = {
+    now: 1.8e12,
     read: (provider) => {
       reads.push(provider);
-      if (!views[provider]) throw Error('No view');
-      return structuredClone(views[provider]);
+      const view = views[provider];
+      if (!view) throw Error('No records');
+      const { selected, chats, shownAt, ages = {} } = view;
+      return {
+        chats: chats.map((id, n) => ({
+          id,
+          label: 'Chat ' + id.slice(-5),
+          folder: 'folder',
+          activeAt: IO.now - (ages[id] ?? n + (provider === 'codex' ? 1 : 9)),
+        })),
+        shown: selected,
+        shownAt,
+      };
     },
     open: async (image, uri) => {
       writes.push(uri);
@@ -129,8 +142,12 @@ function fixture(t) {
   const apps = new DesktopApps(
     proc,
     images,
-    (...args) => IO.read(...args),
+    {
+      codex: { list: async () => IO.read('codex') },
+      claude: { list: async () => IO.read('claude') },
+    },
     (...args) => IO.open(...args),
+    () => IO.now,
   );
   const source = new WindowSource(desktop, proc, apps);
   const app = new WindowController(
@@ -918,6 +935,7 @@ test('a pending app press rechecks the exact hook at the compositor write, and a
   await f.app.refresh();
   assert.match(f.frames.get('k9'), quiet);
   f.windows.pop();
+  send('PermissionRequest');
   fact.start = '31';
   await f.app.refresh();
   assert.match(f.frames.get('k9'), quiet);
@@ -1154,7 +1172,7 @@ test('a matching window class needs the package image, and a chat route needs th
   assert.equal(window.title, '');
 });
 
-test('chat identity is part of the single-use window permit and route schemas reject extra data', () => {
+test('chat identity is part of the single-use window permit', () => {
   const target = { instance: 'test', stableId: 'a', conversation: first };
   const current = {
     visible: true,
@@ -1183,41 +1201,214 @@ test('chat identity is part of the single-use window permit and route schemas re
       verificationKey: 'tile',
     }),
   );
-  for (const [schema, id] of [
-    ['omarchyCodexView', randomUUID()],
-    ['omarchyClaudeView', local],
-  ]) {
-    assert.throws(() =>
-      parse(
-        schema,
-        JSON.stringify({ selected: id, chats: [id + '?prompt=example'] }),
-      ),
-    );
-    assert.throws(() =>
-      parse(
-        schema,
-        JSON.stringify({ selected: id, chats: [id], title: 'example' }),
-      ),
-    );
-  }
 });
 
-test('the Linux accessibility reader filters routes, identities, selection and navigation landmarks', (t) => {
-  if (
-    process.platform !== 'linux' ||
-    spawnSync('/usr/bin/python3', [
-      '-I',
-      '-c',
-      "import gi; gi.require_version('Atspi','2.0')",
-    ]).status !== 0
-  ) {
-    t.skip('requires Linux AT-SPI and PyGObject');
-    return;
-  }
-  const result = spawnSync(
-    '/usr/bin/python3',
-    ['-I', '-B', path.join(__dirname, '../fixtures/omarchy-desktop.py')],
-    { encoding: 'utf8' },
-  );
-  assert.equal(result.status, 0, result.stderr);
+const text = (f, key) =>
+  [...f.frames.get(key).matchAll(/>([^<>]+)<\/text>/g)].map((m) => m[1]);
+const chatKeys = (f) =>
+  f.app.roster.slots.filter((s) => s.agent).map((s) => s.agent.id);
+
+test('a chat key shows the chat’s title, and only recent or busy chats have one', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send } = worker(f, 'claude');
+  const day = 24 * 3600e3;
+  f.views.claude.ages = { [other]: day + 1 };
+  await f.app.refresh();
+  assert.deepEqual(chatKeys(f), ['b/' + local, 'a']);
+  assert.deepEqual(text(f, 'k0'), ['Chat a0001', 'Claude app', 'No status']);
+  send('PermissionRequest', second, 'Bash', other);
+  await f.app.refresh();
+  assert.deepEqual(chatKeys(f), ['b/' + local, 'a', 'b/' + other]);
+  assert.deepEqual(text(f, 'k2'), ['Chat a0002', 'Claude app', 'Approve']);
+  // Its app has reported, so a chat that says nothing is doing nothing.
+  assert.equal(text(f, 'k0').at(-1), 'Ready');
+  assert.deepEqual(text(f, 'k9'), ['Waiting', '1 agent']);
+  f.views.claude.ages = { [local]: day, [other]: day };
+  send('Interrupt', second, undefined, other);
+  await f.app.refresh();
+  assert.deepEqual(chatKeys(f), ['b', 'a']);
+  assert.match(f.frames.get('k0'), />Claude app<\/text>/);
 });
+
+test('silence is not Ready while a record cannot be confirmed or read', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send, fact } = worker(f, 'claude');
+  send('UserPromptSubmit');
+  await f.app.refresh();
+  const states = () => [0, 1].map((i) => text(f, 'k' + i).at(-1));
+  assert.deepEqual(states(), ['Working', 'Ready']);
+  fact.parent = 1;
+  await f.app.refresh();
+  assert.deepEqual(states(), ['No status', 'Ready']);
+  fact.parent = 22;
+  const folder = path.join(f.dir, 'deckshep-omarchy/desktop-claude-22-20');
+  const unreadable = path.join(folder, '88-30-' + second + '.json');
+  fs.writeFileSync(unreadable, '{', { mode: 0o600 });
+  await f.app.refresh();
+  assert.deepEqual(states(), ['Working', 'No status']);
+  fs.rmSync(unreadable);
+  writeOwned(configFile(), {
+    ...readConfig(),
+    claude: { ...readConfig().claude, epoch: randomUUID() },
+  });
+  await f.app.refresh();
+  assert.deepEqual(states(), ['No status', 'No status']);
+});
+
+test('a finished reply outlasts its worker, but not a request or an archived chat', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send, fact } = worker(f, 'claude');
+  send('Stop');
+  send('PermissionRequest', second, 'Bash', other);
+  fact.start = '31';
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Done');
+  assert.equal(text(f, 'k1').at(-1), 'Ready');
+  assert.deepEqual(text(f, 'k9'), ['Done', '1 agent']);
+  // The same chat in a new worker counts once.
+  send('UserPromptSubmit');
+  const folder = path.join(f.dir, 'deckshep-omarchy/desktop-claude-22-20');
+  fs.utimesSync(path.join(folder, '88-30-' + first + '.json'), 1, 1);
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Working');
+  send('Stop');
+  f.views.claude = { selected: other, chats: [other] };
+  await f.app.refresh();
+  assert.match(f.frames.get('k9'), quiet);
+});
+
+test('an earlier worker’s reply does not return once a later one has ended', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send, fact } = worker(f, 'claude');
+  send('StopFailure');
+  const folder = path.join(f.dir, 'deckshep-omarchy/desktop-claude-22-20');
+  fs.utimesSync(path.join(folder, '88-30-' + first + '.json'), 1, 1);
+  fact.start = '31';
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Error');
+  send('UserPromptSubmit');
+  send('Interrupt');
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'Ready');
+  fact.start = '32';
+  await f.app.refresh();
+  assert.notEqual(text(f, 'k0').at(-1), 'Error');
+  assert.match(f.frames.get('k9'), quiet);
+});
+
+test('a Claude report without a chat ID stays with the window and makes no chat Ready', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  const { send } = worker(f, 'claude');
+  send('UserPromptSubmit', first, undefined, 'unnamed');
+  await f.app.refresh();
+  assert.equal(text(f, 'k0').at(-1), 'No status');
+  send('Stop', first, undefined, 'unnamed');
+  await f.app.refresh();
+  assert.deepEqual(text(f, 'k9'), ['Done', '1 agent']);
+  await f.tap(9);
+  assert.deepEqual(f.writes, ['b']);
+});
+
+test('the Codex chat on screen only needs its window', async (t) => {
+  const f = fixture(t);
+  f.enable(true, false);
+  await f.app.refresh();
+  await f.tap(0);
+  assert.deepEqual(f.writes, ['a']);
+  assert.match(f.frames.get('k0'), /id="selected-agent"/);
+});
+
+test('a Claude chat already on screen is opened again, and the jump is confirmed by what Claude records', async (t) => {
+  const f = fixture(t);
+  f.enable(false, true);
+  f.views.claude.shownAt = f.IO.now - 1;
+  const { open } = f.IO;
+  f.IO.open = async (...args) => {
+    await open(...args);
+    f.views.claude.shownAt = f.IO.now + 1;
+  };
+  await f.app.refresh();
+  await f.tap(1);
+  assert.match(f.frames.get('k1'), /id="selected-agent"/);
+  assert.equal(f.writes.length, 1);
+  await f.tap(1);
+  const link = 'claude://code/continue?session=' + other;
+  assert.deepEqual(f.writes, [link, link]);
+  // A window key in front stays as it is.
+  await f.tap(2);
+  await f.tap(2);
+  assert.deepEqual(f.writes, [link, link, 'a']);
+});
+
+test('without the Codex view on screen, a jump needs its window and the dot marks the chat used last', async (t) => {
+  const f = fixture(t);
+  f.enable(true, false);
+  f.views.codex.selected = undefined;
+  f.IO.ignore = true;
+  await f.app.refresh();
+  await f.tap(1);
+  assert.deepEqual(f.writes, ['codex://threads/' + second]);
+  assert.equal(f.app.roster.snapshot.active, 'a');
+  assert.match(f.frames.get('k1'), /id="selected-agent"/);
+  assert.doesNotMatch(f.frames.get('k1'), />unknown</);
+  // Not knowing the chat, DeckShep cannot say that its reply was seen.
+  f.desktop.active = 'ed';
+  await f.app.refresh();
+  assert.doesNotMatch(f.frames.get('k1'), /id="selected-agent"/);
+});
+
+test(
+  'both apps’ own records on Linux give each chat a key',
+  { skip: !fs.existsSync('/usr/bin/sqlite3') && 'needs sqlite3' },
+  async (t) => {
+    const f = fixture(t);
+    const home = process.env.CODEX_HOME;
+    process.env.CODEX_HOME = path.join(f.dir, 'codex-home');
+    t.after(() => {
+      if (home === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = home;
+    });
+    fs.mkdirSync(process.env.CODEX_HOME, { mode: 0o700 });
+    const now = Date.now();
+    execFileSync('/usr/bin/sqlite3', [
+      path.join(process.env.CODEX_HOME, 'state_5.sqlite'),
+      `create table threads (id, name, title, cwd, archived, source, originator,
+         thread_source, attached_thread_parent_id, recency_at_ms);
+       insert into threads values ('${first}', 'Codex title', 'private prompt',
+         '/work/one', 0, 'vscode', 'Codex Desktop', 'user', null, ${now});`,
+    ]);
+    const sessions = path.join(f.dir, 'Claude/claude-code-sessions/a/b');
+    fs.mkdirSync(sessions, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(
+      path.join(sessions, local + '.json'),
+      JSON.stringify({
+        sessionId: local,
+        title: 'Claude title',
+        cwd: '/work/two',
+        isArchived: false,
+        lastActivityAt: now - 1,
+        lastFocusedAt: now - 1,
+      }),
+      { mode: 0o600 },
+    );
+    const apps = new DesktopApps(f.proc, f.images);
+    const source = new WindowSource(f.desktop, f.proc, apps);
+    const seen = async () =>
+      (await source.snapshot()).agents.map((a) => [a.id, a.project, a.folder]);
+    // Without consent the records stay unread.
+    assert.deepEqual(await seen(), [
+      ['a', 'Desktop', undefined],
+      ['b', 'Desktop', undefined],
+    ]);
+    f.enable();
+    assert.deepEqual(await seen(), [
+      ['a/' + first, 'Codex title', 'one'],
+      ['b/' + local, 'Claude title', 'two'],
+    ]);
+  },
+);

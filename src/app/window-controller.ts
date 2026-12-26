@@ -175,9 +175,12 @@ export interface WindowPort {
   readonly addresses: ReadonlyMap<string, string>;
   /** How long an app may take to report a jump, when longer than usual. */
   readonly confirmWithin?: number;
+  /** The same for a jump to a chat, where only those take longer. */
+  readonly confirmChatWithin?: number;
   /** The active chat is the app's last report, which another of its views may
-   * cover, so a press opens that chat again. */
-  readonly reopens?: boolean;
+   * cover, so a press opens that chat again. With `chats`, only a chat's own key
+   * does, and a window in front stays as it is. */
+  readonly reopens?: boolean | 'chats';
   /** One dot, on the chat shown or opened last, whatever is in front now. */
   readonly keepsDot?: boolean;
   /** A long chat title takes the app's line too: the logo names the app. */
@@ -434,7 +437,11 @@ export class WindowController {
   }
   /** Apps that are read in turn may briefly name no app or chat on the way. */
   private settling(jump: Jump, id: string | null): boolean {
-    return !!this.source.confirmWithin && (id === null || id === jump.window);
+    const { confirmWithin, confirmChatWithin } = this.source;
+    const patient =
+      confirmWithin ??
+      (jump.to === jump.window ? undefined : confirmChatWithin);
+    return !!patient && (id === null || id === jump.window);
   }
   private arrived(jump: Jump): boolean {
     return jump.anyChat
@@ -635,7 +642,10 @@ export class WindowController {
   private get dot() {
     const r = this.roster;
     const active = r.at(this.#active);
-    if (active || !this.source.keepsDot) return active;
+    if (active) return active;
+    // The app in front does not say which chat it shows, so this is a guess.
+    if (!this.source.keepsDot)
+      return r.at(r.snapshot?.used?.get(this.#active ?? '') ?? null);
     const slot = (id: string | null) => r.slots.find((s) => s.id === id);
     const [reported = null] = r.snapshot?.displayed?.values() ?? [];
     return slot(r.lastAgent) ?? slot(reported);
@@ -1609,7 +1619,11 @@ export class WindowController {
       : undefined;
     let requestOnly = false;
     try {
-      if (jump.to !== this.#active || this.source.reopens) {
+      const { reopens } = this.source;
+      if (
+        jump.to !== this.#active ||
+        (reopens === 'chats' ? target.conversation : reopens)
+      ) {
         // The rest of the words would end up in the other chat.
         this.source.dictation?.stop();
         const outcome = await deliver(
@@ -1646,7 +1660,9 @@ export class WindowController {
       let fresh = await this.refresh(true, target);
       // An unavailable observation cannot undo an acknowledged request.
       if (requestOnly && !fresh) return await this.leaveList(press);
-      const { confirmWithin } = this.source;
+      const confirmWithin =
+        this.source.confirmWithin ??
+        (target.conversation ? this.source.confirmChatWithin : undefined);
       const deadline = performance.now() + (confirmWithin ?? 1000);
       while (
         !requestOnly &&
