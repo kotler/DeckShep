@@ -36,6 +36,15 @@ const STORED_MS = 5000;
 /** Later than the status hook of a refused tool, which says Working. */
 const SETTLE_MS = 1500;
 const MAX_CHATS = 200;
+/** Why a working chat has no Queue or Stop next step: the second line of both. */
+const REASONS = {
+  /** ChatGPT reads its hooks only when it starts. */
+  restart: 'Restart ChatGPT',
+  /** The next message or tool may bring the keys, if the hooks are trusted. */
+  silent: 'No signal yet',
+  /** DeckShep cannot listen for any chat's hooks. */
+  closed: 'Not connected',
+};
 const optionActions = ['option1', 'option2', 'option3', 'option4'] as const;
 const STOP =
   'The user pressed Stop on their Stream Deck. Do not use any more tools or try another way. End your turn now.';
@@ -147,6 +156,9 @@ interface Turn {
 export interface MacControlPorts {
   /** The current Allow controls consent. */
   enabled(provider: WindowProvider): boolean;
+  /** An app started before this time, in epoch milliseconds, cannot have loaded
+   * the control hooks. Undefined when that is not known. */
+  since(provider: WindowProvider): number | undefined;
   /** The saved Queue message, or nothing. */
   message(): string;
   open(ports: Pick<ControlPorts, 'wants' | 'request'>): Promise<ControlSocket>;
@@ -161,6 +173,10 @@ export class MacControls implements ReplyPort {
   #apps = new Map<WindowProvider, number>();
   #socket?: ControlSocket;
   #opening?: Promise<void>;
+  /** The last attempt to listen failed. */
+  #failed = false;
+  /** Chats whose app was started before their controls were turned on. */
+  readonly #outdated = new Set<string>();
   #changed = () => {};
   constructor(
     private readonly ports: MacControlPorts,
@@ -199,10 +215,13 @@ export class MacControls implements ReplyPort {
       })
       .then((socket) => {
         this.#socket = socket;
+        this.#failed = false;
         if (!this.#on.size) void this.close();
       })
-      // Its keys stay blank. The next reading tries again.
-      .catch(() => {})
+      // Its keys say so. The next reading tries again.
+      .catch(() => {
+        this.#failed = true;
+      })
       .finally(() => {
         this.#opening = undefined;
       });
@@ -378,10 +397,29 @@ export class MacControls implements ReplyPort {
     }
   }
 
+  /** Notes whether the chat's app can have loaded its control hooks. Claude
+   * loads new hooks while it is open. */
+  private date(
+    provider: WindowProvider,
+    { chat, appStartedAt }: DesktopReport,
+  ): void {
+    if (provider !== 'codex' || !chat) return;
+    let since: number | undefined;
+    try {
+      since = this.ports.since(provider);
+    } catch {
+      // The status is still good. Only the reason is less exact.
+    }
+    if (since && appStartedAt && appStartedAt < since) this.#outdated.add(chat);
+    else this.#outdated.delete(chat);
+  }
   /** What a stored status means after the answers given here. */
   current(provider: WindowProvider, report: DesktopReport): DesktopReport {
     const turn = this.find(provider, report.chat);
-    if (!turn) return report;
+    if (!turn) {
+      this.date(provider, report);
+      return report;
+    }
     const { state, attentionId } = report.activity;
     const asks = state === 'approval' || state === 'question';
     turn.asked = asks ? attentionId : undefined;
@@ -400,7 +438,11 @@ export class MacControls implements ReplyPort {
   keys: ReplyPort['keys'] = (target, state, front) => {
     const provider = target.stableId as WindowProvider;
     const turn = this.find(provider, target.conversation);
-    if (!turn || !this.#socket || !this.#on.has(provider)) return [];
+    if (!this.#on.has(provider)) return [];
+    if (!turn || !this.#socket)
+      return state === 'working'
+        ? this.unavailable(target.conversation, !!turn)
+        : [];
     const { held } = turn;
     if (held)
       return front && held.request.sender.app.pid === this.#apps.get(provider)
@@ -433,6 +475,28 @@ export class MacControls implements ReplyPort {
       shown?.action && !proven[provider].has(shown.action) ? undefined : shown,
     );
   };
+  /** Dimmed keys that say why a working chat cannot be stopped from here. */
+  private unavailable(
+    chat: string | undefined,
+    heard: boolean,
+  ): (ReplyKey | undefined)[] {
+    const reason = !this.#socket
+      ? this.#failed && 'closed'
+      : !heard && chat && (this.#outdated.has(chat) ? 'restart' : 'silent');
+    if (!reason) return [];
+    const say = (icon: string, name: string) => ({
+      key: reason,
+      icon,
+      lines: [name, REASONS[reason]],
+    });
+    return [
+      undefined,
+      say('queue', 'Queue'),
+      undefined,
+      undefined,
+      say('interrupt', 'Stop'),
+    ];
+  }
   private heldKeys({ id: key, ask }: Held): (ReplyKey | undefined)[] {
     if (ask.kind === 'question')
       return ask.labels.map((_, index) => ({

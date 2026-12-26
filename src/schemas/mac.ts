@@ -46,6 +46,8 @@ export const macSchemas = {
   macControlSetup: z.strictObject({
     schema: z.literal(1),
     command: z.string().min(1).max(8192),
+    // When these hooks were first installed, in epoch milliseconds.
+    at: z.number().int().positive().optional(),
   }),
   // The part of either provider's hook setup that allows desktop status.
   macHookSetup: z.object({

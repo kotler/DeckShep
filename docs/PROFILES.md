@@ -388,7 +388,14 @@ yourself: DeckShep never adds hooks without a preview.
   tool that is running, and text being written, still finish. A few tools, such as
   Codex web search, cannot be refused.
 - A chat gets these keys after its next message or tool, once its app has loaded the
-  new hooks.
+  new hooks. Until then, **Queue** and **Stop** of a working chat are grey and say why:
+
+  | Grey key says | What to do |
+  | --- | --- |
+  | Restart ChatGPT | ChatGPT was open before you turned its controls on. Quit it and open it again. |
+  | No signal yet | Send a message or wait for the agent's next tool. If it stays in ChatGPT, trust DeckShep's hooks with `/hooks` in the Codex CLI, then restart ChatGPT. If it stays in Claude, check that `/hooks` lists them. |
+  | Not connected | DeckShep cannot listen for the apps. If it stays, restart Stream Deck. |
+
 - **Check the app** means that DeckShep cannot tell whether an answer arrived. It
   never sends one twice.
 
