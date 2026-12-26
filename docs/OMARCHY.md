@@ -48,6 +48,8 @@ Two things differ from the Mac profile. The dot leaves the row when you go to a 
 
 **Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **No status** means DeckShep has yet to match current activity to that key. Once any chat of an app has reported, its silent chats show **Ready**. A finished reply stays **Done** when the app closes the agent behind it.
 
+The Omarchy hooks report Claude requests but do not hold them for DeckShep answers. Answer questions and permissions in the terminal. The request-bound answer path used by Rex and the Mac profile has no Omarchy control socket, Linux sender proof or foreground request binding yet, so Omarchy does not show Approve or Deny keys.
+
 **Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approve** until the provider clears it and returns to **Ready** after an acknowledged completion.
 
 To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With one key per chat, Attention goes straight to that chat, even when the app is already in front. If a chat without a key asks for something, Attention raises its app.
@@ -84,7 +86,7 @@ Press an app to see only its agents. Key four becomes **Back**, which returns to
 
 ### Dictate to an agent
 
-The microphone key is row three, key three, as in the Mac profile. It is off until you turn it on. It uses Omarchy's own dictation and needs **Superwhisper** as the chosen program, which `omarchy default dictation` shows. Voxtype and Hex are not supported yet.
+The microphone key is reserved at row three, key three, as in the Mac profile. Omarchy must be set to **Superwhisper** with `omarchy default dictation`. Voxtype and Hex are not supported. The current Superwhisper interface reports its phase, but it does not bind later text insertion to the window that started dictation. Until that is proven, DeckShep shows **No safe target** and sends no start command.
 
 1. Close OpenDeck.
 2. In the installed plugin directory, run `node bin/deckshep.cjs microphone enable`, then `node bin/deckshep.cjs profile`.
@@ -92,36 +94,27 @@ The microphone key is row three, key three, as in the Mac profile. It is off unt
 
 If you have your own action on that key, it stays and the command says so. `microphone disable` turns dictation off, and `profile` then removes the key.
 
-**Hold** the key to talk and let go to stop. Or **tap** it to start and tap it again to stop. Superwhisper then types your words into the window in front. DeckShep does not press Enter, records no sound and never reads the text. It sends Superwhisper only start, stop and cancel, and reads one word from it over D-Bus: what it is doing.
+The fixture candidate tracks the original agent, refuses a stop when a different agent is shown, and requests cancellation if the observed destination changes during transcription. These checks cannot close the race between an asynchronous Superwhisper insertion and a focus change: the D-Bus phase has no destination identity and the CLI offers no target-bound insertion. Therefore the installed Omarchy adapter keeps dictation unavailable, even after opt-in. DeckShep does not record audio or read transcripts.
 
-The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
+The key remains unavailable because the destination cannot be guaranteed. If a future Superwhisper interface exposes and enforces a destination token through completion, this can be reconsidered with native proof.
 
 In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
 
-**You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
-
-- If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
-- If you go to another agent, a press gives that agent the words.
-- If the agent in front asks for an approval or an answer, the key says **Discard or answer**. Your words could otherwise answer it. Press to throw them away, or answer first.
-- If the status of the agent in front becomes unknown, the key says **Discard / no status**. Wait for the status, go to another agent, or press to throw the words away.
-- After you stop, stay in the window until the key no longer says **Finishing**. The deck's agent keys say **Still typing** until then, for ten seconds at most.
-
-Listening ends after two minutes, when the key leaves the deck, and when the plugin closes or crashes. The words are typed only if DeckShep still knows that an agent in front can take them. Otherwise they are discarded.
+The earlier implementation relied on whichever window was in front when Superwhisper finished. That behavior does not meet the destination binding requirement, so it is disabled. The fixture candidate refuses to stop on a different agent and requests cancellation if the observed destination changes after a stop. These are refusal-path checks only; they do not prove where Superwhisper inserts text.
 
 | Key says | What to do |
 | --- | --- |
 | Not turned on | Run `microphone enable`. |
+| No safe target | Dictation is unavailable until Superwhisper can bind insertion to the original destination. |
 | Set dictation | Choose Superwhisper in Omarchy. |
 | Not supported | Omarchy uses another dictation program. |
 | Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
-| Not running | Start Superwhisper. |
+| Not running | Start Superwhisper, then check again. |
 | Warming up | Wait until Superwhisper has loaded its model. |
 | No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
 | Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
-| Did not start | Check Superwhisper, then press to try again. |
-| Did not stop | Press again, or stop it in Superwhisper. |
 
-Short dictations to Claude and ChatGPT [worked on a real deck](validation/2026-12-25-omarchy-microphone.md). Returning to the agent, discarding and the two minute limit are tested only with a stand-in for Superwhisper.
+An earlier physical-deck trial showed short dictations could work, but did not verify an original-destination guarantee. Returning to the agent, discarding and the two minute limit were tested only with a stand-in for Superwhisper. Neither establishes safe asynchronous insertion.
 
 ### Update an earlier Omarchy profile
 

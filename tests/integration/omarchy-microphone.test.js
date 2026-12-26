@@ -40,6 +40,7 @@ async function deck() {
       choice: () => 'superwhisper',
       phase: async () => f.phase,
       run: async (verb) => void f.sent.push(verb),
+      destinationBound: () => true,
       guard:
         () =>
         (last = 'done') =>
@@ -199,7 +200,7 @@ test('a request blanks the key, and holds back words that would answer it', asyn
   assert.deepEqual(f.sent, ['start', 'cancel']);
 });
 
-test('another window keeps the words, and the key leads back to the agent', async () => {
+test('dictation stays bound to its starting agent across a window change', async () => {
   const f = await deck();
   await f.tap();
   await f.look('recording');
@@ -214,9 +215,14 @@ test('another window keeps the words, and the key leads back to the agent', asyn
   assert.deepEqual(f.focused, ['a1']);
   assert.deepEqual(f.sent, ['start']);
   assert.equal(f.text(), 'Listening');
-  // The deck can take the words to another agent.
+  // Another agent cannot receive words from this capture.
   await f.tap(1);
   assert.deepEqual(f.focused, ['a1', 'b2']);
+  await f.look();
+  assert.equal(f.text(), 'Back to agent');
+  await f.tap();
+  assert.deepEqual(f.sent, ['start']);
+  await f.tap(0);
   await f.look();
   assert.equal(f.text(), 'Listening');
   await f.tap();
@@ -224,9 +230,9 @@ test('another window keeps the words, and the key leads back to the agent', asyn
   // While they are being typed, no key may move the focus.
   await f.look('delivering');
   assert.equal(f.text(), 'Finishing');
-  await f.tap(0);
-  assert.match(f.text(0), /Still typing/);
-  assert.deepEqual(f.focused, ['a1', 'b2']);
+  await f.tap(1);
+  assert.match(f.text(1), /Still typing/);
+  assert.deepEqual(f.focused, ['a1', 'b2', 'a1']);
   await f.look('idle');
   f.clock += 2000;
   await f.tap(0);
@@ -246,6 +252,10 @@ test('a stop during a jump waits for the window that opens', async () => {
   await f.tap(1);
   assert.deepEqual(f.focused, ['b2']);
   assert.deepEqual(f.sent, ['start']);
+  await f.look();
+  await f.tap();
+  assert.deepEqual(f.sent, ['start'], 'a different agent cannot receive it');
+  await f.tap(0);
   await f.look();
   await f.tap();
   assert.deepEqual(f.sent, ['start', 'stop']);

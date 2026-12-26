@@ -30,7 +30,6 @@ const ARM_MS = 350;
 /** Between two stops, and how long a stopped start may stay silent. */
 const STOP_MS = 1000;
 const QUIET_MS = 3000;
-const STOPS = 3;
 const LOST_MS = 5000;
 const COMMAND_MS = 5000;
 /** The words are typed into the window in front, so jumps wait this long at most. */
@@ -48,6 +47,8 @@ export interface OmarchyDictationPorts {
   /** What Superwhisper is doing. Never its text. */
   phase(): Promise<string>;
   run(verb: Verb): Promise<void>;
+  /** True only when the service binds async insertion to a verified destination. */
+  destinationBound?(): boolean;
   /** Starts a process that ends dictation when this one cannot. */
   guard(): Release;
   later(run: () => void, ms: number): void;
@@ -138,6 +139,8 @@ const native: OmarchyDictationPorts = {
   choice,
   phase,
   run: (verb) => runDictation(verb),
+  // The local Superwhisper contract exposes phase, but no destination token.
+  destinationBound: () => false,
   guard: () => dictationGuard(),
   later: (run, ms) => void setTimeout(run, ms).unref(),
 };
@@ -206,8 +209,11 @@ export class OmarchyDictation implements DictationPort {
   /** The agents that have a window now. */
   open(agents: ReadonlySet<string>): void {
     const began = this.#own?.agent;
-    if (began && this.#agents.has(began) !== agents.has(began))
+    if (began && this.#agents.has(began) !== agents.has(began)) {
       this.#placedAt = this.now();
+      if (!agents.has(began) && this.#own && !this.#own.ending)
+        this.end(this.#own, 'cancel');
+    }
     this.#agents = agents;
   }
   private read(): Promise<void> {
@@ -278,18 +284,26 @@ export class OmarchyDictation implements DictationPort {
       return;
     }
     const recording = phase === 'recording';
+    // Superwhisper inserts after transcription, so a stop is safe only while
+    // the original destination is still the window in front. If it moved after
+    // stop, ask the service to discard before it can type into the new window.
+    if (
+      own.ending?.verb === 'stop' &&
+      (this.#moving || this.#place !== 'ready' || this.#shown !== own.agent)
+    )
+      this.end(own, 'cancel');
     // It came on after all, or it can be read again.
     if (recording) {
       own.heard = true;
       // Nobody is talking to it any more.
-      if (own.quiet && own.ending) own.ending.verb = 'cancel';
+      if (own.quiet && own.ending?.verb === 'stop') this.end(own, 'cancel');
       own.quiet = undefined;
     }
     const { ending } = own;
     if (!ending) {
       if (own.heard && !recording) {
         // Ended at the keyboard, or by the program itself.
-        own.ending = { verb: 'stop', at: now, sentAt: now, sent: STOPS };
+        own.ending = { verb: 'stop', at: now, sentAt: now, sent: 1 };
         own.release();
       } else if (now - own.at >= LIMIT_MS) this.end(own, this.lastVerb(own));
       return;
@@ -302,13 +316,16 @@ export class OmarchyDictation implements DictationPort {
     // A stop can arrive before the microphone is on, when it does nothing.
     if (
       !this.#sending &&
-      ending.sent < STOPS &&
+      ending.verb === 'stop' &&
+      ending.sent === 1 &&
       now - ending.sentAt > STOP_MS
     ) {
-      if (this.#place !== 'ready') ending.verb = 'cancel';
+      // A stop is one-shot. If recording is still on after it, discard the
+      // late result instead of repeating the delivery command.
+      ending.verb = 'cancel';
       ending.sent++;
       ending.sentAt = now;
-      this.send(ending.verb);
+      this.send('cancel');
     }
   }
   private finish(own: Own): void {
@@ -331,16 +348,24 @@ export class OmarchyDictation implements DictationPort {
   }
   /** How to end without a press. The words are only typed where they belong. */
   private lastVerb(own: Own) {
-    return own.heard && !this.#moving && this.#place === 'ready'
-      ? 'stop'
-      : 'cancel';
+    return own.heard && this.bound(own) ? 'stop' : 'cancel';
+  }
+  /** The exact window that started this dictation must still be in front. */
+  private bound(own: Own): boolean {
+    return (
+      !this.#moving &&
+      this.#place === 'ready' &&
+      this.#shown === own.agent &&
+      this.#agents.has(own.agent)
+    );
   }
   private get stuck(): boolean {
     const ending = this.#own?.ending;
     return (
       !!ending &&
       this.#phase === 'recording' &&
-      ending.sent >= STOPS &&
+      ending.verb === 'cancel' &&
+      ending.sent > 1 &&
       this.now() - ending.sentAt > STOP_MS
     );
   }
@@ -366,6 +391,8 @@ export class OmarchyDictation implements DictationPort {
     if (this.#phase === undefined) return grey('Not running');
     if (this.#phase === 'warming') return grey('Warming up');
     if (this.#phase !== 'idle') return grey('Mic in use');
+    if (this.ports.destinationBound?.() !== true)
+      return grey('No', 'safe target');
     // It may wait for an approval, which dictated words could answer.
     if (this.#place === 'unknown') return grey('No status');
     if (!front) return grey('Agent', 'not ready');
@@ -381,6 +408,8 @@ export class OmarchyDictation implements DictationPort {
   private running(own: Own): Omit<DictationFace, 'key'> {
     if (own.ending && !this.stuck)
       return { icon: 'mic', lines: ['Finishing'], tone: 'plain' };
+    if (this.#shown !== own.agent && this.#agents.has(own.agent))
+      return { icon: 'micLive', does: 'return', lines: ['Back to', 'agent'] };
     const live = { icon: 'micLive', tone: 'stop' } as const;
     switch (this.#place) {
       case 'ready':
@@ -413,6 +442,7 @@ export class OmarchyDictation implements DictationPort {
   ): void {
     if (
       !this.#enabled ||
+      this.ports.destinationBound?.() !== true ||
       this.#place !== 'ready' ||
       this.ports.choice() !== 'superwhisper' ||
       this.#phase !== 'idle' ||
@@ -454,7 +484,7 @@ export class OmarchyDictation implements DictationPort {
     const own = this.#own;
     if (!own || own.quiet || this.#moving || (own.ending && !this.stuck))
       return;
-    if (this.#place === 'ready') {
+    if (this.bound(own)) {
       if (!pressed || this.armed) this.end(own, 'stop');
     } else if (!pressed)
       own.letGo = this.#place === 'lost' || this.#place === 'unknown';
@@ -499,9 +529,15 @@ export class OmarchyDictation implements DictationPort {
     this.#place = place;
     this.#shown = id;
     const own = this.#own;
+    if (
+      own &&
+      own.ending?.verb === 'stop' &&
+      (!this.bound(own) || this.#moving)
+    )
+      this.end(own, 'cancel');
     if (own?.letGo && place !== 'lost' && place !== 'unknown') {
       own.letGo = false;
-      if (id === own.agent) this.stop();
+      if (id === own.agent && this.bound(own)) this.stop();
     }
   }
 }
