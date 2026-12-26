@@ -70,6 +70,35 @@ one plain pane request. This applies to the Herdr App and Mac profiles. Any othe
 name, an unnamed overlay, a float or a reported error still refuses both. A notice
 from a Herdr mod with another name is refused too. Every other check is unchanged.
 
+### Amendment, 2026-12-26 — Read-only approval labels
+
+The App reports one waiting state, `blocked`. On an individual agent key only,
+DeckShep may replace **Waiting** (Herdr App) or **Asking** (Mac) with **Approve**.
+The App alone supplies the roster, names, selection, state and Attention order.
+The word changes no press target, guard, permit, capability or consent. Row three
+stays blank. Answering Claude requests remains deferred.
+
+Both profiles use the Herdr App profile's existing optional Core readback switch
+and explicit socket. Each uses its own read-only client. Mac requires Herdr
+agents to be shown and the same App data folder. It keeps its own navigation
+settings. No endpoint search, new default or migration is involved.
+
+- Check one `terminal.list` between two `server.status` reads on one validated
+  connection. Project only local address, status state, kind and provider.
+  Never use message text. Keep the inspector count separate from the roster.
+- Require a unique local address on both sides, a live Core terminal, the same
+  recognized provider after normalization, `blocked` on both sides and explicit
+  Core kind `permission`. Any ambiguity or missing evidence keeps the App word.
+- Publish the App observation immediately. Neither polling nor pressing waits
+  for Core. Drop late, failed, expired or disconnected reads. A new observation,
+  changed endpoint, suspension, revocation or retirement invalidates the label.
+
+A local address such as `t2` is unique only within one Core. Two Cores can
+report the same address, provider and waiting state. A wrong word is possible
+even when these checks pass. This match proves no connection binding and
+cannot authorize a command. Before release, separately authorize a read-only
+check against test-owned Herdr to verify the reported fields and timing.
+
 ## Navigation trust and updates
 
 The production factory uses the native descriptor-based peer session and the

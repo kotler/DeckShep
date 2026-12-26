@@ -111,6 +111,12 @@ contract without a marketing-version pin. It grants no provider capability.
 
 `src/domain/app-roster.ts` owns App slots, deck selection and bank browsing.
 The controller uses one frozen roster view for key faces and press capture.
+
+`src/app/herdr-approval.ts` matches a separate read-only Core listing to one
+App observation. Both profiles apply **Approve** only to the rendered word,
+outside the roster and press stamp (ADR 0008). Each source discards its
+matches when its observation changes.
+
 An acknowledged focus request reconciles the preflight App observation and the
 deck choice together. Suspension keeps slot order for recovery, while source
 retirement resets the roster. The controller rechecks Next and Attention
