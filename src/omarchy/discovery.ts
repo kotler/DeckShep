@@ -113,6 +113,10 @@ export class WindowSource {
   };
 
   readonly scope = 'omarchy';
+  // As in the Mac profile, for the chats of the desktop apps.
+  readonly confirmChatWithin = 3000;
+  readonly reopens = 'chats';
+  readonly longTitles = true;
   readonly addresses = new Map<string, string>();
   constructor(
     readonly desktop: Hyprland,

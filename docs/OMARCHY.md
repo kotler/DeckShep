@@ -27,22 +27,30 @@ For a custom installation, pass the absolute path of its native executable as th
 
 Open the native Codex or Claude app and select the **Omarchy** profile. A first-row key labeled **Codex app** or **Claude app** brings that window forward. This works with the Omarchy packages `openai-codex-desktop` and `claude-desktop`. Desktop window discovery checks the compositor window, its owning process and the installed package executable. It works independently of terminal setup.
 
-To try individual chat keys, run either command below from the installed plugin directory. Each command enables read-only accessibility discovery for that app. It requires Python 3, PyGObject and AT-SPI on the Linux desktop.
+#### One key per chat
+
+As in the Mac profile, each local coding chat can have its own key. This is off until you turn it on for each app. Run these from the installed plugin directory:
 
 ```sh
-node bin/deckshep.cjs desktop enable codex
 node bin/deckshep.cjs desktop enable claude
+node bin/deckshep.cjs desktop enable codex
 ```
 
-Use one window of that app in its default profile and open the chat sidebar. When the app exposes a local conversation route or a navigation link with a chat ID, DeckShep gives it a **Chat** key labeled with the last five characters of its ID. The key raises the window or opens the app’s link to that conversation. DeckShep checks the foreground window and reads the selected chat ID again before recording the jump. **Focus unknown** means the app did not confirm that destination.
+The keys appear within a few seconds. `desktop disable claude` or `desktop disable codex` returns that app to one key. Codex chats need the `sqlite3` command, which the `sqlite` package installs.
 
-Several windows of the same app, a custom app profile, or a view without identifiable chats get window keys. If a previously readable app stops responding, its chat keys become **Unmatched** until discovery recovers. Chat discovery reads route and selection metadata and keeps those observations in memory. Use `desktop disable codex` or `desktop disable claude` to return that app to window keys. [Desktop conversation discovery](plans/DESKTOP-AGENT-DISCOVERY.md)
+Each key shows the chat’s title, or its folder’s name when it has no title. A chat has a key when it was active in the last 24 hours, or while it is working or needs you. Archived chats have none, and neither do chats that run remotely or were started in a terminal. A press opens that chat through the app’s own link and brings the app forward. The dot marks the chat on screen while its app is in front. **Focus unknown** means the app did not confirm that it shows the chat.
 
-**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **Focus only** means DeckShep has yet to match current activity to that key.
+DeckShep reads the records that the apps keep on this computer: `claude-code-sessions` in Claude’s settings folder, and the Codex thread list and last view in `~/.codex`. It takes each chat’s ID, title, folder, times, origin and archived mark, and which chat is on screen. It never reads messages and saves none of this. The earlier preview looked for chats through Linux accessibility instead. That is gone, and Python is no longer needed.
+
+You get one key per app window when an app has several windows, uses a custom profile, or has no recent chats. If the records of an app stop being readable, its chat keys become **Unmatched** until they can be read again. [How the chats are found](plans/DESKTOP-AGENT-DISCOVERY.md)
+
+Two things differ from the Mac profile. The dot leaves the row when you go to a window without an agent, as it does for terminals here. Row three has no keys for approving, answering or queueing.
+
+**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **No status** means DeckShep has yet to match current activity to that key. Once any chat of an app has reported, its silent chats show **Ready**. A finished reply stays **Done** when the app closes the agent behind it.
 
 **Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approve** until the provider clears it and returns to **Ready** after an acknowledged completion.
 
-To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With chat discovery enabled, a verified chat ID can take you straight to a different chat even when the app is already in front. If the app owns the event but its chat is missing from the sidebar, Attention can still raise that app from another window.
+To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With one key per chat, Attention goes straight to that chat, even when the app is already in front. If a chat without a key asks for something, Attention raises its app.
 
 If the app is already in front and there is no other target, **In focus** appears under the reason on the Attention key. Pressing it keeps focus where it is. Desktop alerts require the app to emit its provider hook. Remote sessions, shared servers without a provable desktop owner, and multiple windows sharing the same worker do not supply a unique destination.
 
@@ -92,7 +100,7 @@ The current row two and app grouping passed a scripted run on Hyprland 0.57.2 wi
 
 The runs below used the earlier second row, with Attention on key one and a Back key that returned to the previous window.
 
-A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Exact chat selection passed a native Chromium fixture. Signed-in conversation switching in Codex and Claude remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
+A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Chat keys from the apps’ records passed fixture tests. Switching between signed-in chats remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
 
 The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
 

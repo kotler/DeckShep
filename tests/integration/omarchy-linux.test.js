@@ -1047,7 +1047,6 @@ test(
       const preferences = '[tui]\nterminal_title = ["thread-id"]\n';
       const config = path.join(codexDir, 'config.toml');
       fs.writeFileSync(config, preferences);
-      assert.ok(fs.existsSync(path.join(bundle, 'bin', 'omarchy-desktop.py')));
       run('desktop', 'enable', 'codex');
       run('desktop', 'enable', 'claude');
       run('desktop', 'disable', 'codex');

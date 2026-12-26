@@ -1,11 +1,16 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readOwned } from '../platform/owned-files';
-import { parse } from '../schemas';
-import { chatLabel, folderName, type ChatList, type ChatReader } from './chats';
+import { readOwned } from '../../platform/owned-files';
+import { parse } from '../../schemas';
+import {
+  chatLabel,
+  folderName,
+  type ChatList,
+  type ChatReader,
+} from '../shared/desktop-chats';
 
-type Session = ReturnType<typeof parse<'macClaudeSession'>>;
+type Session = ReturnType<typeof parse<'desktopClaudeSession'>>;
 interface Stored {
   stamp: string;
   folder: string;
@@ -78,7 +83,7 @@ export class ClaudeChats implements ChatReader {
         }
         try {
           const session = parse(
-            'macClaudeSession',
+            'desktopClaudeSession',
             readOwned(file, false, MAX_RECORD),
           );
           if (session.sessionId !== id) throw Error('Session mismatch');

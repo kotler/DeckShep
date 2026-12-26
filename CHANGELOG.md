@@ -26,6 +26,12 @@ preview artifacts use `-beta.N` release tags.
   of at the next two-second check. DeckShep listens to Rex's own events for this, only
   while a key can show a Rex agent. If Rex does not offer them, the check works as before.
 
+- Omarchy preview: `desktop enable claude` and `desktop enable codex` now give each local chat
+  its own key with its title, as in the Mac profile. They read the apps' own chat records
+  instead of the Linux accessibility tree, so Python is no longer needed. If you had turned
+  this on before, DeckShep now also reads titles, folder names and times. See
+  [Omarchy](docs/OMARCHY.md#one-key-per-chat).
+
 ### Fixed
 
 - Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
