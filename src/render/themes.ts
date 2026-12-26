@@ -1,6 +1,7 @@
 import { esc, fitLine, MIN_TEXT, wrapCaptions } from './fit';
 import { glyphs } from './glyphs';
 import type { AttentionKind } from '../domain/navigation';
+import { cueTransform } from './cues';
 import { shepPose } from './shep';
 import type { AgentFaceState, KeySpec, ThemeStyle } from './spec';
 
@@ -517,9 +518,12 @@ function controlFace(spec: ThemeInput): Face {
       rail(tone.accent),
   };
 }
+/** The whole face moves, for news about the agent that a key shows or goes to. */
+const moved = (drawn: string, { kind, frame }: NonNullable<KeySpec['cue']>) =>
+  `<g id="cue-${kind}" transform="${cueTransform(kind, frame)}">${drawn}</g>`;
 /** One key in a theme. */
 export function themeSvg(spec: ThemeInput, marks: Marks): string {
-  const { press, shep } = spec;
+  const { cue, press, shep } = spec;
   const slot = spec.agent && spec.icon !== 'empty';
   const face = slot
     ? agentFace(spec, marks)
@@ -536,5 +540,12 @@ export function themeSvg(spec: ThemeInput, marks: Marks): string {
       ? `<g id="shep" clip-path="url(#key)">${shepPose(shep.scene, shep.pose)}${spec.badge === 'selected' ? DOT : ''}</g>`
       : '';
   const drawn = `<g clip-path="url(#key)">${face.surface.rect}${face.clipped ?? ''}</g>${face.body}${mark}${visitor}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs>${press === 'received' ? pressedIn(drawn) : drawn}</svg>`;
+  // The answer to a press matters more than news.
+  const shown =
+    press === 'received'
+      ? pressedIn(drawn)
+      : cue && !press && (slot || spec.attention)
+        ? moved(drawn, cue)
+        : drawn;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="144" height="144" viewBox="0 0 144 144"><defs>${face.surface.defs}<clipPath id="key"><rect x="2" y="2" width="140" height="140" rx="14"/></clipPath></defs>${shown}</svg>`;
 }

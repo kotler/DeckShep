@@ -27,6 +27,7 @@ export async function claudeKeyboardIdentity(
   inspect = registeredProcess,
   directory = process.env.CLAUDE_CONFIG_DIR ||
     path.join(os.homedir(), '.claude'),
+  surface?: 'request',
 ): Promise<string> {
   const fail = () => Error('Check Claude CLI');
   if (
@@ -79,12 +80,15 @@ export async function claudeKeyboardIdentity(
       // Claude's own transition to busy identifies this interruptible interval.
       if (agent.state === 'unknown' && record.status !== 'idle') throw fail();
       const working = agent.state === 'working';
+      if (working && record.status !== 'busy') throw fail();
+      // Claude says when it began to wait, and waits for nothing else then.
+      const waiting = surface === 'request';
       if (
-        working &&
-        (record.status !== 'busy' ||
-          !Number.isSafeInteger(record.statusUpdatedAt) ||
-          record.statusUpdatedAt <= 0 ||
-          record.statusUpdatedAt > Date.now())
+        (waiting && record.status !== 'waiting') ||
+        ((working || waiting) &&
+          (!Number.isSafeInteger(record.statusUpdatedAt) ||
+            record.statusUpdatedAt <= 0 ||
+            record.statusUpdatedAt > Date.now()))
       )
         throw fail();
       return createHash('sha256')
@@ -96,7 +100,7 @@ export async function claudeKeyboardIdentity(
             fact.version,
             directory,
             record.sessionId,
-            ...(working ? [record.statusUpdatedAt] : []),
+            ...(working || waiting ? [record.statusUpdatedAt] : []),
           ]),
         )
         .digest('hex');

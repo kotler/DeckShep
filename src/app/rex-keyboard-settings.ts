@@ -13,7 +13,7 @@ import { claudeInterruptObstacle } from '../agents/claude/interrupt-cue';
 import { setTimeout as pause } from 'node:timers/promises';
 const { assertContext } = require('../guards/context');
 
-function processKey(
+export function processKey(
   fact: { codex: boolean; pid: number; startedAt: string; image: string },
   pid: number,
 ) {

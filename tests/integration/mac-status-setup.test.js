@@ -305,6 +305,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
     macRexVisiblePane: false,
     macRexControls: false,
     macRexClaudeControls: false,
+    macRexAnswers: false,
     macShowHerdrAgents: false,
     macHerdrFocusRequestEnabled: false,
     macDictation: false,

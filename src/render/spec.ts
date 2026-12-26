@@ -1,4 +1,5 @@
 import type { AttentionKind } from '../domain/navigation';
+import type { CueKind } from '../domain/motion-cues';
 import type { ShepScene } from './shep';
 
 /** What one key shows. A pure value: equal specs always draw equal images. */
@@ -86,6 +87,8 @@ export interface KeySpec {
   attention?: { to: string; kind: AttentionKind; total: number };
   /** Themes only: what a press shows until its result. */
   press?: PressMark;
+  /** Themes only: one frame of the key's own move, for news or a finished jump. */
+  cue?: { kind: CueKind; frame: number };
   /** Themes only: one pose of a visit, in front of a working agent's text. */
   shep?: { scene: ShepScene; pose: number };
   /** Quarter turn of the ring while a button press is pending. Themes use `press`. */

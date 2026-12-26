@@ -66,7 +66,7 @@ The **Mac** profile works with local Claude Code chats in the Claude app, local 
 1. Choose the **Mac** profile. Local chats from the last 24 hours get a key, and so do agents in Rex and Herdr App. For Rex, enable **Remote Control** there first.
 2. Select a key in the Stream Deck editor to open the settings. Under Claude or ChatGPT, click **Turn on status and controls**, check the change it shows, and click **Apply**. Keys now show Working, Asking, Approve and Done, and the bottom row answers the selected chat.
 3. For Codex, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
-4. For **Queue** and **Interrupt** in Rex, turn on **Allow Rex controls**.
+4. For **Queue** and **Interrupt** in Rex, and to answer Codex commands there, turn on **Allow Rex controls**.
 
 Tap a key to open its chat or agent. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 

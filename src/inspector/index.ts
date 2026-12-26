@@ -47,11 +47,13 @@ const booleans: string[] = [
     'macDictation',
     'macShep',
   ],
-  /** One switch for the three saved settings that Rex row three needs. */
+  /** One switch for the saved settings that Rex row three needs. A new one leaves
+   * the switch partly on after an update, until the user turns it on again. */
   rexControls: string[] = [
     'macRexVisiblePane',
     'macRexControls',
     'macRexClaudeControls',
+    'macRexAnswers',
   ],
   /** The buttons that preview and apply hook changes, by element prefix. */
   macHooks = [
@@ -179,11 +181,12 @@ function fillApps(status: any) {
   }
   byId('macCodexTrust').hidden = !showStatus.codex || status.codexReports;
   const on = rexControls.filter((key) => shared[key]).length;
-  check('macRexAll', on === 3, status.setupBusy || !shared.macShowRexAgents);
+  const all = on === rexControls.length;
+  check('macRexAll', all, status.setupBusy || !shared.macShowRexAgents);
   byId('macRexState').textContent = !shared.macShowRexAgents
     ? 'Hidden. Turn on Show Rex agents under Advanced.'
     : (counts.rex ? count(counts.rex, 'agent') + '.' : 'No agents found.') +
-      (on === 3
+      (all
         ? ' Controls are on.'
         : on
           ? ' Controls are partly on, from an earlier version.'

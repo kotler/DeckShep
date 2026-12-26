@@ -3,8 +3,10 @@
 Status: the row three layout is accepted, 2026-12-24. Grouping by app and
 opt-in Rex and Herdr App navigation are built in Mac rows one and two.
 The dot follows Rex after signature verification. Rex row three is built for
-Working. Herdr row three stays blank. Rex answers, the microphone key, the live
-Rex trial and the physical deck trial are pending. This replaces "Rex and Herdr
+Working. Herdr row three stays blank. In Rex, **Approve** and **Deny and stop** for Codex
+passed a [live trial](../validation/2026-12-25-rex-answer-keys-trial.md) and are on. The
+other answer keys are built but switched off in the code. The microphone key and the
+physical deck trial are pending. This replaces "Rex and Herdr
 App agents keep their own controls when they join this profile" in
 [ADR 0010](0010-mac-row-three-controls.md). The rest of 0009 and 0010 stands.
 Showing agents and opening Herdr agents start on for new users since
@@ -84,6 +86,45 @@ for that provider in Rex, that:
 Either the provider's hook or one checked key in the terminal may carry the answer. The
 trial needs the owner's authorization for live tests.
 
+### How the answer keys work
+
+Built on 2026-12-25. `provenAnswers` in `src/app/mac-rex-answers.ts` lists the answers
+that a trial has shown to work, for each provider: today **Approve** and **Deny and stop**
+for Codex. DeckShep does not read a Claude request in Rex, and every other position stays
+blank. Only the [browser trial](../../tests/live/README.md#try-the-answer-keys) turns the
+rest on, in memory. The trial plan is in the same place, and the first run is in the
+[trial record](../validation/2026-12-25-rex-answer-keys-trial.md).
+
+One checked key in the terminal carries the answer. It needs no hook setup, and an
+answer is not lost when a hook stops waiting. Real Claude Code 2.1.358 and Codex
+0.180.0, run outside Rex with a made-up model, showed that one key answers without
+Enter, whatever is highlighted:
+
+| Key           | Claude             | Codex                                              |
+| ------------- | ------------------ | -------------------------------------------------- |
+| Approve       | `1`                | `y`                                                |
+| Deny          | None, so blank     | `d`, only with **No, continue without running it** |
+| Deny and stop | Esc                | Esc                                                |
+| Option 1 to 4 | The option's digit | The option's digit                                 |
+
+- **Claude has no key for a plain Deny.** Its **No** also ends the turn. Only the
+  permission hook can deny and let Claude continue. Adding it would be a second route.
+- DeckShep sends a key only when it knows the whole layout: the exact choices, the hints
+  below them and nothing cut off. A request with several questions or answers, a typed
+  reason, or a new layout after an update leaves the row blank.
+- The keys have a saved setting of their own behind **Allow Rex controls**. It is off after
+  an update, so the switch says **partly on** until the user turns it on again.
+- For Codex, only a plain command has these keys, not one that asks for more permissions. Codex shows the lines of a file edit above the
+  request and can collapse them, so DeckShep cannot tell that all of it is readable. Edits
+  and network access are answered in Rex.
+- A press is bound to the agent's process, the time it started waiting and the text of the
+  request. DeckShep reads the request again as the last step before it sends the key.
+- After an answer the row stays blank for 1.5 seconds, so that a second press cannot
+  reach the next request, **Queue** or **Interrupt**.
+- **What remains:** the key itself does not name its request. If someone answers in Rex in
+  the moment between the last reading and the key's arrival, the key goes to whatever
+  Rex shows then. The hook would not have it.
+
 ### Navigation and consent
 
 - An agent has a provider, Claude or Codex, and may have a terminal app, Rex or Herdr.
@@ -117,7 +158,7 @@ trial needs the owner's authorization for live tests.
   answered in Rex.
 - Per-key overrides are not in the Mac profile. Rex sessions and Herdr spaces are groups
   inside their app only.
-- Until the trial passes, a Rex request can be answered from the deck only in the Rex
-  profile.
+- Until its trial passes, any other Rex request can be answered from the deck only in the
+  Rex profile.
 - New Mac settings follow the existing downgrade rule: an older DeckShep starts from
   defaults with consent off.

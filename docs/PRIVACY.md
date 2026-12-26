@@ -50,7 +50,8 @@ from before each change is kept in the private plugin folder.
 
 In the same way, the Mac profile shows agents of Rex and Herdr App if they run on this
 Mac. Their titles, folders and status are not saved, and nothing is sent to a pane until
-you press a key. **Allow Rex controls** starts off.
+you press a key. **Allow Rex controls** starts off. While it is on and Rex is in front,
+DeckShep also reads the request that a waiting Codex agent shows, in memory only.
 
 The Mac profile's microphone key does nothing until you allow it in macOS. It uses a small
 app, **DeckShep Dictation**, which needs your permission in macOS

@@ -107,7 +107,8 @@ apps their own keys. To set it up:
    Codex**, click **Turn on status and controls**, check the change, then click
    **Apply**. For Codex, also trust the new hooks with `/hooks` in the Codex CLI and
    restart ChatGPT. `/hooks` does not work in the app.
-3. For Rex, turn on **Allow Rex controls** if you want **Queue** and **Interrupt**.
+3. For Rex, turn on **Allow Rex controls** if you want **Queue** and **Interrupt**, and
+   **Approve** and **Deny and stop** for Codex commands.
 4. For the microphone key, allow **DeckShep Dictation** in macOS. The settings show the
    steps while it is missing.
 5. Change the **Queue message** if you like. It starts as a request to continue the
@@ -193,6 +194,22 @@ For **Next agent**, the time counts from when you let go or the hold begins. The
 when the result arrives. Pressing the same key again before that does nothing. If DeckShep
 refuses the press, the key says why, such as **Press again**.
 
+### What moves on Mac
+
+When something new happens to an agent, its whole key moves once:
+
+| What happened | How the key moves |
+| --- | --- |
+| An agent asks or needs approval | It beats twice, like a heart |
+| An error | It shakes from side to side |
+| A finished reply | It hops |
+| **Attention** has reached its agent | That agent's key pops up |
+
+If the agent has no key on this page, **Attention** shows it when it goes to that agent. Only
+one key does this at a time, and a request comes before an error or a finished reply. Nothing
+is repeated or saved up while the deck shows another profile. A press works as always. Turn
+off **Animate working keys** under **Advanced** to stop all of this.
+
 ### Choose a theme
 
 **Theme** in the Mac key settings changes how every Mac key looks. It changes no
@@ -274,15 +291,16 @@ DeckShep looks for it again every 15 seconds.
 
 ### Row 3 for Rex on Mac
 
-Turn on **Allow Rex controls** for Queue and Interrupt, with **Show Rex agents**
-on. The switch starts off and covers Codex and Claude. DeckShep checks the visible
+Turn on **Allow Rex controls** for Queue, Interrupt and answers to Codex, with
+**Show Rex agents** on. The switch starts off and covers Codex and Claude. DeckShep checks the visible
 pane, its process and provider records. It can query a running Codex daemon.
 
-Earlier versions had three switches for this. If only some of them were on, the
-settings say **partly on** and DeckShep keeps to those until you use the new switch.
+The switch covers several saved settings. After an update that adds one, such as the
+answers to Codex, the settings say **partly on**. DeckShep keeps to what was on until you
+turn on the switch again.
 
-Only a **Working** agent with the dot has keys here. Rex must be in front with
-at least one attached session.
+Only the agent with the dot has keys here, while it is **Working** or, for Codex, while
+it asks to run a command. Rex must be in front with at least one attached session.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
   says **Typed in Rex**. Queue needs a verified chat and turn.
@@ -290,13 +308,22 @@ at least one attached session.
   DeckShep verifies the running turn on screen. That needs an empty message
   box, and a Codex status line that is off or starts with the model.
 
+When Codex asks to run a command:
+
+- **Approve** in column 1 runs this one command. It never picks "don't ask again".
+- **Deny and stop** in column 5 refuses it and ends the turn.
+
+Read the request in Rex first. The keys appear only when DeckShep knows the whole
+request. They stay blank for a long command that Codex cuts, a file edit, network access
+and a question. After an answer the row is blank for a moment.
+
 **Check input box** means DeckShep found a draft or no message box. **Check
 Codex** or **Check Claude** means it could not verify a running reply. None of
 these sends anything.
 
 Dimmed keys explain why a control is unavailable and do nothing. All other
 positions and states are blank, including background terminals alone.
-Answer requests in Rex. **Check Rex** means the key may have worked.
+Answer Claude's requests and all other Codex requests in Rex. **Check Rex** means the key may have worked.
 DeckShep never retries.
 
 ### Show Herdr App agents on Mac

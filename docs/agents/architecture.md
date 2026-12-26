@@ -159,6 +159,10 @@ not part of the subject, because it can change before the agent itself shows. Si
 With `macShep` on, `src/domain/shep-visits.ts` decides when Shep may visit a working agent's
 key, and `WindowController` keeps the one visit. `around()` lists what a visit must not
 outlast. Any change to it ends the visit before the next image, without an exit or a replay.
+`src/domain/motion-cues.ts` tells which wait, error or reply is new since the last reading.
+`WindowController` moves one key for it (`KeySpec.cue`, posed by `src/render/cues.ts`) as long
+as that key stands for the agent in the same state. Like `press` and `shep`, it stays out of the stamp.
+A port with `localLayout` (Mac) runs presses without a target on the published slots, without a read.
 Only `tile`, `next`, `previous` and `attention` may focus a window, which the guard
 pipeline enforces. The
 controller reaches the desktop only through its `WindowPort`, implemented by
@@ -224,8 +228,8 @@ The combined port routes row three to the chat owner. A missing terminal
 source leaves the row blank. Only a **Working** Rex agent with the dot can
 show **Queue** in column 2 and **Interrupt** in column 5. Both need
 `macShowRexAgents`, `macRexVisiblePane` and `macRexControls`. Claude also needs
-`macRexClaudeControls`. The page writes the last three with one switch, **Allow Rex
-controls**. They default to off.
+`macRexClaudeControls`, and answers need `macRexAnswers`. The page writes all but the
+first with one switch, **Allow Rex controls**. They default to off.
 
 `mac-rex-controls.ts` reads provider metadata and process evidence separately
 from navigation. Queue needs a verified chat and turn. Interrupt can also use

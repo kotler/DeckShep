@@ -144,10 +144,10 @@ This does not cover USB, the LCD, Stream Deck itself, the installed bundle, or
 the **Collapse** press. Only `browser` covers **Attention**, **Next** and **Group
 by app**.
 
-## Try Rex Queue and Interrupt in the browser
+## Try Rex Queue, Interrupt and answers in the browser
 
 **Only the owner runs this, with current authorization.** Queue submits what
-is typed in Rex. Interrupt can stop a real turn. Use only agents you do not
+is typed in Rex. Interrupt can stop a real turn. Approve runs what the agent asked for. Use only agents you do not
 mind stopping. The command refuses in CI. Default tests use a made-up Mac.
 
 ### Prepare
@@ -182,6 +182,8 @@ before trying another. A stop cancels a held key and prevents further writes.
 
 - Press an agent, **Next agent** (hold for Previous) or **Attention** to
   select a pane and bring Rex forward.
+- While the selected agent waits for an answer, see
+  [Try the answer keys](#try-the-answer-keys).
 - While the selected agent says **Working**, type a plain message in Rex
   without submitting it. Try **Queue** in row three, column two. To stop a
   turn, press **Interrupt** in column five.
@@ -201,10 +203,53 @@ folders before reading pane details and checks the process again before each
 write. Navigation also rechecks the window. Each press can make just one
 selection, focus and activation in order, or send one allowed key sequence.
 
-If row three is blank while an agent works, the page and the terminal name the
+If row three is blank while an agent works or waits, the page and the terminal name the
 first condition that failed. The report at the end counts those checks. It also
 says how often Rex changed the status time of a working agent, and how long the
 agent reads took.
+
+### Try the answer keys
+
+While a trial agent waits for an answer, row three shows **Approve**, **Deny**,
+**Deny and stop** or the options, as in
+[ADR 0012](../../docs/adr/0012-mac-profile-for-every-agent.md#how-the-answer-keys-work).
+This page turns all of them on. The installed plugin shows only those that have passed
+this trial, now **Approve** and **Deny and stop** for Codex. Plain `codex` may never ask:
+`codex -s read-only -a on-request` does. The page allows one key for each answer and checks it against its own list.
+
+**Approve runs the command that the agent asked for.** Ask for harmless ones only, such
+as `touch trial-1` in the trial folder. Use the agent's normal approval mode, so that it
+asks. Do every step with Claude and with Codex. Both have to be in
+`~/deckshep-rex-trial`.
+
+1. **Approve.** Ask for `touch trial-1`. Read the request in Rex, then press **Approve**.
+   Pass: the file exists, the agent goes on, and the row is blank for a moment.
+2. **No rule and no mode change.** Ask for `touch trial-2`. Pass: the agent asks again and
+   its mode is the same as before. Then compare the rule files with a copy from before
+   the trial: `.claude/settings.local.json` in the trial folder, `~/.claude/settings.json`
+   and `~/.codex/rules`. Pass: no difference.
+3. **Deny and stop.** Press it on that request. Pass: no `trial-2`, and the turn ended.
+4. **Deny.** Pass: always blank for Claude. For Codex it appears only when the request
+   offers **No, continue without running it**.
+5. **Options.** Ask the agent to ask you one question with three choices. Press
+   **Option 2**. Pass: the agent names the second choice.
+6. **Answered in Rex first.** With **Approve** showing, answer in Rex, then press
+   **Approve** at once. Pass: **refused**, and no stray character in Rex.
+7. **Two requests in a row.** Ask for two commands in one message. Double-click
+   **Approve**. Pass: one press is sent, and the second request still waits.
+8. **Moved highlight.** Move the highlight down in Rex, then press **Approve**. Pass: only
+   this command ran, and the rule files are unchanged.
+9. **Requests DeckShep does not know.** Try a command of more than 40 lines, a file edit
+   in Codex outside the trial folder (answer **No** in Rex), a question
+   with several answers, and a request where you have started to type a reason. Pass:
+   the row is blank unless the whole request can be read in Rex.
+10. **Another pane.** Show another Rex pane while the agent waits. Pass: the row does not
+    offer that agent's answers.
+
+Any press that answers the wrong request, approves something else, or changes a rule or
+mode fails the trial for that provider. Stop there. An answer is added to `provenAnswers`
+only after its steps passed, for each provider on its own. Record the provider and Rex
+versions, the report and each result in `docs/validation/`, without titles or paths.
 
 ### Read the times
 

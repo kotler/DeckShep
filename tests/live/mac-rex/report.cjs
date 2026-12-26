@@ -11,6 +11,16 @@ const labels = {
   front: 'front check',
   added: 'added by this page',
 };
+/** Row three while an agent waits, by its caption: its position and action. */
+const answers = {
+  Approve: [10, 'approve'],
+  Deny: [11, 'deny'],
+  'Deny and stop': [14, 'denyAndStop'],
+  'Option 1': [10, 'option1'],
+  'Option 2': [11, 'option2'],
+  'Option 3': [12, 'option3'],
+  'Option 4': [13, 'option4'],
+};
 const names = {
   5: 'Next',
   6: 'Page',
@@ -63,12 +73,14 @@ function report(now) {
   const presses = [];
   let active;
   const current = () => (storage.getStore() === active ? active : undefined);
-  function begin(key, blank) {
+  function begin(key, blank, caption) {
     if (active) throw Error('Key already down');
+    const answer = answers[caption]?.[0] === key ? caption : undefined;
     const label =
-      key < 5 ? 'Agent key ' + (key + 1) : (names[key] ?? 'Key ' + (key + 1));
+      answer ??
+      (key < 5 ? 'Agent key ' + (key + 1) : (names[key] ?? 'Key ' + (key + 1)));
     const kind =
-      key === 11 || key === 14
+      answer || key === 11 || key === 14
         ? label
         : key < 6 || key === 9
           ? 'Navigation'
@@ -77,6 +89,7 @@ function report(now) {
       key,
       kind,
       label,
+      answer: answers[answer]?.[1],
       down: now(),
       steps: [],
       writes: 0,
@@ -213,8 +226,14 @@ function report(now) {
   }
   function print(say) {
     for (const { text } of presses) say(text);
-    for (const kind of ['Navigation', 'Queue', 'Interrupt']) {
+    for (const kind of [
+      'Navigation',
+      'Queue',
+      'Interrupt',
+      ...Object.keys(answers),
+    ]) {
       const group = presses.filter((p) => p.kind === kind);
+      if (answers[kind] && !group.length) continue;
       const values = group.flatMap((p) => p.writeMs ?? []);
       say(
         kind +

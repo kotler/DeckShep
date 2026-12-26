@@ -967,6 +967,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
     discover: async () => agents,
     inspectKeyboardProcess: async () => ({}),
     inspectClaudeKeyboard: async () => ({}),
+    readKeyboardText: async () => '',
   };
   const three = row(() => 0);
   three.connect(bridge);
@@ -991,7 +992,7 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
     () => 'no samples',
   );
   assert.deepEqual(said, [
-    'Row three — 4 checks while an agent worked. The status time changed in 2 of 3 comparisons. 0 agent reads, no samples.',
+    'Row three — 4 checks while an agent worked or waited. The status time changed in 2 of 3 comparisons. 0 agent reads, no samples.',
     'Row three was blank in 4 checks: Rex has no attached session, so row three stays blank.',
   ]);
 });
@@ -1778,4 +1779,169 @@ test('a press waits its turn for the clipboard while a background check copies',
   assert.match(text, /Interrupt — sent/, text);
   assert.ok(copies > 1);
   await f.finish();
+});
+
+const waiting = (name) =>
+  fs.readFileSync(
+    path.join(__dirname, '../fixtures/requests', name + '.txt'),
+    'utf8',
+  );
+/** The page with a trial agent that waits for an answer. */
+async function asking(t, name, change = () => {}) {
+  const [provider, kind] = name.split('/');
+  const f = await fake(t, provider);
+  f.request = waiting(name);
+  f.pane.state = 'blocked';
+  f.pane.kind = kind.startsWith('question') ? 'question' : 'permission';
+  f.register?.({ status: 'waiting' });
+  change(f);
+  return live(f);
+}
+const answerRows = {
+  'claude/command': { 10: ['Approve', '1'], 14: ['Deny and stop', 'escape'] },
+  'codex/command': { 10: ['Approve', 'y'], 14: ['Deny and stop', 'escape'] },
+  'claude/question': {
+    10: ['Option 1', '1'],
+    11: ['Option 2', '2'],
+    12: ['Option 3', '3'],
+  },
+  'codex/question': {
+    10: ['Option 1', '1'],
+    11: ['Option 2', '2'],
+    12: ['Option 3', '3'],
+  },
+};
+const rowOf = (s) => s.keys.slice(10).map((k) => k.lines.join(' '));
+
+for (const [name, row] of Object.entries(answerRows))
+  test('the page answers a waiting trial agent once: ' + name, async (t) => {
+    for (const [key, [caption, chord]] of Object.entries(row)) {
+      const f = await asking(t, name);
+      const s = await f.until((s) => s.keys[key].lines.join(' ') === caption);
+      assert.deepEqual(
+        rowOf(s),
+        [10, 11, 12, 13, 14].map((k) => row[k]?.[0] ?? ''),
+      );
+      const { text } = await f.press(Number(key));
+      assert.match(text, new RegExp('^' + caption + ' — sent'));
+      assert.deepEqual(f.writes, [[f.binary, ...flags, ...send(chord)]]);
+      // Whatever Rex shows next, the row is blank for a moment.
+      assert.deepEqual(rowOf(await f.send('state')), ['', '', '', '', '']);
+      assert.match((await f.press(Number(key))).text, /refused/);
+      assert.equal(f.writes.length, 1);
+      const report = await f.finish();
+      assert.ok(report.includes(caption + ' — 1 press, 1 reached a write'));
+    }
+  });
+
+test('the page refuses an answer when the request changed, and names why a row is blank', async (t) => {
+  let seen = 0;
+  for (const name of ['claude/command', 'codex/command'])
+    // Each read of the request during a press, up to the last one.
+    for (const read of [1, 2, 3, 4]) {
+      const f = await asking(t, name);
+      await f.until((s) => s.keys[10].lines[0] === 'Approve');
+      let reads = 0;
+      f.onCall = (_, args) => {
+        if (args[9] === 'format' && ++reads === read)
+          f.request = f.request.replaceAll('touch ', 'touch other-');
+      };
+      const { text } = await f.press(10);
+      if (reads < read) assert.match(text, /Approve — sent/);
+      else {
+        assert.match(
+          text,
+          read === 1
+            ? /Approve — refused. Key too new or changed/
+            : /Approve — refused. The request changed or is gone/,
+        );
+        assert.deepEqual(f.writes, []);
+      }
+      seen = Math.max(seen, reads);
+      await f.finish();
+    }
+  assert.equal(seen, 3);
+  for (const [name, change, reason] of [
+    ['claude/questions-two', undefined, /does not know this request layout/],
+    ['codex/command-long', undefined, /does not know this request layout/],
+    [
+      'codex/command',
+      (f) => {
+        f.onCall = (_, args) => {
+          if (args[9] === 'format') throw Error('raw error');
+        };
+      },
+      /Reading the request failed/,
+    ],
+    [
+      'claude/command',
+      (f) => f.register({ status: 'busy' }),
+      /The process check failed/,
+    ],
+  ]) {
+    const f = await asking(t, name, change);
+    const s = await f.until((s) => reason.test(s.trouble));
+    assert.deepEqual(rowOf(s), ['', '', '', '', '']);
+    assert.match((await f.press(10)).text, reason);
+    assert.deepEqual(f.writes, []);
+    assert.match(await f.finish(), reason);
+  }
+});
+
+test('a waiting Codex title that blinks keeps its key', async (t) => {
+  const f = await asking(t, 'codex/command', (f) => {
+    let shown = 0;
+    f.title = () =>
+      (shown++ % 2 ? '[ . ]' : '[ ! ]') + ' Action Required | Secret';
+  });
+  const { keys } = await f.until((s) => s.keys[10].lines[0] === 'Approve');
+  assert.equal(keys[0].lines[0], 'Secret');
+  assert.match((await f.press(0)).text, /Agent key 1 — sent/);
+  assert.equal(f.writes.length, 3);
+  await f.finish();
+});
+
+test('the write gate allows only the key that belongs to the answer shown', async (t) => {
+  const f = await fake(t);
+  const { log, wire } = direct(f);
+  const attempt = async (key, caption, ...chord) => {
+    const p = log.begin(key, false, caption);
+    const before = f.writes.length;
+    await log.run(p, async () => {
+      p.target = { ...f.pane };
+      await wire.command(send(...chord), undefined, () => {}).catch(() => {});
+    });
+    log.end(p);
+    return f.writes.length - before;
+  };
+  const chords = ['y', 'd', 'p', 'a', 'enter', 'tab', 'escape', '1', '2', '3'];
+  const table = {
+    codex: {
+      Approve: [10, 'y'],
+      Deny: [11, 'd'],
+      'Deny and stop': [14, 'escape'],
+      'Option 3': [12, '3'],
+    },
+    claude: {
+      Approve: [10, '1'],
+      Deny: [11],
+      'Deny and stop': [14, 'escape'],
+      'Option 2': [11, '2'],
+    },
+  };
+  for (const [name, captions] of Object.entries(table)) {
+    f.pane.name = name;
+    f.pane.app = name === 'claude' ? 'claude-code' : 'codex';
+    for (const [caption, [key, wanted]] of Object.entries(captions)) {
+      for (const chord of chords)
+        assert.equal(
+          await attempt(key, caption, chord),
+          chord === wanted ? 1 : 0,
+          [name, caption, chord].join(),
+        );
+      assert.equal(await attempt(key, caption, wanted ?? 'y', 'enter'), 0);
+      // A caption at another position gives no authority.
+      if (wanted) assert.equal(await attempt(13, caption, wanted), 0);
+    }
+  }
 });
