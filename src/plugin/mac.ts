@@ -16,6 +16,7 @@ import { MacDictation } from '../mac/dictation';
 import { dictationApp, openDictation } from '../mac/dictation-helper';
 import { dictationShortcut } from '../mac/dictation-shortcut';
 import { MacSource } from '../mac/source';
+import { TerminalRequests } from '../mac/terminal-requests';
 import {
   HookStatus,
   clearDesktopStatus,
@@ -61,8 +62,11 @@ export function macDesktop(): MacDesktop {
       ),
     ),
   };
+  // Its own consent is the Rex answer keys. It needs no chat status.
+  const terminal = new TerminalRequests(() => controls.claude.enabled());
   return {
     controls,
+    claudeRequests: terminal,
     peerInFront,
     bringForward,
     rexInFront: () => system.rexInFront(),
@@ -86,6 +90,7 @@ export function macDesktop(): MacDesktop {
               check: nativeSenderCheck(),
             }),
           settle: settleDesktopTurn,
+          terminal,
         }),
         new MacDictation({
           enabled: () => settings.read().dictation,

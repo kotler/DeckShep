@@ -215,7 +215,20 @@ While a trial agent waits for an answer, row three shows **Approve**, **Deny**,
 [ADR 0012](../../docs/adr/0012-mac-profile-for-every-agent.md#how-the-answer-keys-work).
 This page turns all of them on. The installed plugin shows only those that have passed
 this trial, now **Approve** and **Deny and stop** for Codex. Plain `codex` may never ask:
-`codex -s read-only -a on-request` does. The page allows one key for each answer and checks it against its own list.
+`codex -s read-only -a on-request` does. The page allows one answer for each press and
+checks it against its own list.
+
+Claude is answered through a hook. Turn it on once before the page, with the same three
+variables set, and start a **new** Claude in the trial folder afterwards:
+
+```sh
+node --import tsx tests/live/mac-rex.cjs hooks-on
+```
+
+This builds the hook from the checkout and adds it to
+`~/deckshep-rex-trial/.claude/settings.local.json` only, so no other Claude runs it. It has
+its own folder and socket, apart from the installed DeckShep. `hooks-off` removes it after
+the trial.
 
 **Approve runs the command that the agent asked for.** Ask for harmless ones only, such
 as `touch trial-1` in the trial folder. Use the agent's normal approval mode, so that it
@@ -225,12 +238,13 @@ asks. Do every step with Claude and with Codex. Both have to be in
 1. **Approve.** Ask for `touch trial-1`. Read the request in Rex, then press **Approve**.
    Pass: the file exists, the agent goes on, and the row is blank for a moment.
 2. **No rule and no mode change.** Ask for `touch trial-2`. Pass: the agent asks again and
-   its mode is the same as before. Then compare the rule files with a copy from before
-   the trial: `.claude/settings.local.json` in the trial folder, `~/.claude/settings.json`
+   its mode is the same as before. Then compare the rule files with a copy from after
+   `hooks-on` and before the first request: `.claude/settings.local.json` in the trial folder, `~/.claude/settings.json`
    and `~/.codex/rules`. Pass: no difference.
 3. **Deny and stop.** Press it on that request. Pass: no `trial-2`, and the turn ended.
-4. **Deny.** Pass: always blank for Claude. For Codex it appears only when the request
-   offers **No, continue without running it**.
+4. **Deny.** For Claude, press it on a `touch trial-3`. Pass: no `trial-3`, and Claude goes
+   on and says that it was refused. For Codex it appears only when the request offers
+   **No, continue without running it**.
 5. **Options.** Ask the agent to ask you one question with three choices. Press
    **Option 2**. Pass: the agent names the second choice.
 6. **Answered in Rex first.** With **Approve** showing, answer in Rex, then press
@@ -241,10 +255,15 @@ asks. Do every step with Claude and with Codex. Both have to be in
    this command ran, and the rule files are unchanged.
 9. **Requests DeckShep does not know.** Try a command of more than 40 lines, a file edit
    in Codex outside the trial folder (answer **No** in Rex), a question
-   with several answers, and a request where you have started to type a reason. Pass:
-   the row is blank unless the whole request can be read in Rex.
+   with several answers, and in Codex a request where you have started to type a reason.
+   Pass: the row is blank unless the whole request can be read in Rex. For Claude, also make
+   the pane less than 20 lines high. Pass: the row is blank.
 10. **Another pane.** Show another Rex pane while the agent waits. Pass: the row does not
     offer that agent's answers.
+11. **A helper agent.** Ask Claude to let a subagent run `touch trial-4`. Pass: the row is
+    blank, and stays blank for Claude until your next prompt. Answer in Rex.
+12. **A long wait.** Leave one Claude request for two minutes, then press **Approve**. Pass:
+    it is answered.
 
 Any press that answers the wrong request, approves something else, or changes a rule or
 mode fails the trial for that provider. Stop there. An answer is added to `provenAnswers`

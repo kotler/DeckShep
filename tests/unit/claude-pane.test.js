@@ -5,6 +5,7 @@ const fs = require('node:fs'),
   path = require('node:path');
 const {
   claudeKeyboardIdentity,
+  claudeWait,
   registeredProcess,
 } = require('../../src/agents/claude/keyboard-identity');
 const {
@@ -116,6 +117,32 @@ test('interactive registration binds the foreground Claude process, session, dir
   fs.chmodSync(file, 0o600);
   fs.writeFileSync(path.join(dir, 'keybindings.json'), '{}');
   await assert.rejects(read(), /Custom Claude keys/);
+  // An answer through the hook presses no key. It needs the exact wait.
+  const waits = () =>
+    claudeWait(
+      agent,
+      async () => ({ pid: 41, version: '3.2.1', startedAt: start }),
+      dir,
+    );
+  write({ status: 'waiting', statusUpdatedAt: 100 });
+  assert.deepEqual(await waits(), {
+    pid: 41,
+    start: String(Date.UTC(2026, 10, 3, 1, 2, 3) / 1000),
+    session: 'root-session',
+    since: 100,
+  });
+  for (const other of [
+    { status: 'busy', statusUpdatedAt: 100 },
+    { status: 'waiting' },
+    { status: 'waiting', statusUpdatedAt: '100' },
+    { status: 'waiting', statusUpdatedAt: Date.now() + 60_000 },
+    { status: 'waiting', statusUpdatedAt: 100, cwd: '/other' },
+    { status: 'waiting', statusUpdatedAt: 100, procStart: 'different' },
+  ]) {
+    write(other);
+    await assert.rejects(waits(), /Check Claude CLI/);
+  }
+  write();
   fs.unlinkSync(path.join(dir, 'keybindings.json'));
   fs.renameSync(file, file + '.bak');
   fs.symlinkSync(file + '.bak', file);

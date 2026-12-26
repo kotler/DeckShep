@@ -305,8 +305,9 @@ the details. Leaving both apps blank was the alternative.
   Claude turn is also written to the status record.
 - A chat's subagents are left alone: their events are refused, so **Stop next step**
   takes effect when the subagent returns.
-- The hook entry for Claude's `PermissionRequest` has a 40 second limit, longer than
-  the 30 second hold.
+- The hook entry for Claude's `PermissionRequest` has a 610 second limit, longer than
+  every hold. A desktop chat is held for 30 seconds, and Claude in Rex for 10 minutes
+  ([ADR 0012](0012-mac-profile-for-every-agent.md#claude-the-hook)).
 
 - `native/mac-dictation.swift` is the helper app. It checks that its commands come from
   the plugin beside it, started by Stream Deck, as the hook does. The plugin checks the

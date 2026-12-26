@@ -6,6 +6,7 @@ const { harness } = require('../helpers/plugin-harness');
 const { MacControls } = require('../../src/mac/controls');
 const { MacDictation } = require('../../src/mac/dictation');
 const { MacSource } = require('../../src/mac/source');
+const { TerminalRequests } = require('../../src/mac/terminal-requests');
 
 const uuid = (n) => `0000000${n}-0000-4000-8000-000000000000`;
 /** The plugin with the Mac profile over made-up apps. Nothing real is read. */
@@ -19,7 +20,10 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
     front: null,
     shown: { claude: 'local_a', codex: uuid(1) },
     reports: {},
+    said: [],
+    hooksOn: true,
   };
+  f.terminal = new TerminalRequests(() => f.hooksOn);
   f.commands = [];
   f.looks = [];
   f.quit = () => false;
@@ -68,6 +72,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
       return f.front === 'herdr';
     },
     controls: { claude: controls('claude'), codex: controls('codex') },
+    claudeRequests: f.terminal,
     source: (settings) =>
       (f.source = new MacSource(
         settings,
@@ -108,6 +113,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
         },
         () => now,
         new MacControls({
+          terminal: f.terminal,
           enabled: (provider) => allowed[provider] && f.enabled[provider],
           since: () => undefined,
           message: () => settings.read().queueMessage,
@@ -1770,7 +1776,8 @@ function rexFixture() {
                 },
               ],
             };
-          if (r.screen && args[6] === 'size') return { rows: 60 };
+          if (args[6] === 'size' && (r.screen || r.size))
+            return r.size ?? { rows: 60 };
           if (r.screen && args[6] === 'format') {
             const { screen } = r;
             await r.onScreen?.();
@@ -3159,6 +3166,12 @@ async function rexRow(
       r.counts.process++;
       return r.processStamp;
     };
+    b.inspectClaudeWait = async ({ pid }) => {
+      r.counts.process++;
+      if (!r.since) throw Error('Check Claude CLI');
+      const start = r.processStamp;
+      return { pid, start, session: uuid(1), since: r.since };
+    };
     b.claude.enrich = async (a) => {
       r.counts.hooks++;
       return {
@@ -3213,12 +3226,79 @@ const shippedAnswers = Object.fromEntries(
     ([app, answers]) => [app, [...answers]],
   ),
 );
-/** A waiting Rex agent, with every answer allowed as in the live trial. */
+const choice = (options, fields) => ({
+  tool_name: 'AskUserQuestion',
+  tool_input: {
+    questions: [
+      {
+        question: 'Which colour?',
+        header: 'Colour',
+        multiSelect: false,
+        options: options.map((label) => ({ label, description: 'A colour' })),
+        ...fields,
+      },
+    ],
+  },
+});
+const bash = (command) => ({
+  tool_name: 'Bash',
+  tool_input: { command, description: 'Create a file' },
+});
+/** What Claude's permission hook says for each request. */
+const claudeEvents = {
+  command: bash('touch made-1'),
+  'command-long': bash('touch made-1\n'.repeat(60)),
+  plan: { tool_name: 'ExitPlanMode', tool_input: { plan: 'A plan' } },
+  question: choice(['Red', 'Blue', 'Green']),
+  'question-multi': choice(['Red', 'Blue'], { multiSelect: true }),
+};
+const ASKED = 1_000_000;
+/** One event of Claude's hook in the Rex pane, as the socket passes it on. */
+function claudeHook(f, name, fields = {}, options = {}) {
+  const event = {
+    provider: 'claude',
+    name,
+    session: uuid(1),
+    terminal: { at: options.at ?? ASKED, helper: !!options.helper },
+    raw: Buffer.from(
+      JSON.stringify({
+        session_id: uuid(1),
+        hook_event_name: name,
+        ...fields,
+      }),
+    ),
+  };
+  if (!f.ports?.wants(event)) return undefined;
+  const ended = new AbortController();
+  f.ports.request({
+    ...event,
+    sender: { worker: { pid: options.pid ?? 11, start: 'start' } },
+    ended: ended.signal,
+    answer: async (output) => {
+      if (ended.signal.aborted) return 'ended';
+      ended.abort();
+      if (!output) return 'passed';
+      const { decision } = output.hookSpecificOutput;
+      const { behavior, interrupt, updatedInput } = decision;
+      f.said.push(
+        updatedInput
+          ? Object.values(updatedInput.answers).join()
+          : behavior + (interrupt ? ' and stop' : ''),
+      );
+      f.onAnswer?.();
+      return f.printed ?? 'printed';
+    },
+  });
+  return ended;
+}
+/** A waiting Rex agent, with every answer allowed as in the live trial. Codex
+ * shows its request on screen, and Claude's hook brings it. */
 async function rexRequest(t, name, options) {
   const [provider, kind] = name.split('/');
   const { provenAnswers } = require('../../src/app/mac-rex-answers');
   const { rexAnswers } = require('../../src/domain/chat-replies');
-  const app = provider === 'claude' ? 'claude-code' : 'codex';
+  const claude = provider === 'claude';
+  const app = claude ? 'claude-code' : 'codex';
   const only = (answers) => {
     provenAnswers[app].clear();
     for (const answer of answers) provenAnswers[app].add(answer);
@@ -3228,10 +3308,21 @@ async function rexRequest(t, name, options) {
   const { statusAt, ...rest } = options ?? {};
   const made = await rexRow(provider, {
     state: kind.startsWith('question') ? 'question' : 'permission',
-    screen: request(name),
+    screen: claude ? undefined : request(name),
     ...rest,
   });
-  if (statusAt) made.r.statusAt = statusAt;
+  const { r, f } = made;
+  if (statusAt) r.statusAt = statusAt;
+  if (claude) {
+    r.size = { rows: 60, cols: 120 };
+    r.since = ASKED - 50;
+    made.hook = claudeHook(f, 'PermissionRequest', claudeEvents[kind], {
+      pid: r.panes[0].pid,
+    });
+    await flush();
+  }
+  // What the agent was told: a key in its terminal, or its hook's answer.
+  made.told = () => (claude ? f.said : r.writes);
   return made;
 }
 const poll = async (f) => {
@@ -3239,6 +3330,11 @@ const poll = async (f) => {
   await flush();
 };
 const approvalRow = ['Approve', '', '', '', 'Deny and stop'];
+const rowFor = {
+  codex: approvalRow,
+  claude: ['Approve', 'Deny', '', '', 'Deny and stop'],
+};
+const approves = { codex: 'y', claude: 'allow' };
 const questionRow = ['Option 1', 'Option 2', 'Option 3', '', ''];
 
 test('Mac Rex shows only the answers that a live trial has proven', async () => {
@@ -3249,22 +3345,27 @@ test('Mac Rex shows only the answers that a live trial has proven', async () => 
     'Add an answer only with its record in docs/validation.',
   );
   assert.deepEqual([...provenAnswers['claude-code']], []);
-  for (const name of [
-    'claude/command',
-    'claude/question',
-    'codex/question',
-    'codex/edits',
-  ]) {
-    const { r, f } = await rexRow(name.split('/')[0], {
+  for (const name of ['codex/question', 'codex/edits']) {
+    const { r, f } = await rexRow('codex', {
       state: name.endsWith('question') ? 'question' : 'permission',
       screen: request(name),
     });
     assert.deepEqual(f.row(), blankRow, name);
     for (let k = 10; k < 15; k++) await f.press(k);
     assert.deepEqual(r.writes, []);
-    if (name.startsWith('claude'))
-      assert.ok(r.reads.every((args) => !['format', 'size'].includes(args[6])));
   }
+  // Without an answer to offer, Claude's hook is not held for a moment, and
+  // nothing listens for it.
+  const { r, f } = await rexRow('claude', { state: 'permission' });
+  assert.equal(f.terminal.enabled, false);
+  assert.equal(f.ports, undefined);
+  const event = { name: 'PermissionRequest', session: uuid(1) };
+  assert.equal(
+    f.terminal.wants({ ...event, terminal: { at: 1, helper: false } }),
+    false,
+  );
+  assert.deepEqual(f.row(), blankRow);
+  assert.ok(r.reads.every((args) => !['format', 'size'].includes(args[6])));
   for (const [key, chord] of [
     [10, 'y'],
     [14, 'escape'],
@@ -3279,22 +3380,29 @@ test('Mac Rex shows only the answers that a live trial has proven', async () => 
   }
 });
 
-test('Mac Rex answers the request on screen with one key and two permits', async (t) => {
+test('Mac Rex answers the request on screen once', async (t) => {
   const grants = trackPermits(t);
-  for (const [name, row, key, chord, method] of [
-    ['claude/command', approvalRow, 10, '1', 'approve'],
-    ['claude/command', approvalRow, 14, 'escape', 'denyAndStop'],
-    ['claude/question', questionRow, 11, '2', 'option2'],
+  for (const [name, row, key, answer, method] of [
+    ['claude/command', rowFor.claude, 10, 'allow', 'approve'],
+    ['claude/command', rowFor.claude, 11, 'deny', 'deny'],
+    ['claude/command', rowFor.claude, 14, 'deny and stop', 'denyAndStop'],
+    ['claude/question', questionRow, 11, 'Blue', 'option2'],
     ['codex/command', approvalRow, 10, 'y', 'approve'],
     ['codex/command', approvalRow, 14, 'escape', 'denyAndStop'],
     ['codex/question', questionRow, 12, '3', 'option3'],
   ]) {
-    const { r, f } = await rexRequest(t, name);
+    const { r, f, told } = await rexRequest(t, name);
+    const claude = name.startsWith('claude');
     assert.deepEqual(f.row(), row, name);
     grants.length = 0;
     await f.press(key);
-    assert.deepEqual(r.commands, [['send-key', '-s', 's/1', '-b', 'a', chord]]);
-    assert.equal(grants.length, 2);
+    assert.deepEqual(told(), [answer]);
+    // Nothing is typed for Claude, so it needs only the deck's own permit.
+    assert.deepEqual(
+      r.commands,
+      claude ? [] : [['send-key', '-s', 's/1', '-b', 'a', answer]],
+    );
+    assert.equal(grants.length, claude ? 1 : 2);
     assert.equal(
       grants.find((g) => g.target.stableId === 'rex').input.method,
       method,
@@ -3310,17 +3418,16 @@ test('Mac Rex answers the request on screen with one key and two permits', async
     f.h.tick(600);
     await poll(f);
     assert.deepEqual(f.row(), workingRow, name);
-    assert.equal(r.commands.length, 1);
+    assert.equal(told().length, 1);
+    assert.equal(r.commands.length, claude ? 0 : 1);
   }
 });
 
 test('Mac Rex shows only proven answers that the request itself offers', async (t) => {
-  const { r, f } = await rexRequest(t, 'claude/command', {
-    proven: ['approve'],
-  });
+  const { f } = await rexRequest(t, 'claude/command', { proven: ['approve'] });
   assert.deepEqual(f.row(), ['Approve', '', '', '', '']);
   await f.press(14);
-  assert.deepEqual(r.writes, []);
+  assert.deepEqual(f.said, []);
   const codex = await rexRequest(t, 'codex/command', {
     screen: request('codex/command').replace(
       /2\. Yes, and don't.*$/m,
@@ -3332,15 +3439,15 @@ test('Mac Rex shows only proven answers that the request itself offers', async (
   assert.deepEqual(codex.r.writes, ['d']);
   for (const name of [
     'claude/command-long',
-    'claude/reason-no',
+    'claude/plan',
     'claude/question-multi',
     'codex/command-long',
     'codex/question-notes',
   ]) {
-    const { r, f } = await rexRequest(t, name);
+    const { f, told } = await rexRequest(t, name);
     assert.deepEqual(f.row(), blankRow, name);
     for (let k = 10; k < 15; k++) await f.press(k);
-    assert.deepEqual(r.writes, [], name);
+    assert.deepEqual(told(), [], name);
   }
 });
 
@@ -3359,80 +3466,128 @@ test('Mac Rex answers need consent, Rex in front and the exact pane', async (t) 
       { team: 'OTHERTEAM1' },
       { attached: [] },
     ]) {
-      const { r, f } = await rexRequest(t, name, options);
+      const { r, f, hook, told } = await rexRequest(t, name, options);
       assert.deepEqual(f.row(), blankRow, name + JSON.stringify(options));
       await f.press(10);
-      assert.deepEqual(r.writes, []);
-      if (options.preferences)
-        assert.ok(r.reads.every((args) => args[6] !== 'format'));
+      assert.deepEqual(told(), []);
+      if (!options.preferences) continue;
+      assert.equal(hook, undefined);
+      assert.ok(r.reads.every((args) => args[6] !== 'format'));
     }
 });
 
+test('withdrawn consent gives the held Claude request back', async (t) => {
+  for (const change of [
+    (f) => f.save({ macRexAnswers: false }),
+    (f) => f.save({ macRexControls: false }),
+    (f) => f.save({ macRexClaudeControls: false }),
+    async (f) => {
+      f.hooksOn = false;
+      await f.settle();
+    },
+  ]) {
+    const { f, hook } = await rexRequest(t, 'claude/command');
+    assert.deepEqual(f.row(), rowFor.claude);
+    await change(f);
+    await poll(f);
+    assert.equal(hook.signal.aborted, true);
+    assert.deepEqual(f.row(), blankRow);
+    assert.deepEqual(f.said, []);
+  }
+});
+
 test('Mac Rex drops an answer when anything about the request has changed', async (t) => {
-  const changes = {
+  const common = {
     ...rexChanges,
     working: (r) => (r.panes[0].state = 'working'),
     kind: (r) => (r.kind = 'form'),
-    screen: (r) => (r.screen = r.screen.replaceAll('made-', 'other-made-')),
-    answered: (r) => (r.screen = '❯ \n'),
   };
   // These belong to a chat record, which an answer does not use.
   for (const name of ['turn', 'chat', 'identity', 'approve', 'asking'])
-    delete changes[name];
+    delete common[name];
+  const { status, ...shared } = common;
+  const changes = {
+    codex: {
+      ...shared,
+      status,
+      screen: (r) => (r.screen = r.screen.replaceAll('made-', 'other-made-')),
+      answered: (r) => (r.screen = '❯ \n'),
+    },
+    // Claude's own record names its request, so Rex may repeat a status.
+    claude: {
+      ...shared,
+      answered: (r) => (r.since = undefined),
+      next: (r) => (r.since += 5000),
+      ended: (r, f, hook) => hook.abort(),
+      another: (r, f) =>
+        claudeHook(f, 'PermissionRequest', claudeEvents.command, {
+          pid: r.panes[0].pid,
+        }),
+      stopped: (r, f) => claudeHook(f, 'Stop'),
+      helper: (r, f) =>
+        claudeHook(f, 'PermissionRequest', claudeEvents.command, {
+          helper: true,
+        }),
+      small: (r) => (r.size = { rows: 20, cols: 120 }),
+    },
+  };
+  // The last look is at the request alone, just before the answer.
+  const last = ['screen', 'answered', 'ended', 'another', 'stopped', 'helper'];
   for (const provider of providers)
-    for (const [name, change] of Object.entries(changes))
+    for (const [name, change] of Object.entries(changes[provider]))
       for (const when of ['press', 'focus', 'last']) {
-        // Claude's own record names its request, so Rex may repeat a status.
-        if (provider === 'claude' && name === 'status') continue;
-        // The last look is at the screen alone, just before the key is sent.
-        if (when === 'last' && !['screen', 'answered'].includes(name)) continue;
-        const { r, f, bridge } = await rexRequest(t, provider + '/command', {
-          screen: request(provider + '/command').replaceAll(
-            /touch \S+/g,
-            'touch made-1',
-          ),
-        });
-        assert.deepEqual(f.row(), approvalRow);
+        if (when === 'last' && !last.includes(name)) continue;
+        // The hook answers its own request only, so nothing is read again.
+        if (when === 'last' && provider === 'claude' && name === 'answered')
+          continue;
+        const { r, f, bridge, hook, told } = await rexRequest(
+          t,
+          provider + '/command',
+          provider === 'codex' && {
+            screen: request('codex/command').replaceAll(
+              /touch \S+/g,
+              'touch made-1',
+            ),
+          },
+        );
+        assert.deepEqual(f.row(), rowFor[provider]);
         if (when === 'press') {
           const press = f.press(10);
-          change(r);
+          change(r, f, hook);
           await press;
-        } else if (when === 'focus') {
-          const { focused } = bridge;
-          bridge.focused = async function (...args) {
-            change(r);
-            return focused.apply(this, args);
-          };
-          await f.press(10);
         } else {
           const { focused } = bridge;
           bridge.focused = async function (...args) {
+            if (when === 'focus') change(r, f, hook);
             const agent = await focused.apply(this, args);
-            change(r);
+            if (when === 'last') change(r, f, hook);
             return agent;
           };
           await f.press(10);
         }
-        assert.deepEqual(r.writes, [], [provider, name, when].join());
+        assert.deepEqual(told(), [], [provider, name, when].join());
+        assert.deepEqual(r.writes, []);
       }
 });
 
 test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at the write', async (t) => {
   for (const name of ['claude/command', 'codex/command']) {
-    const chord = name.startsWith('claude') ? '1' : 'y';
+    const [provider] = name.split('/');
+    const answer = approves[provider];
     const early = await rexRequest(t, name);
     await early.f.press(10, 349);
-    assert.deepEqual(early.r.writes, []);
+    assert.deepEqual(early.told(), []);
     const twice = await rexRequest(t, name);
     await Promise.all([twice.f.press(10, 350), twice.f.press(10, 0)]);
     await flush();
-    assert.deepEqual(twice.r.writes, [chord]);
+    assert.deepEqual(twice.told(), [answer]);
     const lost = await rexRequest(t, name);
+    lost.f.printed = 'unknown';
     lost.r.onWrite = () => {
       throw Error('Lost reply');
     };
     await lost.f.press(10);
-    assert.deepEqual(lost.r.writes, [chord]);
+    assert.deepEqual(lost.told(), [answer]);
     assert.deepEqual(lost.f.text(10), ['Check', 'Rex']);
     for (const change of [
       'macRexAnswers',
@@ -3440,71 +3595,99 @@ test('Mac Rex refuses an answer that is early, repeated, stale or withdrawn at t
       'stale',
       'generation',
       'hidden',
-      'capability',
+      ...(provider === 'codex' ? ['capability'] : []),
     ]) {
-      const { r, f, bridge } = await rexRequest(t, name);
-      const { run } = bridge;
+      const { f, bridge, told } = await rexRequest(t, name);
       let reached = false;
-      bridge.run = (args, ...rest) => {
-        if (args[0] === 'send-key') {
-          reached = true;
-          if (change.startsWith('mac'))
-            f.panel({ kind: 'preferences', preferences: { [change]: false } });
-          if (change === 'stale') f.h.tick(2001);
-          if (change === 'generation') bridge.delivery.backend.generation++;
-          if (change === 'hidden') f.emit('willDisappear', 10);
-          if (change === 'capability')
-            bridge.delivery.backend.capabilities.delete('sendKeys');
-        }
-        return run(args, ...rest);
+      const withdraw = () => {
+        reached = true;
+        if (change.startsWith('mac'))
+          f.panel({ kind: 'preferences', preferences: { [change]: false } });
+        if (change === 'stale') f.h.tick(2001);
+        if (change === 'generation') bridge.delivery.backend.generation++;
+        if (change === 'hidden') f.emit('willDisappear', 10);
+        if (change === 'capability')
+          bridge.delivery.backend.capabilities.delete('sendKeys');
       };
+      const { focused, run } = bridge;
+      if (provider === 'claude')
+        bridge.focused = async function (...args) {
+          const agent = await focused.apply(this, args);
+          withdraw();
+          return agent;
+        };
+      else
+        bridge.run = (args, ...rest) => {
+          if (args[0] === 'send-key') withdraw();
+          return run(args, ...rest);
+        };
       await f.press(10);
       assert.ok(reached, change);
-      assert.deepEqual(r.writes, [], change);
+      assert.deepEqual(told(), [], name + change);
     }
   }
 });
 
 test('Mac Rex lets an answer send only the key that its request names', async (t) => {
-  for (const [name, wrong] of [
-    ['claude/command', ['2', '3', '4', 'enter', 'escape', 'y']],
-    ['codex/command', ['p', 'a', 'enter', 'escape', '1']],
-  ])
-    for (const keys of [...wrong.map((key) => [key]), ['1', '1'], ['y', 'y']]) {
-      const { r, f, bridge } = await rexRequest(t, name);
-      const { run } = bridge;
-      bridge.run = (args, ...rest) =>
-        run(
-          args[0] === 'send-key' ? [...args.slice(0, 5), ...keys] : args,
-          ...rest,
-        );
-      await f.press(10);
-      assert.deepEqual(r.writes, [], name + keys);
-    }
+  for (const keys of [
+    ...['p', 'a', 'enter', 'escape', '1'].map((key) => [key]),
+    ['y', 'y'],
+  ]) {
+    const { r, f, bridge } = await rexRequest(t, 'codex/command');
+    const { run } = bridge;
+    bridge.run = (args, ...rest) =>
+      run(
+        args[0] === 'send-key' ? [...args.slice(0, 5), ...keys] : args,
+        ...rest,
+      );
+    await f.press(10);
+    assert.deepEqual(r.writes, [], keys.join());
+  }
   // One press never sends its key twice.
-  const { r, f, bridge } = await rexRequest(t, 'claude/command');
+  const { r, f, bridge } = await rexRequest(t, 'codex/command');
   const { run } = bridge;
   bridge.run = async (args, ...rest) => {
     const answer = await run(args, ...rest);
     return args[0] === 'send-key' ? run(args, ...rest) : answer;
   };
   await f.press(10);
-  assert.deepEqual(r.writes, ['1']);
+  assert.deepEqual(r.writes, ['y']);
+  // Nothing at all is typed while Claude is answered.
+  for (const key of ['1', 'enter', 'escape']) {
+    const claude = await rexRequest(t, 'claude/command');
+    const { focused } = claude.bridge;
+    claude.bridge.focused = async function (...args) {
+      const agent = await focused.apply(this, args);
+      await assert.rejects(
+        claude.bridge.run(
+          ['send-key', '-s', agent.session, '-b', agent.block, key],
+          undefined,
+          agent,
+        ),
+      );
+      return agent;
+    };
+    await claude.f.press(10);
+    assert.deepEqual(claude.r.writes, [], key);
+  }
 });
 
 test('Mac Rex keeps an answer key while a background read of the request is running', async (t) => {
-  for (const [name, chord] of [
-    ['claude/command', '1'],
-    ['codex/command', 'y'],
-  ]) {
-    const { r, f, bridge } = await rexRequest(t, name);
+  for (const provider of providers) {
+    const { r, f, bridge, told } = await rexRequest(t, provider + '/command');
     const gate = Promise.withResolvers();
     const started = Promise.withResolvers();
     // Only the first read is held: the one that the timer starts.
-    r.onScreen = () => {
+    const hold = () => {
       r.onScreen = undefined;
       started.resolve();
       return gate.promise;
+    };
+    r.onScreen = hold;
+    const { inspectClaudeWait } = bridge;
+    bridge.inspectClaudeWait = async (agent) => {
+      await r.onScreen?.();
+      return inspectClaudeWait(agent);
     };
     void poll(f);
     await started.promise;
@@ -3516,26 +3699,50 @@ test('Mac Rex keeps an answer key while a background read of the request is runn
       return displayedAgent.apply(this, args);
     };
     await f.press(10);
-    assert.deepEqual(r.writes, [chord], name);
+    assert.deepEqual(told(), [approves[provider]], provider);
   }
 });
 
-test('Mac Rex shows no answer without the capability or the Codex consent', async (t) => {
-  for (const [name, change] of [
-    [
-      'claude/command',
-      (b) => b.delivery.backend.capabilities.delete('sendKeys'),
-    ],
-    ['codex/command', (b) => (b.config.controlVerified = {})],
+test('Mac Rex shows no key answer without the capability or the Codex consent', async (t) => {
+  for (const change of [
+    (b) => b.delivery.backend.capabilities.delete('sendKeys'),
+    (b) => (b.config.controlVerified = {}),
   ]) {
-    const { r, f, bridge } = await rexRequest(t, name);
+    const { r, f, bridge } = await rexRequest(t, 'codex/command');
     assert.deepEqual(f.row(), approvalRow);
     change(bridge);
     await poll(f);
-    assert.deepEqual(f.row(), blankRow, name);
+    assert.deepEqual(f.row(), blankRow);
     await f.press(10);
     assert.deepEqual(r.writes, []);
   }
+});
+
+test('a Claude request shows its keys however the hook and Rex take turns', async (t) => {
+  // The hook comes first, before Claude's record says that it waits.
+  const { r, f } = await rexRequest(t, 'claude/plan');
+  assert.deepEqual(f.row(), blankRow);
+  r.since = undefined;
+  const ask = (at) =>
+    claudeHook(f, 'PermissionRequest', claudeEvents.command, {
+      pid: r.panes[0].pid,
+      at,
+    });
+  ask(ASKED + 9000);
+  await poll(f);
+  assert.deepEqual(f.row(), blankRow);
+  r.since = ASKED + 9010;
+  await poll(f);
+  assert.deepEqual(f.row(), rowFor.claude);
+  // Answered in Rex, which does not end the hook. The next request has its own.
+  r.since = ASKED + 15_000;
+  await poll(f);
+  assert.deepEqual(f.row(), blankRow);
+  ask(ASKED + 15_040);
+  await flush();
+  assert.deepEqual(f.row(), rowFor.claude);
+  await f.press(10);
+  assert.deepEqual(f.said, ['allow']);
 });
 
 test('Mac Rex shows only the two Working keys. Each blank or dimmed key is inert', async (t) => {

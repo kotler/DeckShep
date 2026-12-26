@@ -56,7 +56,7 @@ async function build(machine) {
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });
   }
-  const main = path.join(root, 'tests/live/mac-desktop.cjs');
+  const main = path.join(root, machine.main ?? 'tests/live/mac-desktop.cjs');
   fs.writeFileSync(
     script,
     `require(${JSON.stringify(main)}).start(process.argv.slice(2));\n`,
@@ -99,17 +99,8 @@ async function controls(machine, providers, { say, ports = {} }, on) {
 function controlPorts(machine, providers) {
   const on = turnedOn(machine).filter((name) => providers.includes(name));
   if (!on.length) return undefined;
-  const { bin, hook, socket } = at(machine);
-  const hash = (name) =>
-    createHash('sha256')
-      .update(fs.readFileSync(path.join(bin, name)))
-      .digest('hex');
-  const check = nativeSenderCheck({
-    bin: fs.realpathSync(bin),
-    hook: fs.realpathSync(hook),
-    peerHash: hash('herdr-app-peer'),
-    hookHash: hash('mac-control-hook'),
-  });
+  const { socket } = at(machine);
+  const check = senderCheck(machine);
   return {
     enabled: (provider) =>
       on.includes(provider) &&
@@ -120,6 +111,20 @@ function controlPorts(machine, providers) {
     settle: (provider, session) =>
       settleDesktopTurn(provider, session, machine.state),
   };
+}
+/** Accepts the hook built here, and no other. */
+function senderCheck(machine) {
+  const { bin, hook } = at(machine);
+  const hash = (name) =>
+    createHash('sha256')
+      .update(fs.readFileSync(path.join(bin, name)))
+      .digest('hex');
+  return nativeSenderCheck({
+    bin: fs.realpathSync(bin),
+    hook: fs.realpathSync(hook),
+    peerHash: hash('herdr-app-peer'),
+    hookHash: hash('mac-control-hook'),
+  });
 }
 /** Starts the deck again from bash, which is what its hook checks. */
 async function underTrustedShell(machine, args, signal) {
@@ -144,8 +149,12 @@ const startedByShell = (machine) =>
 
 module.exports = {
   MESSAGE,
+  at,
+  build,
   controlPorts,
   controls,
+  senderCheck,
+  setup,
   startedByShell,
   turnedOn,
   underTrustedShell,

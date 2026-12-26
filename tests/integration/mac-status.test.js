@@ -4,7 +4,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { desktopWorker, processes } = require('../../src/mac/workers');
+const {
+  desktopWorker,
+  processes,
+  terminalWorker,
+} = require('../../src/mac/workers');
 const {
   HookStatus,
   clearDesktopStatus,
@@ -125,6 +129,29 @@ test('only an agent that the app itself started counts as a desktop chat', () =>
     find('codex', tree('/StreamDeck/node20', '/plugin/bin/codex', '/bin/sh')),
     undefined,
   );
+});
+
+test('a hook in a terminal belongs to the nearest agent above it', () => {
+  const find = (...commands) => {
+    const table = tree(...commands);
+    const { worker, app } =
+      terminalWorker('claude', Math.max(...table.keys()), table) ?? {};
+    assert.equal(app, undefined);
+    return worker && [table.get(worker.pid).command, worker.start];
+  };
+  const shell = ['/Terminal', '/bin/zsh'];
+  assert.deepEqual(find(...shell, 'claude', '/bin/sh', 'hook'), [
+    'claude',
+    START,
+  ]);
+  // The native program is named after its version.
+  const native = '/x/claude/versions/2.1.358';
+  assert.deepEqual(find(...shell, 'claude', '/bin/sh', native, 'hook'), [
+    native,
+    START,
+  ]);
+  assert.equal(find(...shell, '/bin/sh', 'hook'), undefined);
+  assert.equal(find(...shell, 'codex', 'hook'), undefined);
 });
 
 test('one failed process reading loses no status, and proves nothing new', async () => {

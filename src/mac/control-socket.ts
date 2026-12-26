@@ -7,7 +7,7 @@ import { ownedDirectory } from '../platform/owned-files';
 import { parse } from '../schemas';
 import type { SenderCheck } from './control-sender';
 import { fromClaudeDesktop } from './status';
-import type { DesktopWorker } from './workers';
+import type { HookSender } from './workers';
 
 const MAX_HEADER = 4096;
 const MAX_EVENT = 4_000_000;
@@ -17,6 +17,9 @@ const RECEIVE_MS = 1000;
 const PRINT_MS = 2000;
 /** The hook waits slightly longer, so this side always ends a request. */
 const HOLD_MS = 30_000;
+/** Claude in a terminal shows its request while the hook waits, so nobody waits
+ * for this. */
+const TERMINAL_HOLD_MS = 600_000;
 /** What fits in a macOS socket address, with its final zero. */
 const MAX_PATH = 103;
 
@@ -31,12 +34,15 @@ export interface ControlEvent {
   session: string;
   /** Claude's own chat ID. Codex uses the session as the chat. */
   chat?: string;
+  /** Only for Claude in a terminal: when the event came, and whether a helper
+   * agent of that session sent it. */
+  terminal?: { at: number; helper: boolean };
   /** The whole event. It holds private text, so never log or store it. */
   raw: Buffer;
 }
 /** An event from a proven sender. The app waits until it is answered. */
 export interface ControlRequest extends ControlEvent {
-  sender: DesktopWorker;
+  sender: HookSender;
   /** Aborted once an answer cannot count: the app stopped waiting, the hold
    * ended or the request was answered. */
   ended: AbortSignal;
@@ -163,14 +169,18 @@ function receive(socket: Socket, ports: ControlPorts): void {
       chunks = [];
       clearTimeout(timer);
       const { provider, entry, chat } = header;
-      if (provider === 'claude' && !fromClaudeDesktop(entry))
+      const terminal = provider === 'claude' && entry === 'cli';
+      if (provider === 'claude' && !terminal && !fromClaudeDesktop(entry))
         return letGo(socket);
-      const input = parse('macHook', raw);
+      const { agent_id: helper, ...input } = terminal
+        ? parse('macTerminalHook', raw)
+        : parse('macHook', raw);
       const event: ControlEvent = {
         provider,
         name: input.hook_event_name,
         session: input.session_id,
-        chat: provider === 'claude' ? chat : undefined,
+        chat: provider === 'claude' && !terminal ? chat : undefined,
+        ...(terminal && { terminal: { at: Date.now(), helper: !!helper } }),
         raw,
       };
       if (!ports.wants(event)) return letGo(socket);
@@ -191,10 +201,11 @@ async function hold(
 ): Promise<void> {
   const ended = new AbortController();
   socket.once('close', () => ended.abort());
-  socket.write('hold\n');
-  let sender: DesktopWorker;
+  // The hook gives up a little later than each of these holds.
+  socket.write(event.terminal ? 'wait\n' : 'hold\n');
+  let sender: HookSender;
   try {
-    sender = await ports.check(socket, event.provider);
+    sender = await ports.check(socket, event.provider, !!event.terminal);
   } catch {
     return letGo(socket);
   }
@@ -222,7 +233,10 @@ async function hold(
       socket.write(text);
     });
   };
-  const timer = setTimeout(() => void answer(), ports.holdMs ?? HOLD_MS);
+  const timer = setTimeout(
+    () => void answer(),
+    ports.holdMs ?? (event.terminal ? TERMINAL_HOLD_MS : HOLD_MS),
+  );
   socket.once('close', () => clearTimeout(timer));
   try {
     ports.request({ ...event, sender, ended: ended.signal, answer });

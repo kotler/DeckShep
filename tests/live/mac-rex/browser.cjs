@@ -12,7 +12,7 @@ const OVERALL_MS = 60 * 60 * 1000;
 
 async function browser(
   mac,
-  { say, signal, now = () => performance.now(), connector },
+  { say, signal, now = () => performance.now(), connector, open },
 ) {
   let end = now() + OVERALL_MS,
     found = false;
@@ -23,7 +23,7 @@ async function browser(
     previous,
     notice;
   const stopped = () => closing || signal?.aborted || now() >= end;
-  const app = deck(mac, log, { now, stopped, connector });
+  const app = deck(mac, log, { now, stopped, connector, open });
   function state() {
     if (!found && app.found()) {
       found = true;
@@ -126,7 +126,7 @@ async function browser(
     signal?.removeEventListener('abort', stop);
     timers.forEach(clearInterval);
     if (owner && !ending) release(true);
-    await Promise.all([ending, page.close()]);
+    await Promise.all([ending, page.close(), app.close()]);
     say(now() >= end ? 'The time is up.' : 'Stopped.');
     log.print(say);
     app.print(say, stats);

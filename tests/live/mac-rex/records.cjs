@@ -17,6 +17,7 @@ const {
 const { ClaudeControls } = require('../../../src/agents/claude/controls');
 const {
   claudeKeyboardIdentity,
+  claudeWait,
   registeredProcess,
 } = require('../../../src/agents/claude/keyboard-identity');
 const state = require('../../../src/agents/claude/state');
@@ -129,15 +130,11 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
         bindingsDefault: (dir) => record(() => state.defaultBindings(dir)),
       });
       bridge.inspectKeyboardProcess = inspectCodex;
-      bridge.inspectClaudeKeyboard = (agent, _inspect, _directory, surface) =>
-        record(() =>
-          claudeKeyboardIdentity(
-            agent,
-            (pid) => registeredProcess(pid, run),
-            directory,
-            surface,
-          ),
-        );
+      const registered = (pid) => registeredProcess(pid, run);
+      bridge.inspectClaudeKeyboard = (agent) =>
+        record(() => claudeKeyboardIdentity(agent, registered, directory));
+      bridge.inspectClaudeWait = (agent) =>
+        record(() => claudeWait(agent, registered, directory));
       bridge.resolveExecutable = (pid) => executable(pid, inspect);
       bridge.readComposer = (b, a) =>
         readComposer(b, a, { footer, endpoint, open });

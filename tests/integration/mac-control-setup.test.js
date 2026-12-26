@@ -50,7 +50,7 @@ for (const provider of ['claude', 'codex'])
     assert.equal(hooks.Stop.length, 2);
     // ChatGPT would hide a request while a hook holds it.
     const held = hooks.PermissionRequest?.[0].hooks[0];
-    assert.equal(held?.timeout, provider === 'claude' ? 40 : undefined);
+    assert.equal(held?.timeout, provider === 'claude' ? 610 : undefined);
     assert.equal(
       hooks.SessionEnd[0].hooks[0].timeout > 3,
       provider === 'claude',

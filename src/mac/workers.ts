@@ -15,6 +15,8 @@ export interface DesktopWorker {
   worker: ProcessId;
   app: ProcessId;
 }
+/** Who ran a hook: an app's agent, or one in a terminal, which has no app. */
+export type HookSender = Pick<DesktopWorker, 'worker'> & Partial<DesktopWorker>;
 const mainProcess: Record<WindowProvider, RegExp> = {
   claude: /^(\/.*\/Claude\.app\/Contents\/)MacOS\/Claude$/,
   codex: /^(\/.*\/ChatGPT\.app\/Contents\/)MacOS\/ChatGPT$/,
@@ -56,6 +58,32 @@ export async function processes(
   }
   return facts;
 }
+/** The nearest agent above a process. Its file can be named after its version. */
+function nearest(
+  provider: WindowProvider,
+  from: number,
+  facts: Map<number, ProcessFact>,
+): ProcessFact | undefined {
+  let current = facts.get(from);
+  for (let depth = 0; current && depth < 8; depth++) {
+    const name = current.command.split('/').at(-1) ?? '';
+    if (
+      name === provider ||
+      (provider === 'claude' && /^\d+\.\d+\.\d+$/.test(name))
+    )
+      return current;
+    current = facts.get(current.parent);
+  }
+}
+/** The agent that ran a hook in a terminal. */
+export function terminalWorker(
+  provider: WindowProvider,
+  from: number,
+  facts: Map<number, ProcessFact>,
+): HookSender | undefined {
+  const found = nearest(provider, from, facts);
+  return found && { worker: { pid: found.pid, start: found.start } };
+}
 /**
  * The desktop app's agent that ran a hook. The nearest agent has to be the
  * app's own, started from inside its bundle. An agent in a terminal, or one that
@@ -66,13 +94,9 @@ export function desktopWorker(
   from: number,
   facts: Map<number, ProcessFact>,
 ): DesktopWorker | undefined {
-  let current = facts.get(from);
-  for (let depth = 0; current && depth < 8; depth++) {
-    if (current.command.split('/').at(-1) === provider) break;
-    current = facts.get(current.parent);
-  }
-  if (current?.command.split('/').at(-1) !== provider) return;
-  const worker = current;
+  const worker = nearest(provider, from, facts);
+  if (!worker) return;
+  let current: ProcessFact | undefined = worker;
   const above: ProcessFact[] = [];
   for (let depth = 0; depth < 5; depth++) {
     current = facts.get(current.parent);

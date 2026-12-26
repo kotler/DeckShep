@@ -1,5 +1,6 @@
 import type { Config } from '../domain/types';
 import type { AppFocusBackendFactory } from './herdr-app-backend';
+import type { ClaudeRequests } from './claude-requests';
 import { MacRex } from './mac-rex';
 import type { Bridge } from './session';
 import { MacHerdr } from './mac-herdr';
@@ -34,6 +35,8 @@ export interface MacDesktop {
   peerInFront?(pid: number): Promise<boolean>;
   bringForward?(app: string): Promise<void>;
   source(settings: MacSettingsPort): WindowPort;
+  /** What Claude asks in a terminal, brought by DeckShep's hook. */
+  claudeRequests?: ClaudeRequests;
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
   /** Opens what the user needs to allow the dictation helper. */
@@ -87,6 +90,7 @@ export class MacController {
           clock,
           desktop.rexInFront,
           options.controls,
+          desktop.claudeRequests,
         ),
         new MacHerdr(
           options.base,

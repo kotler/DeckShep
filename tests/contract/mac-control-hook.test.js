@@ -123,24 +123,29 @@ test(
   'the control hook prints an answer from its own plugin',
   only,
   async (t) => {
-    const at = folder(t);
-    const next = await plugin(t, at, 'answer', [
-      'hold\n',
-      `print ${JSON.stringify(allow)}\n`,
-    ]);
-    const result = await hook(at);
-    assert.deepEqual(JSON.parse(result.stdout), allow);
-    assert.equal(result.code, 0);
-    const { received } = await next();
-    const [header, ...rest] = received.split('\n');
-    assert.deepEqual(JSON.parse(header), {
-      protocol: 1,
-      provider: 'claude',
-      bytes: Buffer.byteLength(event),
-      entry: 'claude-desktop',
-      chat: 'local_fixture',
-    });
-    assert.equal(rest.join('\n'), event + 'printed\n');
+    // The plugin says `wait` to Claude in a terminal, which may take longer.
+    await Promise.all(
+      ['hold\n', 'wait\n'].map(async (first) => {
+        const at = folder(t);
+        const next = await plugin(t, at, 'answer', [
+          first,
+          `print ${JSON.stringify(allow)}\n`,
+        ]);
+        const result = await hook(at);
+        assert.deepEqual(JSON.parse(result.stdout), allow);
+        assert.equal(result.code, 0);
+        const { received } = await next();
+        const [header, ...rest] = received.split('\n');
+        assert.deepEqual(JSON.parse(header), {
+          protocol: 1,
+          provider: 'claude',
+          bytes: Buffer.byteLength(event),
+          entry: 'claude-desktop',
+          chat: 'local_fixture',
+        });
+        assert.equal(rest.join('\n'), event + 'printed\n');
+      }),
+    );
   },
 );
 

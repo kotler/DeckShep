@@ -1,0 +1,172 @@
+import { randomUUID } from 'node:crypto';
+import {
+  readClaudeAsk,
+  type ClaudeAsk,
+} from '../agents/claude/permission-request';
+import type { ClaudeWait } from '../agents/claude/keyboard-identity';
+import type { ClaudeRequest, ClaudeRequests } from '../app/claude-requests';
+import type { ControlEvent, ControlRequest } from './control-socket';
+
+/** Claude in a terminal shares the control socket with the desktop apps. */
+export interface TerminalRoute {
+  readonly enabled: boolean;
+  /** Runs before the sender is checked, so it may only withdraw things. */
+  wants(event: ControlEvent): boolean;
+  request(request: ControlRequest): void;
+}
+/** Claude starts the hook as it shows the request. Much later means that
+ * something else was on screen first. */
+const HOOK_START_MS = 3000;
+/** The hook can be faster than Claude's own note that it waits. */
+const NOTE_MS = 1000;
+/** Another request that came this close to the one on screen came with it. */
+const TOGETHER_MS = 250;
+const MAX_SESSIONS = 200;
+const MAX_ARRIVALS = 8;
+
+type Arrival = NonNullable<ControlEvent['terminal']>;
+interface Held extends ClaudeRequest {
+  ask: ClaudeAsk;
+  request: ControlRequest;
+  arrival: Arrival;
+}
+interface Session {
+  /** When its last requests came, also those that only Claude can answer.
+   * Two can come in the same millisecond, so each keeps its own object. */
+  arrivals: Arrival[];
+  /** A helper agent asked something, and nothing says when that is over. Its
+   * dialog can be on screen while the main agent's request waits behind it. */
+  helper: boolean;
+  held?: Held;
+}
+
+/** The one request that each Claude in a terminal waits with. */
+export class TerminalRequests implements ClaudeRequests, TerminalRoute {
+  readonly #sessions = new Map<string, Session>();
+  #allowed = false;
+  #agents = new Set<number>();
+  #changed: (event: 'came' | 'ended') => void = () => {};
+  constructor(
+    /** Whether DeckShep's Claude control hooks are on. */
+    private readonly hooks: () => boolean,
+  ) {}
+
+  listen(changed: (event: 'came' | 'ended') => void): void {
+    this.#changed = changed;
+  }
+  allow(on: boolean): void {
+    this.#allowed = on;
+    if (!on) this.clear();
+  }
+  follow(pids: Iterable<number>): void {
+    this.#agents = new Set(pids);
+  }
+  get enabled(): boolean {
+    if (!this.#allowed) return false;
+    try {
+      if (this.hooks()) return true;
+    } catch {
+      // Unreadable consent is no consent.
+    }
+    this.clear();
+    return false;
+  }
+  private clear(): void {
+    for (const session of this.#sessions.values()) this.release(session);
+    this.#sessions.clear();
+  }
+  /** Lets Claude go on without an answer from here. */
+  private release(session: Session): void {
+    const { held } = session;
+    session.held = undefined;
+    void held?.request.answer();
+  }
+  private session(id: string): Session {
+    const known = this.#sessions.get(id);
+    if (known) return known;
+    if (this.#sessions.size >= MAX_SESSIONS)
+      for (const [old, session] of this.#sessions)
+        if (!session.held) {
+          this.#sessions.delete(old);
+          break;
+        }
+    const made: Session = { arrivals: [], helper: false };
+    this.#sessions.set(id, made);
+    return made;
+  }
+
+  wants({ name, session: id, terminal, raw }: ControlEvent): boolean {
+    if (!terminal || !this.enabled) return false;
+    const session = this.session(id);
+    if (terminal.helper) {
+      if (name === 'PermissionRequest') {
+        session.helper = true;
+        this.release(session);
+      }
+      return false;
+    }
+    switch (name) {
+      case 'PermissionRequest':
+        session.arrivals = [...session.arrivals, terminal].slice(-MAX_ARRIVALS);
+        // Answering in the terminal does not end the earlier hook.
+        this.release(session);
+        return !session.helper && !!readClaudeAsk(raw);
+      case 'PreToolUse':
+        // Another tool can start while this request waits.
+        return false;
+      case 'UserPromptSubmit':
+        session.helper = false;
+    }
+    this.release(session);
+    if (name === 'SessionEnd') this.#sessions.delete(id);
+    return false;
+  }
+  request(request: ControlRequest): void {
+    const { terminal, sender, ended } = request;
+    const session = this.#sessions.get(request.session);
+    const ask = readClaudeAsk(request.raw);
+    if (
+      !this.enabled ||
+      !terminal ||
+      !session ||
+      !ask ||
+      session.helper ||
+      // A newer request came while this sender was checked.
+      session.arrivals.at(-1) !== terminal ||
+      !this.#agents.has(sender.worker.pid)
+    )
+      return void request.answer();
+    const held: Held = {
+      id: randomUUID(),
+      ask,
+      request,
+      arrival: terminal,
+      ended,
+      answer: (output) => request.answer(output),
+    };
+    session.held = held;
+    ended.addEventListener('abort', () => {
+      if (session.held === held) session.held = undefined;
+      this.#changed('ended');
+    });
+    this.#changed('came');
+  }
+
+  find(waiting: ClaudeWait): ClaudeRequest | undefined {
+    const session = this.enabled && this.#sessions.get(waiting.session);
+    const held = session && session.held;
+    if (!held || session.helper || held.ended.aborted) return;
+    const { worker } = held.request.sender;
+    const { arrival } = held;
+    const { since } = waiting;
+    return worker.pid === waiting.pid &&
+      worker.start === waiting.start &&
+      since >= arrival.at - HOOK_START_MS &&
+      since <= arrival.at + NOTE_MS &&
+      !session.arrivals.some(
+        (other) => other !== arrival && other.at >= since - TOGETHER_MS,
+      )
+      ? held
+      : undefined;
+  }
+}

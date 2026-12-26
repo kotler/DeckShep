@@ -70,6 +70,7 @@ class Bridge {
   declare activate: any;
   declare readVisible: any;
   declare inspectClaudeKeyboard: typeof import('../agents/claude/keyboard-identity').claudeKeyboardIdentity;
+  declare inspectClaudeWait: typeof import('../agents/claude/keyboard-identity').claudeWait;
   declare inspectKeyboardProcess: typeof import('../agents/codex/hook-process').inspectProcess;
   declare codexIdentity: (
     bridge: Record<string, any>,
@@ -239,6 +240,11 @@ class Bridge {
           throw Error('Fixture process unavailable');
         }
       : require('../agents/claude/keyboard-identity').claudeKeyboardIdentity;
+    this.inspectClaudeWait = run
+      ? async () => {
+          throw Error('Fixture process unavailable');
+        }
+      : require('../agents/claude/keyboard-identity').claudeWait;
     this.codexIdentity =
       codexIdentity || require('../agents/codex/hook-identity').readIdentity;
     const native: RexTransport = new RexTransport(() => this.config);
