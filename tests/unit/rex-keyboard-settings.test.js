@@ -294,9 +294,15 @@ test('a captured process, view, focus and consent must survive every macro write
     const target = { ...agent, rexSettings: await observeSettings(b, agent) };
     if (race === 'view') screen.draft = 'changed';
     await assert.rejects(
-      performRexKeyboard(b, { scope: 'rex', target, action: 'model' }),
+      performRexKeyboard(b, { scope: 'rex', target, action: 'plan' }),
     );
-    assert.deepEqual(screen.trace, race === 'view' ? [] : ['/model']);
+    assert.deepEqual(screen.trace, race === 'view' ? [] : ['/plan']);
+    // The keys that left the Rex profile (ADR 0012) reach no pane.
+    for (const action of ['model', 'effort', 'permissions'])
+      await assert.rejects(
+        performRexKeyboard(b, { scope: 'rex', target, action }),
+        /Check focused pane/,
+      );
   }
 });
 
@@ -727,29 +733,4 @@ test('first reasoning picker can identify a single highlighted default when curr
       assert.equal(screen.effort, 2);
     }
   }
-});
-
-test('Claude model notice and effort badge share only the reserved empty-composer row', () => {
-  const {
-    idleEffortIdentity,
-  } = require('../../src/agents/claude/effort-slider');
-  const frame = (notice, draft = '', history = 'history') => {
-    const text = [
-      history,
-      notice,
-      '─'.repeat(20),
-      '❯ ' + draft,
-      '─'.repeat(20),
-      '',
-    ].join('\n');
-    const vt = text + '\x1b[4;3H';
-    return idleEffortIdentity(vt, text);
-  };
-  const before = frame(
-    'Model set to sonnet (claude-sonnet-5-5) for this session only',
-  );
-  assert.equal(before, frame('● high · /effort'));
-  assert.notEqual(before, frame('● high · /effort', 'typed'));
-  assert.notEqual(before, frame('● high · /effort', '', 'different history'));
-  assert.notEqual(before, frame('another notice'));
 });

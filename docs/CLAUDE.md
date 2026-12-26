@@ -1,6 +1,6 @@
 # Claude Code controls and optional hooks
 
-For the Rex beta, the ready row offers Model, Effort, Permissions and Interrupt. Permissions includes Plan. The physical layout and working-state actions are described in the [key map](PROFILES.md).
+In Rex, a ready Claude has no active key: change its model, effort and permission mode in Claude itself ([ADR 0012](adr/0012-mac-profile-for-every-agent.md#keys-that-left-the-rex-profile)). The physical layout and working-state actions are described in the [key map](PROFILES.md).
 
 Claude and Codex share discovery, stable slots, bank cycling, Next agent, Collapse, selection dots and project/status labels within the chosen controller. Selecting an agent changes the contextual controls for its provider. Each controller still connects to its own Rex or explicit Herdr session; this does not aggregate Rex and Herdr into one bank.
 
@@ -10,20 +10,18 @@ Claude and Codex share discovery, stable slots, bank cycling, Next agent, Collap
 | --- | --- | --- |
 | Discovery, selection, banks, Next agent, Collapse | Implemented | Implemented |
 | Session identity, title, model and effort | Optional local metadata integration | Same integration; independent of Codex title matching |
-| Model / Effort | One-press session-only cycles | One-press session-only cycles |
+| Model / Effort | Not on the deck | One-press session-only cycles |
 | Native question / approval navigation and Confirm / Esc | Guarded native keys | Guarded native keys, pane must be at bottom |
 | Multiple-select question | Toggle for verified checkbox layouts; Home Review then Submit | Same |
 | Interrupt | One Escape, verified working CLI registration or hook lifecycle, and visible interrupt-hint checks | Same; scoped to explicit pane |
 | Review / Tests / Continue and Send | Use the keyboard on the current layout | Use the keyboard |
 | Queue / Steer | Ctrl+X Enter queues; Ctrl+X Ctrl+S sends now | Unavailable; cursor API missing |
-| Permission modes / Plan | Permissions advances one native Shift+Tab step | Keyboard only |
+| Permission modes / Plan | Keyboard only | Keyboard only |
 | Stop background tasks/terminals | Not implemented for Claude | Not implemented for Claude |
 
-**Model** and **Effort** now cycle directly from Home and show the current value. Model cycles the available concrete models in the native picker’s primary list, skipping Default duplicates and More models. It retains effort where the next model supports it. On Rex, when Claude shows its native effort badge above the composer, the Effort key displays that level directly. A press opens the built-in `/effort` slider, moves to the next level offered by the current model, applies it to this session with `s`, and checks the resulting badge when visible. If the slider is already open, **Apply effort** shows the highlighted level and applies it with one press. When Claude hides the badge, a trailing `?` marks the last observed level for that focused CLI. If no level has been observed yet, the key shows **Press to cycle**. This works without a configured status line. A configured footer that supplies effort without a native badge continues to use the model picker. Effort advances through the native levels and wraps at the upper bound to Low, respecting native caps. Rex can verify these three idle settings from the foreground native Claude process and its own interactive CLI registration. Enable visible-pane verification and Claude native controls in the Rex profile. DeckShep metadata hooks remain optional for these settings and enable Queue, Steer and native question or approval controls. Interrupt can also use the focused CLI’s busy registration and native Escape hint or working spinner, with an empty composer. A custom status line can show anything. DeckShep ignores its text, but Interrupt refuses when Claude’s own mode row below it is missing and the status line isn’t a single row split by `|`.
+In Rex, **Interrupt** works without hooks: it uses the focused CLI’s busy registration and native Escape hint or working spinner, with an empty composer. DeckShep metadata hooks enable Queue, Steer and native question or approval controls. A custom status line can show anything. DeckShep ignores its text, but Interrupt refuses when Claude’s own mode row below it is missing and the status line isn’t a single row split by `|`.
 
-A press opens the native picker, verifies the selection, changes it and uses Claude’s visible `s` action to apply only to the current session. It never sends Enter to save a default. The Rex pane picker requires an empty prompt and default keybindings. The hook-bound path preserves typed drafts; Herdr’s text-only view is used only for this non-submitting configuration shortcut. Unknown dialogs, changed lists, focus/session changes, unsupported bindings and unverified results stop the operation. Credit/consent prompts are never accepted automatically. No inference request is sent by a configuration cycle.
-
-In Rex, Permissions uses Claude’s own permission-mode cycle, which includes Plan and may include Accept edits, Bypass and Auto. Each press advances once from a verified empty composer. An extra confirmation stays open for the user.
+In the experimental Herdr TUI build, **Model** and **Effort** cycle directly from Home and show the current value. Model cycles the available concrete models in the native picker’s primary list, skipping Default duplicates and More models. It retains effort where the next model supports it. Effort advances through the native levels and wraps at the upper bound to Low, respecting native caps. A press opens the native picker, verifies the selection, changes it and uses Claude’s visible `s` action to apply only to the current session. It never sends Enter to save a default. It preserves typed drafts; Herdr’s text-only view is used only for this non-submitting configuration shortcut. Unknown dialogs, changed lists, focus/session changes, unsupported bindings and unverified results stop the operation. Credit/consent prompts are never accepted automatically. No inference request is sent by a configuration cycle.
 
 ## Optional setup for later live validation
 
@@ -85,7 +83,7 @@ Hook-bound turn controls use hooks-only mode on setups without the legacy DeckSh
 
 The existing guards still apply: default keybindings, focus checks, generation/visibility gates, request digests, single-use permits and no retry. An open chat set up before this version shows **Wait for a Claude prompt** until its next prompt or session start. Legacy installs with the DeckShep status line keep the heartbeat check.
 
-Model and Effort read the current setting from the native picker before changing anything. After a session-only change (`s`), the caption comes from the picker state DeckShep verified before pressing `s`, after confirming the session and turn did not change and the draft is intact. Otherwise, captions show the last value a hook reported: SessionStart `model`, PostModelSwitch `to_model`, or the `effort.level` on tool events. A caption older than 30 minutes shows a trailing `?`. Captions are display only and never enable or disable a control. Session names come from `session_title`, which Claude sends only for `--name` or `/rename` titles, so other chats show the short session-ID label.
+In the Herdr TUI build, Model and Effort read the current setting from the native picker before changing anything. After a session-only change (`s`), the caption comes from the picker state DeckShep verified before pressing `s`, after confirming the session and turn did not change and the draft is intact. Otherwise, captions show the last value a hook reported: SessionStart `model`, PostModelSwitch `to_model`, or the `effort.level` on tool events. A caption older than 30 minutes shows a trailing `?`. Captions are display only and never enable or disable a control. Session names come from `session_title`, which Claude sends only for `--name` or `/rename` titles, so other chats show the short session-ID label.
 
 Setup also registers PostModelSwitch (Claude Code 2.1.251+) to refresh the Model caption. It is optional: the doctor checks only the original lifecycle events, and removal deletes the owned PostModelSwitch entry with the rest.
 

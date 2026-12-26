@@ -55,24 +55,22 @@ function fixture() {
   };
 }
 
-test('two callers share a read and both finish on picker confirmation before the old reader returns', async () => {
+test('two callers share a read and both finish after a mode change before the old reader returns', async () => {
   const { focus, reads, published, observations } = fixture();
   focus.agent.state = 'idle';
   const first = observations.observe(focus);
   const second = observations.observe(focus);
   assert.equal(reads.length, 1);
-  assert.equal(
-    observations.pickerConfirmed(focus.agent, 'model', { label: 'New' }),
-    true,
-  );
+  assert.equal(observations.modeChanged(focus.agent, 'interrupt'), false);
+  assert.equal(observations.modeChanged(focus.agent, 'plan'), true);
   await Promise.all([first, second]);
 
   const next = observations.observe(focus);
-  reads[1].resolve({ model: 'New', viewHash: 'new-view' });
+  reads[1].resolve({ plan: 'Plan', viewHash: 'new-view' });
   await next;
-  reads[0].resolve({ model: 'Old', viewHash: 'old-view' });
+  reads[0].resolve({ plan: 'Default', viewHash: 'old-view' });
   await new Promise(setImmediate);
-  assert.deepEqual(published, [{ model: 'New', viewHash: 'new-view' }]);
+  assert.deepEqual(published, [{ plan: 'Plan', viewHash: 'new-view' }]);
   assert.equal(focus.agent.rexSettings.viewHash, 'new-view');
 });
 
@@ -143,10 +141,10 @@ for (const [change, mutate] of [
     if (change === 'chat becoming known') delete focus.agent.chatId;
     const original = observations.observe(focus);
     mutate(focus);
-    reads[0].resolve({ permissions: 'Old', viewHash: 'old-view' });
+    reads[0].resolve({ plan: 'Default', viewHash: 'old-view' });
     await original;
     assert.deepEqual(published, []);
-    assert.equal(focus.agent.rexSettings?.permissions, undefined);
+    assert.equal(focus.agent.rexSettings?.plan, undefined);
     assert.equal(focus.agent.rexSettings?.viewHash, undefined);
   });
 }
@@ -266,4 +264,25 @@ test('a torn warm Codex observation still drops its digest without a recovery re
   await next;
   assert.equal(reads.length, 2);
   assert.equal(published.at(-1).viewHash, undefined);
+});
+
+test('a torn read keeps the shown mode for the same process only', async () => {
+  for (const process of ['fixture-process', 'replacement']) {
+    const { focus, reads, published, observations } = fixture();
+    focus.agent.state = 'idle';
+    const initial = observations.observe(focus);
+    reads[0].resolve({
+      process: 'fixture-process',
+      viewHash: 'stable',
+      plan: 'Plan',
+    });
+    await initial;
+    const next = observations.observe(focus);
+    reads[1].resolve({ ...unreadable, process });
+    await next;
+    assert.equal(
+      published.at(-1).plan,
+      process === 'replacement' ? undefined : 'Plan',
+    );
+  }
 });

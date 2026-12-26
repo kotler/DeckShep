@@ -267,6 +267,19 @@ test('claude controls', async () => {
     painted.semantic,
     'chat repaint and optional hints do not replace the same native approval panel',
   );
+  // Seen in Rex with a signed-in Claude Code 2.1.358.
+  assert.equal(
+    dialog(
+      'Printing test string\n' +
+        approvalPanel.replace(
+          ' Esc to cancel · Tab to amend',
+          ' tab to amend · ctrl+x r to report unwanted prompt · esc to cancel',
+        ),
+      'permission',
+    ).semantic,
+    first.semantic,
+    'the report hint of a signed-in Claude leaves the approval readable',
+  );
   assert.notEqual(
     first.hash,
     painted.hash,

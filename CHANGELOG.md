@@ -5,6 +5,12 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+### Removed
+
+- Rex profile: **Model**, **Effort** and **Permissions**, for Codex and Claude. The Mac
+  profile never had them. Their places are blank, and so is a key you had saved as one of
+  them. Change these settings in Rex. Codex keeps **Mode**.
+
 ### Added
 
 - Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
@@ -28,6 +34,8 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Rex: Claude questions with several choices are read again. Claude 2.1.326 and later
+  reworded the hint lines that DeckShep checks before it presses a key.
 - Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
   **Action Required** in its title used to cause **Press again**.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one

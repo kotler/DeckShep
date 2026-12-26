@@ -15,15 +15,6 @@ export function isBackground(agent: AgentSnapshot | null | undefined) {
 }
 export function modeOf(agent: AgentSnapshot | null | undefined) {
   if (
-    agent?.app === 'claude-code' &&
-    agent.backend !== 'herdr' &&
-    agent.state === 'unknown' &&
-    !agent.chatId &&
-    agent.rexSettings?.idleComposer &&
-    agent.rexSettings.process
-  )
-    return 'ready';
-  if (
     !agent ||
     !['codex', 'claude-code'].includes(agent.app) ||
     (agent.backend === 'herdr' && agent.nativeVerified === false) ||
@@ -49,13 +40,6 @@ export function homeRow(
   agent: AgentSnapshot | null | undefined,
   capabilities?: ReadonlySet<BackendCapability> | undefined,
 ) {
-  if (
-    agent?.app === 'claude-code' &&
-    ['unknown', 'idle', 'done', 'error'].includes(agent.state) &&
-    agent.rexSettings?.effortSlider &&
-    agent.rexSettings.process
-  )
-    return ['none', 'effort', 'none', 'none', 'none'];
   const settingsAction =
     agent?.app === 'claude-code' ? 'claudeInfo' : 'permissions';
   if (agent?.state === 'blocked' && ['auth', 'form'].includes(agent.kind ?? ''))
@@ -65,7 +49,7 @@ export function homeRow(
       return [
         'model',
         'effort',
-        agent?.rexSettings ? 'permissions' : settingsAction,
+        agent?.rexSettings ? 'none' : settingsAction,
         agent?.app === 'claude-code' ? 'none' : 'plan',
         'interrupt',
       ];
@@ -105,6 +89,26 @@ export function homeRow(
         return ['status', 'none', 'none', 'none', 'none'];
       return ['status', 'none', settingsAction, 'none', 'interrupt'];
   }
+}
+/**
+ * The Rex profile has no Model, Effort or Permissions key (ADR 0012). A key an
+ * older version saved with one stays blank. Claude's Mode is its Permissions
+ * key by another name, because both step through the same permission modes.
+ */
+export function rexProfileAction(
+  action: string,
+  agent: AgentSnapshot | null | undefined,
+) {
+  return [
+    'model',
+    'effort',
+    'effortIncrease',
+    'effortDecrease',
+    'permissions',
+  ].includes(action) ||
+    (action === 'plan' && agent?.app === 'claude-code')
+    ? 'none'
+    : action;
 }
 export const navigationRow = [
   'next',

@@ -14,20 +14,8 @@ test('mode controls', async () => {
   });
   h.change('b', { collaborationMode: 'plan', metadataAt: 1 });
   await h.ready();
-  assert.match(h.image(2, 2), />Approve<\/text><text[^>]*>for me</);
-  assert.equal(h.action(1, 3), 'none');
   assert(h.image(2, 3).includes('>Default<'));
   assert(!h.image(2, 3).includes('<path'));
-  assert(h.image(2, 1).includes('>Effort<'));
-  assert.match(
-    h.image(2, 1),
-    /<text\b[^>]*>Effort<\/text><text\b[^>]*><\/text>/,
-  );
-  assert(
-    h.image(2, 1).includes('<path'),
-    'Effort uses the matching brain icon',
-  );
-  assert.equal(h.action(2, 2), 'permissions');
   await h.press(2, 3);
   assert.deepEqual(
     h.calls.map((c) => c.args.at(-1)),
@@ -161,6 +149,6 @@ test('mode controls', async () => {
     'a different process must not inherit reviewer state',
   );
   console.log(
-    'PASS brain Effort icon and Permissions at the former Zoom key, text-only mode key, verified Plan/Default display, native toggle once, manual changes, agent isolation, unavailable metadata and settings privacy',
+    'PASS text-only mode key, verified Plan/Default display, native toggle once, manual changes, agent isolation, unavailable metadata and settings privacy',
   );
 });

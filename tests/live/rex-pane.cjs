@@ -1,7 +1,8 @@
 const assert = require('node:assert/strict');
 const { setTimeout: delay } = require('node:timers/promises');
 
-async function checkPicker({
+/** Open one disposable provider pane, prove its prompt is empty and run a case. */
+async function checkPane({
   provider,
   args,
   command,
@@ -10,7 +11,6 @@ async function checkPicker({
   large = false,
   scenario,
   hookPlugin,
-  prepareOnly = false,
   companion,
   onCycle,
 }) {
@@ -21,9 +21,7 @@ async function checkPicker({
   const {
     cycleCodexSetting,
   } = require('../../src/agents/codex/keyboard-settings');
-  const {
-    cycleClaudeKeyboard,
-  } = require('../../src/agents/claude/keyboard-settings');
+  const { composer } = require('../../src/agents/claude/controls');
   const session =
     'test-' + provider + (scenario ? '-' + scenario : large ? '-large' : '');
   const size = large ? { columns: 132, rows: 48 } : { columns: 80, rows: 24 };
@@ -105,19 +103,16 @@ async function checkPicker({
     frameRecorder = require('../helpers/screen-corpus.cjs').recorder({
       provider,
       version,
-      scenario: scenario || (large ? 'picker-large' : 'picker'),
+      scenario: scenario || 'prompt',
       secrets: [repo],
     });
     return frameRecorder;
   }
-  async function read(frameIdentity) {
+  async function read() {
     for (let attempt = 0; ; attempt++) {
       try {
-        const view = await stableViewport(
-          target,
-          frames().tap(run),
-          () => setup.screen(target),
-          frameIdentity,
+        const view = await stableViewport(target, frames().tap(run), () =>
+          setup.screen(target),
         );
         frames().save(view);
         return view;
@@ -157,17 +152,6 @@ async function checkPicker({
     assertOwnedPane();
     command([verb, ...route, ...values]);
   }
-  async function readOwnedAgent() {
-    assertOwnedPane();
-    const { Bridge } = require('../../src/app/session');
-    const pane = await Bridge.prototype.agent.call(
-      { method, config: {} },
-      { ...target, window: topology.active_window_id },
-      true,
-    );
-    assert.equal(pane?.pid, identity.pid);
-    return pane;
-  }
   async function deliver(view, verb, value, readBack = true) {
     assert((await read()).hash === view.hash, 'Provider view changed');
     frames().note(verb === 'send-key' ? value : 'text');
@@ -176,90 +160,26 @@ async function checkPicker({
     if (!readBack) return;
     return read();
   }
-  let opened = false;
-  let typed = false;
-  let cancelled = false;
-  const finished = Symbol();
-  async function key(view, name) {
-    if (
-      !opened &&
-      (provider === 'codex' ? typed && name === 'enter' : name === 'alt+p')
-    ) {
-      opened = true;
-      const next = await deliver(view, 'send-key', name);
-      if (provider === 'claude' && large) {
-        // Verify cancellation independently of the shortcut used to apply a model.
-        const lines = next.text.trimEnd().split('\n');
-        const title = lines.findLastIndex((line) =>
-          /^\s*(Select|Choose) model\s*$/.test(line),
-        );
-        assert(
-          title >= 0 &&
-            lines
-              .slice(title + 1)
-              .some((line) => /^\s*[❯›>]\s*\d+[.)]\s+/.test(line)),
-          'Expected visible Claude model selection',
-        );
-        const footer = lines
-          .filter((line) => line.trim() && !/^[─━\s]+$/.test(line))
-          .at(-1);
-        assert(
-          /\bEsc to (?:exit|cancel)\b/i.test(footer),
-          'Expected visible native cancellation hint',
-        );
-        await assertEmpty(await deliver(next, 'send-key', 'escape'));
-        throw finished;
-      }
-      return next;
-    }
-    if (provider === 'claude' && opened && name === 'escape') {
-      const after = await deliver(view, 'send-key', 'escape');
-      await assertEmpty(after);
-      cancelled = true;
-      return after;
-    }
-    // The production parser requests its first movement only after recognizing the picker.
-    assert(
-      opened && ['down', 'up', 'enter'].includes(name),
-      'Expected verified native picker',
-    );
-    const after = await deliver(view, 'send-key', 'escape');
-    await assertEmpty(after);
-    throw finished;
-  }
   async function assertEmpty(view) {
+    if (provider === 'claude') {
+      assert(
+        composer(view.text, view.cursor, target, { allowEmpty: true }).empty,
+        'Expected empty composer',
+      );
+      return;
+    }
     const empty = Symbol();
     const intercept = async () => {
       throw empty;
     };
-    try {
-      if (provider === 'codex') {
-        await cycleCodexSetting(
-          {
-            read: () => view,
-            paste: intercept,
-            key: async () => {
-              throw Error('Expected idle composer');
-            },
-          },
-          'model',
-        );
-      } else {
-        await cycleClaudeKeyboard(
-          view,
-          async (_, name) => {
-            assert.equal(name, 'alt+p');
-            throw empty;
-          },
-          'model',
-          target,
-        );
-      }
-    } catch (error) {
-      if (error === empty) return;
-      throw error;
-    }
-    throw Error('Expected empty composer');
+    // Mode writes only from an empty prompt, whichever mode it is in.
+    await assert.rejects(
+      cycleCodexSetting(
+        { read: () => view, paste: intercept, key: intercept },
+        'plan',
+      ),
+      (error) => error === empty,
+    );
   }
   let view = streamAtLaunch ? undefined : await read();
   if (view) {
@@ -375,7 +295,7 @@ async function checkPicker({
     }
   }
   const pane = { provider, topology, block, repo, assertOwnedPane, read };
-  if (prepareOnly) return pane;
+  if (!scenario) return pane;
   const pressDeck = (action) =>
     require('./rex-browser-deck.cjs').checkBrowserDeck({
       ...pane,
@@ -386,89 +306,22 @@ async function checkPicker({
       onCycle,
     });
   if (scenario === 'browser-ready') return pressDeck('ready');
-  if (scenario === 'effort-max') return pressDeck('effort-cycle');
-  if (scenario)
-    return require('./rex-states.cjs').checkState({
-      scenario,
-      pressDeck,
-      provider,
-      target,
-      read,
-      run,
-      deliver,
-      assertEmpty,
-      screen: () => setup.screen(target),
-      writeOwned,
-      effortBridge: scenario?.startsWith('effort')
-        ? {
-            config: {
-              backend: 'rex',
-              allowClipboardFocus: true,
-              claude: { enabled: true },
-            },
-            assertDeliveryVisible: assertOwnedPane,
-            agent: readOwnedAgent,
-            focused: async () => {
-              const current = JSON.parse(
-                command(['session', 'inspect', session, '--json']),
-              );
-              assert.equal(
-                current.windows.find(
-                  (w) => w.window_id === current.active_window_id,
-                )?.focused_block_id,
-                block,
-              );
-              assertOwnedPane();
-              return readOwnedAgent();
-            },
-            inspectClaudeKeyboard: (a, _inspect, _directory, surface) =>
-              require('../../src/agents/claude/keyboard-identity').claudeKeyboardIdentity(
-                a,
-                undefined,
-                require('node:path').join(repo, '../home/.claude'),
-                surface,
-              ),
-            readKeyboardText: () => setup.screen(target),
-            readKeyboardView: require('../../src/app/session').Bridge.prototype
-              .readKeyboardView,
-            method,
-            run: async (args, input) => {
-              if (args[0] === 'block') return run(args);
-              assert.deepEqual(args.slice(1, 5), route);
-              assertOwnedPane();
-              command(args, input);
-            },
-          }
-        : undefined,
-      sessionId,
-      hookPlugin,
-      owned,
-      pid: identity.pid,
-      repo,
-    });
-  try {
-    if (provider === 'codex') {
-      await cycleCodexSetting(
-        {
-          read: () => view,
-          key,
-          paste: async (before, value) => {
-            assert(!typed && value === '/model');
-            typed = true;
-            return deliver(before, 'send', value);
-          },
-        },
-        'model',
-      );
-    } else await cycleClaudeKeyboard(view, key, 'model', target);
-  } catch (error) {
-    if (!large && provider === 'claude' && error.keyLabel === 'Enlarge pane') {
-      assert(cancelled, 'Clipped picker must return to the empty composer');
-      return;
-    }
-    if (error === finished) return;
-    throw error;
-  }
-  throw Error('Native picker round trip incomplete');
+  return require('./rex-states.cjs').checkState({
+    scenario,
+    pressDeck,
+    provider,
+    target,
+    read,
+    run,
+    deliver,
+    assertEmpty,
+    screen: () => setup.screen(target),
+    writeOwned,
+    sessionId,
+    hookPlugin,
+    owned,
+    pid: identity.pid,
+    repo,
+  });
 }
-module.exports = { checkPicker };
+module.exports = { checkPane };

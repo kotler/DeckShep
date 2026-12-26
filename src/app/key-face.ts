@@ -5,7 +5,6 @@ import {
   type KeySpec,
 } from '../render/spec';
 import type { AttentionKind } from '../domain/navigation';
-import { rexSettingsAction } from './rex-keyboard-settings';
 import { BLOCKER_TEXT, controlBlocker } from '../domain/blockers';
 
 const {
@@ -146,13 +145,6 @@ const NOTICE_HEADINGS: Record<string, string> = {
   queue: 'Queue',
   effortIncrease: 'Effort',
   effortDecrease: 'Effort',
-  plan: 'Mode',
-};
-
-const REX_HEADINGS: Record<string, string> = {
-  model: 'Model',
-  effort: 'Effort',
-  permissions: 'Permissions',
   plan: 'Mode',
 };
 
@@ -362,7 +354,7 @@ function controlLines(input: KeyFaceInput): Record<string, string[]> {
       : target?.claudeCheckboxList
         ? ['Review', 'answers']
         : target?.claudeQuestionReview
-          ? ['Submit', 'answers']
+          ? [target.claudeReviewCancel ? 'Cancel' : 'Submit', 'answers']
           : ['Confirm', 'Enter'],
     escape: ['Esc', 'question'],
     approvalUp: ['Up', 'choice'],
@@ -420,27 +412,13 @@ function controlFace(input: KeyFaceInput): { lines: string[]; color: string } {
     footerMissing(target) &&
     !(
       target?.rexSettings &&
-      ((rexSettingsAction(action) && mode === 'ready') ||
+      ((action === 'plan' && mode === 'ready') ||
         (action === 'interrupt' && mode === 'working'))
     )
   )
     color = GREY;
-  if (target?.rexSettings && rexSettingsAction(action) && mode === 'ready') {
-    const settings = target.rexSettings as Record<string, unknown>;
-    const value =
-      settings[action] ||
-      (((action === 'effort' && settings.effortHidden) ||
-        (action === 'permissions' &&
-          target.app === 'codex' &&
-          settings.permissionsHidden)) &&
-      settings.process
-        ? 'Press to cycle'
-        : '');
-    lines = [REX_HEADINGS[action], clean(value)];
-  }
-  if (action === 'effort' && target?.rexSettings?.effortSlider) {
-    lines = ['Apply effort', clean(target.rexSettings.effort)];
-  }
+  if (target?.rexSettings && action === 'plan' && mode === 'ready')
+    lines = ['Mode', clean(target.rexSettings.plan)];
   if (action.startsWith('approval')) color = '#78551e';
   if (action === 'send' && input.bridge.draft) color = '#416428';
   if (

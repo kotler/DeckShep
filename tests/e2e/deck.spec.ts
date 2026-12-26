@@ -1,4 +1,3 @@
-import { state as statusFromRecords } from '../../src/domain/identity';
 import { test, expect } from '../../tools/e2e';
 import { createHash } from 'node:crypto';
 import expected from './expected/svg-sha256.json';
@@ -88,7 +87,7 @@ test('removed interaction pages stay inactive and group controls hide when unnec
   expect(await labels(page, 1, 0)).toEqual(['Next agent']);
   expect(await labels(page, 1, 1)).toEqual([]);
   expect(await labels(page, 1, 2)).toEqual([]);
-  expect((await labels(page, 2, 2))[0]).toBe('Permissions');
+  expect((await labels(page, 2, 3))[0]).toBe('Mode');
   for (const action of ['more', 'questions', 'prompts', 'back', 'tools']) {
     await command(page, 'setKeySettings', 1, 4, { action });
     await command(page, 'press', 1, 4);
@@ -157,104 +156,41 @@ test('grouped Rex row opens a session and Back returns to the session list', asy
   expect(await labels(page, 0, 0)).toEqual(['Chat a', 'Fixture a', 'Ready']);
   expect(await trace(page)).toEqual([]);
 });
-test('Codex settings use keyboard macros in the selected pane without thread metadata', async ({
+test('an idle Codex pane has only Mode active, and Mode works without thread metadata', async ({
   page,
 }) => {
   await selected(page, 'keyboard-codex');
-  expect(await labels(page, 2, 2)).toEqual([
-    'Permissions',
-    'Press',
-    'to cycle',
-  ]);
+  for (const col of [0, 1, 2]) {
+    expect(await labels(page, 2, col)).toEqual([]);
+    await command(page, 'press', 2, col);
+  }
+  expect(await labels(page, 2, 4)).toEqual(['Interrupt', 'not running']);
   expect(await labels(page, 2, 3)).toEqual(['Mode', '']);
-  expect(await labels(page, 2, 0)).toEqual(['Model', 'GPT-6-Sol']);
-  await command(page, 'press', 2, 1);
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'xhigh']);
-  expect(await labels(page, 2, 0)).toEqual(['Model', 'GPT-6-Sol']);
-  await command(page, 'press', 2, 0);
-  expect(await labels(page, 2, 0)).toContain('GPT-6-Astra');
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'xhigh']);
+  expect(await trace(page)).toEqual([focus()]);
   await command(page, 'press', 2, 3);
   expect(await labels(page, 2, 3)).toEqual(['Mode', 'Plan']);
-  await command(page, 'press', 2, 2);
-  await command(page, 'press', 2, 2);
-  expect(await labels(page, 2, 2)).toEqual(['Permissions', 'Read Only']);
-  const snapshot = await command(page, 'snapshot');
-  expect(snapshot.alerts).toEqual([]);
-  expect(
-    (await trace(page)).filter((x) => Array.isArray(x) && x.at(-1) === 's'),
-  ).toHaveLength(2);
+  expect((await command(page, 'snapshot')).alerts).toEqual([]);
+  expect((await trace(page)).slice(1)).toEqual([
+    // Rex carries the text of /plan on stdin.
+    ['send', '-s', 'fixture', '-b', 'a'],
+    ['send-key', '-s', 'fixture', '-b', 'a', 'enter'],
+  ]);
 });
-test('Claude settings use the focused native picker without a hook identity', async ({
+test('an idle Claude pane has no active control, and its keys send nothing', async ({
   page,
 }) => {
   await selected(page, 'keyboard-claude');
   await command(page, 'setPreferences', { claudeEnabled: true });
   await command(page, 'advance', 2350);
   await command(page, 'advance', 350);
-  expect(await labels(page, 2, 0)).toEqual(['Model', 'Prairie 3']);
-  await command(page, 'press', 2, 0);
-  expect(await labels(page, 2, 0)).toEqual(['Model', 'Summit 8']);
-  await command(page, 'press', 2, 1);
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'high']);
-  await command(page, 'press', 2, 2);
-  expect(await labels(page, 2, 2)).toEqual(['Permissions', 'plan mode']);
-  expect(await labels(page, 2, 3)).toEqual([]);
-  expect(await labels(page, 2, 4)).toEqual(['Interrupt', 'not running']);
-  await command(page, 'press', 2, 4);
-  await command(page, 'press', 2, 3);
-  expect((await command(page, 'snapshot')).alerts).toEqual([]);
-  expect(
-    (await trace(page)).slice(1).map((x) => (x as string[]).at(-1)),
-  ).toEqual(['alt+p', 'down', 's', 'alt+p', 'right', 's', 'shift+tab']);
-});
-test('Claude Effort displays the native badge and cycles without hooks or a status line', async ({
-  page,
-}) => {
-  const value = scenario('keyboard-claude');
-  value.nativeEffort = 'visible';
-  delete value.agents[0].effort;
-  await command(page, 'setScenario', value);
-  await command(page, 'setPreferences', {
-    claudeEnabled: true,
-    allowClipboardFocus: true,
-  });
-  await command(page, 'advance', 2350);
-  await command(page, 'advance', 350);
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'medium']);
-  for (const level of ['high', 'low', 'medium']) {
-    await command(page, 'press', 2, 1);
-    await command(page, 'advance', 3000);
-    expect(await labels(page, 2, 1)).toEqual(['Effort', level + '?']);
+  for (let col = 0; col < 5; col++) {
+    expect(await labels(page, 2, col)).toEqual(
+      col < 4 ? [] : ['Interrupt', 'not running'],
+    );
+    await command(page, 'press', 2, col);
   }
-  value.nativeEffort = 'hidden';
-  value.agents[0].pid++;
-  await command(page, 'setScenario', value);
-  await command(page, 'advance', 2350);
-  await command(page, 'advance', 350);
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'Press', 'to cycle']);
-  await command(page, 'press', 2, 1);
-  await command(page, 'advance', 3000);
-  expect(await labels(page, 2, 1)).toEqual(['Effort', 'high?']);
   expect((await command(page, 'snapshot')).alerts).toEqual([]);
-});
-test('Effort applies the highlighted value of an already-open native slider', async ({
-  page,
-}) => {
-  const value = scenario('keyboard-claude');
-  value.nativeEffort = 'slider';
-  value.agents[0].state = 'unknown';
-  await command(page, 'setScenario', value);
-  await command(page, 'setPreferences', {
-    claudeEnabled: true,
-    allowClipboardFocus: true,
-  });
-  await command(page, 'advance', 2350);
-  await command(page, 'advance', 350);
-  expect((await labels(page, 2, 1)).join(' ')).toBe('Apply effort high');
-  await command(page, 'press', 2, 1);
-  expect((await trace(page)).map((x) => (x as string[]).at(-1))).toEqual(['s']);
-  expect((await command(page, 'snapshot')).alerts).toEqual([]);
+  expect(await trace(page)).toEqual([focus()]);
 });
 test('hook-free Claude shows only Interrupt while working and clears every control after closure', async ({
   page,
@@ -519,7 +455,7 @@ test('Home stays dynamic in Herdr and Claude controls require explicit settings'
   await command(page, 'advance', 2000);
   await command(page, 'press', 0, 1);
   await command(page, 'advance', 350);
-  expect((await labels(page, 2, 0))[0]).toBe('Model');
+  expect(await labels(page, 2, 0)).toEqual([]);
   expect(await trace(page)).toEqual([focus('b'), focus('b')]);
 });
 
@@ -575,61 +511,17 @@ test('revoking visible-pane consent refuses the next keyboard setting before inp
 }) => {
   await selected(page, 'keyboard-codex');
   await command(page, 'setPreferences', { allowClipboardFocus: false });
-  expect(await labels(page, 2, 0)).toEqual([]);
-  await command(page, 'press', 2, 0);
+  expect(await labels(page, 2, 3)).toEqual([]);
+  await command(page, 'press', 2, 3);
   expect(await trace(page)).toEqual([focus()]);
   await command(page, 'press', 0, 0);
   await command(page, 'advance', 350);
-  expect((await labels(page, 2, 0))[0]).toBe('Model');
-  await command(page, 'press', 2, 0);
-  expect((await labels(page, 2, 0)).join(' ')).toBe(
+  expect((await labels(page, 2, 3))[0]).toBe('Mode');
+  await command(page, 'press', 2, 3);
+  expect((await labels(page, 2, 3)).join(' ')).toBe(
     'Unavailable Enable checks',
   );
   expect(await trace(page)).toEqual([focus(), focus()]);
-});
-
-test('fresh Claude keyboard controls can use the registered idle composer before the first Rex status record', async ({
-  page,
-}) => {
-  const value = scenario('keyboard-claude');
-  const agent = value.agents[0];
-  const now = Date.UTC(2026, 10, 11);
-  const record = {
-    app: agent.app,
-    owner: { pid: agent.pid, name: agent.name },
-    updated_at: new Date(now).toISOString(),
-    state: 'idle',
-  };
-  for (const records of [[], [record]]) {
-    Object.assign(
-      agent,
-      { statusAt: undefined },
-      statusFromRecords(records, agent, now),
-    );
-    await command(page, 'setScenario', value);
-    await command(page, 'setPreferences', {
-      claudeEnabled: true,
-      allowClipboardFocus: true,
-    });
-    await command(page, 'press', 0, 0);
-    await command(page, 'advance', 2350);
-    const hasRecord = records.length > 0;
-    expect(await labels(page, 0, 0)).toContain(hasRecord ? 'Ready' : 'Unknown');
-    const headings = [];
-    for (let col = 0; col < 4; col++)
-      headings.push((await labels(page, 2, col))[0]);
-    expect(headings).toEqual(['Model', 'Effort', 'Permissions', undefined]);
-    await command(page, 'advance', 350);
-    await command(page, 'press', 2, 2);
-    expect((await trace(page)).at(-1)).toEqual([
-      'send-key',
-      '-s',
-      'fixture',
-      '-b',
-      'a',
-      'shift+tab',
-    ]);
-  }
 });
 
 test('a manually opened Claude picker shows session-only Apply', async ({

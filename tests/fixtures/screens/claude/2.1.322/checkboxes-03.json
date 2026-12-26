@@ -1,0 +1,12 @@
+{
+  "provider": "claude",
+  "version": "2.1.322",
+  "scenario": "checkboxes",
+  "step": 3,
+  "after": "review",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.322\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Fruit  ✔ Submit  →\n\nReview your answers\n\n ● Which fruits?\n   → Apple\n\nReady to submit your answers?\n\n❯ 1. Submit answers\n  2. Cancel",
+  "expect": {
+    "question": "review"
+  }
+}

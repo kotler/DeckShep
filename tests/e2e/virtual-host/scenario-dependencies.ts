@@ -200,12 +200,6 @@ async function command(message: Record<string, unknown>): Promise<void> {
       keyboard.showShortcutRow = current.keyboard === true;
       if (current.keyboard && current.agents[0]?.app === 'claude-code') {
         keyboard = new ClaudeKeyboardScreen();
-        keyboard.nativeEffort = !!current.nativeEffort;
-        keyboard.hideBadge = current.nativeEffort === 'hidden';
-        if (current.nativeEffort === 'slider') {
-          keyboard.slider = true;
-          keyboard.effort = 2;
-        }
         keyboard.working = current.agents[0].state === 'working';
       } else if (current.keyboard && current.agents[0]?.state === 'working')
         keyboard.surface = 'working';

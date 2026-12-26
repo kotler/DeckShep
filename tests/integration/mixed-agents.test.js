@@ -189,19 +189,22 @@ test('mixed agents', async () => {
   assert.equal(h.action(2, 3), 'none');
   assert(h.image(0, 1).includes('claude-watermark'));
   assert(!h.image(0, 1).includes('agent-watermark'));
-  assert(h.image(2, 0).includes('Sonnet'));
-  const stale = h.api.keys.get('2,0').presented;
+  h.change('m1', { state: 'working', statusAt: 'v2' });
+  await h.api.refresh();
+  h.tick();
+  assert.equal(h.action(2, 1), 'queue');
+  const stale = h.api.keys.get('2,1').presented;
   await h.press(0, 0);
   h.tick();
   const n = h.calls.length;
-  await h.press(2, 0, stale);
+  await h.press(2, 1, stale);
   assert.equal(
     h.calls.length,
     n,
     'captured Claude press cannot become Codex action',
   );
   assert.equal(h.action(1, 3), 'none');
-  assert.equal(h.action(2, 2), 'permissions');
+  assert.equal(h.action(2, 2), 'none');
   assert.equal(h.action(2, 3), 'plan');
   assert(h.image(0, 0).includes('agent-watermark'));
   assert(h.image(0, 0).includes('<title>Codex</title>'));

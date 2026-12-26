@@ -129,7 +129,7 @@ function records(mac, log, connector = (socket) => new DaemonRpc(socket)) {
         bindingsDefault: (dir) => record(() => state.defaultBindings(dir)),
       });
       bridge.inspectKeyboardProcess = inspectCodex;
-      bridge.inspectClaudeKeyboard = (agent, _, _dir, surface) =>
+      bridge.inspectClaudeKeyboard = (agent, _inspect, _directory, surface) =>
         record(() =>
           claudeKeyboardIdentity(
             agent,

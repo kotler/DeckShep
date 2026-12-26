@@ -1,0 +1,12 @@
+{
+  "provider": "claude",
+  "version": "2.1.322",
+  "scenario": "questions",
+  "step": 2,
+  "after": "second",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.322\n▝▜██████▀  Opus 5.5 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n────────────────────────────────────────────────────────────────────────────────────────────────────\n←  ☒ Colour  ☐ Fruit  ✔ Submit  →\n\nWhich fruits?\n\n❯ 1. [ ] Apple\n         Crisp\n  2. [ ] Pear\n         Soft\n  3. [ ] Type something\n     Submit\n────────────────────────────────────────────────────────────────────────────────────────────────────\n  4. Chat about this\n\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel",
+  "expect": {
+    "question": "checkboxes"
+  }
+}

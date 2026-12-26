@@ -286,18 +286,21 @@ test('a physical settings press during a slow poll sees the last complete frame 
     }),
   });
   const api = app.getController('rex');
-  api.keys.set('effort', { settings: {}, coordinates: { row: 2, column: 1 } });
+  api.keys.set('mode', { settings: {}, coordinates: { row: 2, column: 3 } });
   await api.refresh();
   await new Promise(setImmediate);
   now += 500;
-  const key = api.keys.get('effort'),
+  const key = api.keys.get('mode'),
     originalImage = key.lastImage,
     originalPress = key.presented;
-  assert(
-    Buffer.from(originalImage.split(',')[1], 'base64')
-      .toString()
-      .includes('high'),
-  );
+  const captions = () =>
+    Array.from(
+      Buffer.from(key.lastImage.split(',')[1], 'base64')
+        .toString()
+        .matchAll(/<text\b[^>]*>([^<]*)<\/text>/g),
+      (match) => match[1],
+    );
+  assert.deepEqual(captions(), ['Mode', '']);
   const display = b.displayedAgent.bind(b);
   let started, finish;
   const reading = new Promise((resolve) => {
@@ -315,15 +318,15 @@ test('a physical settings press during a slow poll sees the last complete frame 
   api.render();
   assert.equal(key.lastImage, originalImage);
   assert.equal(key.presented.stamp, originalPress.stamp);
-  const press = api.press('effort', { ...key.presented, pressedAt: now });
+  const press = api.press('mode', { ...key.presented, pressedAt: now });
   b.displayedAgent = display;
   finish();
   await refresh;
   await press;
   await new Promise(setImmediate);
   assert(!socket.frames.some((f) => f.event === 'showAlert'));
-  assert.equal(screen.effort, 2);
-  assert.equal(screen.model, 0);
+  assert.equal(screen.plan, true);
+  assert.deepEqual(captions(), ['Mode', 'Plan']);
   const success = key.lastImage;
   now += 2000;
   failView = true;
@@ -337,13 +340,7 @@ test('a physical settings press during a slow poll sees the last complete frame 
   now += 5000;
   await api.refresh();
   await new Promise(setImmediate);
-  const captions = Buffer.from(key.lastImage.split(',')[1], 'base64')
-    .toString()
-    .matchAll(/<text\b[^>]*>([^<]*)<\/text>/g);
-  assert.deepEqual(
-    Array.from(captions, (match) => match[1]),
-    ['Effort', ''],
-  );
+  assert.deepEqual(captions(), ['Mode', '']);
   failView = false;
   await api.refresh();
   await new Promise(setImmediate);

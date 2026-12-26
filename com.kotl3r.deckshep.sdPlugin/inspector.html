@@ -375,10 +375,10 @@
     notification.
   </p>
   <p class="note">
-    Enable Remote Control in Rex first. Ready-state Model, Effort, Permissions
-    and Mode use the focused native UI; they do not need a thread ID. Other
-    thread-bound actions require a verified Codex hook binding or the session ID
-    in your own footer.
+    Enable Remote Control in Rex first. Codex’s Mode uses the focused native UI;
+    it does not need a thread ID. Other thread-bound actions require a verified
+    Codex hook binding or the session ID in your own footer. Change the model,
+    effort and permissions in Rex.
   </p>
   <sdpi-checkbox
     id="bringToFront"
@@ -394,13 +394,10 @@
     label="Enable Claude native controls"
   ></sdpi-checkbox>
   <p class="note">
-    In Rex, Model and Effort cycle the focused native Claude CLI’s picker for
-    this session. Permissions advances its permission mode, including Plan.
-    These three keys use the CLI’s local session registration and default
-    keyboard shortcuts. Interrupt can also use the working CLI and its visible
-    Escape hint. Queue and choice controls require the optional metadata hooks
-    described in docs/CLAUDE.md. Physical validation of the hook-free picker is
-    pending. Herdr submissions remain unavailable.
+    In Rex, Interrupt uses the working CLI’s local session registration and its
+    visible Escape hint. Steer, Queue and choice controls require the optional
+    metadata hooks described in docs/CLAUDE.md. An idle Claude has no active
+    key. Herdr submissions remain unavailable.
   </p>
   <sdpi-button id="claudePreview">Preview changes</sdpi-button>
   <sdpi-button id="claudeApply" disabled>Apply with backup</sdpi-button>
@@ -473,9 +470,8 @@
 <p class="note" id="layoutNote">
   Next agent, Page, Collapse and Attention appear when available. Row 3 follows
   the selected agent in Rex and Herdr TUI. Use the keyboard for extra question
-  navigation and prompt actions. In Rex, Permissions cycles the native
-  permission profiles; request Confirm acts only on the native choice shown in
-  Rex.
+  navigation and prompt actions. Request Confirm acts only on the native choice
+  shown in Rex.
 </p>
 <script src="preferences.js"></script>
 <script src="inspector.js"></script>

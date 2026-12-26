@@ -53,9 +53,7 @@ const {
 const {
   observeSettings,
   performRexKeyboard,
-  rexSettingsAction,
 } = require('./rex-keyboard-settings');
-const { cycleClaudeMode } = require('../agents/claude/keyboard-mode');
 const {
   refreshRexClaudeMetadata,
   rexDisplayAgent,
@@ -540,6 +538,10 @@ function createApplication(dependencies: Record<string, any>) {
         : bridge.lastNavigationTarget;
     }
     function rawMapping(k: any) {
+      const action = assignedAction(k);
+      return scope === 'rex' ? C.rexProfileAction(action, selected()) : action;
+    }
+    function assignedAction(k: any) {
       const override: any = k.settings.action;
       if (override) {
         if (
@@ -1266,32 +1268,20 @@ function createApplication(dependencies: Record<string, any>) {
         if (
           display.target?.rexSettings &&
           scope === 'rex' &&
-          (rexSettingsAction(a) ||
+          (a === 'plan' ||
             (a === 'interrupt' &&
               display.target.state === 'working' &&
               !display.target.chatId)) &&
           (display.target.app === 'codex' ||
             (display.target.app === 'claude-code' &&
-              display.target.rexSettings.process &&
-              (rexSettingsAction(a) ||
-                (a === 'interrupt' && !display.target.chatId))))
+              display.target.rexSettings.process))
         ) {
           result = await performRexKeyboard(bridge, display);
-        } else if (
-          display.target?.rexSettings &&
-          scope === 'rex' &&
-          display.target.app === 'claude-code' &&
-          ['plan', 'permissions'].includes(a)
-        ) {
-          result = await bridge.withContext(display, () =>
-            cycleClaudeMode(bridge, display.target),
-          );
         } else if (C.needsContext(a)) {
           result = await bridge.withContext(display, () => perform(a, display));
         } else result = await perform(a, display);
         guards.postflight(display);
-        refreshSettings =
-          observations?.pickerConfirmed(display.target, a, result) ?? false;
+        refreshSettings = observations?.modeChanged(display.target, a) ?? false;
         completed = true;
         k.feedback = null;
         if (result)
@@ -1337,6 +1327,10 @@ function createApplication(dependencies: Record<string, any>) {
         completed &&
         display.target?.app === 'claude-code' &&
         !display.target.claudePicker &&
+        // Here the highlighted row decides what Confirm does, so read it again.
+        !display.target.claudeMultiSelect &&
+        !display.target.claudeCheckboxList &&
+        !display.target.claudeQuestionReview &&
         ['up', 'down', 'approvalUp', 'approvalDown'].includes(a)
       ) {
         render();

@@ -9,23 +9,10 @@ import {
   outputAdvanced,
   readCodexSettings,
 } from '../agents/codex/keyboard-settings';
-import {
-  cycleClaudeKeyboard,
-  readClaudeSettings,
-  requireClaudeReady,
-} from '../agents/claude/keyboard-settings';
-import {
-  idleEffortIdentity,
-  effortFrameIdentity,
-  highlightedEffort,
-} from '../agents/claude/effort-slider';
 import { claudeInterruptObstacle } from '../agents/claude/interrupt-cue';
-import { claudeFooter, nativeEffort } from '../agents/claude/keyboard-mode';
 import { setTimeout as pause } from 'node:timers/promises';
 const { assertContext } = require('../guards/context');
 
-export const rexSettingsAction = (action: string) =>
-  ['model', 'effort', 'permissions', 'plan'].includes(action);
 export function processKey(
   fact: { codex: boolean; pid: number; startedAt: string; image: string },
   pid: number,
@@ -38,7 +25,7 @@ export async function observeSettings(b: any, agent: AgentSnapshot) {
   const state: NonNullable<AgentSnapshot['rexSettings']> = {};
   // Which step was running when the read stopped; shown on the key as the
   // reason. It never grants or refuses input.
-  let step: 'process' | 'view' | 'prompt' | 'parse' = 'process';
+  let step: 'process' | 'view' | 'parse' = 'process';
   try {
     if (agent.app === 'codex') {
       if (!b.config.controlVerified?.codex) {
@@ -51,74 +38,30 @@ export async function observeSettings(b: any, agent: AgentSnapshot) {
       );
       if (agent.state === 'working') return state;
     } else {
-      if (agent.app !== 'claude-code' || !b.config.claude?.enabled)
-        return state;
-      // Legacy hook-bound settings can still display their verified footer.
-      try {
+      // Claude keeps no idle key, so its idle screen is never read here.
+      if (agent.app === 'claude-code' && b.config.claude?.enabled)
         state.process = await b.inspectClaudeKeyboard(agent);
-      } catch (error) {
-        state.why =
-          (error as Error)?.message === 'Custom Claude keys'
-            ? 'custom-keys'
-            : 'cli-unverified';
-      }
-      if (agent.state === 'working') return state;
+      return state;
     }
     step = 'view';
-    const view = await b.readKeyboardView(
-      agent,
-      agent.app === 'claude-code' ? effortFrameIdentity : undefined,
-      false,
-      agent.app === 'claude-code' ? idleEffortIdentity : undefined,
-    );
-    if (agent.app === 'claude-code') {
-      const level = highlightedEffort(view);
-      if (level) {
-        const process = await b.inspectClaudeKeyboard(
-          agent,
-          undefined,
-          undefined,
-          'effort-slider',
-        );
-        return {
-          process,
-          viewHash: view.hash,
-          effort: level,
-          effortSlider: true,
-        };
-      }
-    }
-    if (
-      agent.app === 'claude-code' &&
-      agent.state === 'unknown' &&
-      state.process
-    ) {
-      step = 'prompt';
-      requireClaudeReady(view, agent);
-      state.idleComposer = true;
-    }
+    const view = await b.readKeyboardView(agent);
     step = 'parse';
     state.viewHash = view.hash;
-    if (view.idleEffortHash) state.idleEffortHash = view.idleEffortHash;
-    Object.assign(
-      state,
-      agent.app === 'codex'
-        ? readCodexSettings(view)
-        : state.process
-          ? readClaudeSettings(view)
-          : claudeFooter(view),
-    );
-    if (agent.app === 'codex' && !state.permissions && view.cursor)
-      state.permissionsHidden = true;
-  } catch {
+    const settings = readCodexSettings(view);
+    if ('plan' in settings) state.plan = settings.plan;
+  } catch (error) {
     /* A hidden field or unfamiliar view is unknown. */
-    if (step === 'view') state.why ??= 'view-unreadable';
-    if (step === 'prompt') state.why ??= 'not-at-prompt';
+    if (step === 'view') state.why = 'view-unreadable';
+    if (agent.app === 'claude-code')
+      state.why =
+        (error as Error)?.message === 'Custom Claude keys'
+          ? 'custom-keys'
+          : 'cli-unverified';
   }
   return state;
 }
 
-/** Pane-scoped keyboard settings and the foreground working turn's Escape. */
+/** Codex's Mode key and the foreground working turn's Escape. */
 export async function performRexKeyboard(
   b: any,
   display: any,
@@ -132,7 +75,7 @@ export async function performRexKeyboard(
     !target.chatId &&
     !!target.statusAt;
   if (
-    (!rexSettingsAction(action) && !interrupt) ||
+    (!interrupt && (action !== 'plan' || claude)) ||
     display.scope !== 'rex' ||
     (!claude && target?.app !== 'codex') ||
     (claude && b.claude?.picker) ||
@@ -144,7 +87,7 @@ export async function performRexKeyboard(
   if (!b.config.allowClipboardFocus)
     throw Error('Enable visible-pane checks first');
   if (!target.rexSettings?.process) throw Error('Check focused pane');
-  async function check(visible = false, slider = false) {
+  async function check(visible = false) {
     b.assertDeliveryVisible();
     if (
       b.config.backend !== 'rex' ||
@@ -176,57 +119,17 @@ export async function performRexKeyboard(
         ? a.state !== 'working' ||
           !a.statusAt ||
           (!claude && a.statusAt !== target.statusAt)
-        : !['idle', 'done', 'error'].includes(a.state) &&
-          !(
-            claude &&
-            a.state === 'unknown' &&
-            (target.rexSettings.idleComposer ||
-              (slider &&
-                action === 'effort' &&
-                target.rexSettings.effortSlider))
-          )) ||
+        : !['idle', 'done', 'error'].includes(a.state)) ||
       (claude
-        ? await b.inspectClaudeKeyboard(
-            a,
-            undefined,
-            undefined,
-            slider ? 'effort-slider' : undefined,
-          )
+        ? await b.inspectClaudeKeyboard(a)
         : processKey(await b.inspectKeyboardProcess(a.pid), a.pid)) !==
         target.rexSettings.process
     )
       throw Error('Agent pane changed');
     return a;
   }
-  let initialLevel: string | undefined;
-  const frameIdentity =
-    claude && action === 'effort'
-      ? (vt: string, text: string) =>
-          effortFrameIdentity(vt, text, initialLevel)
-      : undefined;
-  async function read(slider = false, visible = false): Promise<View> {
-    for (let attempt = 0; ; attempt++) {
-      const pane = await check(visible, slider);
-      try {
-        return await b.readKeyboardView(
-          pane,
-          frameIdentity,
-          !claude && interrupt,
-          claude && action === 'effort' ? idleEffortIdentity : undefined,
-        );
-      } catch (error) {
-        // Claude may still be painting the slider. Retry a torn observation
-        // only; a complete frame with a different digest still rejects input.
-        if (
-          !(claude && frameIdentity) ||
-          attempt >= 3 ||
-          (error as Error).message !== 'Rex view changed'
-        )
-          throw error;
-        await pause(50);
-      }
-    }
-  }
+  const read = async (visible = false): Promise<View> =>
+    b.readKeyboardView(await check(visible), interrupt);
   if (interrupt) {
     const a = observed ?? (await check(true));
     if (claude) {
@@ -299,36 +202,8 @@ export async function performRexKeyboard(
     );
     return;
   }
-  function sameIdleEffort(
-    view: View,
-    observedHash: string | undefined,
-    expectedLevel: string | undefined,
-  ) {
-    if (
-      !claude ||
-      action !== 'effort' ||
-      !observedHash ||
-      !expectedLevel ||
-      view.idleEffortHash !== observedHash
-    )
-      return false;
-    requireClaudeReady(view, target);
-    const level = nativeEffort(view);
-    if (level) return level === expectedLevel.replace(/\?$/, '');
-    // Only a disappearance is equivalent here. A new model notice belongs to
-    // another settings operation and must invalidate the previously shown key.
-    return !view.text.split('\n')[(view.cursor?.row ?? 0) - 3]?.trim();
-  }
-  async function change(
-    view: View,
-    key: string,
-    paste = false,
-    surface?: 'open-slider' | 'slider',
-  ) {
-    // Only the dedicated parser requests slider keys after verifying its marker
-    // and session-only footer. Opening the command still requires idle proof.
-    const inSlider = surface === 'slider';
-    const a = await check(false, inSlider);
+  async function change(view: View, key: string, paste = false) {
+    const a = await check();
     if (
       paste &&
       !(await b.method(a, 'modes')).modes?.some(
@@ -336,19 +211,7 @@ export async function performRexKeyboard(
       )
     )
       throw Error('Paste unavailable');
-    const current = await read(inSlider, true);
-    if (
-      current.hash !== view.hash &&
-      !(
-        paste &&
-        key === '/effort' &&
-        sameIdleEffort(
-          current,
-          view.idleEffortHash,
-          nativeEffort(view) || target.rexSettings.effort,
-        )
-      )
-    )
+    if ((await read(true)).hash !== view.hash)
       throw Error('Agent view changed');
     await b.run(
       [
@@ -363,43 +226,16 @@ export async function performRexKeyboard(
       target,
     );
     // Poll for a repaint, never retry the write.
-    const polls = surface === 'open-slider' ? 12 : 5;
-    for (let i = 0; i < polls; i++) {
-      const next = await read(surface !== undefined);
-      // Enter can repaint the command before the modal has finished opening.
-      // Wait only for a verified slider; never repeat Enter on that repaint.
-      if (surface === 'open-slider' && !highlightedEffort(next)) {
-        if (i + 1 === polls) throw Error('Check effort slider');
-        await pause(60);
-        continue;
-      }
-      if (next.hash !== view.hash || (i === 4 && claude && key === 'right'))
-        return next;
+    for (let i = 0; i < 5; i++) {
+      const next = await read();
+      if (next.hash !== view.hash) return next;
       if (i < 4) await pause(45);
     }
     throw Error('Check native UI');
   }
-  const initial = await read(
-    claude && action === 'effort' && target.rexSettings.effortSlider === true,
-  );
-  if (
-    !target.rexSettings.viewHash ||
-    (initial.hash !== target.rexSettings.viewHash &&
-      !sameIdleEffort(
-        initial,
-        target.rexSettings.idleEffortHash,
-        target.rexSettings.effort,
-      ))
-  )
+  const initial = await read();
+  if (initial.hash !== target.rexSettings.viewHash)
     throw Error('Agent view changed');
-  if (frameIdentity) {
-    try {
-      initialLevel = nativeEffort(initial);
-    } catch {
-      /* The native model picker may already be open. */
-    }
-  }
-  if (claude) return cycleClaudeKeyboard(initial, change, action, target);
   return cycleCodexSetting(
     {
       read: async () => initial,

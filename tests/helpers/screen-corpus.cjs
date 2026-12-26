@@ -2,8 +2,9 @@
 // Recorded terminal frames: what a provider really drew, kept as test input so
 // the screen readers are checked against real layouts, per provider release.
 //
-// Recording happens only inside an authorized live run (tests/live) with
-// ASW_RECORD_FRAMES=1, from a provider process that run started itself.
+// Recording happens in the Claude sandbox (scripts/claude-screens.mjs), which
+// holds nobody's account or chats, or inside an authorized live run (tests/live)
+// with ASW_RECORD_FRAMES=1. Both record only a provider process they started.
 const fs = require('node:fs'),
   os = require('node:os'),
   path = require('node:path');
@@ -79,7 +80,9 @@ function recorder({
         .replace(/[^a-z0-9+-]/gi, '-')
         .slice(0, 40);
     },
-    save(view) {
+    /** Only the sandbox knows what its screen must show; a person reviewing a
+     * live recording fills in `expect` by hand. See the README. */
+    save(view, expect = {}) {
       if (!this.enabled || typeof view?.text !== 'string') return null;
       const directory = path.join(root, provider, version);
       fs.mkdirSync(directory, { recursive: true });
@@ -97,10 +100,10 @@ function recorder({
             step: count,
             after,
             cursor: view.cursor ?? null,
+            ...(view.dimmedCursorSuffix ? { dimmedCursorSuffix: true } : {}),
             text: sanitize(view.text, secrets),
-            vt: sanitize(vt, secrets),
-            // Filled in by hand when the frame is reviewed; see the README.
-            expect: {},
+            ...(vt ? { vt: sanitize(vt, secrets) } : {}),
+            expect,
           },
           null,
           2,

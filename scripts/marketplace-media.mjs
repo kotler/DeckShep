@@ -35,7 +35,7 @@ function board(question = false) {
     },
     {
       icon: 'codex',
-      lines: ['Codex', 'docs', question ? 'CHOICE' : 'READY'],
+      lines: ['Codex', 'docs', question ? 'CHOICE' : 'WORKING'],
       color: question ? '#806325' : '#2c526b',
       badge: 'selected',
     },
@@ -63,24 +63,17 @@ function board(question = false) {
           ['blank', []],
         ]
       : [
-          ['model', ['Model', 'GPT-6 Luna']],
-          ['effort', ['Effort', 'Low']],
-          ['zoom', ['Zoom']],
-          ['plan', ['Plan', 'Default']],
+          ['steer', ['Steer', 'typed text']],
+          ['queue', ['Queue', 'typed text']],
           ['blank', []],
+          ['blank', []],
+          ['interrupt', ['Interrupt', 'running']],
         ]
   ).map(([icon, lines]) => ({
     icon,
     lines,
     color: '#24394b',
-    accent:
-      icon === 'blank'
-        ? '#485066'
-        : question
-          ? '#d19c30'
-          : icon === 'zoom'
-            ? '#389ed7'
-            : '#b16bf2',
+    accent: icon === 'blank' ? '#485066' : question ? '#d19c30' : '#389ed7',
   }));
   return [...agents, ...navigation, ...controls].map(key).join('');
 }
@@ -116,7 +109,7 @@ const scenes = {
   'gallery-context': {
     headline: ['Controls that follow', 'the selected agent.'],
     subhead: [
-      'Model and Effort in the Rex profile.',
+      'Steer, Queue and Interrupt in the Rex profile.',
       'Herdr App agent controls are deferred.',
     ],
   },

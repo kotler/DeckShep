@@ -1,0 +1,12 @@
+{
+  "provider": "claude",
+  "version": "2.1.358",
+  "scenario": "approve",
+  "step": 2,
+  "after": "moved",
+  "cursor": null,
+  "text": "\n ▐▛███▛█   Claude Code v2.1.358\n▝▜██████▀  Opus 5.6 with medium effort · API Usage Billing\n ▝▝   ▝▝   ~/work\n\n\n❯ Go                                                                                                \n\n  Creating a file\n  ⎿  $ touch made-by-claude\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Create a file\n\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made-by-claude\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n\n Do you want to proceed?\n   1. Yes\n ❯ 2. Yes, and always allow access to xxxx/xxxxxxxxxxxxxxxxx/work from this project\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n\n esc to cancel",
+  "expect": {
+    "approval": true
+  }
+}
