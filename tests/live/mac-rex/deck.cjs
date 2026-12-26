@@ -10,6 +10,7 @@ const {
   sameNavigationTarget,
   settledTitle,
 } = require('../../../src/domain/navigation');
+const { rexAnswers } = require('../../../src/domain/chat-replies');
 const { CodexProvider } = require('../../../src/agents/codex/provider');
 const { ClaudeProvider } = require('../../../src/agents/claude/provider');
 const {
@@ -56,7 +57,7 @@ function connect(config, wire, provider, log) {
   bridge.focused = async (...args) => {
     const agent = await focused(...args);
     const p = log.current();
-    if (p && [11, 14].includes(p.key)) p.target ??= { ...agent };
+    if (p?.key >= 10 && p.kind) p.target ??= { ...agent };
     return agent;
   };
   const readKeyboardText = bridge.readKeyboardText.bind(bridge);
@@ -64,6 +65,7 @@ function connect(config, wire, provider, log) {
     const text = await readKeyboardText(agent);
     const obstacle =
       log.current()?.key === 14 &&
+      !log.current().answer &&
       agent.app === 'claude-code' &&
       claudeInterruptObstacle(text, 'verified-busy-registration');
     if (obstacle)
@@ -90,7 +92,10 @@ function connect(config, wire, provider, log) {
         old.name !== fresh.name
       )
         log.note('Agent changed');
-      else if ([11, 14].includes(p.key) && fresh.state !== 'working')
+      else if (p.answer) {
+        if (fresh.state !== 'blocked')
+          log.note('The request changed or is gone');
+      } else if ([11, 14].includes(p.key) && fresh.state !== 'working')
         log.note('Agent no longer working');
     }
     return fresh;
@@ -99,7 +104,7 @@ function connect(config, wire, provider, log) {
   bridge.displayedAgent = async (fresh) => {
     const shown = provider.selected;
     provider.selected = undefined;
-    const control = [11, 14].includes(log.current()?.key);
+    const control = log.current()?.key >= 10;
     const agent = await displayed(fresh).catch((error) => {
       if (control && /No selected agent/.test(error?.message))
         log.note('The Rex pane now showing is not a known agent');
@@ -171,6 +176,7 @@ function deck(mac, log, { now, stopped, connector }) {
     macRexVisiblePane: true,
     macRexControls: true,
     macRexClaudeControls: true,
+    macRexAnswers: true,
   };
   const front = foreground(mac.run, log, now);
   const three = row(now);
@@ -189,6 +195,11 @@ function deck(mac, log, { now, stopped, connector }) {
       return bridge;
     },
     controls: {
+      // Only here, in memory. The plugin shows only the proven ones.
+      answers: {
+        codex: new Set(rexAnswers),
+        'claude-code': new Set(rexAnswers),
+      },
       providers: [new CodexProvider(), new ClaudeProvider()],
       metadataFactory(b) {
         const reader = provider.metadataFactory(b);
@@ -247,7 +258,7 @@ function deck(mac, log, { now, stopped, connector }) {
   }
   for (let i = 0; i < 15; i++) attach(i);
   const warning = installation(mac);
-  const blankRow = () => !keys[11].lines.length && !keys[14].lines.length;
+  const blankRow = () => keys.slice(10).every((k) => !k.lines.length);
   function guidance() {
     const tiles = keys.slice(0, 5);
     if (!bridge?.agents) return 'Waiting for Rex. Open it if it is closed.';
@@ -308,18 +319,18 @@ function deck(mac, log, { now, stopped, connector }) {
       const { app: agent, lines } = keys[key];
       const blank =
         key < 5 ? !agent : !lines.length || lines.includes('In focus');
-      const p = log.begin(key, blank);
+      const p = log.begin(key, blank, lines.join(' '));
       const icon = key < 5 ? agent : keys.slice(0, 5).find((k) => k.dot)?.app;
       if (p.kind && icon) p.provider = icon === 'codex' ? 'Codex' : 'Claude';
       if (
         blank &&
         key === 11 &&
+        !three.waiting() &&
         sameNavigationTarget(provider.selected, provider.observed) &&
         !provider.observed.chatId
       )
         p.reason = 'Provider record missing';
-      if (blank && [11, 14].includes(key) && blankRow())
-        p.reason = three.why() || p.reason;
+      if (blank && key >= 10 && blankRow()) p.reason = three.why() || p.reason;
       log.run(p, () => app.keyDown(String(key)));
     },
     async up(cancel = false) {

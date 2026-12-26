@@ -90,6 +90,7 @@ const macPreferences = z
     macRexVisiblePane: bool,
     macRexControls: bool,
     macRexClaudeControls: bool,
+    macRexAnswers: bool,
     macShowHerdrAgents: bool,
     macHerdrFocusRequestEnabled: bool,
     macDictation: bool,

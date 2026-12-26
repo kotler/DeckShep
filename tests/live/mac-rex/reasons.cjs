@@ -4,6 +4,7 @@ const reasons = new Map();
 function register(reason, ...messages) {
   for (const message of messages) reasons.set(message, reason);
 }
+register('The request changed or is gone', 'Rex request changed');
 register('Message box empty', 'Type a message first');
 register(
   'Message box changed',

@@ -1,0 +1,45 @@
+ │ echo line 34 >> /sample/long
+ │ echo line 35 >> /sample/long
+ │ echo line 36 >> /sample/long
+ │ echo line 37 >> /sample/long
+ │ echo line 38 >> /sample/long
+ │ echo line 39 >> /sample/long
+ │ echo line 40 >> /sample/long
+ │ echo line 41 >> /sample/long
+ │ echo line 42 >> /sample/long
+ │ echo line 43 >> /sample/long
+ │ echo line 44 >> /sample/long
+ │ echo line 45 >> /sample/long
+ │ echo line 46 >> /sample/long
+ │ echo line 47 >> /sample/long
+ │ echo line 48 >> /sample/long
+ │ echo line 49 >> /sample/long
+ │ echo line 50 >> /sample/long
+ │ echo line 51 >> /sample/long
+ │ echo line 52 >> /sample/long
+ │ echo line 53 >> /sample/long
+ │ echo line 54 >> /sample/long
+ │ echo line 55 >> /sample/long
+ │ echo line 56 >> /sample/long
+ │ echo line 57 >> /sample/long
+ │ echo line 58 >> /sample/long
+ │ echo line 59 >> /sample/long
+ │ echo line 60 >> /sample/long
+ │ echo line 61 >> /sample/long
+ │ echo line 62 >> /sample/long
+ │ echo line 63 >> /sample/long
+ │ echo line 64 >> /sample/long
+ │ echo line 65 >> /sample/long
+ │ echo line 66 >> /sample/long
+ │ echo line 67 >> /sample/long
+ │ echo line 68 >> /sample/long
+ │ echo line 69 >> /sample/long
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: echo line *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+ ↑ 39 more lines
+ tab to amend · esc to cancel

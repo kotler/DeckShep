@@ -1,0 +1,16 @@
+
+  >_ OpenAI Codex (v0.180.0)
+     /sample/work
+
+› TRY bash
+
+✗ You canceled the request to run touch /sample/cx-42
+    ▸ Ran touch /sample/cx-42 (exit 1)
+
+■ Conversation interrupted - use /feedback if something went wrong
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+› Ask Codex to do anything
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  GPT-5.5 default · /sample/work · TRY bash
+  ← for agents · ? for shortcuts                                                    ⚠ 2 warnings · f2 to view

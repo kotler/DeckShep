@@ -1,5 +1,7 @@
 const { modeOf } = require('../../../src/domain/layout');
 const { sameNavigationTarget } = require('../../../src/domain/navigation');
+const { claudeRequest } = require('../../../src/agents/claude/request-screen');
+const { codexRequest } = require('../../../src/agents/codex/request-screen');
 const { rexDisplayAgent } = require('../../../src/app/rex-provider-metadata');
 
 /** The shipped row shows nothing when one of its conditions fails. This
@@ -9,7 +11,7 @@ function row(now) {
   const seen = new Map();
   const blanks = new Map();
   const reads = [];
-  let bridge, sample, last, read;
+  let bridge, sample, last, read, request;
   let polls = 0,
     compared = 0,
     changed = 0;
@@ -22,7 +24,7 @@ function row(now) {
 
   function connect(next) {
     bridge = next;
-    sample = last = read = undefined;
+    sample = last = read = request = undefined;
     const displayed = bridge.displayedAgent.bind(bridge);
     bridge.displayedAgent = async (fresh) => {
       const confirm = fresh === 'confirm';
@@ -51,6 +53,22 @@ function row(now) {
         seen.set(id, { state: a.state, at: a.statusAt });
       }
       return agents;
+    };
+    // Keeps only whether the request was recognised, never its text.
+    const readKeyboardText = bridge.readKeyboardText.bind(bridge);
+    bridge.readKeyboardText = async (agent) => {
+      if (!waits(agent)) return readKeyboardText(agent);
+      const mine = (request = { raw: agent });
+      try {
+        const text = await readKeyboardText(agent);
+        const found =
+          agent.app === 'codex' ? codexRequest(text) : claudeRequest(text);
+        mine.result = found ? 'known' : 'unknown';
+        return text;
+      } catch (error) {
+        mine.result = 'failed';
+        throw error;
+      }
     };
     // The first and last steps of one passive or pressed read of row three.
     const prune = bridge.claude.prune.bind(bridge.claude);
@@ -92,6 +110,9 @@ function row(now) {
       throw error;
     }
   }
+  const waits = (a) =>
+    a.state === 'blocked' && ['permission', 'question'].includes(a.kind);
+  const waiting = () => !!last?.shown && waits(live(last.shown) ?? {});
   const usable = (a) =>
     rexDisplayAgent(a).state === 'working' && !a.backgroundOnly;
 
@@ -111,8 +132,8 @@ function row(now) {
       : '';
   }
   function why() {
-    const working = bridge?.agents?.filter((a) => a.state === 'working');
-    if (!working?.length) return '';
+    if (!bridge?.agents?.some((a) => a.state === 'working' || waits(a)))
+      return '';
     if (sessions()) return sessions();
     if (!last) return 'The first check of the Rex pane has not finished';
     if (!last.shown) return 'Rex is not clearly showing a trial agent';
@@ -125,10 +146,11 @@ function row(now) {
     )
       return 'The Rex pane changed during the check';
     const raw = live(last.shown);
-    if (raw?.state !== 'working') return '';
+    if (raw?.state !== 'working' && !waits(raw ?? {})) return '';
     if (!raw.statusAt) return 'Rex gave no status time for this agent';
     if (raw.app === 'codex' && !bridge.config.controlVerified?.codex)
       return 'Codex controls are off in the config';
+    if (waits(raw)) return answer(raw);
     if (!read || !sameNavigationTarget(read.raw, raw))
       return 'The agent has not been read yet';
     if (read.failed) return 'Reading the agent failed at its ' + read.step;
@@ -149,8 +171,18 @@ function row(now) {
     if (modeOf(a) !== 'working') return 'The agent has no working controls';
     return 'No known condition explains it';
   }
+  function answer(raw) {
+    if (!request || !sameNavigationTarget(request.raw, raw))
+      return 'The request has not been read yet';
+    if (!request.result) return 'Still reading the request';
+    if (request.result === 'failed') return 'Reading the request failed';
+    if (request.result === 'unknown')
+      return 'DeckShep does not know this request layout. Answer it in Rex';
+    return 'The process check failed, or an answer was just sent';
+  }
   return {
     connect,
+    waiting,
     metadata,
     sessions,
     note,
@@ -160,9 +192,10 @@ function row(now) {
       sample.front = result;
       if (!result || bridge.lastClient.session_ids?.length !== 1) finish();
     },
-    /** Once a poll, while an agent works. */
+    /** Once a poll, while an agent works or waits for an answer. */
     tally(blank) {
-      if (!bridge?.agents?.some((a) => a.state === 'working')) return;
+      if (!bridge?.agents?.some((a) => a.state === 'working' || waits(a)))
+        return;
       polls++;
       const reason = blank && why();
       if (reason) blanks.set(reason, (blanks.get(reason) ?? 0) + 1);
@@ -171,7 +204,7 @@ function row(now) {
       say(
         'Row three — ' +
           polls +
-          ' checks while an agent worked. The status time changed in ' +
+          ' checks while an agent worked or waited. The status time changed in ' +
           changed +
           ' of ' +
           compared +

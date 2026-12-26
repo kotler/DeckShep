@@ -7,6 +7,10 @@ preview artifacts use `-beta.N` release tags.
 
 ### Added
 
+- Mac profile: **Approve** and **Deny and stop** for a Codex agent in Rex that asks to run
+  a command. If **Allow Rex controls** was already on, turn it on again to get them.
+  **Approve** runs only this one command. Other requests are still answered in Rex. See
+  [Profiles](docs/PROFILES.md#row-3-for-rex-on-mac).
 - Mac profile: a key moves once when something new happens to its agent. It beats like a heart
   for a question or approval, shakes for an error and hops for a finished reply. When
   **Attention** has reached its agent, that key pops up. **Animate working keys** turns this
@@ -22,6 +26,8 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Mac profile: the key of a waiting Codex agent in Rex opens it again. The blinking
+  **Action Required** in its title used to cause **Press again**.
 - Mac profile: Shep's eyes stay still when he peeks in from the top. They used to move one
   at a time.
 

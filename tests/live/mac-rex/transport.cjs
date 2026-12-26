@@ -20,6 +20,14 @@ const PROOF_MS = 1000;
 const equal = (a, b) =>
   a.length === b.length && a.every((part, i) => part === b[i]);
 
+/** Written out here on purpose, so that a wrong key from the plugin is refused. */
+const answerKeys = {
+  codex: { approve: 'y', deny: 'd', denyAndStop: 'escape' },
+  'claude-code': { approve: '1', denyAndStop: 'escape' },
+};
+for (const keys of Object.values(answerKeys))
+  for (const n of [1, 2, 3, 4]) keys['option' + n] = String(n);
+
 function expected(p, app) {
   const t = p.target;
   if (!t || !id(t.session) || !id(t.block) || !id(t.window)) return;
@@ -37,15 +45,16 @@ function expected(p, app) {
       ['-a', app],
     ][p.writes];
   if (p.writes || !['codex', 'claude-code'].includes(t.app)) return;
-  const keys =
-    p.key === 14
+  const keys = p.answer
+    ? [answerKeys[t.app][p.answer]]
+    : p.key === 14
       ? ['escape']
       : p.key === 11
         ? t.app === 'codex'
           ? ['tab']
           : ['ctrl+x', 'enter']
         : undefined;
-  if (keys) return ['send-key', '-s', t.session, '-b', t.block, ...keys];
+  if (keys?.[0]) return ['send-key', '-s', t.session, '-b', t.block, ...keys];
 }
 
 function transport(mac, config, log, stopped, now) {

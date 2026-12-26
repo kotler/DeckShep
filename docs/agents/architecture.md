@@ -224,8 +224,8 @@ The combined port routes row three to the chat owner. A missing terminal
 source leaves the row blank. Only a **Working** Rex agent with the dot can
 show **Queue** in column 2 and **Interrupt** in column 5. Both need
 `macShowRexAgents`, `macRexVisiblePane` and `macRexControls`. Claude also needs
-`macRexClaudeControls`. The page writes the last three with one switch, **Allow Rex
-controls**. They default to off.
+`macRexClaudeControls`, and answers need `macRexAnswers`. The page writes all but the
+first with one switch, **Allow Rex controls**. They default to off.
 
 `mac-rex-controls.ts` reads provider metadata and process evidence separately
 from navigation. Queue needs a verified chat and turn. Interrupt can also use

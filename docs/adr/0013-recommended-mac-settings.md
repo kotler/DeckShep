@@ -46,7 +46,7 @@ keeps every choice that was already made, on or off.
 
 **No saved setting is renamed or removed.** The settings check refuses a name it does not
 know and then starts from defaults, so removing one would reset people's settings. The
-Rex switch writes the three settings that exist. If only some of them are on, the page
+Rex switch writes the settings that exist, four since the Rex answer keys. If only some of them are on, the page
 says so and nothing changes until the switch is used.
 
 **Settings that nobody needs are gone from the page:** the greyed-out controller choice,
