@@ -12,7 +12,13 @@ import {
   writeOwned,
   ownedDirectory,
 } from '../omarchy/files';
-import { configure, openDeckProfile, replaceProfile } from '../omarchy/setup';
+import {
+  configure,
+  microphoneKey,
+  openDeckProfile,
+  pluginId,
+  replaceProfile,
+} from '../omarchy/setup';
 import { recordHook } from '../omarchy/providers';
 import { Hyprland } from '../omarchy/hyprland';
 import { clean } from '../domain/labels';
@@ -30,6 +36,16 @@ async function main() {
     withSettingsLock(() => {
       const config = readConfig();
       (config.desktopChats ??= {})[provider] = arg === 'enable';
+      writeOwned(configFile(), config);
+    });
+    return;
+  }
+  if (action === 'microphone') {
+    if (!['enable', 'disable'].includes(arg) || rest.length)
+      throw Error('Use microphone enable or disable');
+    withSettingsLock(() => {
+      const config = readConfig();
+      config.microphone = arg === 'enable';
       writeOwned(configFile(), config);
     });
     return;
@@ -60,7 +76,8 @@ async function main() {
       .filter((f) => f.isDirectory())
       .map((f) => f.name);
     const device = arg ?? (devices.length === 1 ? devices[0] : '');
-    const profile = openDeckProfile(device);
+    const { microphone = false } = readConfig();
+    const profile = openDeckProfile(device, microphone);
     if (!devices.includes(device))
       throw Error('Select an existing OpenDeck device');
     const dir = path.join(root, device);
@@ -68,7 +85,7 @@ async function main() {
     const file = path.join(dir, 'Omarchy.json');
     if (fs.existsSync(file)) {
       const bytes = readOwned(file, false, 1 << 20);
-      const { old, profile } = replaceProfile(bytes, device);
+      const { old, profile } = replaceProfile(bytes, device, microphone);
       const backup = path.join(
         configDir(),
         'profile-backups',
@@ -79,6 +96,13 @@ async function main() {
       process.stdout.write(
         'Replaced the Omarchy profile. Backup: ' + backup + '\n',
       );
+      if (
+        microphone &&
+        profile.keys[microphoneKey]?.action.uuid !== pluginId + '.key'
+      )
+        process.stdout.write(
+          'Row three, key three has your own action, so the microphone key was not added.\n',
+        );
       return;
     }
     fs.writeFileSync(file, JSON.stringify(profile, null, 2) + '\n', {

@@ -1,5 +1,12 @@
 import type { WindowPort } from '../app/window-controller';
 import {
+  chatLinks,
+  chatsWithKeys,
+  ShownChats,
+  type ChatList,
+  type ChatReader,
+} from '../agents/shared/desktop-chats';
+import {
   activityFor,
   type DesktopReport,
 } from '../agents/shared/desktop-status';
@@ -11,25 +18,12 @@ import {
   type WindowProvider,
 } from '../domain/window-roster';
 import { desktopConversation } from '../schemas/omarchy';
-import type { ChatList, ChatReader } from './chats';
 import type { MacControls } from './controls';
 import type { MacDictation } from './dictation';
 import type { StatusReader } from './status';
 import type { MacSystem, RunningApp } from './system';
 
-/** A chat without recent activity has no key. */
-const RECENT_MS = 24 * 60 * 60 * 1000;
 const INSTANCE = 'mac';
-/** How long an app has to record the chat that a press brought into view. */
-const SETTLE_MS = 1000;
-/** Chats recorded this close together came into view together. */
-const TOGETHER_MS = 500;
-/** An app that comes forward later than this did not do so for the press. */
-const PRESS_MS = 4000;
-const links: Record<WindowProvider, string> = {
-  claude: 'claude://code/continue?session=',
-  codex: 'codex://threads/',
-};
 export interface MacSettings {
   groupByApp: boolean;
   /** Consent to read each app's chat list. */
@@ -53,8 +47,6 @@ interface AppView {
    * doing anything. */
   heard: boolean;
 }
-/** A chat that is busy or waiting keeps its key, however old it is. */
-const current = new Set(['working', 'question', 'approval']);
 const stamp = (apps: RunningApp[]) =>
   JSON.stringify(apps.map(({ launch, front }) => [launch, front]));
 
@@ -71,11 +63,7 @@ export class MacSource implements WindowPort {
   #seen?: { settings: string; views: AppView[] };
   /** The chat keys each running app had when its list last worked. */
   #listed = new Map<string, string[]>();
-  /** The chat last opened from the deck in each app. */
-  readonly #opened = new Map<
-    WindowProvider,
-    { id: string; at: number; settled?: boolean; before?: string | null }
-  >();
+  readonly #screen: ShownChats;
   constructor(
     private readonly settings: MacSettingsPort,
     private readonly system: MacSystem,
@@ -84,7 +72,9 @@ export class MacSource implements WindowPort {
     private readonly now: () => number = Date.now,
     readonly replies?: MacControls,
     readonly dictation?: MacDictation,
-  ) {}
+  ) {
+    this.#screen = new ShownChats(now);
+  }
 
   /** What the hooks stored, corrected by the answers sent from the deck. */
   private async reports(app: RunningApp, fresh?: boolean) {
@@ -162,7 +152,7 @@ export class MacSource implements WindowPort {
       });
       const chatKey = (conversation: string) =>
         selectionId({ instance: INSTANCE, stableId: provider, conversation });
-      const conversation = this.shown(app, list);
+      const conversation = this.#screen.shown(provider, app.front, list);
       const shown = conversation ? chatKey(conversation) : undefined;
       if (shown) displayed.set(provider, shown);
       if (app.front) active = shown ?? provider;
@@ -173,18 +163,14 @@ export class MacSource implements WindowPort {
         for (const id of before) uncertain.add(id);
         continue;
       }
-      const recent = (list?.chats ?? []).filter(
-        ({ id, activeAt }) =>
-          this.now() - activeAt < RECENT_MS ||
-          current.has(activityFor(reports, id).status.state),
-      );
+      const recent = list ? chatsWithKeys(list, reports, this.now()) : [];
       const agents = recent.map(({ id, label, folder, activeAt }) => ({
         agent: key(chatKey(id), label, id, folder),
         activeAt,
       }));
       if (list && list.shown === undefined) {
         unconfirmed.add(provider);
-        const latest = this.lastUsed(provider, recent);
+        const latest = this.#screen.lastUsed(provider, recent);
         if (latest) used.set(provider, chatKey(latest));
       }
       listed.set(
@@ -218,37 +204,6 @@ export class MacSource implements WindowPort {
       unmatched: 0,
     };
   }
-  /** Claude records a chat when it comes into view, not when it is selected.
-   * Chats side by side can be recorded at once, in any order. A chat that is on
-   * screen already is not recorded when a press opens it: if Claude came forward
-   * and recorded no other chat since, it shows the one that was opened. */
-  private shown({ provider, front }: RunningApp, list?: ChatList) {
-    const opened = this.#opened.get(provider);
-    if (!opened || list?.shownAt === undefined) return list?.shown;
-    const own = list.chats.find(({ id }) => id === opened.id)?.shownAt ?? 0;
-    if (list.shownAt >= opened.at)
-      return own >= opened.at && list.shownAt - own < TOGETHER_MS
-        ? opened.id
-        : list.shown;
-    const age = this.now() - opened.at;
-    if (front && age >= SETTLE_MS && age <= PRESS_MS) opened.settled = true;
-    const known = opened.settled ? opened.id : opened.before;
-    return list.chats.some(({ id }) => id === known) ? known : list.shown;
-  }
-  /** The chat last opened from the deck or sent a message, whichever is newer. */
-  private lastUsed(
-    provider: WindowProvider,
-    chats: ChatList['chats'],
-  ): string | undefined {
-    const latest = chats.toSorted((a, b) => b.activeAt - a.activeAt).at(0);
-    const opened = this.#opened.get(provider);
-    return latest &&
-      opened &&
-      opened.at >= latest.activeAt &&
-      chats.some(({ id }) => id === opened.id)
-      ? opened.id
-      : latest?.id;
-  }
   toggleGroups(expected: boolean, check: () => void): void {
     if (this.settings.read().groupByApp !== expected)
       throw Error('Grouping changed');
@@ -278,8 +233,8 @@ export class MacSource implements WindowPort {
         list.shown !== view.list.shown
       )
         throw Error('Chat changed');
-      before = this.shown(view.app, list);
-      link = links[provider] + id;
+      before = this.#screen.shown(provider, view.app.front, list);
+      link = chatLinks[provider] + id;
     }
     // The reason for the press, such as an approval, may be over. The key may
     // show what an earlier reading proved, but a press needs proof from now.
@@ -305,7 +260,7 @@ export class MacSource implements WindowPort {
     const at = this.now();
     await this.system.open(app, link);
     if (target.conversation)
-      this.#opened.set(provider, {
+      this.#screen.opened(provider, {
         id: target.conversation,
         at,
         before,

@@ -27,22 +27,30 @@ For a custom installation, pass the absolute path of its native executable as th
 
 Open the native Codex or Claude app and select the **Omarchy** profile. A first-row key labeled **Codex app** or **Claude app** brings that window forward. This works with the Omarchy packages `openai-codex-desktop` and `claude-desktop`. Desktop window discovery checks the compositor window, its owning process and the installed package executable. It works independently of terminal setup.
 
-To try individual chat keys, run either command below from the installed plugin directory. Each command enables read-only accessibility discovery for that app. It requires Python 3, PyGObject and AT-SPI on the Linux desktop.
+#### One key per chat
+
+As in the Mac profile, each local coding chat can have its own key. This is off until you turn it on for each app. Run these from the installed plugin directory:
 
 ```sh
-node bin/deckshep.cjs desktop enable codex
 node bin/deckshep.cjs desktop enable claude
+node bin/deckshep.cjs desktop enable codex
 ```
 
-Use one window of that app in its default profile and open the chat sidebar. When the app exposes a local conversation route or a navigation link with a chat ID, DeckShep gives it a **Chat** key labeled with the last five characters of its ID. The key raises the window or opens the app’s link to that conversation. DeckShep checks the foreground window and reads the selected chat ID again before recording the jump. **Focus unknown** means the app did not confirm that destination.
+The keys appear within a few seconds. `desktop disable claude` or `desktop disable codex` returns that app to one key. Codex chats need the `sqlite3` command, which the `sqlite` package installs.
 
-Several windows of the same app, a custom app profile, or a view without identifiable chats get window keys. If a previously readable app stops responding, its chat keys become **Unmatched** until discovery recovers. Chat discovery reads route and selection metadata and keeps those observations in memory. Use `desktop disable codex` or `desktop disable claude` to return that app to window keys. [Desktop conversation discovery](plans/DESKTOP-AGENT-DISCOVERY.md)
+Each key shows the chat’s title, or its folder’s name when it has no title. A chat has a key when it was active in the last 24 hours, or while it is working or needs you. Archived chats have none, and neither do chats that run remotely or were started in a terminal. A press opens that chat through the app’s own link and brings the app forward. This needs Hyprland’s `misc:focus_on_activate`, which Omarchy turns on. The dot marks the chat on screen while its app is in front. **Focus unknown** means the app did not confirm that it shows the chat. Claude reports only the last coding chat it showed. If another view of Claude covers that chat, two seconds in front still count as having seen its reply, as on the Mac.
 
-**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **Focus only** means DeckShep has yet to match current activity to that key.
+DeckShep reads the records that the apps keep on this computer: `claude-code-sessions` in Claude’s settings folder, and the Codex thread list and last view in `~/.codex`. It takes each chat’s ID, title, folder, times, origin and archived mark, and which chat is on screen. It never reads messages and saves none of this. The earlier preview looked for chats through Linux accessibility instead. That is gone, and Python is no longer needed.
+
+You get one key per app window when an app has several windows, uses a custom profile, or has no recent chats. If the records of an app stop being readable, its chat keys become **Unmatched** until they can be read again. [How the chats are found](plans/DESKTOP-AGENT-DISCOVERY.md)
+
+Two things differ from the Mac profile. The dot leaves the row when you go to a window without an agent, as it does for terminals here. Row three has no keys for approving, answering or queueing.
+
+**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **No status** means DeckShep has yet to match current activity to that key. Once any chat of an app has reported, its silent chats show **Ready**. A finished reply stays **Done** when the app closes the agent behind it.
 
 **Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approve** until the provider clears it and returns to **Ready** after an acknowledged completion.
 
-To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With chat discovery enabled, a verified chat ID can take you straight to a different chat even when the app is already in front. If the app owns the event but its chat is missing from the sidebar, Attention can still raise that app from another window.
+To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With one key per chat, Attention goes straight to that chat, even when the app is already in front. If a chat without a key asks for something, Attention raises its app.
 
 If the app is already in front and there is no other target, **In focus** appears under the reason on the Attention key. Pressing it keeps focus where it is. Desktop alerts require the app to emit its provider hook. Remote sessions, shared servers without a provable desktop owner, and multiple windows sharing the same worker do not supply a unique destination.
 
@@ -74,11 +82,52 @@ Press **Group by app** to list your apps on row one. It appears when both Codex 
 
 Press an app to see only its agents. Key four becomes **Back**, which returns to the app list. From the list, **Show all agents** ungroups the row. **Next agent** and **Attention** cover both apps and open the one they visit. These keys change only the deck. Grouping is off by default and is remembered across restarts.
 
+### Dictate to an agent
+
+The microphone key is row three, key three, as in the Mac profile. It is off until you turn it on. It uses Omarchy's own dictation and needs **Superwhisper** as the chosen program, which `omarchy default dictation` shows. Voxtype and Hex are not supported yet.
+
+1. Close OpenDeck.
+2. In the installed plugin directory, run `node bin/deckshep.cjs microphone enable`, then `node bin/deckshep.cjs profile`.
+3. Open OpenDeck and focus an agent. The key says **Dictate**.
+
+If you have your own action on that key, it stays and the command says so. `microphone disable` turns dictation off, and `profile` then removes the key.
+
+**Hold** the key to talk and let go to stop. Or **tap** it to start and tap it again to stop. Superwhisper then types your words into the window in front. DeckShep does not press Enter, records no sound and never reads the text. It sends Superwhisper only start, stop and cancel, and reads one word from it over D-Bus: what it is doing.
+
+The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
+
+In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
+
+**You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
+
+- If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
+- If you go to another agent, a press gives that agent the words.
+- If the agent in front asks for an approval or an answer, the key says **Discard or answer**. Your words could otherwise answer it. Press to throw them away, or answer first.
+- If the status of the agent in front becomes unknown, the key says **Discard / no status**. Wait for the status, go to another agent, or press to throw the words away.
+- After you stop, stay in the window until the key no longer says **Finishing**. The deck's agent keys say **Still typing** until then, for ten seconds at most.
+
+Listening ends after two minutes, when the key leaves the deck, and when the plugin closes or crashes. The words are typed only if DeckShep still knows that an agent in front can take them. Otherwise they are discarded.
+
+| Key says | What to do |
+| --- | --- |
+| Not turned on | Run `microphone enable`. |
+| Set dictation | Choose Superwhisper in Omarchy. |
+| Not supported | Omarchy uses another dictation program. |
+| Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
+| Not running | Start Superwhisper. |
+| Warming up | Wait until Superwhisper has loaded its model. |
+| No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
+| Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
+| Did not start | Check Superwhisper, then press to try again. |
+| Did not stop | Press again, or stop it in Superwhisper. |
+
+Short dictations to Claude and ChatGPT [worked on a real deck](validation/2026-12-25-omarchy-microphone.md). Returning to the agent, discarding and the two minute limit are tested only with a stand-in for Superwhisper.
+
 ### Update an earlier Omarchy profile
 
 Replacing the profile is part of upgrading. Close OpenDeck, install the new plugin directory, then run `node bin/deckshep.cjs profile` from it. Rows one and two get the current layout, including **Attention** on row two, key five. Your own actions on row three stay. The command first saves the old profile and prints the backup’s location.
 
-Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays unassigned.
+Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays yours, except for the [microphone key](#dictate-to-an-agent) if you turn it on.
 
 A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
@@ -92,7 +141,7 @@ The current row two and app grouping passed a scripted run on Hyprland 0.57.2 wi
 
 The runs below used the earlier second row, with Attention on key one and a Back key that returned to the previous window.
 
-A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Exact chat selection passed a native Chromium fixture. Signed-in conversation switching in Codex and Claude remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
+A virtual OpenDeck host focused both native desktop apps and returned to the original editor in an isolated Hyprland session. Chat keys from the apps’ records passed fixture tests. Switching between signed-in chats remains to be verified. [Desktop test results](plans/DESKTOP-AGENT-DISCOVERY.md#selection-and-verification)
 
 The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.0. Two copies of a synthetic agent shared one Foot server and received distinct focus keys. Real Codex CLI 0.171.0 and Claude Code 2.1.329 sessions each displayed a question and a permission request. The packaged plugin showed Waiting, Attention focused each requesting window across workspaces, and Back returned to Neovim. Answering the questions and declining the permissions cleared the badges. These runs used a virtual OpenDeck host.
 

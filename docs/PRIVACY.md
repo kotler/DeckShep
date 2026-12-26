@@ -39,6 +39,7 @@ and ChatGPT desktop apps, unless you turn off **Show Claude chats** or **Show Ch
 chats** under **Advanced**. These start on for a new user. It uses each chat's ID, title, folder, times,
 origin, archived flag and which chat is on screen. Titles and
 folder names appear on your keys, and none of these records is copied to disk.
+The Omarchy preview reads the same records on Linux, only after `desktop enable` for that app.
 **Turn on status and controls** adds hooks to that app. Status stores session and chat IDs,
 process identity, the reported state and hashed tool identifiers in the private plugin
 folder. Controls, which you can turn off on their own, add
@@ -63,6 +64,12 @@ records sound, reads their windows or sees the dictated text. How the app turns 
 into text is up to Claude or ChatGPT. DeckShep reads the dictation shortcut from each
 app's settings file. Claude's file can hold other private settings, which are neither
 kept nor logged. No other part of DeckShep asks for this permission.
+
+The Omarchy preview's microphone key is off until you turn it on. It tells Superwhisper
+to start, stop or cancel after a press, and reads only what Superwhisper is doing, never
+the dictated text. How speech becomes text is up to Superwhisper's own settings.
+DeckShep also saves that an app's status hooks have worked: the random ID of their setup,
+with nothing about any chat.
 
 Preferences, custom configuration, integration setup records and upgrade backups
 stay on the Mac. Draft validation retains hashes and identity in memory. Public

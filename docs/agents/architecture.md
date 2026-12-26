@@ -174,12 +174,12 @@ can focus anything.
 passes `macDesktop()` to the application, which reads nothing until a Mac key
 appears, and `src/app/mac-controller.ts` connects its
 keys and panel. Its presses skip the shared queue. `system.ts` finds the running, signed desktop apps and opens links.
-`claude-chats.ts` and `codex-chats.ts` read only the fields named in
-`src/schemas/mac.ts`, and only with that app's setting on (`macShowClaudeChats`, `macShowCodexChats`). Codex's
+`src/agents/claude/desktop-chats.ts` and `src/agents/codex/desktop-chats.ts` read only the fields named in
+`src/schemas/desktop-chats.ts`, also for Omarchy (`desktopChats`), and only with that app's setting on (`macShowClaudeChats`, `macShowCodexChats`). Codex's
 `title` column repeats the first prompt, so never read it. `source.ts` turns both
 into keys. Claude's last reported chat may be covered by another view, so a press
 always opens the link (`reopens`). ChatGPT's settings
-file holds private text, so `codex-chats.ts` queries one key: the view on screen.
+file holds private text, so the Codex reader queries one key: the view on screen.
 When that cannot be read, `shown` is undefined and Codex jumps count as requested
 once the app is in front (`unconfirmed`). The dot then marks the chat last opened
 from the deck or sent a message (`used`). That is a guess: never use it to clear
@@ -281,6 +281,18 @@ it connected, and `dictation-shortcut.ts` reads the app's own shortcut. The help
 that it still ends when the plugin is gone. `WindowController` sends a start through
 `deliver()` and a stop at once. Never start the helper with `spawn`: macOS would count it
 as Stream Deck.
+
+Omarchy's key uses the same `DictationPort` in `src/omarchy/dictation.ts`. Superwhisper
+types into the window in front when it stops, so the port sends a stop only while the
+controller says that an agent there can take the words, and otherwise keeps listening or
+cancels. Its start and stop are idempotent, so a stop may be repeated. A small guard
+process cancels when the plugin is gone. Read only the D-Bus `Phase`: Superwhisper's
+status command and socket also carry the last dictated text.
+
+The snapshot's `front` names a desktop app in front whose chat has no key. Only dictation
+uses it; it is never an agent with a key. `heard-<provider>.json` beside the settings says
+that an app's hooks have reported under the present setup. Only then does silence mean idle,
+and never while a record is doubted.
 
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still

@@ -9,6 +9,7 @@ import { configFile, readConfig, withSettingsLock, writeOwned } from './files';
 import { readRuntimeConfig } from './executables';
 import type { Hyprland } from './hyprland';
 import { DesktopApps } from './desktop-apps';
+import type { OmarchyDictation } from './dictation';
 import {
   Procfs,
   matchWindow,
@@ -113,11 +114,16 @@ export class WindowSource {
   };
 
   readonly scope = 'omarchy';
+  // As in the Mac profile, for the chats of the desktop apps.
+  readonly confirmChatWithin = 3000;
+  readonly reopens = 'chats';
+  readonly longTitles = true;
   readonly addresses = new Map<string, string>();
   constructor(
     readonly desktop: Hyprland,
     private readonly proc = new Procfs(),
     private readonly desktopApps = new DesktopApps(proc),
+    readonly dictation?: OmarchyDictation,
   ) {}
   async snapshot(recheck = true): Promise<WindowObservation> {
     const config = readRuntimeConfig(),
@@ -125,6 +131,7 @@ export class WindowSource {
     const [result, apps] = await Promise.all([
       discover(desktop, this.proc.agents(config), config),
       this.desktopApps.observe(desktop.windows, config),
+      this.dictation?.look(config.microphone === true),
     ]);
     if (
       this.desktop.revision !== desktop.revision &&
@@ -139,6 +146,9 @@ export class WindowSource {
     )
       throw Error('Desktop changed');
     this.desktopApps.add(result, apps, config);
+    this.dictation?.open(
+      new Set(result.agents.flatMap(({ id }) => [id, id.split('/')[0]])),
+    );
     this.proof = { config, desktop, result, apps };
     this.addresses.clear();
     for (const w of desktop.windows)

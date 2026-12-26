@@ -26,14 +26,6 @@ export const desktopConversation = {
   codex: z.string().regex(/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/),
   claude: z.string().regex(/^local_[A-Za-z0-9-]{1,64}$/),
 };
-function desktopView(id: z.ZodString) {
-  return z
-    .object({
-      selected: id.nullable(),
-      chats: z.array(id).max(128),
-    })
-    .strict();
-}
 const file = z
   .string()
   .max(4096)
@@ -129,8 +121,6 @@ export const statusRecord = z.object({
     .optional(),
 });
 export const omarchySchemas = {
-  omarchyCodexView: desktopView(desktopConversation.codex),
-  omarchyClaudeView: desktopView(desktopConversation.claude),
   omarchyClients: z.array(client).max(2048),
   omarchyActive: z.union([z.object({ stableId }), z.object({}).strict()]),
   omarchyInstances: z
@@ -141,9 +131,15 @@ export const omarchySchemas = {
     desktopChats: z
       .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
       .optional(),
+    microphone: z.boolean().optional(),
     codex: settings.optional(),
     claude: settings.optional(),
     names: z.record(z.string().max(196), z.string().max(64)).default({}),
+  }),
+  /** One D-Bus property, as busctl prints it. */
+  omarchyDictationPhase: z.object({
+    type: z.literal('s'),
+    data: z.string().min(1).max(32),
   }),
   // OpenDeck owns this file, so fields DeckShep does not read are kept.
   omarchyProfile: z.looseObject({
