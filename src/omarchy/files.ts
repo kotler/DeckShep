@@ -19,6 +19,9 @@ export function runtimeDir(): string {
   return path.join(root, 'deckshep-omarchy');
 }
 export const configFile = () => path.join(configDir(), 'settings.json');
+/** Holds the setup under which a provider's hooks last reported a desktop chat. */
+export const heardFile = (provider: string) =>
+  path.join(configDir(), 'heard-' + provider + '.json');
 export function readConfig() {
   try {
     return parse('omarchyConfig', readOwned(configFile(), true));

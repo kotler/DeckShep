@@ -429,7 +429,8 @@ export class OmarchyDictation implements DictationPort {
       throw error;
     }
     this.#own?.release();
-    const own: Own = { agent: shown ?? app, at: this.now(), release };
+    const agent = this.agentIn(shown) ?? app;
+    const own: Own = { agent, at: this.now(), release };
     this.#own = own;
     this.#refused = false;
     this.send('start', () => {
@@ -487,7 +488,12 @@ export class OmarchyDictation implements DictationPort {
     if (this.#moving && !on) this.#placedAt = this.now();
     this.#moving = on;
   }
-  shown(id: string | null, place: DictationPlace): void {
+  /** A chat without a key is reached through its window. */
+  private agentIn(id: string | null): string | null {
+    return id && !this.#agents.has(id) ? id.split('/')[0] : id;
+  }
+  shown(chat: string | null, place: DictationPlace): void {
+    const id = this.agentIn(chat);
     if (place !== this.#place || id !== this.#shown)
       this.#placedAt = this.now();
     this.#place = place;

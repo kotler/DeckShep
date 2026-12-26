@@ -567,40 +567,31 @@ export class WindowController {
     const first = news.find(({ id }) => this.keyOf(id));
     if (first) this.startCue(first.id, first.kind);
   }
-  /** The window in front does not say which of its chats is on screen. */
-  private unconfirmed(id: string): boolean {
-    const [window] = id.split('/');
+  /** The agent whose window is in front. An app that shows a chat without a key, or
+   * does not say which one it shows, stands for itself. */
+  private get inFront(): WindowAgent | undefined {
+    const active = this.#active,
+      front = this.roster.snapshot?.front;
     return (
-      this.#active === window &&
-      !!this.roster.snapshot?.unconfirmed?.has(window)
+      this.roster.at(active) ??
+      (front && active?.split('/')[0] === front.id ? front : undefined)
     );
   }
   private dictationPlace(): DictationPlace {
-    const active = this.#active;
-    if (active === null) return 'away';
+    const active = this.#active,
+      agent = this.inFront;
+    if (!agent || !this.source.dictation?.takes(agent)) return 'away';
     // Without a known chat, the one on screen may be any chat of the window.
-    const shown = ({ id }: { id: string }) =>
-      id === active || id.split('/')[0] === active;
-    const agent = this.roster.at(active);
-    const agents = agent
-      ? [agent]
-      : this.unconfirmed(active)
-        ? this.roster.slots.flatMap((slot) =>
-            slot.agent && shown(slot) ? [slot.agent] : [],
-          )
-        : [];
-    if (!agents.length || !agents.every((a) => this.source.dictation?.takes(a)))
-      return 'away';
-    const alerts = (this.roster.snapshot?.appAlerts ?? []).filter(shown);
+    const alerts = (this.roster.snapshot?.appAlerts ?? []).filter(
+      ({ id }) => id === active || id.split('/')[0] === active,
+    );
     if (
-      [...agents, ...alerts].some(
+      [agent, ...alerts].some(
         ({ state }) => state === 'approval' || state === 'question',
       )
     )
       return 'asking';
-    return agents.some(({ state }) => state === 'unknown')
-      ? 'unknown'
-      : 'ready';
+    return agent.state === 'unknown' ? 'unknown' : 'ready';
   }
   private placeDictation(online = this.#online): void {
     this.source.dictation?.shown(
@@ -1024,7 +1015,10 @@ export class WindowController {
   }
   /** Column 3, except while a chat waits for an approval or an answer. A key that
    * can stop stays, whatever else has changed. */
-  private microphone(agent: WindowAgent | undefined, answers: boolean) {
+  private microphone(dotted: WindowAgent | undefined, answers: boolean) {
+    // On Omarchy it belongs to the window in front, whichever chat has the dot.
+    const { keepsDot } = this.source;
+    const agent = keepsDot || this.roster.listing ? dotted : this.inFront;
     const { dictation } = this.source;
     const active = dictation?.active;
     if (!dictation) return;
@@ -1036,17 +1030,20 @@ export class WindowController {
         answers ||
         agent.state === 'approval' ||
         agent.state === 'question' ||
-        // On Omarchy the dot is always in the window in front.
-        ((!this.source.keepsDot || this.#active === agent.id) &&
+        ((!keepsDot || this.#active === agent.id) &&
           this.dictationPlace() === 'asking'))
     )
       return;
     const app = active ?? agent!.id.split('/')[0];
     const { does, key, icon, lines, tone } = dictation.face(
       app,
-      this.#active === agent?.id ||
-        // ChatGPT does not always say which chat it shows (ADR 0010).
-        this.unconfirmed(app),
+      keepsDot
+        ? this.#active === agent?.id ||
+            // ChatGPT does not always say which chat it shows (ADR 0010).
+            (app === 'codex' &&
+              this.#active === app &&
+              !!this.roster.snapshot?.unconfirmed?.has(app))
+        : !!agent,
     );
     // Where no chat was known, only the window is opened again.
     const chat = this.roster.slots.find(

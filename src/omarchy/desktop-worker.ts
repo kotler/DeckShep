@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { WindowProvider } from '../domain/window-roster';
 import { executableId, providerImage, type Procfs } from './proc';
 import {
+  heardFile,
   ownedDirectory,
   readOwned,
   runtimeDir,
@@ -151,6 +152,24 @@ function desktopRecordFile(
   ownedDirectory(dir, true);
   return path.join(dir, [pid, start, session].join('-') + '.json');
 }
+/** Whether the provider's hooks have reported a desktop chat since they were set
+ * up. Until then they may not be trusted, so silence says nothing. */
+export function hooksHeard(provider: WindowProvider, epoch: string): boolean {
+  try {
+    const stored = readOwned(heardFile(provider), true, 256).toString();
+    return stored.trim() === JSON.stringify(epoch);
+  } catch {
+    return false;
+  }
+}
+function rememberHeard(provider: WindowProvider, epoch: string): void {
+  if (hooksHeard(provider, epoch)) return;
+  try {
+    writeOwned(heardFile(provider), epoch);
+  } catch {
+    /* The report itself matters more. */
+  }
+}
 export function writeDesktopReport(
   event: StatusRecord,
   name: string,
@@ -173,6 +192,7 @@ export function writeDesktopReport(
       proc.stat(owner.pid).start !== owner.start
     )
       return;
+    rememberHeard(event.provider, event.epoch);
     if (name === 'SessionEnd') {
       fs.rmSync(file, { force: true });
       return;

@@ -280,6 +280,11 @@ cancels. Its start and stop are idempotent, so a stop may be repeated. A small g
 process cancels when the plugin is gone. Read only the D-Bus `Phase`: Superwhisper's
 status command and socket also carry the last dictated text.
 
+The snapshot's `front` names a desktop app in front whose chat has no key. Only dictation
+uses it; it is never an agent with a key. `heard-<provider>.json` beside the settings says
+that an app's hooks have reported under the present setup. Only then does silence mean idle,
+and never while a record is doubted.
+
 Herdr App groups by space with the App preference `herdrAppGroupBySpace`.
 `AppRoster` owns the grouped flag and open space, so one frozen view still
 supplies faces and press capture; `src/domain/space-groups.ts` summarizes a

@@ -2,7 +2,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  focusOnly,
   selectionId,
+  type WindowActivity,
   type WindowAgent,
   type WindowObservation,
   type WindowProvider,
@@ -17,6 +19,7 @@ import { providerHome } from './providers';
 import {
   desktopPackages,
   desktopReports,
+  hooksHeard,
   type DesktopReports,
 } from './desktop-worker';
 import { ClaudeChats } from '../agents/claude/desktop-chats';
@@ -94,9 +97,6 @@ function says(
 export class DesktopApps {
   /** The chat keys each app window had when its list last worked. */
   private previous = new Map<string, string[]>();
-  /** The hook setup under which each app has reported. Until then its hooks may
-   * not be trusted, so a chat's silence says nothing. */
-  private readonly heard = new Map<WindowProvider, string>();
   private readonly screen: ShownChats;
   constructor(
     private readonly proc: Procfs,
@@ -177,10 +177,11 @@ export class DesktopApps {
       this.images,
     );
   }
-  /** A chat that never reported does nothing, once its app's hooks work. */
+  /** A chat that never reported does nothing, once its app's hooks work. Without a
+   * chat, the same for all of the app's chats. */
   private quiet(
     { provider, status }: AppWindow,
-    conversation: string,
+    conversation: string | undefined,
     config: Config,
   ): boolean {
     const epoch = config[provider]?.epoch;
@@ -189,10 +190,32 @@ export class DesktopApps {
     return (
       // A report that names no chat may be about any of them.
       reports.every(({ chat }) => chat) &&
-      this.heard.get(provider) === epoch &&
       doubted !== true &&
-      !doubted.has(conversation)
+      !(conversation ? doubted.has(conversation) : doubted.size) &&
+      (reports.length > 0 || hooksHeard(provider, epoch))
     );
+  }
+  /** What the app is doing for the user who looks at it: in the chat on screen, or
+   * in any chat when that one is not known. */
+  private activity(
+    app: AppWindow,
+    conversation: string | undefined,
+    config: Config,
+  ): WindowActivity {
+    const { reports = [], doubted } = app.status ?? {};
+    const ready = { state: 'ready', attentionId: null } as const;
+    if (conversation) {
+      const { status } = says(reports, conversation, [conversation]);
+      return status.state === 'unknown' && this.quiet(app, conversation, config)
+        ? ready
+        : status;
+    }
+    const asks = reports.find(
+      ({ activity: { state } }) => state === 'question' || state === 'approval',
+    );
+    if (asks) return asks.activity;
+    const known = doubted !== true && !doubted?.size && reports.length > 0;
+    return known || this.quiet(app, undefined, config) ? ready : focusOnly;
   }
   add(result: WindowObservation, apps: AppWindow[], config: Config): void {
     const confirmed = new Map<string, string[]>();
@@ -217,8 +240,6 @@ export class DesktopApps {
         continue;
       }
       const reports = status?.reports ?? [];
-      const epoch = config[provider]?.epoch;
-      if (epoch && reports.length) this.heard.set(provider, epoch);
       const recent = list ? chatsWithKeys(list, reports, this.now()) : [];
       app.front = result.active === stableId;
       app.known = recent.length ? list!.chats.map(({ id }) => id) : [];
@@ -250,8 +271,7 @@ export class DesktopApps {
         const agent: WindowAgent = {
           id,
           provider,
-          ...(conversation &&
-          reported.state === 'unknown' &&
+          ...(reported.state === 'unknown' &&
           this.quiet(app, conversation, config)
             ? { state: 'ready', attentionId: null }
             : reported),
@@ -276,6 +296,20 @@ export class DesktopApps {
       }
       if (!list) continue;
       const shown = this.screen.shown(provider, app.front, list);
+      if (app.front && !recent.some(({ id }) => id === shown)) {
+        const member = [provider, window.pid, start, stableId, 'window'].join(
+          '/',
+        );
+        result.front = {
+          id: stableId,
+          provider,
+          ...this.activity(app, shown ?? undefined, config),
+          project: 'Desktop',
+          members: [member],
+          binding: JSON.stringify([member, image]),
+          surface: 'app',
+        };
+      }
       if (shown) {
         const selected = stableId + '/' + shown;
         (result.displayed ??= new Map()).set(stableId, selected);

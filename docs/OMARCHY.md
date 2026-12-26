@@ -96,6 +96,8 @@ If you have your own action on that key, it stays and the command says so. `micr
 
 The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
 
+In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
+
 **You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
 
 - If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
@@ -114,7 +116,7 @@ Listening ends after two minutes, when the key leaves the deck, and when the plu
 | Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
 | Not running | Start Superwhisper. |
 | Warming up | Wait until Superwhisper has loaded its model. |
-| No status | Turn on status for this provider, or send the agent its first prompt. |
+| No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
 | Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
 | Did not start | Check Superwhisper, then press to try again. |
 | Did not stop | Press again, or stop it in Superwhisper. |

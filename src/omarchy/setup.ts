@@ -3,7 +3,13 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { parse, validate } from '../schemas';
-import { configFile, readConfig, readOwned, writeOwned } from './files';
+import {
+  configFile,
+  heardFile,
+  readConfig,
+  readOwned,
+  writeOwned,
+} from './files';
 import { hookEvents } from '../agents/shared/desktop-status';
 import { providerHome } from './providers';
 import { currentExecutable, nativeImage } from './executables';
@@ -137,6 +143,9 @@ export function configure(
   if (JSON.stringify(original) !== JSON.stringify(next))
     writeOwned(file, next, false);
   if (JSON.stringify(config) !== before) writeOwned(configFile(), config);
+  // The provider may not trust changed hooks until the user approves them.
+  if (JSON.stringify(original) !== JSON.stringify(next))
+    fs.rmSync(heardFile(provider), { force: true });
 }
 /** Row three, column three, as on Mac. Only the microphone key uses it. */
 export const microphoneKey = 12;

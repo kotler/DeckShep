@@ -73,7 +73,7 @@ async function deck() {
         active: f.source.active,
         agents: f.agents.map((a) => ({ ...a })),
         appAlerts: f.alerts,
-        unconfirmed: f.unconfirmed,
+        front: f.front,
         used: f.used,
         live: new Set(ids),
         unmatched: 0,
@@ -273,44 +273,42 @@ test('without a readable desktop the words can only be discarded', async () => {
   assert.deepEqual(f.sent, ['start', 'cancel']);
 });
 
-test('an app that does not say which chat it shows takes the words in its window', async () => {
-  const f = await deck();
-  const [, codex] = f.agents;
-  f.agents.pop();
-  for (const chat of ['x', 'y'])
+test('a chat without a key, or an unnamed one, takes the words through its window', async () => {
+  for (const shown of ['b2', 'b2/old']) {
+    const f = await deck();
+    const codex = f.agents.pop();
     f.agents.push({
       ...codex,
-      id: 'b2/' + chat,
-      binding: chat,
-      members: [chat],
+      id: 'b2/x',
+      binding: 'x',
+      members: ['x'],
       surface: 'chat',
     });
-  f.unconfirmed = new Set(['b2']);
-  f.used = new Map([['b2', 'b2/x']]);
-  await f.go('b2');
-  await f.look();
-  assert.equal(f.text(), 'Dictate');
-  // Any of its chats may be the one on screen.
-  for (const [state, text] of [
-    ['approval', ''],
-    ['unknown', 'No status'],
-    ['ready', 'Dictate'],
-  ]) {
-    f.agents[2].state = state;
+    f.front = codex;
+    f.used = new Map([['b2', 'b2/x']]);
+    await f.go(shown);
+    for (const [state, text] of [
+      ['approval', ''],
+      ['unknown', 'No status'],
+      ['ready', 'Dictate'],
+    ]) {
+      f.front = { ...codex, state };
+      await f.look();
+      assert.equal(f.text(), text);
+    }
+    await f.tap();
+    await f.look('recording');
+    assert.equal(f.text(), 'Listening');
+    await f.go('ed');
+    assert.equal(f.text(), 'Back to agent');
+    await f.tap();
+    // Its window, not a chat that is only a guess.
+    assert.deepEqual(f.targets.at(-1), { instance: 'test', stableId: 'b2' });
+    await f.go(shown);
     await f.look();
-    assert.equal(f.text(), text);
+    await f.tap();
+    assert.deepEqual(f.sent, ['start', 'stop']);
   }
-  await f.tap();
-  await f.look('recording');
-  assert.equal(f.text(), 'Listening');
-  await f.go('ed');
-  assert.equal(f.text(), 'Back to agent');
-  await f.tap();
-  // Its window, not a chat that is only a guess.
-  assert.deepEqual(f.targets.at(-1), { instance: 'test', stableId: 'b2' });
-  await f.look();
-  await f.tap();
-  assert.deepEqual(f.sent, ['start', 'stop']);
 });
 
 test('losing the key ends dictation, and a stale press starts none', async () => {

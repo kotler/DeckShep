@@ -66,6 +66,8 @@ kept nor logged. No other part of DeckShep asks for this permission.
 The Omarchy preview's microphone key is off until you turn it on. It tells Superwhisper
 to start, stop or cancel after a press, and reads only what Superwhisper is doing, never
 the dictated text. How speech becomes text is up to Superwhisper's own settings.
+DeckShep also saves that an app's status hooks have worked: the random ID of their setup,
+with nothing about any chat.
 
 Preferences, custom configuration, integration setup records and upgrade backups
 stay on the Mac. Draft validation retains hashes and identity in memory. Public

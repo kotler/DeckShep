@@ -84,6 +84,9 @@ export interface WindowObservation {
   unconfirmed?: Set<string>;
   /** The chat last used in such an app, which is probably the one shown. */
   used?: Map<string, string>;
+  /** The app window in front, for dictation alone. It has no key when the chat on
+   * screen has none, or when the app does not say which chat that is. */
+  front?: WindowAgent;
   agents: WindowAgent[];
   appAlerts?: WindowAgent[];
   live: Set<string>;
