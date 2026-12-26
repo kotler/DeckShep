@@ -2,9 +2,14 @@ import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { AppCoreFacts, AppCoreSnapshot } from '../../domain/app-selection';
 import { HerdrCoreClient } from './transport';
 
-type CoreStatus = Pick<AppCoreFacts, 'address' | 'state' | 'app' | 'kind'>;
+export const CORE_READ_MS = 1000;
+export type CoreStatus = Pick<
+  AppCoreFacts,
+  'address' | 'state' | 'app' | 'kind'
+>;
 export interface CoreListingPort {
   readonly connected: boolean;
+  readonly disconnected?: AbortSignal;
   listing(): Promise<CoreStatus[]>;
   close(): void;
 }
@@ -26,6 +31,7 @@ type CoreReads = Pick<
 > & {
   readonly info: { core: { id: string } } | null;
   readonly generation: number;
+  readonly disconnected?: AbortSignal;
 };
 const LOCAL = /^t[1-9][0-9]*$/;
 function clean(value: unknown): string | null {
@@ -38,15 +44,22 @@ export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
   #pending = false;
   constructor(
     private readonly client: CoreReads,
-    private readonly timeoutMs = 1000,
+    private readonly timeoutMs = CORE_READ_MS,
   ) {
-    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1000)
+    if (
+      !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      timeoutMs > CORE_READ_MS
+    )
       throw Error('Invalid core read limit');
   }
   static forSocket(socketPath: string): AppCoreStatusReader {
     return new AppCoreStatusReader(
-      new HerdrCoreClient(socketPath, { timeoutMs: 1000 }),
+      new HerdrCoreClient(socketPath, { timeoutMs: CORE_READ_MS }),
     );
+  }
+  get disconnected() {
+    return this.client.disconnected;
   }
   get connected() {
     return this.client.info !== null;
@@ -104,16 +117,18 @@ export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
   async #bounded<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (this.#pending) throw Error('Core read pending');
     this.#pending = true;
-    const budget = AbortSignal.timeout(this.timeoutMs);
+    // connect() observes its signal for the socket lifetime. Disarm the
+    // deadline on success so it cannot cancel the next listing on that socket.
+    const budget = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(Error('Core read expired')),
-        this.timeoutMs,
-      );
+      timer = setTimeout(() => {
+        reject(Error('Core read expired'));
+        budget.abort();
+      }, this.timeoutMs);
     });
     try {
-      return await Promise.race([work(budget), expired]);
+      return await Promise.race([work(budget.signal), expired]);
     } catch (error) {
       this.client.close();
       throw error;

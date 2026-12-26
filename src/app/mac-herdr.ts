@@ -105,8 +105,10 @@ export class MacHerdr implements TerminalSource {
         },
       }),
       changed: (change) => {
-        if (change.kind === 'observed') this.#core.invalidate();
-        else {
+        if (change.kind === 'observed') {
+          if (this.#socket)
+            this.#core.observe(change.snapshot, this.#source.stamp);
+        } else {
           this.#stamp = undefined;
           this.#core.retire();
         }

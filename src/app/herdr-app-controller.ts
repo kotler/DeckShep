@@ -375,7 +375,7 @@ export class HerdrAppController {
   }
   #sourceChanged(change: AppSourceChange) {
     if (change.kind === 'observed') {
-      this.#accept(change.snapshot);
+      this.#accept(change.snapshot, 'poll');
       this.render();
       if (this.#source.snapshot === change.snapshot) {
         const stamp = this.#source.stamp;
@@ -438,8 +438,14 @@ export class HerdrAppController {
       return Promise.resolve();
     return this.#source.poll(retryVerification);
   }
-  #accept(snapshot: AppSelectionSnapshot, confirmed?: AppPaneRef) {
-    this.#core.invalidate();
+  #accept(
+    snapshot: AppSelectionSnapshot,
+    origin: 'poll' | 'press',
+    confirmed?: AppPaneRef,
+  ) {
+    if (origin === 'poll' && this.#config.herdrApp?.readbackEnabled)
+      this.#core.observe(snapshot, this.#source.stamp);
+    else this.#core.invalidate();
     if (this.#slotEpoch && this.#slotEpoch !== snapshot.endpointGeneration) {
       this.#generation = this.options.nextGeneration();
       this.#completion.updateFinished([], this.options.clock());
@@ -539,7 +545,7 @@ export class HerdrAppController {
           } catch {
             throw Error('Focus uncertain');
           }
-          this.#accept(preflight, display.target);
+          this.#accept(preflight, 'press', display.target);
           this.#message = 'Focus requested; keyboard focus is not verified';
         } else {
           const fresh = await this.#source.readForPress(
@@ -547,7 +553,7 @@ export class HerdrAppController {
             signal,
           );
           this.#assertShown(context, display);
-          this.#accept(fresh);
+          this.#accept(fresh, 'press');
           this.render();
           this.#assertShown(context, display);
           if (
@@ -573,7 +579,7 @@ export class HerdrAppController {
         this.#online() &&
         error.snapshot.endpointGeneration === display.endpointGeneration
       )
-        this.#accept(error.snapshot);
+        this.#accept(error.snapshot, 'press');
       if (
         sameSource &&
         (reason === 'App read expired' ||
