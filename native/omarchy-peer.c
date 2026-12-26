@@ -9,7 +9,9 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <poll.h>
+#include <sys/syscall.h>
 #include <sys/un.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 /* Fixture boundary for a future Omarchy control broker. It reports facts from
@@ -40,7 +42,7 @@ static int process_facts(pid_t pid, uid_t uid, pid_t *parent, pid_t *session,
                       &values[9], &values[10], &values[11], &values[12], &values[13],
                       &values[14], &values[15], &values[16]);
   if (fields != 19 || ppid < 1) return -1;
-  /* /proc/PID/stat field 22 (starttime) is token 20 after state. */
+  /* /proc/PID/stat field 22 (starttime) is token 20 including state. */
   char *cursor = end + 2;
   int token = 0;
   unsigned long long found = 0;
@@ -84,6 +86,16 @@ static int peer_alive(int pidfd) {
   int result;
   do result = poll(&item, 1, 0); while (result < 0 && errno == EINTR);
   return result == 0;
+}
+
+static int process_pidfd(pid_t pid) {
+#ifdef SYS_pidfd_open
+  return (int)syscall(SYS_pidfd_open, pid, 0);
+#else
+  (void)pid;
+  errno = ENOSYS;
+  return -1;
+#endif
 }
 
 static void remove_owned(const char *file, const struct stat *own) {
@@ -166,6 +178,19 @@ static int serve(const char *file, const char *peer_image, pid_t expected_parent
     remove_owned(file, &own);
     return 3;
   }
+  struct timeval timeout = {.tv_sec = 2, .tv_usec = 0};
+  if (setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout))) {
+    close(pidfd);
+    close(client);
+    remove_owned(file, &own);
+    return 3;
+  }
+  if (dprintf(client, "ready\n") <= 0) {
+    close(pidfd);
+    close(client);
+    remove_owned(file, &own);
+    return 3;
+  }
   char request[32] = {0};
   struct iovec iov = {.iov_base = request, .iov_len = sizeof(request)};
   char control[CMSG_SPACE(sizeof(struct ucred))] = {0};
@@ -209,24 +234,43 @@ static int serve(const char *file, const char *peer_image, pid_t expected_parent
     remove_owned(file, &own);
     return 8;
   }
-  if (process_facts(parent, cred.uid, &parent_of_parent, &parent_session,
-                    &parent_start, exe, sizeof(exe))) {
+  int parentfd = process_pidfd(parent);
+  if (parentfd < 0 || !peer_alive(parentfd)) {
+    if (parentfd >= 0) close(parentfd);
     close(client);
     close(pidfd);
     remove_owned(file, &own);
     return 9;
   }
-  if (parent_start != expected_parent_start || session != parent_session) {
+  if (process_facts(parent, cred.uid, &parent_of_parent, &parent_session,
+                    &parent_start, exe, sizeof(exe))) {
+    close(parentfd);
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 12;
+  }
+  if (parent_start != expected_parent_start) {
+    close(parentfd);
     close(client);
     close(pidfd);
     remove_owned(file, &own);
     return 10;
   }
+  if (session != parent_session) {
+    close(parentfd);
+    close(client);
+    close(pidfd);
+    remove_owned(file, &own);
+    return 11;
+  }
   char peer_path[64], parent_path[64];
   snprintf(peer_path, sizeof(peer_path), "/proc/%ld/exe", (long)cred.pid);
   snprintf(parent_path, sizeof(parent_path), "/proc/%ld/exe", (long)parent);
-  if (!peer_alive(pidfd) || !same_image(peer_path, &peer_expected) ||
+  if (!peer_alive(pidfd) || !peer_alive(parentfd) ||
+      !same_image(peer_path, &peer_expected) ||
       !same_image(parent_path, &parent_expected)) {
+    close(parentfd);
     close(client);
     close(pidfd);
     remove_owned(file, &own);
@@ -234,6 +278,7 @@ static int serve(const char *file, const char *peer_image, pid_t expected_parent
   }
   int size = dprintf(client, "peer %ld %lu %ld %llu %d\n", (long)cred.pid,
                      (unsigned long)cred.uid, (long)parent, start, (int)session);
+  close(parentfd);
   close(pidfd);
   close(client);
   remove_owned(file, &own);

@@ -69,6 +69,7 @@ async function fixture(t, overrides = {}) {
   });
   await waitForSocket(socket, child);
   return {
+    binary,
     child,
     exited,
     socket,
@@ -90,26 +91,29 @@ function exchange(socket, request) {
   });
 }
 
-test('native Omarchy boundary proves socket credentials and exact peer and parent images from procfs', async (t) => {
+test('native Omarchy boundary proves socket identity and refuses a cross-session peer', async (t) => {
   const { child, exited, socket, socketMode } = await fixture(t);
   assert.equal(socketMode, 0o600);
   const output = await exchange(socket, 'prove\n');
   const status = await exited;
-  assert.equal(status, 0);
-  const match = /^peer (\d+) (\d+) (\d+) (\d+) (\d+)\n$/.exec(output);
-  assert(match);
-  assert.equal(Number(match[1]), process.pid);
-  assert.equal(Number(match[2]), process.getuid());
-  assert.equal(Number(match[3]), process.ppid);
-  assert.equal(match[4], startTime(process.pid));
-  assert.equal(Number(match[5]), session(process.pid));
-  assert.equal(session(process.pid), session(process.ppid));
+  assert.equal(status, session(process.pid) === session(process.ppid) ? 0 : 11);
+  if (status === 0) {
+    const match = /^ready\npeer (\d+) (\d+) (\d+) (\d+) (\d+)\n$/.exec(output);
+    assert(match);
+    assert.equal(Number(match[1]), process.pid);
+    assert.equal(Number(match[2]), process.getuid());
+    assert.equal(Number(match[3]), process.ppid);
+    assert.equal(match[4], startTime(process.pid));
+    assert.equal(Number(match[5]), session(process.pid));
+  } else {
+    assert.equal(output, 'ready\n');
+  }
   assert.equal(fs.existsSync(socket), false);
 });
 
 test('native Omarchy boundary refuses a malformed request and removes only its own socket', async (t) => {
   const { child, exited, socket } = await fixture(t);
-  assert.equal(await exchange(socket, 'pid 999\n'), '');
+  assert.equal(await exchange(socket, 'pid 999\n'), 'ready\n');
   const status = await exited;
   assert.equal(status, 4);
   assert.equal(fs.existsSync(socket), false);
@@ -121,7 +125,7 @@ test('native Omarchy boundary rejects changed parent lifetime and wrong parent i
     { parentImage: '/bin/sh' },
   ]) {
     const { child, exited, socket } = await fixture(t, override);
-    assert.equal(await exchange(socket, 'prove\n'), '');
+    assert.equal(await exchange(socket, 'prove\n'), 'ready\n');
     const status = await exited;
     assert.notEqual(status, 0);
     assert.equal(child.exitCode, status);
@@ -148,20 +152,37 @@ test('native Omarchy boundary rejects an inherited socket and a peer that execs 
   );
   assert.equal(compiled.status, 0, compiled.stderr || compiled.error?.message);
   for (const [mode, expected] of [
-    ['fork', [5]],
-    ['exec', [7]],
+    ['valid', [0]],
+    ['fork', [4, 5]],
+    ['exec', [4, 6, 7, 8]],
     ['exit', [3, 4]],
+    ['timeout', [4]],
   ]) {
-    const { child, exited, socket } = await fixture(t, {
+    const {
+      binary: serverImage,
+      child,
+      exited,
+      socket,
+    } = await fixture(t, {
       peerImage: client,
       parentPid: process.pid,
       parentStart: startTime(process.pid),
       parentImage: fs.realpathSync(`/proc/${process.pid}/exe`),
     });
-    const sent = spawnSync(client, [mode, socket]);
-    assert.equal(sent.status, 0, sent.stderr.toString());
+    const sent = spawnSync(client, [
+      mode,
+      socket,
+      String(child.pid),
+      startTime(child.pid),
+      serverImage,
+    ]);
     const result = await exited;
-    assert(expected.includes(result));
+    assert.equal(
+      sent.status,
+      0,
+      `${mode} client failed; broker=${result}; ${sent.stderr.toString()}`,
+    );
+    assert(expected.includes(result), `${mode} returned ${result}`);
     assert.equal(child.exitCode, result);
   }
 });
