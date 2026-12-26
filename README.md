@@ -25,7 +25,7 @@ You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream D
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.6.0 beta 2 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.2/deckshep-1.6.0-beta.2-macos.zip).
+1. [Download DeckShep 1.6.0 beta 3 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.3/deckshep-1.6.0-beta.3-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
 3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose **Mac** for [every agent on one deck](#open-your-agents-on-one-deck). Choose **Rex** for more Rex controls, such as Steer and answering questions. For Herdr App alone, choose **Herdr App** and follow its [setup guide](docs/HERDR-APP.md).
 
@@ -68,16 +68,20 @@ The **Mac** profile works with local Claude Code chats in the Claude app, local 
 3. For Codex, also open `/hooks` in the Codex CLI, trust DeckShep’s entries and restart ChatGPT. This needs the CLI, because `/hooks` doesn’t work in the app.
 4. For **Queue** and **Interrupt** in Rex, and to answer agents there, turn on **Allow Rex controls**. Answering Claude also needs **Turn on status and controls** under Claude.
 
-Tap a key to open its chat or agent. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
+Tap a key to open its chat or agent. When an agent asks something, fails or finishes, its key moves once. **Attention** takes you to one that needs you. [How the Mac profile works](docs/PROFILES.md#mac-profile)
 
 **Group by app** gives each app one key with its count. Press an app to see its agents, and **Back** to return. Inside Rex you can also group by session, and inside Herdr App by space. **Sort by** puts the agents in the order the key names, such as status or oldest first, and offers another order for the next press. When a closed agent leaves a gap, **Collapse** takes its place. [Group and sort agents](docs/PROFILES.md#group-and-sort-agents-on-mac)
 
 **What is on by default?** For a new user, DeckShep shows chats and agents, opens them when you press their key, and has the microphone key ready for you to allow in macOS. It reads titles, folders and times on this Mac and doesn’t save them. Hooks, the clipboard and keys sent to Rex stay off until you turn them on. Every switch is under **Advanced**.
 
-**Upgrading?** Your settings stay as they are, and nothing new turns on. If you come from 1.5.0, the keys look different, because **Quiet mark** is the new default theme. Click **Use recommended settings** to turn on what you haven’t chosen yet. If you come from 1.5.0 beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
+**Upgrading?** Your settings stay as they are, and nothing new turns on. Click **Use recommended settings** to turn on what you haven’t chosen yet.
+
+- **From 1.6.0 beta 1 or 2:** to answer agents in Rex, turn on **Allow Rex controls** again. If Claude’s controls are already on, turn them off and on once under **Advanced**, so that a request can wait for 10 minutes.
+- **From 1.5.0:** the keys look different, because **Quiet mark** is the new default theme. If you come from beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
 
 **Downgrading?** An older version that can’t read your settings starts from defaults with every permission off, for the Rex profile too.
 
+- **1.6.0 beta 2 and earlier** can’t read them once you turn **Allow Rex controls** on or off in beta 3.
 - **1.6.0 beta 1** can’t read them once you press **Group by session** or **Group by space**, or change **Occasional Shep animations**.
 - **1.5.0 beta 5 and earlier** can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start.
 
@@ -90,7 +94,7 @@ The selected agent has a white dot, and the bottom row acts on it.
 | **Rex** | **Queue** and **Interrupt** while the agent is working. **Approve** and **Deny and stop** for a Codex command. **Approve**, **Deny**, **Deny and stop** and up to four options for Claude. Answer other requests in Rex. |
 | **Herdr App** | Blank. DeckShep only opens these agents. |
 
-In a desktop chat, **Queue** sends the message in your settings when the reply ends. In Rex, it sends the text you typed there. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
+In a desktop chat, **Queue** sends the message in your settings when the reply ends. In Rex, it sends the text you typed there. If a working chat’s **Queue** and **Stop** keys are grey, they say why, such as **Restart ChatGPT**. [How the bottom row works](docs/PROFILES.md#row-3-answer-a-desktop-chat)
 
 ![The Mac profile in the Status band theme. The selected Claude chat waits for approval, and the bottom row has Approve, Deny and Deny and stop](docs/images/mac-band.png)
 
@@ -173,7 +177,7 @@ node "$plugin_dir/configure-codex.js" --apply
 
 ## Omarchy preview on Linux
 
-Download the [1.5.0 beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Later betas are macOS releases. Their source also has fixes for the preview. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
+Download the [1.5.0 beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Later betas are macOS releases, but their source also updates the preview. The source of 1.6.0 beta 3 adds chat titles and a [microphone key](docs/OMARCHY.md#dictate-to-an-agent) for Superwhisper, which is off until you turn it on. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
 
 The second row has **Next agent**, **Page**, **Collapse**, **Group by app** and **Attention**. Agents keep their keys until you press **Collapse**. **Attention** visits questions and approvals first, then errors, then unseen replies.
 

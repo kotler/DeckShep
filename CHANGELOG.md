@@ -5,6 +5,8 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.6.0-beta.3] — 2026-12-26
+
 ### Removed
 
 - Rex profile: **Model**, **Effort** and **Permissions**, for Codex and Claude. The Mac
@@ -40,7 +42,12 @@ preview artifacts use `-beta.N` release tags.
 - Rex and Mac profiles: a Rex agent's new status shows as soon as Rex reports it, instead
   of at the next two-second check. DeckShep listens to Rex's own events for this, only
   while a key can show a Rex agent. If Rex does not offer them, the check works as before.
-
+- Mac profile: while a desktop chat works and its keys cannot act yet, **Queue** and **Stop**
+  are grey and say why, such as **Restart ChatGPT**. They used to be blank. See
+  [Profiles](docs/PROFILES.md#row-3-answer-a-desktop-chat).
+- Once **Allow Rex controls** is turned on or off, 1.6.0-beta.2 and earlier cannot read the
+  saved settings. After a downgrade they use their defaults with consent off. Controls of a
+  desktop app that were first turned on in this version are off there.
 - Omarchy preview: `desktop enable claude` and `desktop enable codex` now give each local chat
   its own key with its title, as in the Mac profile. They read the apps' own chat records
   instead of the Linux accessibility tree, so Python is no longer needed. If you had turned

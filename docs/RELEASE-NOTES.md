@@ -1,3 +1,35 @@
+## 1.6.0 beta 3 — answer Rex agents from the Mac profile
+
+- **Answer agents in Rex.** When an agent in Rex waits for you, the bottom row of the
+  **Mac** profile can now answer it. Codex gets **Approve** and **Deny and stop** for a
+  command. Claude gets **Approve**, **Deny**, **Deny and stop** and up to four options.
+  The keys appear only when Rex shows the whole request. File edits and some other requests
+  are still answered in Rex. See [row 3 for Rex](PROFILES.md#row-3-for-rex-on-mac).
+- **To get these keys after an update,** turn on **Allow Rex controls** again. If Claude's
+  controls are already on, turn them off and on once under **Advanced**.
+- **Model, Effort and Permissions are gone from the Rex profile**, for Codex and Claude,
+  and so is Claude's **Mode**. Claude's updates kept breaking them, and the Mac profile
+  never had them. Change these settings in Rex. Codex keeps **Mode**.
+- **Keys that move once.** In the Mac profile, a key beats when its agent asks something,
+  shakes for an error and hops for a finished reply. The key that **Attention** goes to pops
+  up. **Animate working keys** turns this off.
+- **Grey keys say why.** If a working desktop chat cannot be stopped or queued yet, the keys
+  say so, for example **Restart ChatGPT**. They used to be blank.
+- **Sort by** offers **Oldest** and **Youngest** instead of **Age**.
+- **Faster status.** A Rex agent's new status shows as soon as Rex reports it, instead of up
+  to two seconds later.
+- Fixed: Claude questions with several choices work again in the Rex profile. The key of a
+  waiting Codex agent in Rex opens it again. Shep's eyes stay still when he peeks in.
+- **Omarchy preview, from source only:** one key with a title for each desktop chat, and a
+  microphone key for Superwhisper. Both are off until you turn them on. See
+  [Omarchy](OMARCHY.md).
+- **Before you downgrade:** once you turn **Allow Rex controls** on or off in this version,
+  1.6.0 beta 2 and earlier cannot read the saved settings. They start from defaults with
+  consent off, for every profile.
+- The [release record](validation/2026-12-26-1.6.0-beta.3-release.md) lists what was
+  tested. The answer keys passed trials in Rex, but not yet from the installed plugin or on
+  a real deck.
+
 ## 1.6.0 beta 2 — sort, group and meet Shep
 
 This beta changes the **Mac** profile. The Rex and Herdr App profiles stay as they are.

@@ -101,3 +101,10 @@ On December 24, 2026 the owner asked to merge pull request 78 and “then cut a 
 beta 2 release with the recent changes”. The exact-version 1.6.0 record in
 `release/readiness.json` is unchanged from beta 1. The open checks stay open. See
 [the release record](validation/2026-12-24-1.6.0-beta.2-release.md).
+
+## 1.6.0 beta 3 publication decision
+
+On December 26, 2026 the owner asked to “cut and publish a new 1.6.0 beta”. The
+exact-version 1.6.0 record in `release/readiness.json` is unchanged from beta 1. The open
+checks stay open. See
+[the release record](validation/2026-12-26-1.6.0-beta.3-release.md).
