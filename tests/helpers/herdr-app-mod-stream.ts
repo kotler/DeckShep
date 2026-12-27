@@ -71,7 +71,7 @@ export class ModTerminalStream {
     coreId: string,
     peer: (socket: net.Socket) => Promise<void>,
   ) {
-    if (this.socket || !/^t[1-9][0-9]*$/.test(terminal))
+    if (this.socket || !/^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$/.test(terminal))
       throw Error('Prototype stream refused');
     const socket = (this.socket = net.createConnection(file));
     socket.on('error', () => this.fail());

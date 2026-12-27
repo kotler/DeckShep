@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LOCAL_TERMINAL } from '../domain/app-selection';
 
 // These are wire facts, not provider identities or verified input capabilities.
 const text = z
@@ -14,8 +15,10 @@ const uniqueWords = z
   .array(word)
   .max(1000)
   .refine((values) => new Set(values).size === values.length);
-const localTerminal = id.regex(/^t[1-9][0-9]*$/);
-const address = id.regex(/^(?:[A-Za-z0-9._-]+\/)*t[1-9][0-9]*$/);
+const localTerminal = id.regex(LOCAL_TERMINAL);
+const address = id.regex(
+  RegExp('^(?:[A-Za-z0-9._-]+/)*' + LOCAL_TERMINAL.source.slice(1)),
+);
 const coreInfo = z.object({ id, name: id }).passthrough();
 // OSC 7501 words are the program's own; kind stays free text so a new upstream
 // word degrades to a neutral label instead of rejecting the whole listing.

@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { appProvider } from '../domain/app-navigation';
-import type {
-  AppPaneStatus,
-  AppSelectionSnapshot,
+import {
+  LOCAL_TERMINAL,
+  type AppPaneStatus,
+  type AppSelectionSnapshot,
 } from '../domain/app-selection';
 import type { Config } from '../domain/types';
 import type { AppSourceStamp } from './herdr-app-source';
@@ -34,7 +35,7 @@ function approvalLabels(
     (row) => row.address,
   )) {
     const pane = panes.get(address);
-    if (!row || !pane || !/^t[1-9][0-9]*$/.test(address)) continue;
+    if (!row || !pane || !LOCAL_TERMINAL.test(address)) continue;
     const provider = appProvider(pane.reportedApp);
     if (
       provider &&

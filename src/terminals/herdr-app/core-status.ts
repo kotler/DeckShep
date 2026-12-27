@@ -1,5 +1,9 @@
 import { setImmediate as nextTurn } from 'node:timers/promises';
-import type { AppCoreFacts, AppCoreSnapshot } from '../../domain/app-selection';
+import {
+  LOCAL_TERMINAL,
+  type AppCoreFacts,
+  type AppCoreSnapshot,
+} from '../../domain/app-selection';
 import { HerdrCoreClient } from './transport';
 
 export const CORE_READ_MS = 1000;
@@ -33,7 +37,6 @@ type CoreReads = Pick<
   readonly generation: number;
   readonly disconnected?: AbortSignal;
 };
-const LOCAL = /^t[1-9][0-9]*$/;
 function clean(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
@@ -77,7 +80,7 @@ export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
         const seen = new Set<string>();
         const rows: CoreStatus[] = [];
         for (const { address, state, status } of terminals) {
-          if (!LOCAL.test(address)) continue;
+          if (!LOCAL_TERMINAL.test(address)) continue;
           if (seen.has(address)) throw Error('Core listing ambiguous');
           seen.add(address);
           if (state === 'live')
@@ -96,7 +99,7 @@ export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
     return this.#bounded((signal) => this.#read(signal));
   }
   terminal(address: string): Promise<AppCoreProcess> {
-    if (!LOCAL.test(address)) throw Error('Core terminal unavailable');
+    if (!LOCAL_TERMINAL.test(address)) throw Error('Core terminal unavailable');
     return this.#bounded(async (signal) => {
       const t = await this.#bracket(signal, () => this.client.get(address));
       if (
@@ -160,7 +163,8 @@ export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
     const seen = new Set<string>(),
       terminals: AppCoreFacts[] = [];
     for (const terminal of list.terminals) {
-      if (!LOCAL.test(terminal.address) || terminal.state !== 'live') continue;
+      if (!LOCAL_TERMINAL.test(terminal.address) || terminal.state !== 'live')
+        continue;
       if (seen.has(terminal.address)) throw Error('Core listing ambiguous');
       seen.add(terminal.address);
       terminals.push({

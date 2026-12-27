@@ -21,7 +21,7 @@ const targetSchema = z
     space: z.string().min(1).max(1024),
     tab: z.string().min(1).max(1024),
     pane: z.string().min(1).max(1024),
-    terminal: z.string().regex(/^t[1-9][0-9]*$/),
+    terminal: z.string().regex(/^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$/),
   })
   .strict();
 const selectedSchema = z

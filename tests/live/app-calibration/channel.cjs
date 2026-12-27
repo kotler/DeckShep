@@ -6,7 +6,7 @@ const spaceCreated = z
   .object({
     space: localId,
     tab: localId,
-    terminal: z.string().regex(/^t[1-9][0-9]*$/),
+    terminal: z.string().regex(/^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$/),
   })
   .strict();
 

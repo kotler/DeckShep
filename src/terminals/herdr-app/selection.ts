@@ -1,8 +1,9 @@
 import { basename } from 'node:path';
-import type {
-  AppPaneRef,
-  AppPaneStatus,
-  AppSelectionSnapshot,
+import {
+  LOCAL_TERMINAL,
+  type AppPaneRef,
+  type AppPaneStatus,
+  type AppSelectionSnapshot,
 } from '../../domain/app-selection';
 import { validate, type schemas } from '../../schemas';
 import type { z } from 'zod';
@@ -50,7 +51,7 @@ function localPanes(world: World): AppPaneStatus[] {
       for (const terminal of tab.terminals) {
         if (panes.has(terminal.pane)) throw Error('App topology ambiguous');
         panes.add(terminal.pane);
-        if (space.machine !== null || !/^t[1-9][0-9]*$/.test(terminal.terminal))
+        if (space.machine !== null || !LOCAL_TERMINAL.test(terminal.terminal))
           continue;
         result.push({
           target: {
