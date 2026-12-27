@@ -120,6 +120,7 @@ test('native Omarchy boundary refuses a malformed request and removes only its o
 });
 
 test('native Omarchy boundary rejects changed parent lifetime and wrong parent image', async (t) => {
+  if (process.platform !== 'linux') return t.skip('Linux SO_PEERCRED fixture');
   for (const override of [
     { parentStart: String(BigInt(startTime(process.ppid)) + 1n) },
     { parentImage: '/bin/sh' },
