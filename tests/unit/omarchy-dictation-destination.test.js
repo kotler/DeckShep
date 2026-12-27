@@ -4,14 +4,13 @@ const { OmarchyDictation } = require('../../src/omarchy/dictation');
 
 const tick = () => new Promise((resolve) => setImmediate(resolve));
 
-function fixture(destinationBound = true) {
+function fixture() {
   const f = { sent: [], phase: 'idle', now: 400, timers: [] };
   f.dictation = new OmarchyDictation(
     {
       choice: () => 'superwhisper',
       phase: async () => f.phase,
       run: async (verb) => f.sent.push(verb),
-      destinationBound: () => destinationBound,
       guard: () => () => {},
       later: (run) => f.timers.push(run),
     },
@@ -22,18 +21,13 @@ function fixture(destinationBound = true) {
   return f;
 }
 
-test('Omarchy does not offer dictation without a bound insertion destination', async () => {
-  const f = fixture(false);
+test('Omarchy offers opted-in Superwhisper dictation with current-focus insertion', async () => {
+  const f = fixture();
   await f.dictation.look(true);
-  assert.deepEqual(f.dictation.face('window', true).lines, [
-    'No',
-    'safe target',
-  ]);
-  assert.throws(
-    () => f.dictation.start('window', 'window/a', { at: f.now }, () => {}),
-    /unavailable/,
-  );
-  assert.deepEqual(f.sent, []);
+  assert.deepEqual(f.dictation.face('window', true).lines, ['Dictate']);
+  f.dictation.start('window', 'window/a', { at: f.now }, () => {});
+  await tick();
+  assert.deepEqual(f.sent, ['start']);
 });
 
 test('Omarchy stop stays bound to the agent selected at dictation start', async () => {

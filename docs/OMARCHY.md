@@ -86,7 +86,7 @@ Press an app to see only its agents. Key four becomes **Back**, which returns to
 
 ### Dictate to an agent
 
-The microphone key is reserved at row three, key three, as in the Mac profile. Omarchy must be set to **Superwhisper** with `omarchy default dictation`. Voxtype and Hex are not supported. The current Superwhisper interface reports its phase, but it does not bind later text insertion to the window that started dictation. Until that is proven, DeckShep shows **No safe target** and sends no start command.
+The microphone key is reserved at row three, key three, as in the Mac profile. Omarchy must be set to **Superwhisper** with `omarchy default dictation`. Voxtype and Hex are not supported. Superwhisper inserts after transcription into the window then in focus. This follows Omarchy's native behavior; keep the intended destination focused until transcription finishes. The key stays off until you run `microphone enable`.
 
 1. Close OpenDeck.
 2. In the installed plugin directory, run `node bin/deckshep.cjs microphone enable`, then `node bin/deckshep.cjs profile`.
@@ -94,18 +94,15 @@ The microphone key is reserved at row three, key three, as in the Mac profile. O
 
 If you have your own action on that key, it stays and the command says so. `microphone disable` turns dictation off, and `profile` then removes the key.
 
-The fixture candidate tracks the original agent, refuses a stop when a different agent is shown, and requests cancellation if the observed destination changes during transcription. These checks cannot close the race between an asynchronous Superwhisper insertion and a focus change: the D-Bus phase has no destination identity and the CLI offers no target-bound insertion. Therefore the installed Omarchy adapter keeps dictation unavailable, even after opt-in. DeckShep does not record audio or read transcripts.
-
-The key remains unavailable because the destination cannot be guaranteed. If a future Superwhisper interface exposes and enforces a destination token through completion, this can be reconsidered with native proof.
+DeckShep tracks the agent where dictation began, offers **Back to agent** if focus moves, and requests cancellation when it observes a destination change after stopping. Superwhisper does not provide a destination token, so it can still insert into whichever window is focused when it finishes. Dictation is opt-in. DeckShep does not record audio or read transcripts.
 
 In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
 
-The earlier implementation relied on whichever window was in front when Superwhisper finished. That behavior does not meet the destination binding requirement, so it is disabled. The fixture candidate refuses to stop on a different agent and requests cancellation if the observed destination changes after a stop. These are refusal-path checks only; they do not prove where Superwhisper inserts text.
+The current-focus behavior is an explicit opt-in through `microphone enable`. DeckShep continues to check the visible agent and requests cancellation when it detects a focus change, while Superwhisper itself chooses the window that receives the text when transcription completes.
 
 | Key says | What to do |
 | --- | --- |
 | Not turned on | Run `microphone enable`. |
-| No safe target | Dictation is unavailable until Superwhisper can bind insertion to the original destination. |
 | Set dictation | Choose Superwhisper in Omarchy. |
 | Not supported | Omarchy uses another dictation program. |
 | Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
@@ -114,7 +111,7 @@ The earlier implementation relied on whichever window was in front when Superwhi
 | No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
 | Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
 
-An earlier physical-deck trial showed short dictations could work, but did not verify an original-destination guarantee. Returning to the agent, discarding and the two minute limit were tested only with a stand-in for Superwhisper. Neither establishes safe asynchronous insertion.
+An earlier physical-deck trial showed short dictations could work, but did not verify an original-destination guarantee. Returning to the agent, discarding and the two minute limit were tested only with a stand-in for Superwhisper. This build accepts Superwhisper's current-focus insertion behavior; those trials do not establish where a real service will insert after focus changes.
 
 ### Update an earlier Omarchy profile
 

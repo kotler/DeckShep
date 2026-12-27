@@ -39,7 +39,6 @@ async function key({ choice = 'superwhisper', enabled = true } = {}) {
         f.sent.push(verb);
         if (f.broken) throw Error('Failed');
       },
-      destinationBound: () => true,
       guard: () => {
         const guard = { ends: [] };
         f.guards.push(guard);

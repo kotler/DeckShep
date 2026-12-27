@@ -47,8 +47,6 @@ export interface OmarchyDictationPorts {
   /** What Superwhisper is doing. Never its text. */
   phase(): Promise<string>;
   run(verb: Verb): Promise<void>;
-  /** True only when the service binds async insertion to a verified destination. */
-  destinationBound?(): boolean;
   /** Starts a process that ends dictation when this one cannot. */
   guard(): Release;
   later(run: () => void, ms: number): void;
@@ -139,8 +137,6 @@ const native: OmarchyDictationPorts = {
   choice,
   phase,
   run: (verb) => runDictation(verb),
-  // The local Superwhisper contract exposes phase, but no destination token.
-  destinationBound: () => false,
   guard: () => dictationGuard(),
   later: (run, ms) => void setTimeout(run, ms).unref(),
 };
@@ -284,9 +280,9 @@ export class OmarchyDictation implements DictationPort {
       return;
     }
     const recording = phase === 'recording';
-    // Superwhisper inserts after transcription, so a stop is safe only while
-    // the original destination is still the window in front. If it moved after
-    // stop, ask the service to discard before it can type into the new window.
+    // Superwhisper inserts into the current focus after transcription. If the
+    // selected agent moves after stop, request cancellation before it can type
+    // into the new window.
     if (
       own.ending?.verb === 'stop' &&
       (this.#moving || this.#place !== 'ready' || this.#shown !== own.agent)
@@ -391,8 +387,6 @@ export class OmarchyDictation implements DictationPort {
     if (this.#phase === undefined) return grey('Not running');
     if (this.#phase === 'warming') return grey('Warming up');
     if (this.#phase !== 'idle') return grey('Mic in use');
-    if (this.ports.destinationBound?.() !== true)
-      return grey('No', 'safe target');
     // It may wait for an approval, which dictated words could answer.
     if (this.#place === 'unknown') return grey('No status');
     if (!front) return grey('Agent', 'not ready');
@@ -442,7 +436,6 @@ export class OmarchyDictation implements DictationPort {
   ): void {
     if (
       !this.#enabled ||
-      this.ports.destinationBound?.() !== true ||
       this.#place !== 'ready' ||
       this.ports.choice() !== 'superwhisper' ||
       this.#phase !== 'idle' ||

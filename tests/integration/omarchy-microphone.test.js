@@ -40,7 +40,6 @@ async function deck() {
       choice: () => 'superwhisper',
       phase: async () => f.phase,
       run: async (verb) => void f.sent.push(verb),
-      destinationBound: () => true,
       guard:
         () =>
         (last = 'done') =>
