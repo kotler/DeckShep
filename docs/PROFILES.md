@@ -283,7 +283,7 @@ DeckShep looks for it again every 15 seconds.
   its agents get their keys back. Rex Beta's keys stay **Unmatched** instead.
 - An agent key, Next, Previous or Attention
   can select the session and window, focus the pane and bring Rex forward.
-  **Requested** means Rex accepted the commands. If a write fails or times out,
+  The dot moves once DeckShep sees that pane in front. If a write fails or times out,
   the key says **Focus unknown**. Earlier steps may have taken effect. DeckShep
   stops there and never retries.
 - **Allow Rex controls** also checks for a changed pane before a press. After a
@@ -377,7 +377,8 @@ Mac can use the [optional Herdr App Core readback](HERDR-APP.md) to show
   Next, Previous and Attention skip these agents. Attention counts only agents
   it can visit. **Open Herdr App agents from the deck** lets an agent key, Next, Previous or
   Attention request a pane once and then bring Herdr App forward.
-  **Requested** means Herdr acknowledged the pane and macOS was asked to show the app.
+  The dot moves once Herdr reports that pane while its app is in front. If it stays
+  put, Herdr accepted the request but DeckShep did not see the switch.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
 - The dot follows the pane Herdr reports selected while its verified process is

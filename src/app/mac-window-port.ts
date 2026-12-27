@@ -74,6 +74,7 @@ export class MacWindowPort implements WindowPort {
   readonly #sources = new Map<TerminalSource, Reading>();
   #publish?: (view: WindowObservation) => void;
   #sequence = 0;
+  #following?: NodeJS.Timeout;
   #front = 0;
   constructor(
     private readonly desktop: WindowPort,
@@ -349,6 +350,27 @@ export class MacWindowPort implements WindowPort {
     const source = this.#owner(target);
     if (!source) return this.desktop.focus(target, beforeWrite, press, check);
     if (!this.#sources.has(source)) throw Error('Source disabled');
-    return source.focus(target, beforeWrite, press, check);
+    const outcome = await source.focus(target, beforeWrite, press, check);
+    if (outcome === 'requested') this.#follow(source, selectionId(target));
+    return outcome;
+  }
+
+  /** The app comes forward a moment after it accepts a request. Read again until
+   * it reports the agent in front, so the dot need not wait for the next tick. */
+  #follow(source: TerminalSource, id: string) {
+    clearTimeout(this.#following);
+    const waits = [150, 250, 400];
+    const next = () => {
+      const wait = waits.shift();
+      if (wait === undefined) return;
+      this.#following = setTimeout(() => {
+        const reading = this.#sources.get(source);
+        if (!reading || reading.view?.active === id) return;
+        this.#poll(source, reading);
+        next();
+      }, wait);
+      this.#following.unref();
+    };
+    next();
   }
 }

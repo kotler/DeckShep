@@ -1750,8 +1750,9 @@ export class WindowController {
         if (!jump.sent) throw Error('Focus unknown');
         if (outcome === 'requested') {
           guards.postflight(press);
-          this.notice(key, 'Requested');
-          // Only a foreground observation can move the dot or clear Done.
+          // Accepted, not confirmed. The key says nothing, because only a
+          // foreground observation can move the dot or clear Done.
+          key.feedback = undefined;
           requestOnly = true;
         }
       }
