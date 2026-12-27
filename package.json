@@ -55,7 +55,7 @@
     "e2e:install": "node scripts/tool.mjs @playwright/test install --only-shell chromium"
   },
   "devDependencies": {
-    "@commitlint/cli": "21.2.4",
+    "@commitlint/cli": "21.3.0",
     "@commitlint/config-conventional": "21.2.4",
     "@elgato/streamdeck": "3.0.4",
     "@iarna/toml": "2.2.5",
