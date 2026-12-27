@@ -109,6 +109,9 @@ export const statusRecord = z.object({
     })
     .optional(),
   request: uuid.nullable(),
+  // Stable opaque tool-call identity for matching a held Claude hook without
+  // persisting its arguments, prompt text, or transcript.
+  requestTool: digest.optional(),
   kind: requestKind.nullable(),
   revision: uuid.optional(),
   completion: z.enum(['done', 'error']).optional(),
@@ -128,6 +131,7 @@ export const omarchySchemas = {
     .max(64),
   omarchyConfig: z.object({
     groupByApp: z.boolean().default(false),
+    theme: z.enum(['band', 'quiet']).optional(),
     desktopChats: z
       .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
       .optional(),

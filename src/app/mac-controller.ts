@@ -36,8 +36,9 @@ export interface MacDesktop {
   peerInFront?(pid: number): Promise<boolean>;
   bringForward?(app: string): Promise<void>;
   source(settings: MacSettingsPort): WindowPort;
-  /** What Claude asks in a terminal, brought by DeckShep's hook. */
-  claudeRequests?: ClaudeRequests;
+  /** What Claude asks in a terminal, brought by DeckShep's hook. Each profile
+   * has its own consent. */
+  claudeRequests?: { mac?: ClaudeRequests; rex?: ClaudeRequests };
   setup: Record<WindowProvider, DesktopStatusSetup>;
   controls: Record<WindowProvider, DesktopControlSetup>;
   /** Opens what the user needs to allow the dictation helper. */
@@ -109,7 +110,7 @@ export class MacController {
           clock,
           desktop.rexInFront,
           options.controls,
-          desktop.claudeRequests,
+          desktop.claudeRequests?.mac,
         ),
         herdr,
       ],

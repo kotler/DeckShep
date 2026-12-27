@@ -791,9 +791,12 @@ export class WindowController {
   }
   /** A themed key's own lines: the app, and the folder unless it is the title. */
   private place(agent: WindowAgent): Pick<KeySpec, 'app' | 'project'> {
-    const { folder = '', terminal } = agent;
+    const { terminal } = agent;
+    // Omarchy's terminal discovery has a project rather than a chat folder.
+    const nativeTerminal = this.source.scope === 'omarchy' && !agent.surface;
+    const folder = agent.folder ?? (nativeTerminal ? agent.project : '');
     return {
-      app: terminal ? appNames[terminal] : 'Desktop',
+      app: terminal ? appNames[terminal] : nativeTerminal ? 'CLI' : 'Desktop',
       project: folder === this.name(agent) ? '' : folder,
     };
   }
@@ -1102,6 +1105,7 @@ export class WindowController {
         : null,
       action === 'tile' ? face.lines : null,
       // A theme shows these too, so a press on an older face must refuse.
+      this.source.scope === 'omarchy' ? this.style() : null,
       face.app,
       face.project,
       face.attention?.to,

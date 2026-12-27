@@ -131,7 +131,7 @@ The permission lets this small helper press keys in the apps you allow. DeckShep
 | --- | --- |
 | **Ready** | Codex has a **Mode** key for Plan and Default. Change the model, effort and permissions in Rex. |
 | **Working** | Press **Interrupt** to stop the current reply. With a verified turn and text in the agent’s input box, **Steer** sends the text to the current turn and **Queue** schedules it for the next one. Claude requires hooks for Steer and Queue. Codex also checks the visible footer and cursor before sending text. |
-| **Asking a question or requesting approval** | Use **Up** or **Down** to highlight an option, **Confirm** to accept it, or **Esc** to go back. Claude requires hooks for these controls. Its multi-select questions can also show **Toggle**, **Review**, and **Submit**. |
+| **Asking a question or requesting approval** | Use **Up** or **Down** to highlight an option, **Confirm** to accept it, or **Esc** to go back. Claude has **Approve**, **Deny** and **Deny and stop**, or up to four options, once you click **Turn on Claude answers** in the key settings. Answer file edits and its other requests in Rex. |
 | **Running only background terminals** | Codex shows **Stop** with the number of background terminals for the selected chat. |
 
 [Full key map and gestures](docs/PROFILES.md#key-map-stream-deck-mk2-53)

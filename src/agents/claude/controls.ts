@@ -499,6 +499,9 @@ class ClaudeControls {
       composerSupported: agent.backend !== 'herdr',
       nativeVerified: false,
     };
+    // In Rex a waiting Claude is answered through its hook (ADR 0012), so only
+    // Herdr needs to know what its menu says.
+    const readsMenu = agent.backend === 'herdr';
     const key: string = actor(a),
       previous: any = this.bindings.get(key);
     let sameRoot: boolean = false;
@@ -610,17 +613,33 @@ class ClaudeControls {
         a.state = agent.state;
         a.runId = null;
       }
+      // The record waits for the asking tool to finish, or for the next prompt
+      // after a refusal. A newer report in Rex says that the request is over.
+      const answered =
+        !readsMenu &&
+        r.state === 'blocked' &&
+        ['question', 'permission'].includes(r.kind) &&
+        ['working', 'idle', 'done', 'error'].includes(agent.state) &&
+        Date.parse(agent.statusAt ?? '') > r.updatedAt;
+      if (answered) {
+        a.state = agent.state;
+        a.kind = null;
+        a.runId = agent.state === 'working' ? r.turnId : null;
+        a.claudeRequestId = null;
+        a.statusAt += ':answered';
+      }
       const newerExternalRequest =
         ['auth', 'form'].includes(r.kind) &&
         r.updatedAt >= Date.parse(agent.statusAt ?? '');
       if (
         r.state === 'blocked' &&
+        !answered &&
         !newerExternalRequest &&
         ['idle', 'done', 'error'].includes(agent.state)
       ) {
         a.state = 'unknown';
         a.kind = null;
-        if (r.kind === 'question' && controlsFresh)
+        if (readsMenu && r.kind === 'question' && controlsFresh)
           try {
             const d:
               | {
@@ -667,7 +686,7 @@ class ClaudeControls {
       if (
         a.claudeControlsEnabled &&
         !['auth', 'form'].includes(a.kind) &&
-        (a.state === 'blocked' ||
+        ((readsMenu && a.state === 'blocked') ||
           (this.picker?.actor === key && !this.picker.pending))
       ) {
         const owned: boolean =

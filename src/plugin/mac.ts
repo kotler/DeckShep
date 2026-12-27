@@ -62,42 +62,50 @@ export function macDesktop(): MacDesktop {
       ),
     ),
   };
-  // Its own consent is the Rex answer keys. It needs no chat status.
-  const terminal = new TerminalRequests(() => controls.claude.enabled());
+  // Its own consent is the Rex answer keys. It needs no chat status, and the Rex
+  // profile can need the socket before a Mac key has ever appeared.
+  const terminal = new TerminalRequests(
+    () => controls.claude.enabled(),
+    () => rowThree.follow(),
+  );
+  let queueMessage = () => '';
+  const rowThree = new MacControls({
+    // Row three relies on the chat's status, so it needs both.
+    enabled: (provider) =>
+      controls[provider].enabled() && desktopStatusEnabled(provider),
+    since: (provider) => controls[provider].since(),
+    message: () => queueMessage(),
+    open: (ports) =>
+      openControlSocket(controlSocketFile(), {
+        ...ports,
+        check: nativeSenderCheck(),
+      }),
+    settle: settleDesktopTurn,
+    terminal,
+  });
   return {
     controls,
-    claudeRequests: terminal,
+    claudeRequests: { mac: terminal.profile(), rex: terminal.profile() },
     peerInFront,
     bringForward,
     rexInFront: () => system.rexInFront(),
     hasQuit: (app) => system.hasQuit(app),
-    source: (settings) =>
-      new MacSource(
+    source: (settings) => {
+      queueMessage = () => settings.read().queueMessage;
+      return new MacSource(
         settings,
         system,
         { claude: new ClaudeChats(), codex: new CodexChats() },
         new HookStatus(),
         Date.now,
-        new MacControls({
-          // Row three relies on the chat's status, so it needs both.
-          enabled: (provider) =>
-            controls[provider].enabled() && desktopStatusEnabled(provider),
-          since: (provider) => controls[provider].since(),
-          message: () => settings.read().queueMessage,
-          open: (ports) =>
-            openControlSocket(controlSocketFile(), {
-              ...ports,
-              check: nativeSenderCheck(),
-            }),
-          settle: settleDesktopTurn,
-          terminal,
-        }),
+        rowThree,
         new MacDictation({
           enabled: () => settings.read().dictation,
           shortcut: dictationShortcut,
           open: openDictation,
         }),
-      ),
+      );
+    },
     dictation: {
       openSettings: () =>
         exec('/usr/bin/open', [

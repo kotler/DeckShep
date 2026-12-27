@@ -397,10 +397,21 @@
   ></sdpi-checkbox>
   <p class="note">
     In Rex, Interrupt uses the working CLI’s local session registration and its
-    visible Escape hint. Steer, Queue and choice controls require the optional
-    metadata hooks described in docs/CLAUDE.md. An idle Claude has no active
-    key. Herdr submissions remain unavailable.
+    visible Escape hint. Steer and Queue, and choices in Herdr, require the
+    optional metadata hooks described in docs/CLAUDE.md. An idle Claude has no
+    active key. Herdr submissions remain unavailable.
   </p>
+  <div id="claudeAnswers" hidden>
+    <p id="claudeAnswersState"></p>
+    <p class="note">
+      Approve, Deny and options for a waiting Claude go through a hook that this
+      adds to Claude’s settings. Claude’s controls in the Mac profile use the
+      same hook, so this turns both on or off. You see the exact change first.
+    </p>
+    <sdpi-button id="claudeAnswersPreview">Turn on Claude answers</sdpi-button>
+    <pre id="claudeAnswersDiff" class="wrap"></pre>
+    <sdpi-button id="claudeAnswersApply" hidden>Apply</sdpi-button>
+  </div>
   <sdpi-button id="claudePreview">Preview changes</sdpi-button>
   <sdpi-button id="claudeApply" disabled>Apply with backup</sdpi-button>
   <sdpi-button id="claudeUndo">Undo last change</sdpi-button>
@@ -472,8 +483,8 @@
 <p class="note" id="layoutNote">
   Next agent, Page, Collapse and Attention appear when available. Row 3 follows
   the selected agent in Rex and Herdr TUI. Use the keyboard for extra question
-  navigation and prompt actions. Request Confirm acts only on the native choice
-  shown in Rex.
+  navigation and prompt actions. Confirm acts only on the choice that Codex
+  highlights in Rex.
 </p>
 <script src="preferences.js"></script>
 <script src="inspector.js"></script>

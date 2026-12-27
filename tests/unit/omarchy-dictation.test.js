@@ -164,7 +164,7 @@ test('a refused permit starts nothing and leaves no guard behind', async () => {
   assert.deepEqual(f.sent, [], 'let go before it began');
 });
 
-test('away from its agent it keeps the words until the user chooses', async () => {
+test('away from its original agent it keeps the words until that agent returns', async () => {
   const f = await key();
   await f.listening();
   f.go(null, 'away');
@@ -175,39 +175,52 @@ test('away from its agent it keeps the words until the user chooses', async () =
   f.port.stop(true);
   await settle();
   assert.deepEqual(f.sent, ['start']);
-  // Any other agent can have them.
+  // A different ready agent is not the destination captured at start.
   f.go('b', 'ready');
-  assert.deepEqual(f.face(), ['stop', 'Listening']);
+  assert.deepEqual(f.face(), ['return', 'Back to agent']);
   f.port.jumping(true);
   f.port.stop(true);
   f.port.jumping(false);
-  f.port.stop(true);
   await settle();
   assert.deepEqual(f.sent, ['start'], 'the deck was opening a window');
-  f.go('b', 'unknown');
-  assert.deepEqual(f.face(), ['discard', 'Discard no status']);
-  f.go('b', 'asking');
-  assert.deepEqual(f.face(), ['discard', 'Discard or answer']);
+  f.go('a', 'ready');
+  assert.deepEqual(f.face(), ['stop', 'Listening']);
   f.port.stop(true);
-  f.go(null, 'lost');
-  assert.deepEqual(f.face(), ['discard', 'Discard']);
-  // A second agent has started in the window, so there is nothing to return to.
-  f.go('a', 'away');
-  assert.deepEqual(f.face(), ['discard', 'Discard']);
-  f.go(null, 'away');
-  f.port.open(new Set(['b']));
-  assert.deepEqual(f.face(), ['discard', 'Discard'], 'its window closed');
-  f.port.discard();
   await settle();
-  assert.deepEqual(f.sent, ['start'], 'the press was meant for Back to agent');
-  f.now += 351;
-  f.port.discard();
+  assert.deepEqual(f.sent, ['start', 'stop']);
+});
+
+test('a destination change during transcription requests discard', async () => {
+  const f = await key();
+  await f.listening();
+  f.port.stop(true);
+  await settle();
+  assert.deepEqual(f.sent, ['start', 'stop']);
+  f.port.shown('b', 'ready');
+  await settle();
+  assert.deepEqual(f.sent, ['start', 'stop', 'cancel']);
+  await f.look('idle');
+  assert.equal(f.port.active, undefined);
+});
+
+test('closing the original destination during a hold discards on release', async () => {
+  const f = await key();
+  await f.listening();
+  f.port.open(new Set(['b']));
+  f.port.shown(null, 'away');
+  f.port.stop();
   await settle();
   assert.deepEqual(f.sent, ['start', 'cancel']);
   assert.equal(f.port.typing, false);
 });
 
-test('a stop that comes before the microphone is repeated, but only while it is on', async () => {
+test('an agent that shares its window cannot be dictated to', async () => {
+  const f = await key();
+  assert.equal(f.port.takes({ members: ['one'] }), true);
+  assert.equal(f.port.takes({ members: ['one', 'two'] }), false);
+});
+
+test('a stop is one-shot, and a late microphone is cancelled', async () => {
   const f = await key();
   await f.start();
   f.port.stop();
@@ -215,21 +228,9 @@ test('a stop that comes before the microphone is repeated, but only while it is 
   await f.look('idle', 2000);
   assert.deepEqual(f.face(), [undefined, 'Finishing']);
   await f.look('recording', 500);
-  assert.deepEqual(f.sent, ['start', 'stop', 'stop']);
+  assert.deepEqual(f.sent, ['start', 'stop', 'cancel']);
   await f.look('recording', 500);
-  assert.equal(f.sent.length, 3, 'not before a second has passed');
-  // The user has gone elsewhere, where the words must not be typed.
-  f.port.shown(null, 'away');
-  await f.look('recording', 1001);
-  assert.deepEqual(f.sent.slice(3), ['cancel']);
-  await f.look('recording', 1001);
-  await f.look('recording', 1001);
-  assert.equal(f.sent.length, 4, 'it does not go on forever');
-  f.go('a', 'ready');
-  assert.deepEqual(f.face(), ['stop', 'Did not stop']);
-  f.port.stop(true);
-  await settle();
-  assert.equal(f.sent.at(-1), 'stop');
+  assert.deepEqual(f.sent, ['start', 'stop', 'cancel']);
   await f.look('idle');
   assert.equal(f.port.active, undefined);
 });
@@ -371,7 +372,7 @@ test('dictation that ends without the key is followed, and so is a lost service'
   assert.deepEqual(f.sent, ['start', 'start', 'cancel']);
   assert.deepEqual(f.guards[1].ends, [], 'it may still listen');
   await f.look('recording', 2000);
-  assert.deepEqual(f.sent.slice(3), ['cancel']);
+  assert.deepEqual(f.sent.slice(3), [], 'a cancellation is never retried');
   await f.look('idle');
   assert.deepEqual(f.guards[1].ends, ['done']);
   assert.deepEqual(f.face(), ['start', 'Dictate']);

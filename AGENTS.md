@@ -76,8 +76,9 @@ or hardware behavior.
   relevant `docs/adr/*`. Generated plugin-root JS comes from build/bundle scripts.
 - For Omarchy discovery, focus, provider setup and OpenDeck packaging, follow the
   Linux guide. Attention visits other windows with waiting requests first, then
-  errors, then unseen finished replies. Row two matches the Rex order and look:
-  Next, Page, Collapse, Group by app, Attention. Agents keep their keys until
+  errors, then unseen finished replies. Row two matches the Rex order:
+  Next, Page, Collapse, Group by app, Attention. Omarchy uses the Mac key themes
+  (ADR 0011). Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
 - Mac profile: ADR 0009, 0010, 0012, 0013 and `docs/plans/MAC-PROFILE-PLAN.md`.
   Desktop replies use hooks only and require **Show status**. For Rex, Working has
@@ -94,7 +95,9 @@ or hardware behavior.
   the owner runs it, with its own flag.
 - Rex profile: Model, Effort and Permissions were removed on 2026-12-25 (owner
   decision, ADR 0012). Saved keys with those actions stay blank; keep their
-  ControlIds, which the Herdr TUI build still uses.
+  ControlIds, which the Herdr TUI build still uses. A waiting Claude is answered
+  through its hook, as in the Mac profile (`src/app/rex-claude-answers.ts`). Do not
+  read its menus there again.
 - Provider controls or hooks: `docs/CODEX-HOOKS.md`, `docs/CLAUDE.md` and ADR 0003.
   After changing how a Claude screen is read, run `npm run compat:claude`. It uses
   its own sandbox, not a live agent (`tests/fixtures/screens/README.md`).

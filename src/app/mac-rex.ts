@@ -183,7 +183,7 @@ export class MacRex implements TerminalSource {
         bridge.agents = bridge.agents?.map((a: AgentSnapshot) =>
           sameNavigationTarget(a, pane) ? refreshed : a,
         );
-        const said = await controls.dispatch(context, refreshed, () => {
+        const said = await controls.dispatch(context, refreshed, (send) => {
           bridge.checkSource?.();
           check();
           if (
@@ -196,6 +196,7 @@ export class MacRex implements TerminalSource {
             throw Error('Rex target changed');
           consume();
           request.writes++;
+          return send();
         });
         if (answering && said) return said;
         bridge.checkSource?.();

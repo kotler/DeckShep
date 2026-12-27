@@ -6,11 +6,15 @@ const uuid = (n) => `0000000${n}-0000-4000-8000-000000000001`;
 const NOW = 1_000_000;
 /** Claude's terminal requests, with the socket and the sender check made up. */
 function fixture() {
-  const f = { hooks: true, changes: 0 };
-  f.requests = new TerminalRequests(() => {
-    if (f.hooks === 'broken') throw Error('Unreadable');
-    return f.hooks;
-  });
+  const f = { hooks: true, changes: 0, consents: 0 };
+  f.route = new TerminalRequests(
+    () => {
+      if (f.hooks === 'broken') throw Error('Unreadable');
+      return f.hooks;
+    },
+    () => f.consents++,
+  );
+  f.requests = f.route.profile();
   f.requests.listen((_event, pid) => {
     assert.equal(pid, 7);
     f.changes++;
@@ -34,10 +38,10 @@ function fixture() {
     const ended = new AbortController();
     const sent = {
       answers: [],
-      wanted: f.requests.wants(event),
+      wanted: f.route.wants(event),
       end: () => ended.abort(),
       prove: () =>
-        f.requests.request({
+        f.route.request({
           ...event,
           sender: { worker: { pid, start: '5' } },
           ended: ended.signal,

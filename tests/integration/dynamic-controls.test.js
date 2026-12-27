@@ -151,7 +151,8 @@ test('dynamic controls', async () => {
   assert(!h.api.bridge.slots.some((s) => s.block === 'closed'));
   // Claude arrows send no post-key scan. The next action must still see a
   // changed native request and reject a confirmation captured before it.
-  const q = harness();
+  // Only Herdr answers Claude through its menus (ADR 0012).
+  const q = harness({ scope: 'herdr' });
   await q.ready();
   q.change('a', {
     app: 'claude-code',
@@ -176,7 +177,7 @@ test('dynamic controls', async () => {
   q.api.bridge.agent = async (t) => {
     paneReads++;
     assert.equal(t.block, 'a');
-    return { ...q.live[0] };
+    return q.api.bridge.normalize(q.live[0]);
   };
   q.api.bridge.questionKey = async () =>
     q.change('a', { statusAt: 'question-two' });
@@ -201,7 +202,7 @@ test('dynamic controls', async () => {
     1,
     'Confirm still refreshes the acted-on pane after a refused or completed action',
   );
-  const m = harness();
+  const m = harness({ scope: 'herdr' });
   await m.ready();
   m.change('a', {
     app: 'claude-code',
@@ -219,7 +220,7 @@ test('dynamic controls', async () => {
   await m.press(0, 0);
   m.tick();
   const nativeKeys = [];
-  m.api.bridge.agent = async () => ({ ...m.live[0] });
+  m.api.bridge.agent = async () => m.api.bridge.normalize(m.live[0]);
   m.api.bridge.questionKey = async (key) => {
     nativeKeys.push(key);
     if (key === 'tab')

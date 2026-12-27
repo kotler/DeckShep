@@ -6,6 +6,7 @@ import {
 } from '../render/spec';
 import type { AttentionKind } from '../domain/navigation';
 import { BLOCKER_TEXT, controlBlocker } from '../domain/blockers';
+import type { ReplyKey } from './window-controller';
 
 const {
   agentLines,
@@ -112,6 +113,10 @@ export interface KeyFaceInput {
   pulse: PulseFunction;
   /** The `attention` key: its top candidate's kind and how many there are. */
   attention?: { kind: AttentionKind; count: number } | undefined;
+  /** The answer that this key gives to Claude's request in Rex. */
+  reply?: Pick<ReplyKey, 'icon' | 'lines' | 'tone'>;
+  /** Claude waits in Rex, and whether its hook brings the request here. */
+  claudeWaits?: { answers: boolean };
   /** The key has a long-press action. */
   hold?: boolean;
 }
@@ -149,6 +154,7 @@ const NOTICE_HEADINGS: Record<string, string> = {
 };
 
 const GREY = '#38414b';
+const REPLY_COLORS = { go: '#2b654c', stop: '#893748', plain: '#233a50' };
 const QUESTION_ONLY = [
   'up',
   'down',
@@ -272,6 +278,7 @@ function statusLines({
   backendName,
   config,
   scope,
+  claudeWaits,
 }: KeyFaceInput): string[] {
   if (!target) return [bridge.selectionNotice ? 'Reselect' : 'Select', 'agent'];
   if (target.state === 'blocked') {
@@ -284,9 +291,11 @@ function statusLines({
       ? controlBlocker(target as AgentSnapshot, {
           visibleChecks: config.allowClipboardFocus === true,
           claudeEnabled: config.claude?.enabled === true,
+          claudeWaits,
         })
       : null;
   if (blocker) return ['Check ' + backendName, BLOCKER_TEXT[blocker].caption];
+  if (claudeWaits) return ['Answer in', backendName];
   const detail =
     target.app === 'claude-code'
       ? target.claudeError ||
@@ -390,6 +399,10 @@ function controlFace(input: KeyFaceInput): { lines: string[]; color: string } {
   const { action, target, mode, gaps, offline } = input;
   let color = '#233a50';
   let lines: string[] = controlLines(input)[action] || [action.toUpperCase()];
+  if (input.reply) {
+    lines = input.reply.lines;
+    color = REPLY_COLORS[input.reply.tone ?? 'plain'];
+  }
   if (action === 'attention' && input.attention)
     color = attentionColor(input, input.attention.kind);
   if (
@@ -449,7 +462,7 @@ export function keyFace(input: KeyFaceInput): KeySpec {
   let icon: string =
     action === 'groupSessions' && input.grouped
       ? 'flatAgents'
-      : ICON_ALIASES[action] || action;
+      : input.reply?.icon || ICON_ALIASES[action] || action;
   let lines: string[];
   let color: string;
   let pulse = 0;

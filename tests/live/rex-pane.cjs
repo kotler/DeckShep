@@ -13,6 +13,7 @@ async function checkPane({
   hookPlugin,
   companion,
   onCycle,
+  control,
 }) {
   const streamAtLaunch =
     provider === 'codex' && scenario?.startsWith('interrupt-stream');
@@ -62,11 +63,11 @@ async function checkPane({
   const route = ['-s', session, '-b', block];
   const run = (args) => JSON.parse(command(args));
   const method = (_, name) => run(['block', 'call', ...route, name]);
-  if (large) {
+  function resize({ columns, rows }) {
     const script = [
       'local loc = {session_id = rex.args.session, block_ids = {rex.args.block}}',
       'rex.call("session.own_block", loc)',
-      'return rex.call("com.superlogical.terminal.resize", {session_id = rex.args.session, block_id = rex.args.block, args = {columns = 132, rows = 48}})',
+      `return rex.call("com.superlogical.terminal.resize", {session_id = rex.args.session, block_id = rex.args.block, args = {columns = ${columns}, rows = ${rows}}})`,
     ].join('\n');
     command([
       'do',
@@ -78,6 +79,7 @@ async function checkPane({
       JSON.stringify({ session: topology.session_id, block }),
     ]);
   }
+  if (large) resize(size);
   const actual = method(target, 'size');
   assert(
     actual.rows === size.rows && actual.columns === size.columns,
@@ -306,6 +308,16 @@ async function checkPane({
       onCycle,
     });
   if (scenario === 'browser-ready') return pressDeck('ready');
+  if (scenario === 'answers')
+    return require('./rex-browser-deck.cjs').checkBrowserDeck({
+      ...pane,
+      action: 'answers',
+      command,
+      hookPlugin,
+      companion,
+      control,
+      resize,
+    });
   return require('./rex-states.cjs').checkState({
     scenario,
     pressDeck,

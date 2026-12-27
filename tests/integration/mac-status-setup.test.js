@@ -560,7 +560,32 @@ test('an undo of the Rex hooks keeps the controls', () => {
   assert.deepEqual(f.on(), [true, true]);
 });
 
-test('controls are added only as previewed, and never outlast the status', () => {
+test('Claude answers that the Rex profile turned on alone survive a status undo', () => {
+  const f = together('claude');
+  f.change(f.controls, true);
+  const alone = json(settings);
+  // There is no status change to undo.
+  assert.throws(() => f.status.undo(), /No integration/);
+  assert.deepEqual([json(settings), f.on()], [alone, [false, true]]);
+  f.change(f.status, true);
+  assert.deepEqual(f.on(), [true, true]);
+  f.status.undo();
+  assert.deepEqual([json(settings), f.on()], [alone, [false, true]]);
+  f.change(f.controls, false);
+  assert.deepEqual(json(settings), originalClaude);
+  // Rex's metadata hooks came first. The undo is not about either of them.
+  rex.claude.main();
+  const setup = new IntegrationSetup({ home, plugin, settings });
+  setup.preview();
+  setup.apply();
+  f.change(f.controls, true);
+  const both = json(settings);
+  assert.throws(() => f.status.undo(), /changed/);
+  assert.deepEqual([json(settings), f.on()], [both, [false, true]]);
+  assert.equal(rex.claude.active(), true);
+});
+
+test('controls are added only as previewed', () => {
   const on = { status: false, controls: false };
   let settings = 'start';
   const setup = statusWithControls(
@@ -590,7 +615,4 @@ test('controls are added only as previewed, and never outlast the status', () =>
   assert.deepEqual(on, { status: true, controls: false });
   // One preview is good for one change.
   assert.throws(() => setup.apply(), /Preview/);
-  on.controls = true;
-  setup.undo();
-  assert.deepEqual(on, { status: false, controls: false });
 });

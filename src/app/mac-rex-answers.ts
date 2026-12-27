@@ -262,11 +262,11 @@ export class MacRexAnswers {
       throw Error('Rex request changed');
   }
 
-  /** `write` consumes the press just before an answer that no key carries. */
+  /** `deliver` consumes the press just before an answer that no key carries. */
   async dispatch(
     press: PressContext,
     _agent: AgentSnapshot,
-    write: () => void,
+    deliver: <T>(send: () => Promise<T>) => Promise<T>,
   ): Promise<string | undefined> {
     const { bridge } = this;
     // Checks the client, the pane, the process and this request.
@@ -283,9 +283,8 @@ export class MacRexAnswers {
     const { screen, hook } = shown;
     if (hook) {
       const answer = claudeAnswer(hook.ask, action)!;
-      write();
       // The hook belongs to this one request. Claude ignores a late answer.
-      return (await hook.answer(answer)) === 'printed'
+      return (await deliver(() => hook.answer(answer))) === 'printed'
         ? undefined
         : 'Check Rex';
     }

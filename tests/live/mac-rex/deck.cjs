@@ -218,8 +218,9 @@ function deck(mac, log, { now, stopped, connector, open }) {
   const three = row(now, !!open);
   const provider = records(mac, log, connector);
   const keys = [];
-  const terminal = claudeRequests(
-    new TerminalRequests(() => !!open),
+  const terminal = new TerminalRequests(() => !!open);
+  const requests = claudeRequests(
+    terminal.profile(),
     log,
     stopped,
     three.found,
@@ -279,7 +280,7 @@ function deck(mac, log, { now, stopped, connector, open }) {
           undefined,
           replies,
         ),
-      claudeRequests: terminal,
+      claudeRequests: { mac: requests },
       async rexInFront() {
         const result = await front.rexInFront();
         three.front(result);

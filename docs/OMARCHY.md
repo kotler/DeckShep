@@ -46,11 +46,13 @@ You get one key per app window when an app has several windows, uses a custom pr
 
 Two things differ from the Mac profile. The dot leaves the row when you go to a window without an agent, as it does for terminals here. Row three has no keys for approving, answering or queueing.
 
-**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Ready** when its session starts, **Working** while it handles a prompt, **Asking** or **Approve** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Ready** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approve** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approve** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **No status** means DeckShep has yet to match current activity to that key. Once any chat of an app has reported, its silent chats show **Ready**. A finished reply stays **Done** when the app closes the agent behind it.
+**Desktop agent status** uses the provider hooks installed by `enable codex` or `enable claude`. A local Codex or Claude Code chat can show **Idle** when its session starts, **Working** while it handles a prompt, **Asking** or **Approval** for a question or permission, and **Done** when its reply finishes. A Claude Code turn failure shows **Error**. A denied Claude request returns to **Idle** when the denial ends the turn, which needs the Interrupt hook described below. An approved Claude request returns to **Working** when its tool finishes. Claude does not say which call a request belongs to, so with parallel calls of the same tool **Approval** stays until all of them finish. A blocked or denied call sends no result of its own. If Claude continues the turn, **Approval** clears when that group of tool calls ends, which needs the PostToolBatch hook. These labels work on both window and individual chat keys. **Window** or **No status** means DeckShep has yet to match current activity to that key. Once any chat of an app has reported, its silent chats show **Idle**. A finished reply stays **Done** when the app closes the agent behind it.
 
-**Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approve** until the provider clears it and returns to **Ready** after an acknowledged completion.
+The Omarchy hooks report Claude requests but do not hold them for DeckShep answers. Answer questions and permissions in the terminal. A Linux control socket, sender proof and foreground request binding exist as a fixture-only candidate, but have not passed the native trial required by ADR 0003. Omarchy does not show Approve or Deny keys, and the candidate cannot dispatch in the production plugin.
 
-To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for **Done / 1 agent** on row two, key five. Press it to raise the app. With one key per chat, Attention goes straight to that chat, even when the app is already in front. If a chat without a key asks for something, Attention raises its app.
+**Attention** in row two prioritizes requests, then errors, then finished replies. When one chat is working and another has a notification, the app’s first-row key shows **Working** and **Attention** shows the notification. Two seconds of focus acknowledges a request or completion. The first-row key keeps **Asking** or **Approval** until the provider clears it and returns to **Idle** after an acknowledged completion.
+
+To try it, leave one window of the provider open. Ask for a short reply in a local coding chat and switch to your editor before it finishes. Look for the chat name, **Done** and **1 total** on row two, key five. Press it to raise the app. With one key per chat, Attention goes straight to that chat, even when the app is already in front. If a chat without a key asks for something, Attention raises its app.
 
 If the app is already in front and there is no other target, **In focus** appears under the reason on the Attention key. Pressing it keeps focus where it is. Desktop alerts require the app to emit its provider hook. Remote sessions, shared servers without a provable desktop owner, and multiple windows sharing the same worker do not supply a unique destination.
 
@@ -62,7 +64,7 @@ Standalone Foot works with the ordinary terminal launcher. For shared-server Foo
 
 ## Waiting and navigation
 
-The five top keys show the nickname or project, the provider and the agent status. They use the Rex status colors and shapes. **Ready** is green, **Working** is blue, **Asking** and **Approve** are amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs a verified connection to the daemon hosting its conversation, or hook events from its own process when it runs without the daemon. In that second case, a key can keep showing **Approve** after you approve, until the command finishes. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns, the Interrupt hook for denied requests and interrupted turns, and the PostToolBatch hook for blocked or denied calls in a continuing turn. Interrupt needs Claude Code 2.1.335 or later.
+The five top keys show the nickname or project, the provider and the agent status. They use the Mac key themes and shape-coded states. **Idle** has a coffee cup, **Working** has moving blue dots, **Asking** and **Approval** are amber, **Done** has a green check and **Error** has a red cross. A gray **Unknown** key still focuses its terminal. It means DeckShep can identify the window but lacks current activity evidence. Codex needs a verified connection to the daemon hosting its conversation, or hook events from its own process when it runs without the daemon. In that second case, a key can keep showing **Approval** after you approve, until the command finishes. Claude uses its interactive registration and a matching hook. A Stop hook followed by an idle provider marks a finished reply. After installation, the next recorded completion can light **Done**. On an earlier Claude setup, run `enable claude` again to register the StopFailure hook for failed turns, the Interrupt hook for denied requests and interrupted turns, and the PostToolBatch hook for blocked or denied calls in a continuing turn. Interrupt needs Claude Code 2.1.335 or later.
 
 Row two follows the [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53). As in Rex, a key with nothing to do stays blank.
 
@@ -76,6 +78,28 @@ Row two follows the [Rex key map](PROFILES.md#key-map-stream-deck-mk2-53). As in
 
 Agents keep their keys until you press Collapse. The row turns to an agent’s page when you focus its window. If discovery is unavailable, the first-row keys show **Offline**.
 
+### Key themes
+
+Omarchy uses the same two themes as the Mac profile. **Quiet mark** is the default
+when no theme is saved. It shows the large provider mark behind the text; the
+selected key is lit, while other keys stay dark. **Status band** shows the app or
+CLI above the title and places the status in a colored band. Both show
+**Idle**, **Working**, **Asking**, **Approval**, **Done** and **Error** with shapes as
+well as color.
+
+From the installed plugin directory, select either theme without replacing the
+profile or changing consent:
+
+```sh
+node bin/deckshep.cjs theme quiet
+node bin/deckshep.cjs theme band
+node bin/deckshep.cjs theme
+```
+
+The last command prints the selected theme. The choice is saved across restarts
+and reflected on the next successful deck refresh. The theme changes appearance,
+not what any key is allowed to do.
+
 ### Group agents by app
 
 Press **Group by app** to list your apps on row one. It appears when both Codex and Claude have agents. The **Codex** and **Claude** keys each show how many agents are live and the most urgent state among them. Terminal sessions and that provider’s desktop windows and chats share a key.
@@ -84,7 +108,7 @@ Press an app to see only its agents. Key four becomes **Back**, which returns to
 
 ### Dictate to an agent
 
-The microphone key is row three, key three, as in the Mac profile. It is off until you turn it on. It uses Omarchy's own dictation and needs **Superwhisper** as the chosen program, which `omarchy default dictation` shows. Voxtype and Hex are not supported yet.
+The microphone key is reserved at row three, key three, as in the Mac profile. Omarchy must be set to **Superwhisper** with `omarchy default dictation`. Voxtype and Hex are not supported. Superwhisper inserts after transcription into the window then in focus. This follows Omarchy's native behavior; keep the intended destination focused until transcription finishes. The key stays off until you run `microphone enable`.
 
 1. Close OpenDeck.
 2. In the installed plugin directory, run `node bin/deckshep.cjs microphone enable`, then `node bin/deckshep.cjs profile`.
@@ -92,21 +116,11 @@ The microphone key is row three, key three, as in the Mac profile. It is off unt
 
 If you have your own action on that key, it stays and the command says so. `microphone disable` turns dictation off, and `profile` then removes the key.
 
-**Hold** the key to talk and let go to stop. Or **tap** it to start and tap it again to stop. Superwhisper then types your words into the window in front. DeckShep does not press Enter, records no sound and never reads the text. It sends Superwhisper only start, stop and cancel, and reads one word from it over D-Bus: what it is doing.
-
-The key works for the agent whose window is in front, in a terminal or a desktop app. It is blank when no agent is in front, when several agents share the window, and while the agent waits for an approval or an answer. It says **No status** when DeckShep cannot tell what the agent is doing, because your words could then answer a request. Turn on [status for that provider](#set-up-the-preview) to use the key there.
+DeckShep tracks the agent where dictation began, offers **Back to agent** if focus moves, and requests cancellation when it observes a destination change after stopping. Superwhisper does not provide a destination token, so it can still insert into whichever window is focused when it finishes. Dictation is opt-in. DeckShep does not record audio or read transcripts.
 
 In a desktop app the key also works in a chat without its own key, such as an old one. Once the app's hooks have reported any chat, DeckShep takes a chat without a report as idle. It remembers this until you set the hooks up again.
 
-**You choose where the words go.** Superwhisper types into whichever window is in front when it stops, so DeckShep does not stop it in the wrong place:
-
-- If you go to another window, it keeps listening and the key says **Back to agent**. Press it to return, then press again to stop.
-- If you go to another agent, a press gives that agent the words.
-- If the agent in front asks for an approval or an answer, the key says **Discard or answer**. Your words could otherwise answer it. Press to throw them away, or answer first.
-- If the status of the agent in front becomes unknown, the key says **Discard / no status**. Wait for the status, go to another agent, or press to throw the words away.
-- After you stop, stay in the window until the key no longer says **Finishing**. The deck's agent keys say **Still typing** until then, for ten seconds at most.
-
-Listening ends after two minutes, when the key leaves the deck, and when the plugin closes or crashes. The words are typed only if DeckShep still knows that an agent in front can take them. Otherwise they are discarded.
+The current-focus behavior is an explicit opt-in through `microphone enable`. DeckShep continues to check the visible agent and requests cancellation when it detects a focus change, while Superwhisper itself chooses the window that receives the text when transcription completes.
 
 | Key says | What to do |
 | --- | --- |
@@ -114,14 +128,12 @@ Listening ends after two minutes, when the key leaves the deck, and when the plu
 | Set dictation | Choose Superwhisper in Omarchy. |
 | Not supported | Omarchy uses another dictation program. |
 | Unavailable | DeckShep cannot read Omarchy's choice in `~/.config/omarchy/defaults/dictation`. Only you may be able to change that file. |
-| Not running | Start Superwhisper. |
+| Not running | Start Superwhisper, then check again. |
 | Warming up | Wait until Superwhisper has loaded its model. |
 | No status | Turn on status for this provider, or type one prompt. A desktop app needs that only once after setup. |
 | Mic in use | Superwhisper is busy with a dictation that this key did not start. End it at the keyboard. |
-| Did not start | Check Superwhisper, then press to try again. |
-| Did not stop | Press again, or stop it in Superwhisper. |
 
-Short dictations to Claude and ChatGPT [worked on a real deck](validation/2026-12-25-omarchy-microphone.md). Returning to the agent, discarding and the two minute limit are tested only with a stand-in for Superwhisper.
+An earlier physical-deck trial showed short dictations could work, but did not verify an original-destination guarantee. Returning to the agent, discarding and the two minute limit were tested only with a stand-in for Superwhisper. This build accepts Superwhisper's current-focus insertion behavior; those trials do not establish where a real service will insert after focus changes.
 
 ### Update an earlier Omarchy profile
 
@@ -129,7 +141,7 @@ Replacing the profile is part of upgrading. Close OpenDeck, install the new plug
 
 Earlier previews had Attention on key one and a key that returned to your previous window. That return key is gone. Holding Collapse no longer switches position modes: keys always stay in place until you press it. Row three stays yours, except for the [microphone key](#dictate-to-an-agent) if you turn it on.
 
-A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Ready** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
+A finished reply stays **Done** until its window has been focused for two seconds. It then shows **Idle** and drops out of Attention. A new completion can light the same key again. Answer questions and permissions at the terminal keyboard.
 
 Waiting requires an explicit request hook and fresh provider evidence for the foreground agent. Claude's interactive session registration must report a live wait. For Codex, DeckShep uses the CLI's structured Thread ID title when available. With the default title it verifies that the foreground CLI is the daemon's only external client and its single user conversation matches the trusted hook. Codex 0.172 can briefly load an internal thread to generate a title. DeckShep verifies that thread's native purpose and rechecks the client and loaded threads before showing a status. A second external client, another user conversation or an unidentified thread makes the automatic match ambiguous.
 
@@ -147,6 +159,6 @@ The Linux preview passed isolated native tests on Hyprland 0.56.2 and Foot 1.28.
 
 Codex CLI 0.172.0 with its default title showed **Working**, **Done**, **Ready** and **Waiting** against a local mock provider. Attention visited both a finished reply and a choice question. Answering the question cleared the badge. [Codex 0.172 validation](validation/2026-11-27-omarchy-codex.md)
 
-On a physical MK.2, the owner confirmed that a first-row key brought its terminal forward and that **Back** worked. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Ready**. Press **Back** to return to the editor.
+On a physical MK.2, the owner confirmed that a first-row key brought its terminal forward and that **Back** worked. To check a finished reply on hardware, ask Claude for a short reply and switch to your editor before it finishes. When the key shows **Done**, press **Attention** to visit the reply. After two seconds of focus the key can show **Idle**. Press **Back** to return to the editor.
 
 The automated fixtures also exercise Linux PTYs, private compositor sockets, a synthetic Codex WebSocket daemon, Claude registration and hook records, and desktop conversation selection. Run the focused suite with `node --import tsx --test tests/integration/omarchy-*.test.js`. To check the built plugin's keys in a private Hyprland, run `npm run test:omarchy:sandbox`. [Omarchy live checks](../tests/live/README.md#omarchy-plugin-on-a-real-hyprland)

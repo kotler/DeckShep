@@ -144,9 +144,9 @@ test('golden: all 15 keys across backend/provider/state/page combinations', asyn
   snapshot('presses', presses);
 });
 
-async function trace(fixtureName, action) {
+async function trace(fixtureName, action, options) {
   const { fixture } = require('../fixtures/backends/' + fixtureName);
-  const fixtureState = fixture();
+  const fixtureState = fixture(options);
   let outcome = 'ok';
   try {
     const result = await action(fixtureState);
@@ -209,6 +209,8 @@ test('golden: native backend sequences and provider outcomes', async () => {
               key,
             );
           },
+          // Rex answers Claude through its hook instead (ADR 0012).
+          ...(provider === 'claude' ? [{ herdr: true }] : []),
         );
       }
     }

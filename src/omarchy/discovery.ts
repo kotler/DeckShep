@@ -10,6 +10,7 @@ import { readRuntimeConfig } from './executables';
 import type { Hyprland } from './hyprland';
 import { DesktopApps } from './desktop-apps';
 import type { OmarchyDictation } from './dictation';
+import type { ThemeStyle } from '../render/spec';
 import {
   Procfs,
   matchWindow,
@@ -154,6 +155,10 @@ export class WindowSource {
     for (const w of desktop.windows)
       this.addresses.set(w.address.slice(2), w.stableId);
     return result;
+  }
+  /** Keep the last validated appearance while an observation is unavailable. */
+  get theme(): ThemeStyle {
+    return this.proof?.config.theme ?? 'quiet';
   }
   get generation() {
     return this.desktop.generation;

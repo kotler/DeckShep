@@ -2158,69 +2158,36 @@
       "alert": false
     },
     {
-      "action": "up",
-      "dispatch": [
-        {
-          "method": "questionKey",
-          "args": [
-            "up"
-          ]
-        }
-      ],
+      "action": "status",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "down",
-      "dispatch": [
-        {
-          "method": "questionKey",
-          "args": [
-            "down"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "answer",
-      "dispatch": [
-        {
-          "method": "questionKey",
-          "args": [
-            "enter"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "escape",
-      "dispatch": [
-        {
-          "method": "questionKey",
-          "args": [
-            "escape"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "interrupt",
-      "dispatch": [
-        {
-          "method": "interrupt",
-          "args": []
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
@@ -2361,69 +2328,36 @@
       "alert": false
     },
     {
-      "action": "approvalUp",
-      "dispatch": [
-        {
-          "method": "approvalKey",
-          "args": [
-            "up"
-          ]
-        }
-      ],
+      "action": "status",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "approvalDown",
-      "dispatch": [
-        {
-          "method": "approvalKey",
-          "args": [
-            "down"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "approvalConfirm",
-      "dispatch": [
-        {
-          "method": "approvalKey",
-          "args": [
-            "enter"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "approvalEscape",
-      "dispatch": [
-        {
-          "method": "approvalKey",
-          "args": [
-            "escape"
-          ]
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false
     },
     {
-      "action": "interrupt",
-      "dispatch": [
-        {
-          "method": "interrupt",
-          "args": []
-        }
-      ],
+      "action": "none",
+      "dispatch": [],
       "backend": [],
       "outcome": "ok",
       "alert": false

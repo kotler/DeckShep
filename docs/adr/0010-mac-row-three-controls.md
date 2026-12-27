@@ -248,7 +248,32 @@ Node once more before every tool call.
   that the program is DeckShep's own hook and that Claude or ChatGPT started it. What
   the message says about itself is not proof.
 - **Only row three on the Mac uses it.** Status hooks stay on Node, because they also
-  save status while Stream Deck is closed. Omarchy stays on Node.
+  save status while Stream Deck is closed. Omarchy status hooks stay on Node.
+
+### Linux sender boundary for Omarchy Claude answers
+
+Owner-approved on 2026-12-26: Omarchy may use a small Linux-specific native
+credential-checking boundary for a Claude `PermissionRequest` answer candidate.
+This is a narrow exception to the Node-only Omarchy hook decision above. It does
+not replace or alter Omarchy's Node status hooks, the Mac Swift hook, or their
+delivery paths. The helper has no broad privileges and adds no external runtime
+dependency.
+
+The Linux boundary must bind kernel `SO_PEERCRED` from the accepted socket to
+the connected hook process, then verify the same-user identity, exact packaged
+helper executable, Claude parent process and start time, and the matching
+session against current process and window evidence. Claimed PIDs or event
+fields alone are never sender proof. Ambiguity, replacement, malformed input,
+or loss of foreground Foot identity releases the request without an answer.
+The candidate still uses the existing single-use guarded `deliver()` route and
+never retries an uncertain answer.
+
+This exception authorizes preparatory code and fixture checks only. Omarchy
+Approve and Deny keys remain hidden and disabled until the control independently
+passes the native request-display, sender, focus, exact-request and one-answer
+proof required by [ADR 0003](0003-capability-gated-controls.md). Existing
+provider consent remains unchanged; enabling observational hooks does not
+enable answer controls.
 
 ## Alternatives rejected
 

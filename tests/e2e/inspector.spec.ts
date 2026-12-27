@@ -219,6 +219,55 @@ test('Rex footer-check result is visible after pressing its setup button', async
   );
 });
 
+test('the Rex panel turns Claude answers on only after a preview', async ({
+  page,
+}) => {
+  let on = false;
+  const kinds: unknown[] = [];
+  await inspector(
+    page,
+    ({ kind, provider }) => {
+      kinds.push(kind);
+      if (kind === 'desktopAnswersApply') on = !on;
+      const status = {
+        kind: 'status',
+        backend: 'rex',
+        profileScope: 'rex',
+        profileName: 'Rex',
+        preferences: { prompts: { review: '', tests: '', continue: '' } },
+        offline: false,
+        agents: 1,
+        metadata: 0,
+        codex: 0,
+        selected: null,
+        setupBusy: false,
+        message: '',
+        claudeAnswers: on,
+      };
+      return kind === 'desktopAnswersPreview'
+        ? [{ kind, provider, before: '{}', after: '{ "hook": true }' }, status]
+        : [status];
+    },
+    'rex',
+  );
+  const state = page.locator('#claudeAnswersState');
+  const preview = page.locator('#claudeAnswersPreview');
+  const apply = page.locator('#claudeAnswersApply');
+  await expect(state).toHaveText('Claude answers: off');
+  await expect(preview).toHaveText('Turn on Claude answers');
+  await expect(apply).toBeHidden();
+  await preview.click();
+  await expect(page.locator('#claudeAnswersDiff')).toContainText('"hook"');
+  await apply.click();
+  await expect(state).toHaveText('Claude answers: on');
+  await expect(preview).toHaveText('Turn off Claude answers');
+  await expect(apply).toBeHidden();
+  await expect(page.locator('#claudeAnswersDiff')).toBeEmpty();
+  expect(
+    kinds.filter((kind) => String(kind).startsWith('desktopAnswers')),
+  ).toEqual(['desktopAnswersPreview', 'desktopAnswersApply']);
+});
+
 test('App key choices preserve scope and other settings when restoring the position default', async ({
   page,
 }) => {

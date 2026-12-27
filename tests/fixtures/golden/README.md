@@ -43,3 +43,8 @@ Claude’s ready, done and error layouts leave the former Mode slot blank. Permi
 The Rex profile lost Model, Effort and Permissions on 2026-12-25 (ADR 0012). Only
 the first three keys of row three changed, in the Rex cases: they are blank and
 dispatch nothing. The Herdr cases and native traces are unchanged.
+
+A waiting Claude in the Rex profile got its answers through its hook on 2026-12-26
+(ADR 0012). These cases have no hook, so row three shows the status key and four blank
+ones, and no press dispatches anything. The Herdr cases, the Codex cases and the native
+traces are unchanged.

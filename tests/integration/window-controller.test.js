@@ -76,7 +76,7 @@ function deck(scope, terminals = [], style = 'signal', shows = {}) {
     },
     () => clock,
     () => shows.animated !== false,
-    () => style,
+    () => (typeof style === 'function' ? style() : style),
     () => shows.shep === true,
   );
   for (let k = 0; k < 10; k++) app.appear('k' + k, k);
@@ -105,6 +105,22 @@ test('chats from two apps share one row on a desktop without window addresses', 
   await f.tap(9);
   assert.equal(f.calls.at(-1), 'claude-app/one');
   assert.equal(f.calls.length, 3);
+});
+
+test('an Omarchy theme change redraws the key and retires a captured press', async () => {
+  let style = 'quiet';
+  const f = deck('omarchy', [], () => style, { animated: false });
+  await f.app.refresh();
+  assert.doesNotMatch(f.frames.get('k0'), /id="state-band"/);
+  f.wait();
+  f.app.keyDown('k5');
+  style = 'band';
+  await f.app.refresh();
+  assert.match(f.frames.get('k0'), /id="state-band"/);
+  await f.app.keyUp('k5');
+  assert.deepEqual(f.calls, []);
+  await f.tap(5);
+  assert.equal(f.calls.length, 1);
 });
 
 const inTerminals = [

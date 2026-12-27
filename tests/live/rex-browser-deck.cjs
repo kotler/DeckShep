@@ -26,6 +26,8 @@ async function checkBrowserDeck({
   read,
   hookPlugin,
   companion,
+  control,
+  resize,
 }) {
   const panes = [
     { provider, topology, block, repo, assertOwnedPane, read },
@@ -56,7 +58,10 @@ async function checkBrowserDeck({
     );
     return active.block;
   }
+  const answering =
+    control && require('./rex-answers-deck.cjs').answers(control);
   let escapes = 0,
+    writes = 0,
     publish,
     pendingRender;
   const images = new Map(),
@@ -79,6 +84,7 @@ async function checkBrowserDeck({
   });
   const app = createApplication({
     socket,
+    ...(answering && { mac: answering.mac }),
     setInterval() {},
     fs: {
       readFileSync: () =>
@@ -167,6 +173,7 @@ async function checkBrowserDeck({
             pane.block,
           ]);
           visible();
+          writes++;
           if (args[0] === 'send-key' && args[5] === 'escape') escapes++;
           command(args, input);
         },
@@ -192,6 +199,12 @@ async function checkBrowserDeck({
         );
       bridge.inspectClaudeKeyboard = (a) =>
         require('../../src/agents/claude/keyboard-identity').claudeKeyboardIdentity(
+          a,
+          undefined,
+          path.join(repo, '../home/.claude'),
+        );
+      bridge.inspectClaudeWait = (a) =>
+        require('../../src/agents/claude/keyboard-identity').claudeWait(
           a,
           undefined,
           path.join(repo, '../home/.claude'),
@@ -242,6 +255,21 @@ async function checkBrowserDeck({
     });
   await app.settled();
   await runtime.refresh(true, true);
+  if (action === 'answers')
+    return answering.check({
+      app,
+      runtime,
+      snapshot,
+      alerts,
+      companion,
+      pane: panes[0],
+      repo,
+      command,
+      resize,
+      metadata: !!hookPlugin,
+      show: (pane) => (active = pane),
+      sent: () => ({ writes, escapes }),
+    });
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();

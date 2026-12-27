@@ -453,6 +453,23 @@ launch. The early case waits for the first output lines and the scrolling case
 waits for later lines. Both exercise the plugin's keyboard action, assert
 exactly one Escape, and require Codex to acknowledge interruption.
 
+### Claude's answers in the Rex profile
+
+With current authorization, on macOS with a signed-in Claude and Codex CLI and a build in
+`dist`:
+
+```sh
+ASW_LIVE=1 ASW_LIVE_REX=1 ASW_LIVE_AUTHORIZATION=test-owned-only ASW_LIVE_AUTH=signed-in \
+  node --import tsx tests/live/rex-answers.cjs
+```
+
+This builds a test hook, starts a private Rex server and a Claude Haiku in a temporary home,
+and presses the Rex profile's own keys in memory. It runs twice: without DeckShep's metadata
+hooks, and a shorter run with them. It covers each answer, a request answered in Rex first,
+another pane, a small pane, a new file, Interrupt after an answer, and withdrawn consent.
+The hook is only in the temporary repository. The private server has no window, so the test
+itself says which pane shows. Rex's own window, Stream Deck and a physical deck are not part of it.
+
 `OwnedProcesses` and fingerprint refusals have ordinary unit tests. A separate
 shape-only real host capture still needs an explicitly authorized plugin dev
 launch: `ASW_CAPTURE_HOST=1 node scripts/capture-host.mjs <launch args>`. It records

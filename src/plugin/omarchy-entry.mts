@@ -36,19 +36,25 @@ const source = new WindowSource(
   undefined,
   new OmarchyDictation(),
 );
-const app = new WindowController(source, {
-  deliver(frame: HostFrame) {
-    if (!('context' in frame) || !frame.context) return;
-    const key = keys.get(frame.context);
-    const update =
-      frame.event === 'setImage'
-        ? key?.setImage(frame.payload.image)
-        : frame.event === 'setTitle'
-          ? key?.setTitle(frame.payload.title)
-          : undefined;
-    void update?.catch(() => {});
+const app = new WindowController(
+  source,
+  {
+    deliver(frame: HostFrame) {
+      if (!('context' in frame) || !frame.context) return;
+      const key = keys.get(frame.context);
+      const update =
+        frame.event === 'setImage'
+          ? key?.setImage(frame.payload.image)
+          : frame.event === 'setTitle'
+            ? key?.setTitle(frame.payload.title)
+            : undefined;
+      void update?.catch(() => {});
+    },
   },
-});
+  undefined,
+  undefined,
+  () => source.theme,
+);
 class WindowKey extends SingletonAction {
   override readonly manifestId = 'com.kotl3r.deckshep.omarchy.key';
   override onWillAppear(ev: WillAppearEvent) {

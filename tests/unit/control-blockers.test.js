@@ -65,6 +65,17 @@ test('the most actionable reason wins, and none is invented', () => {
       { ...on, visibleChecks: false },
       null,
     ],
+    // An answer needs only its own hook, whatever the pane read says.
+    ...[
+      [{}, true, null],
+      [{}, false, 'answers-off'],
+      [{ claudeEnabled: false }, false, 'claude-off'],
+      [{ visibleChecks: false }, true, 'checks-off'],
+    ].map(([options, answers, expected]) => [
+      claude({ state: 'blocked', rexSettings: { why: 'cli-unverified' } }),
+      { ...on, ...options, claudeWaits: { answers } },
+      expected,
+    ]),
     [{ app: 'codex', state: 'unknown' }, on, 'no-status'],
     [
       { app: 'codex', state: 'idle', rexSettings: { why: 'codex-unverified' } },
