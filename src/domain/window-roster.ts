@@ -50,7 +50,8 @@ export type WindowAgent = WindowActivity & {
   terminal?: TerminalApp;
   requestDisabled?: boolean;
   pressStamp?: string;
-  /** The pane in view. The agent's own key works from any pane, so it skips it. */
+  /** The pane or chat in view in the agent's app, even behind another app. The
+   * agent's own key works from anywhere, so it skips it. */
   viewStamp?: string;
   /** Also checked before navigation, but not before a row three key. */
   navigationStamp?: string;

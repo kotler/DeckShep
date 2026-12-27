@@ -124,6 +124,7 @@ export class MacWindowPort implements WindowPort {
       if (owner && this.#sources.has(owner)) this.pollTerminals(owner.terminal);
       return result;
     },
+    needs: (target) => this.#repliesFor(target)?.needs?.(target),
     listen: (changed) => {
       this.desktop.replies?.listen(changed);
       for (const source of this.terminals)

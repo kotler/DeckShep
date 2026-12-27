@@ -96,6 +96,8 @@ export interface ReplyPort<A = ReplyAction> {
     press: GuardContext,
     check: () => void,
   ): Promise<string | undefined>;
+  /** What the user has to do before a refused press can work, when that is known. */
+  needs?(chat: WindowRef): string | undefined;
   /** Called when the keys or a chat's status changed between readings. */
   listen(changed: () => void): void;
 }
@@ -1077,7 +1079,10 @@ export class WindowController {
     const { action, agent, hold, face = {} } = shown;
     const target = (agent?: WindowAgent) =>
       agent && r.snapshot ? windowRef(r.snapshot.instance, agent.id) : null;
-    const anyView = action === 'tile' && !!agent?.viewStamp;
+    // An agent's own key does the same whatever is in view, and in every state.
+    const own = isAgent && action === 'tile' && !!agent?.viewStamp;
+    // Attention goes to the agent in its stamp, whichever app is in front.
+    const anyFront = own || (action === 'attention' && !!agent?.viewStamp);
     const stamp = JSON.stringify([
       this.#online,
       this.#generation,
@@ -1093,7 +1098,8 @@ export class WindowController {
             a.id,
             a.binding,
             a.pressStamp,
-            anyView ? null : a.viewStamp,
+            // A desktop chat's row three key checks the chat in view by itself.
+            own || (shown.verificationKey && !a.terminal) ? null : a.viewStamp,
             a.requestDisabled,
             shown.verificationKey ? null : a.navigationStamp,
           ],
@@ -1101,9 +1107,10 @@ export class WindowController {
       shown.context,
       // A reply names its own request, whose status can arrive after it.
       agent && !shown.verificationKey
-        ? [anyView ? null : this.#active, agent.attentionId]
+        ? [anyFront ? null : this.#active, own ? null : agent.attentionId]
         : null,
-      action === 'tile' ? face.lines : null,
+      // The status is the last line.
+      action === 'tile' ? (own ? face.lines?.slice(0, -1) : face.lines) : null,
       // A theme shows these too, so a press on an older face must refuse.
       this.source.scope === 'omarchy' ? this.style() : null,
       face.app,
@@ -1529,13 +1536,22 @@ export class WindowController {
     this.#queue = this.#queue
       .then(() => this.act(key, press, talk))
       .catch(() => {
-        this.notice(key, 'Press again');
+        this.notice(key, this.refusal(press));
       })
       .finally(() => {
         key.loadingAt = undefined;
         this.clearReceipt(key);
         if (this.#keys.get(key.id) === key) this.draw(key);
       });
+  }
+  /** Pressing again does not help while something else has to happen first. */
+  private refusal({ action, target }: GuardContext): string {
+    const needs =
+      target &&
+      'stableId' in target &&
+      isWindowReply(target.stableId, action) &&
+      this.source.replies?.needs?.(target);
+    return needs || 'Press again';
   }
   private notice(key: Key, message: string): void {
     if (this.#keys.get(key.id) !== key) return;

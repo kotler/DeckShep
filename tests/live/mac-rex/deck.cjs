@@ -80,12 +80,13 @@ function connect(config, wire, provider, log) {
     const p = log.current();
     if (p && !p.writes) {
       // Fixed words for a key that changed under a press. Never the values.
-      if (old.state !== fresh.state) p.change ??= 'the agent status changed';
-      // Row three ignores titles. Codex's spinner alone is not a rename.
-      else if (
-        p.kind === 'Navigation' &&
+      // An agent's own key ignores its status and row three ignores titles.
+      // Codex's spinner alone is not a rename.
+      if (p.kind !== 'Navigation') {
+        if (old.state !== fresh.state) p.change ??= 'the agent status changed';
+      } else if (
         settledTitle(old.app, old.chatName) !==
-          settledTitle(fresh.app, fresh.chatName)
+        settledTitle(fresh.app, fresh.chatName)
       )
         p.change ??= 'the chat title changed';
       if (

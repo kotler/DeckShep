@@ -83,6 +83,9 @@ interface Turn {
   stopping: boolean;
   /** Claude ended the turn for a press, and sends no event that says so. */
   ended: boolean;
+  /** The app said that the turn is over. Until then the slower status hook may
+   * still say Working, and the keys would seem to offer a turn that is gone. */
+  finishedUntil?: number;
   quietUntil: number;
   /** A stored status that an answer from here has overtaken. */
   overtaken?: {
@@ -201,6 +204,7 @@ export class MacControls implements ReplyPort {
       sending: undefined,
       stopping: false,
       ended: false,
+      finishedUntil: undefined,
       // Its ID names one stored status, so a new request is never hidden.
       overtaken:
         overtaken?.id && !overtaken.over
@@ -209,6 +213,9 @@ export class MacControls implements ReplyPort {
             ? overtaken
             : undefined,
     });
+  }
+  private finished({ finishedUntil }: Turn): boolean {
+    return finishedUntil !== undefined && this.now() < finishedUntil;
   }
   private release(turn: Turn): void {
     const { held } = turn;
@@ -255,6 +262,7 @@ export class MacControls implements ReplyPort {
     const turn = this.turnFor(event);
     if (!turn) return false;
     turn.session = event.session;
+    turn.finishedUntil = undefined;
     switch (event.name) {
       case 'PreToolUse':
         return turn.stopping;
@@ -278,6 +286,8 @@ export class MacControls implements ReplyPort {
         }
     }
     this.over(turn);
+    if (event.name !== 'UserPromptSubmit')
+      turn.finishedUntil = this.now() + STORED_MS;
     this.#changed();
     return false;
   }
@@ -405,7 +415,7 @@ export class MacControls implements ReplyPort {
         held.request.sender.app.pid === this.#apps.get(provider)
         ? this.heldKeys(held)
         : [];
-    if (state !== 'working' || turn.ended) return [];
+    if (state !== 'working' || turn.ended || this.finished(turn)) return [];
     const keys: (ReplyKey | undefined)[] = Array(5).fill(undefined);
     const key = turn.id + (turn.queued ? '/queued' : '');
     if (!turn.stopping && this.now() >= turn.quietUntil)
@@ -494,6 +504,7 @@ export class MacControls implements ReplyPort {
         turn.held ||
         turn.stopping ||
         turn.ended ||
+        this.finished(turn) ||
         key !== turn.id + (turn.queued ? '/queued' : '')
       )
         throw Error('Turn changed');
