@@ -502,6 +502,23 @@ test('Stop next step refuses tools until the turn is over', async () => {
   }
 });
 
+test('a finished turn has no keys while its status still says Working', async () => {
+  for (const provider of ['claude', 'codex'])
+    for (const name of ['Stop', 'Interrupt', 'SessionEnd'])
+      for (const next of ['UserPromptSubmit', 'PreToolUse', 'nothing']) {
+        const f = await fixture();
+        const at = { provider };
+        f.send('UserPromptSubmit', {}, at);
+        await f.press(4, 'working', at);
+        f.send(name, {}, at);
+        assert.deepEqual(f.words('working', at), ['', '', '', '', '']);
+        // Without a stored status, Working counts again after a while.
+        if (next === 'nothing') f.now += 5000;
+        else f.send(next, {}, at);
+        assert.equal(f.words('working', at)[4], 'Stop next step', next);
+      }
+});
+
 test('a Claude turn ended here is stored as over, unless a new one began', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   for (const again of [false, true]) {
