@@ -2552,17 +2552,38 @@ test('a desktop chat’s key and Attention open it on the first press after anot
       await f.press(position ?? own);
       assert.deepEqual(f.opened, opened, `${name} ${front}`);
     }
-  // Another chat came into view, so the order of Attention can be different.
+  // Another chat of its own app came into view, or of the other app.
+  for (const [app, opened] of [
+    ['codex', []],
+    ['claude', [link]],
+  ]) {
+    const f = await deck();
+    f.enabled.codex = true;
+    f.front = 'claude';
+    f.reports.codex = [
+      { chat: uuid(1), activity: { state: 'done', attentionId: 'one' } },
+    ];
+    await f.save(both);
+    f.shown[app] = app === 'claude' ? 'local_b' : null;
+    await f.press(9);
+    assert.deepEqual(f.opened, opened, app);
+  }
+});
+
+test('row three of one app does not depend on what the other app shows', async () => {
   const f = await deck();
-  f.enabled.codex = true;
+  await f.allow();
   f.front = 'claude';
-  f.reports.codex = [
-    { chat: uuid(1), activity: { state: 'done', attentionId: 'one' } },
+  f.reports.claude = [
+    { chat: 'local_a', activity: { state: 'approval', attentionId: 'one' } },
   ];
-  await f.save(both);
-  f.shown.claude = 'local_b';
-  await f.press(9);
-  assert.deepEqual(f.opened, []);
+  f.hook('PermissionRequest');
+  await f.settle();
+  // ChatGPT cannot say for a moment which chat it shows.
+  f.shown.codex = undefined;
+  await f.tap(10);
+  assert.equal(f.answers.length, 1);
+  assert.ok(f.answers.every(decided('allow')));
 });
 
 test('Mac Rex transport refuses substituted targets, wrong write order and a fourth write', async () => {

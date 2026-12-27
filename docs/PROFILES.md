@@ -210,8 +210,8 @@ refuses the press, the key says why, such as **Press again**.
 An agent's own key always opens that agent, so it works on the first press even if another
 app has just come forward or the agent's status has just changed. **Attention** goes to the
 agent it named, also after another app has come forward. It says **Press again** if that
-agent no longer needs you for the same reason, or if another chat or pane has come into
-view. **Next agent** starts from the agent in front, so any such change stops it.
+agent no longer needs you for the same reason, or if another chat or pane of that app has
+come into view. **Next agent** starts from the agent in front, so any such change stops it.
 
 ### What moves on Mac
 

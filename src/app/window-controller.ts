@@ -1098,7 +1098,8 @@ export class WindowController {
             a.id,
             a.binding,
             a.pressStamp,
-            own ? null : a.viewStamp,
+            // A desktop chat's row three key checks the chat in view by itself.
+            own || (shown.verificationKey && !a.terminal) ? null : a.viewStamp,
             a.requestDisabled,
             shown.verificationKey ? null : a.navigationStamp,
           ],
