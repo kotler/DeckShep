@@ -4,6 +4,7 @@ const {
   AppSelectionReader,
 } = require('../../src/terminals/herdr-app/selection');
 const { HerdrAppClient } = require('../../src/terminals/herdr-app/transport');
+const { herdrAppSchemas } = require('../../src/schemas/herdr-app');
 const { fakeServer } = require('../helpers/herdr-app-server');
 const f = require('../fixtures/backends/herdr-app/index.cjs');
 
@@ -96,6 +97,25 @@ test('empty App and empty active tab report no selection without fabricating an 
     assert.equal(snapshot.selected, null);
     assert.equal(snapshot.verifiedFocus, false);
   }
+});
+
+test('terminals past t19 keep the roster, in every letter herdr-core counts with', async () => {
+  // herdr-core 0.1.21 and 0.1.23 write t19, t1b ... t1z, t20.
+  const { LOCAL_TERMINAL } = require('../../src/domain/app-selection');
+  for (const terminal of ['t9', 't10', 't1b', 't1z', 't2c7', 't9zz']) {
+    const x = fixture();
+    x.world.spaces[0].tabs[0].terminals[0].terminal = terminal;
+    x.before.agent = x.after.agent = terminal;
+    // The transport checks the same objects against these schemas.
+    herdrAppSchemas.herdrAppWorld.parse(x.world);
+    herdrAppSchemas.herdrAppStatus.parse(x.before);
+    const { panes, selected } = await x.reader.read();
+    assert.equal(panes[0].target.terminal, terminal);
+    assert.equal(selected.terminal, terminal);
+  }
+  // Vowels and "l" are never used, and a name is not an address.
+  for (const terminal of ['t0', 't', 't1a', 't1l', 'T1', 't1B', 't3po', 'x1'])
+    assert(!LOCAL_TERMINAL.test(terminal), terminal);
 });
 
 test('remote records are excluded and remote selection is refused even when its address looks local', async () => {

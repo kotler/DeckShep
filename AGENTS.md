@@ -24,9 +24,11 @@ Update these instructions when owner decisions change.
   original. Codex setup edits its own `hooks.json` entries, never `config.toml`.
 - Rex navigation uses Rex discovery, status, titles and physical pane selection,
   independent of provider hooks/daemons. App navigation grants no provider input
-  capability; its third row defaults to blank. Package audits reject experimental
-  flags and nonempty/enabled App defaults. Removed Zoom/Questions/Prompts overrides
-  remain inactive (owner decision, 2026-11-10).
+  capability; its third row defaults to blank. Optional Core readback may only
+  refine a waiting agent's word to **Approve** on Herdr App and Mac (ADR 0008,
+  2026-12-26). Keep it out of ranking, selection and press checks.
+  Package audits reject experimental flags and nonempty/enabled App defaults.
+  Removed Zoom/Questions/Prompts overrides remain inactive (owner decision, 2026-11-10).
 - Herdr agent tiles omit the local-selection caption. Keep the App selection dot
   and the consent-off **Deck only** caption (owner decision, 2026-11-15).
 - Key feedback is at most 15 characters, never cut mid-word; inspector messages

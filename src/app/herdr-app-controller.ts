@@ -4,7 +4,7 @@ import type { AppFocusState } from '../domain/app-focus-request';
 import { AppTargetChanged } from '../domain/app-focus-request';
 import type { AppPaneRef, AppSelectionSnapshot } from '../domain/app-selection';
 import { AppRoster, type AppRosterView } from '../domain/app-roster';
-import type { AppCoreStatusPort } from '../terminals/herdr-app/core-status';
+import { HerdrApproval, type CoreFactory } from './herdr-approval';
 import { AppFocusAuthority } from '../guards/app-focus-request';
 import type { AppFocusBackendFactory } from './herdr-app-backend';
 import {
@@ -51,8 +51,7 @@ interface Options {
   /** Read-only App selection used when no approved focus build exists. */
   reader?: (config: Config) => AppSelectionObserver;
 
-  /** Optional Core readback for the inspector. */
-  core?: (config: Config) => AppCoreStatusPort | null;
+  core?: CoreFactory;
 }
 /** Changes what row 1 shows; nothing is sent to Herdr. */
 function changesView(action: string): boolean {
@@ -78,10 +77,8 @@ export class HerdrAppController {
   #visibility = 0;
   #appearance = 0;
   readonly #source: HerdrAppSource;
-  #coreReader: AppCoreStatusPort | null = null;
+  readonly #core = new HerdrApproval();
   readonly #roster = new AppRoster();
-  #coreCount: number | undefined;
-  #coreReading: AppCoreStatusPort | null = null;
   #slotEpoch = 0;
   #active: string | null = null;
   /** The active press is a hold: the permit covers its target, not the tap's. */
@@ -305,19 +302,32 @@ export class HerdrAppController {
   render() {
     if (!this.#source.check()) return;
     if (this.#source.snapshot) this.#settle(this.#source.snapshot);
+    this.#paint(false);
+  }
+  // A late label must not advance completion dwell or republish press targets.
+  #paint(labelsOnly: boolean) {
     const view = this.#roster.view;
     const focus =
+      !labelsOnly &&
       this.#source.verified &&
       this.options.config().herdrApp?.focusRequestEnabled === true;
     for (const [context, key] of this.keys) {
       if (
+        !labelsOnly &&
         key.notice &&
         (key.notice.generation !== this.#generation ||
           key.notice.until <= this.options.clock())
       )
         delete key.notice;
-      const shown = (key.presented = this.#presentation(key, focus, view));
       const action = appAction(key, view);
+      const shown = labelsOnly
+        ? key.presented
+        : (key.presented = this.#presentation(key, focus, view));
+      if (
+        !shown ||
+        (labelsOnly && (!action.startsWith('agent:') || key.notice))
+      )
+        continue;
       const pane = view.destinations[action],
         space = this.#space(action, view);
       const spec = appTile({
@@ -327,6 +337,7 @@ export class HerdrAppController {
         grouped: view.grouped,
         openLabel: view.openLabel,
         pane,
+        approve: this.#core.shows(pane),
         pulse: space?.count
           ? this.#pulse('space:' + space.id, space.status)
           : pane && action.startsWith('agent:')
@@ -364,22 +375,30 @@ export class HerdrAppController {
   }
   #sourceChanged(change: AppSourceChange) {
     if (change.kind === 'observed') {
-      this.#accept(change.snapshot);
+      this.#accept(change.snapshot, 'poll');
       this.render();
-      if (this.#source.snapshot === change.snapshot)
-        void this.#refreshCore(this.#generation);
+      if (this.#source.snapshot === change.snapshot) {
+        const stamp = this.#source.stamp;
+        void this.#core.refresh(
+          this.#config,
+          this.options.core,
+          change.snapshot,
+          () =>
+            this.#source.matches(stamp) &&
+            this.#source.snapshot === change.snapshot &&
+            digest(this.options.config().herdrApp) === this.#backendKey,
+          () => this.#paint(true),
+        );
+      }
       return;
     }
     this.#generation = this.options.nextGeneration();
+    this.#core.retire();
     if (change.kind === 'suspended') {
       this.#completion.interruptDwell();
       this.#roster.suspend();
     } else {
       this.#message = '';
-      this.#coreReader?.close();
-      this.#coreReader = null;
-      this.#coreReading = null;
-      this.#coreCount = undefined;
       this.#slotEpoch = 0;
       this.#stateSince.clear();
       this.#completion.updateFinished([], this.options.clock());
@@ -419,7 +438,14 @@ export class HerdrAppController {
       return Promise.resolve();
     return this.#source.poll(retryVerification);
   }
-  #accept(snapshot: AppSelectionSnapshot, confirmed?: AppPaneRef) {
+  #accept(
+    snapshot: AppSelectionSnapshot,
+    origin: 'poll' | 'press',
+    confirmed?: AppPaneRef,
+  ) {
+    if (origin === 'poll' && this.#config.herdrApp?.readbackEnabled)
+      this.#core.observe(snapshot, this.#source.stamp);
+    else this.#core.invalidate();
     if (this.#slotEpoch && this.#slotEpoch !== snapshot.endpointGeneration) {
       this.#generation = this.options.nextGeneration();
       this.#completion.updateFinished([], this.options.clock());
@@ -430,43 +456,6 @@ export class HerdrAppController {
     else this.#roster.observe(snapshot);
     this.#source.accept(this.#source.stamp.sourceId, snapshot);
     this.#slotEpoch = snapshot.endpointGeneration;
-  }
-  /** Only publish the Core count while its separate readback consent is current. */
-  #coreAllowed(config = this.#config) {
-    return (
-      config.herdrApp?.readbackEnabled === true &&
-      !!config.herdrApp.coreSocketPath
-    );
-  }
-  async #refreshCore(generation: number) {
-    if (!this.#coreAllowed() || !this.options.core) {
-      this.#coreReader?.close();
-      this.#coreReader = null;
-      this.#coreCount = undefined;
-      return;
-    }
-    if (this.#coreReading) return;
-    let reader: AppCoreStatusPort | null = null;
-    try {
-      reader = this.#coreReader ??= this.options.core(this.#config);
-      if (!reader) return;
-      this.#coreReading = reader;
-      const core = await reader.read();
-      if (
-        generation === this.#generation &&
-        reader === this.#coreReader &&
-        this.#coreAllowed(this.options.config())
-      )
-        this.#coreCount = core.terminals.length;
-    } catch {
-      if (generation !== this.#generation || reader !== this.#coreReader)
-        return;
-      reader?.close();
-      this.#coreReader = null;
-      this.#coreCount = undefined;
-    } finally {
-      if (reader === this.#coreReading) this.#coreReading = null;
-    }
   }
   #assertShown(context: string, display: AppPresentation) {
     const key = this.keys.get(context);
@@ -556,7 +545,7 @@ export class HerdrAppController {
           } catch {
             throw Error('Focus uncertain');
           }
-          this.#accept(preflight, display.target);
+          this.#accept(preflight, 'press', display.target);
           this.#message = 'Focus requested; keyboard focus is not verified';
         } else {
           const fresh = await this.#source.readForPress(
@@ -564,7 +553,7 @@ export class HerdrAppController {
             signal,
           );
           this.#assertShown(context, display);
-          this.#accept(fresh);
+          this.#accept(fresh, 'press');
           this.render();
           this.#assertShown(context, display);
           if (
@@ -590,7 +579,7 @@ export class HerdrAppController {
         this.#online() &&
         error.snapshot.endpointGeneration === display.endpointGeneration
       )
-        this.#accept(error.snapshot);
+        this.#accept(error.snapshot, 'press');
       if (
         sameSource &&
         (reason === 'App read expired' ||
@@ -686,7 +675,7 @@ export class HerdrAppController {
         codex: this.#roster.view.agents.filter(
           (p) => appProvider(p.reportedApp) === 'codex',
         ).length,
-        coreCount: this.#coreCount,
+        coreCount: this.#core.count,
         verifiedPeer: this.#online(),
         setupBusy: this.#settingsError,
         message: this.#message,

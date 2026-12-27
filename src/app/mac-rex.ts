@@ -242,6 +242,9 @@ export class MacRex implements TerminalSource {
     /** Navigation has no row-three focus proof. A control starts at -1. */
     verified?: number;
   };
+  get reportsFront() {
+    return !!(this.front && this.#consent().visible);
+  }
   get busy() {
     return !!this.#press;
   }

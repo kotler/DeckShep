@@ -13,6 +13,8 @@ export interface TerminalSource {
   terminal: TerminalApp;
   readonly replies?: ReplyPort<ReplyAction | RexAction>;
   readonly busy: boolean;
+  /** It can say which agent is in front, so a request is worth following. */
+  readonly reportsFront?: boolean;
   /** Asks for one read before the next timer. */
   due?(): boolean;
   readonly epoch: number;
@@ -74,6 +76,7 @@ export class MacWindowPort implements WindowPort {
   readonly #sources = new Map<TerminalSource, Reading>();
   #publish?: (view: WindowObservation) => void;
   #sequence = 0;
+  #following?: NodeJS.Timeout;
   #front = 0;
   constructor(
     private readonly desktop: WindowPort,
@@ -138,6 +141,7 @@ export class MacWindowPort implements WindowPort {
   }
 
   retireTerminals() {
+    clearTimeout(this.#following);
     for (const source of this.#sources.keys()) source.retire();
     // Replace pending readings and retain their slots as unavailable.
     this.configure();
@@ -348,7 +352,34 @@ export class MacWindowPort implements WindowPort {
   ) {
     const source = this.#owner(target);
     if (!source) return this.desktop.focus(target, beforeWrite, press, check);
-    if (!this.#sources.has(source)) throw Error('Source disabled');
-    return source.focus(target, beforeWrite, press, check);
+    const reading = this.#sources.get(source);
+    if (!reading) throw Error('Source disabled');
+    const outcome = await source.focus(target, beforeWrite, press, check);
+    if (outcome === 'requested' && source.reportsFront)
+      this.#follow(source, reading, selectionId(target));
+    return outcome;
+  }
+
+  /** The app comes forward a moment after it accepts a request. Read again until
+   * it reports the agent in front, so the dot need not wait for the next tick. */
+  #follow(source: TerminalSource, reading: Reading, id: string) {
+    clearTimeout(this.#following);
+    const waits = [150, 250, 400];
+    const next = () => {
+      const wait = waits.shift();
+      if (wait === undefined) return;
+      this.#following = setTimeout(() => {
+        // A hidden profile or changed settings end the reading.
+        if (this.#sources.get(source) !== reading) return;
+        const { view, pending } = reading;
+        if (view?.active === id || view?.shown === id) return;
+        this.#poll(source, reading);
+        // This read starts between two ticks, so it gets a whole one.
+        if (!pending) reading.grace = 2000;
+        next();
+      }, wait);
+      this.#following.unref();
+    };
+    next();
   }
 }

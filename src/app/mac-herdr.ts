@@ -26,6 +26,7 @@ import type { AppFocusBackendFactory } from './herdr-app-backend';
 import { HerdrAppSource, type AppSourceStamp } from './herdr-app-source';
 import type { MacPanelPreferences } from './mac-inspector';
 import { appSocket } from '../terminals/herdr-app/endpoint';
+import { HerdrApproval, type CoreFactory } from './herdr-approval';
 import type { TerminalSource } from './mac-window-port';
 
 const opaque = (key: string) =>
@@ -46,7 +47,12 @@ export class MacHerdr implements TerminalSource {
   readonly #authority: AppFocusAuthority;
   readonly #source: HerdrAppSource;
   #settings = '';
+  readonly #core = new HerdrApproval();
+  #socket = '';
   epoch = 0;
+  get reportsFront() {
+    return !!this.front;
+  }
   get busy() {
     return !!this.#request;
   }
@@ -67,6 +73,11 @@ export class MacHerdr implements TerminalSource {
     private readonly front?: (pid: number) => Promise<boolean>,
     private readonly raise?: (app: string) => Promise<void>,
     private readonly wallClock: () => number = Date.now,
+    private readonly labels?: {
+      config(): Config;
+      factory: CoreFactory;
+      redraw(): void;
+    },
   ) {
     this.#authority = new AppFocusAuthority(
       () => {
@@ -97,7 +108,13 @@ export class MacHerdr implements TerminalSource {
         },
       }),
       changed: (change) => {
-        if (change.kind !== 'observed') this.#stamp = undefined;
+        if (change.kind === 'observed') {
+          if (this.#socket)
+            this.#core.observe(change.snapshot, this.#source.stamp);
+        } else {
+          this.#stamp = undefined;
+          this.#core.retire();
+        }
       },
     });
   }
@@ -114,9 +131,41 @@ export class MacHerdr implements TerminalSource {
     return this.preferences().macHerdrAppHome || path.dirname(appSocket());
   }
 
+  showsApproval(agent: WindowAgent) {
+    return (
+      this.#core.shows(this.#panes.get(agent.id)) &&
+      !!this.#stamp &&
+      this.#source.matches(this.#stamp) &&
+      // A request that has been seen keeps its word but loses its alert.
+      [null, this.#activity.get(agent.id)?.attentionId].includes(
+        agent.attentionId,
+      )
+    );
+  }
+
+  // Compare the socket paths the App clients actually use. The same folder
+  // can be saved with a trailing slash in just one profile.
+  #coreConfig() {
+    const config = this.labels?.config();
+    const app = config?.herdrApp;
+    return app?.readbackEnabled &&
+      app.coreSocketPath &&
+      app.home &&
+      appSocket({ appHome: app.home }) === appSocket({ appHome: this.#home() })
+      ? config
+      : undefined;
+  }
+
   configure() {
     const { macShowHerdrAgents, macHerdrFocusRequestEnabled } =
       this.preferences();
+    const socket = macShowHerdrAgents
+      ? (this.#coreConfig()?.herdrApp?.coreSocketPath ?? '')
+      : '';
+    if (socket !== this.#socket) {
+      this.#socket = socket;
+      this.#core.retire();
+    }
     const settings = macShowHerdrAgents
       ? JSON.stringify([this.#home(), macHerdrFocusRequestEnabled])
       : '';
@@ -154,6 +203,7 @@ export class MacHerdr implements TerminalSource {
         fresh.endpointGeneration !== stamp.endpointGeneration
       )
         throw Error('App changed');
+      this.#core.invalidate();
       source.accept(stamp.sourceId, fresh);
     } else await source.poll();
     const snapshot = source.snapshot,
@@ -195,7 +245,8 @@ export class MacHerdr implements TerminalSource {
           surface: 'chat',
           binding: opaque(JSON.stringify([stamp, provider])),
           // A rename invalidates a displayed destination, not a seen reply.
-          pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
+          pressStamp: opaque(destinationName(pane)),
+          viewStamp: opaque(selected),
           project: pane.name || pane.folderName || destinationName(pane),
           folder: pane.folderName,
           place: {
@@ -210,6 +261,22 @@ export class MacHerdr implements TerminalSource {
     this.#panes = panes;
     this.#activity = activity;
     this.#finished = finished;
+    const config = !press && this.#socket && this.#coreConfig();
+    if (
+      config &&
+      this.labels &&
+      agents.some((agent) => agent.state === 'question')
+    )
+      void this.#core.refresh(
+        config,
+        this.labels.factory,
+        snapshot,
+        () =>
+          source.matches(stamp) &&
+          snapshot === source.snapshot &&
+          this.#coreConfig()?.herdrApp?.coreSocketPath === this.#socket,
+        this.labels.redraw,
+      );
     const ids = new Set(panes.keys());
     return {
       instance: 'mac',

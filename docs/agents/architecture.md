@@ -114,6 +114,25 @@ contract without a marketing-version pin. It grants no provider capability.
 
 `src/domain/app-roster.ts` owns App slots, deck selection and bank browsing.
 The controller uses one frozen roster view for key faces and press capture.
+
+`src/app/herdr-approval.ts` matches a separate read-only Core listing to one
+App observation. Both profiles apply **Approve** only to the rendered word,
+outside the roster and press stamp (ADR 0008). Each source discards its
+matches when its observation changes.
+
+For ADR 0008 a repeat of the same source stamp and complete App snapshot
+is the same logical observation. A fresh object alone does not change what
+Herdr reports. Compare the endpoint, peer, selection and every pane in order,
+including addresses, providers, states and names. A change removes the word
+before the next image. Even an identical poll supersedes pending results.
+
+Only a completed, matching Core listing on a still-open connection supplies
+**Approve**. It expires one second from the start of that Core read, using
+the existing read budget. A repeat App poll can show the word while Core
+refreshes but cannot extend its life. A failed read, mismatch, disconnect,
+expiry, press preflight or source retirement drops the evidence. The read
+timer is cancelled on completion so it cannot later close a healthy socket.
+
 An acknowledged focus request reconciles the preflight App observation and the
 deck choice together. Suspension keeps slot order for recovery, while source
 retirement resets the roster. The controller rechecks Next and Attention

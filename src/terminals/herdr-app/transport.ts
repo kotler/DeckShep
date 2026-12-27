@@ -69,6 +69,10 @@ const readMethods = [
 export class HerdrCoreClient {
   #connection: ReadOnlyLines | null = null;
   #hello: CoreHello | null = null;
+  #lifetime = new AbortController();
+  get disconnected(): AbortSignal {
+    return this.#lifetime.signal;
+  }
   #nextId = 0;
   #queue: Promise<unknown> = Promise.resolve();
   generation = 0;
@@ -81,6 +85,7 @@ export class HerdrCoreClient {
   }
   async connect(signal?: AbortSignal): Promise<CoreHello> {
     this.close();
+    this.#lifetime = new AbortController();
     const connection = new ReadOnlyLines(
       this.socketPath,
       'core',
@@ -146,7 +151,11 @@ export class HerdrCoreClient {
         throw error;
       }
     });
-    this.#queue = result.catch(() => {});
+    // Serialize requests without retaining the last terminal listing.
+    this.#queue = result.then(
+      () => {},
+      () => {},
+    );
     return result;
   }
   private async exchange<K extends Boundary>(
@@ -188,5 +197,6 @@ export class HerdrCoreClient {
     this.#hello = null;
     this.generation++;
     connection?.close();
+    this.#lifetime.abort();
   }
 }

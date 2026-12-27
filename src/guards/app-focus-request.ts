@@ -4,6 +4,7 @@ import type {
   AppFocusPermit,
   AppFocusState,
 } from '../domain/app-focus-request';
+import { LOCAL_TERMINAL } from '../domain/app-selection';
 
 function validContext(
   context: Omit<AppFocusState, 'visible' | 'setupBusy' | 'focusRequestEnabled'>,
@@ -47,7 +48,7 @@ function validContext(
       (value) =>
         typeof value === 'string' && /^[^\x00-\x1f\x7f]{1,1024}$/.test(value),
     ) &&
-    /^t[1-9][0-9]*$/.test(context.target?.terminal ?? '')
+    LOCAL_TERMINAL.test(context.target?.terminal ?? '')
   );
 }
 function identity(

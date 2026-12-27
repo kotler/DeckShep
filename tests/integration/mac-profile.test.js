@@ -184,6 +184,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
   f.h = harness({
     experimentalHerdrApp: true,
     appFocusBackend: herdr?.backend,
+    appCoreStatus: herdr?.core,
     ...(rex && { backendFactory: rex.create }),
     ...(rex?.metadataFactory && { metadataFactory: rex.metadataFactory }),
     mac,
@@ -689,7 +690,13 @@ const allowHerdr = { ...showHerdr, macHerdrFocusRequestEnabled: true };
 function terminalFixture() {
   const { matchesAppTarget } = require('../../src/domain/app-navigation');
   const panes = ['idle', 'blocked'].map((reportedStatus, i) => ({
-    target: { space: 's/1', tab: 'a', pane: 'p' + i, terminal: 't' + (i + 1) },
+    // The second is what herdr-core calls its 20th terminal.
+    target: {
+      space: 's/1',
+      tab: 'a',
+      pane: 'p' + i,
+      terminal: ['t1', 't1b'][i],
+    },
     name: ['Delta', 'Echo'][i],
     reportedApp: i ? 'claude-code' : 'codex',
     reportedStatus,
@@ -840,7 +847,7 @@ test('Mac requests once through both permits, never treating acknowledgement as 
   assert.deepEqual(herdr.writes, [['requestFocus', 'p0']]);
   assert.throws(herdr.reuse, /expired/);
   assert.deepEqual(dots(f), [1]);
-  assert.deepEqual(f.text(5), ['Requested']);
+  assert.deepEqual(f.text(5), ['Next agent']);
   herdr.lost = true;
   await f.press(9);
   assert.deepEqual(herdr.writes, [
@@ -868,7 +875,7 @@ test('Mac brings the verified Herdr App forward once, only after it accepts the 
   await f.press(3);
   assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
   assert.deepEqual(herdr.opened, [['/sample/Herdr.app', 1]]);
-  assert.ok(f.text(3).includes('Requested'));
+  assert.deepEqual(f.text(3), ['Echo', 'Herdr', 'Asking']);
   // Opening the app is a request too: only the App's own report moves the dot.
   assert.deepEqual(dots(f), [1]);
   herdr.onOpen = () => {
@@ -881,6 +888,86 @@ test('Mac brings the verified Herdr App forward once, only after it accepts the 
   await f.press(3);
   assert.equal(herdr.writes.length, 3);
   assert.equal(herdr.opened.length, 2, 'a lost reply opens nothing');
+});
+
+test('a Herdr key moves the dot when the App comes forward, without waiting for a tick', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(allowHerdr);
+  assert.deepEqual(dots(f), [1]);
+  await f.press(3);
+  // The App accepted the pane, but it is not in front yet.
+  assert.deepEqual(dots(f), [1]);
+  assert.deepEqual(f.text(3), ['Echo', 'Herdr', 'Asking']);
+  f.front = 'herdr';
+  herdr.view.selected = herdr.view.panes[1].target;
+  for (let i = 0; i < 40 && dots(f)[0] !== 3; i++)
+    await new Promise((done) => setTimeout(done, 25));
+  assert.deepEqual(dots(f), [3]);
+  assert.equal(herdr.writes.length, 1);
+  const { reads } = herdr;
+  await new Promise((done) => setTimeout(done, 900));
+  assert.equal(herdr.reads, reads, 'it stops reading once the dot is there');
+});
+
+test('a Herdr request that never comes forward is read a few times and never sent again', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(allowHerdr);
+  await f.press(3);
+  const { reads } = herdr;
+  await new Promise((done) => setTimeout(done, 1300));
+  assert.equal(herdr.reads, reads + 3);
+  assert.equal(herdr.writes.length, 1);
+  assert.deepEqual(dots(f), [1]);
+});
+
+test('A Herdr agent key works on the first press after another app or pane comes forward', async () => {
+  const changes = {
+    // Clicking a deck on the screen puts its own window in front.
+    'another app': (f) => (f.front = null),
+    'another pane': (f, herdr) =>
+      (herdr.view.selected = herdr.view.panes[1].target),
+  };
+  for (const [name, change] of Object.entries(changes))
+    for (const [position, pane] of [
+      [2, 'p0'],
+      [3, 'p1'],
+      // These start from the agent in front, so a change still stops them.
+      [5, null],
+      [9, null],
+    ]) {
+      const herdr = terminalFixture(),
+        f = await deck({ herdr });
+      f.front = 'herdr';
+      await f.save(allowHerdr);
+      await f.settle();
+      assert.deepEqual(dots(f), [2]);
+      change(f, herdr);
+      await f.press(position);
+      assert.deepEqual(
+        herdr.writes,
+        pane ? [['requestFocus', pane]] : [],
+        `${name} ${position}`,
+      );
+      if (!pane) assert.deepEqual(f.text(position), ['Press', 'again']);
+    }
+});
+
+test('hiding the Mac profile right after a Herdr press ends the reads', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(allowHerdr);
+  await f.press(3);
+  for (let k = 0; k < 15; k++) f.leave(k);
+  const { reads } = herdr,
+    connections = herdr.configs.length;
+  await new Promise((done) => setTimeout(done, 1000));
+  assert.equal(herdr.reads, reads);
+  assert.equal(herdr.configs.length, connections);
 });
 
 test('Mac leaves Herdr App behind when the press goes stale after the pane reply', async () => {
@@ -959,7 +1046,8 @@ test('Mac refuses rearming, stale queue, pane, selection, ranking, peer and visi
   await f.press(7);
   assert.equal(f.text(2)[0], 'Echo');
   herdr.view.selected = herdr.view.panes[1].target;
-  await f.press(2);
+  await f.press(9);
+  assert.deepEqual(f.text(9), ['Press', 'again']);
   herdr.beforeWrite = () => {
     herdr.view.panes[1].reportedStatus = 'idle';
   };
@@ -1430,7 +1518,7 @@ test('the last hidden key retires Herdr and old reads cannot restore the previou
   assert.deepEqual(dots(f), [3]);
 });
 
-test('a failed observation after acknowledgement keeps Requested, a lost reply stays uncertain', async () => {
+test('a failed observation after acknowledgement says nothing, a lost reply stays uncertain', async () => {
   for (const lost of [false, true]) {
     const herdr = terminalFixture(),
       f = await deck({ herdr });
@@ -1440,7 +1528,7 @@ test('a failed observation after acknowledgement keeps Requested, a lost reply s
       herdr.offline = true;
     };
     await f.press(5);
-    assert.deepEqual(f.text(5), lost ? ['Focus', 'unknown'] : ['Requested']);
+    assert.deepEqual(f.text(5), lost ? ['Focus', 'unknown'] : ['Next agent']);
     assert.equal(herdr.writes.length, 1);
     if (!lost) assert.deepEqual(f.text(2), ['Unmatched']);
   }
@@ -1886,7 +1974,7 @@ test('Mac Rex steps and Attention use only Rex and never turn a request into a d
     throw Error('Unexpected desktop read');
   };
   await f.press(5);
-  assert.deepEqual(f.text(5), ['Requested']);
+  assert.deepEqual(f.text(5), ['Next agent']);
   await f.press(5);
   await f.press(9);
   assert.deepEqual(
@@ -2563,7 +2651,6 @@ test('Group by app lists the sessions of Rex and the spaces of Herdr App', async
   assert.deepEqual([rex.writes, herdr.writes, f.opened], [[], [], []]);
   await f.press(0);
   assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
-  f.h.tick(1300); // Requested goes away.
   // The Group key works inside a space too.
   await f.press(8);
   assert.deepEqual([0, 1].map((k) => f.text(k)[0]).sort(), ['Delta', 'Echo']);
@@ -2701,7 +2788,7 @@ test('A press on a finished Rex agent clears it after the dwell, with two sessio
   };
   await f.press(2);
   assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
-  assert.equal(f.text(2).at(-1), 'Requested');
+  assert.equal(f.text(2).at(-1), 'Done');
   await poll(1200);
   assert.equal(f.text(2).at(-1), 'Done');
   await poll(2000);
@@ -4523,3 +4610,120 @@ for (const macTheme of ['band', 'quiet']) {
     assert.deepEqual(off.r.writes, []);
   });
 }
+
+test('Mac keeps Approve on an open request after it has been in front for a while', async () => {
+  const herdr = terminalFixture();
+  herdr.view.selected = herdr.view.panes[1].target;
+  herdr.core = () => ({
+    connected: true,
+    listing: async () => [
+      {
+        address: 't1b',
+        app: 'Claude',
+        state: 'blocked',
+        kind: 'permission',
+      },
+    ],
+    close() {},
+  });
+  const f = await deck({ herdr });
+  f.front = 'herdr';
+  await f.save(showHerdr);
+  const settings = f.settings();
+  settings.profiles['herdr-app'] = {
+    herdrAppHome: '/sample/mac',
+    herdrAppCoreSocketPath: '/fixture/core',
+    herdrAppReadbackEnabled: true,
+  };
+  f.emit('didReceiveGlobalSettings', 0, { settings });
+  for (let i = 0; i < 6; i++) {
+    await f.settle();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.text(3).at(-1), 'Approve', `after ${i * 750} ms`);
+    f.h.tick(750);
+  }
+  // It was seen, so Attention no longer points to it.
+  assert.deepEqual(f.text(9), []);
+});
+
+test('Mac uses only same-home Core readback for the word, never for focus, answers or Attention', async () => {
+  const herdr = terminalFixture();
+  const match = {
+    address: 't1b',
+    app: 'Claude',
+    state: 'blocked',
+    kind: 'permission',
+  };
+  let reads = 0,
+    rows = [match];
+  herdr.core = (config) => ({
+    connected: true,
+    async listing() {
+      assert.equal(config.herdrApp.coreSocketPath, '/fixture/core');
+      reads++;
+      return rows;
+    },
+    close() {},
+  });
+  const f = await deck({ herdr });
+  f.front = 'herdr';
+  await f.save(showHerdr);
+  async function configure(home, enabled = true) {
+    const settings = f.settings();
+    settings.profiles['herdr-app'] = {
+      herdrAppHome: home,
+      herdrAppCoreSocketPath: '/fixture/core',
+      herdrAppReadbackEnabled: enabled,
+      herdrAppFocusRequestEnabled: true,
+    };
+    f.h.socket.emit(
+      'message',
+      JSON.stringify({
+        event: 'didReceiveGlobalSettings',
+        payload: { settings },
+      }),
+    );
+    await f.settle();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  await configure('/sample/other');
+  await configure('/sample/mac', false);
+  assert.equal(reads, 0);
+  assert.deepEqual(f.text(3), ['Echo', 'Deck only', 'Herdr', 'Asking']);
+  const attention = f.text(9);
+  await configure('/sample/mac');
+  assert.ok(reads);
+  assert.deepEqual(f.text(3), ['Echo', 'Deck only', 'Herdr', 'Approve']);
+  assert.deepEqual(f.text(9), attention);
+  assert.deepEqual(dots(f), [2]);
+  assert.deepEqual(f.row(), ['', '', '', '', '']);
+  assert.equal(herdr.configs.at(-1).readbackEnabled, false);
+  assert.equal(herdr.configs.at(-1).inputEnabled, false);
+  await f.press(9);
+  assert.deepEqual(herdr.writes, []);
+  herdr.view.panes[0].target.terminal = 't1b';
+  await f.settle();
+  assert.equal(
+    f.text(3).at(-1),
+    'Asking',
+    'two App panes name the same address',
+  );
+  herdr.view.panes[0].target.terminal = 't1';
+  herdr.view.panes[1].target.terminal = 'remote/t1b';
+  rows = [{ ...match, address: 'remote/t1b' }];
+  await f.settle();
+  assert.ok(![0, 1, 2, 3, 4].some((k) => f.text(k).includes('Approve')));
+  herdr.view.panes[1].target.terminal = 't1b';
+  const gate = Promise.withResolvers();
+  rows = gate.promise;
+  await f.save(allowHerdr);
+  assert.equal(f.text(3).at(-1), 'Asking');
+  await f.press(3);
+  assert.deepEqual(herdr.writes, [['requestFocus', 'p1']]);
+  await configure('/sample/mac', false);
+  gate.resolve([match]);
+  f.h.tick(7000);
+  f.h.controller('mac').render();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(f.text(3).at(-1), 'Asking');
+});

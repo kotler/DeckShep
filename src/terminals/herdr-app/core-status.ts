@@ -1,6 +1,22 @@
-import type { AppCoreFacts, AppCoreSnapshot } from '../../domain/app-selection';
+import { setImmediate as nextTurn } from 'node:timers/promises';
+import {
+  LOCAL_TERMINAL,
+  type AppCoreFacts,
+  type AppCoreSnapshot,
+} from '../../domain/app-selection';
 import { HerdrCoreClient } from './transport';
 
+export const CORE_READ_MS = 1000;
+export type CoreStatus = Pick<
+  AppCoreFacts,
+  'address' | 'state' | 'app' | 'kind'
+>;
+export interface CoreListingPort {
+  readonly connected: boolean;
+  readonly disconnected?: AbortSignal;
+  listing(): Promise<CoreStatus[]>;
+  close(): void;
+}
 export interface AppCoreProcess {
   address: string;
   pid: number;
@@ -19,33 +35,71 @@ type CoreReads = Pick<
 > & {
   readonly info: { core: { id: string } } | null;
   readonly generation: number;
+  readonly disconnected?: AbortSignal;
 };
-const LOCAL = /^t[1-9][0-9]*$/;
 function clean(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
 /** Read-only herdr-core status for the App inspector. It brackets one `terminal.list`
  * with `server.status` reads on one connection inside a fixed budget, keeps
  * only live local addresses and refuses duplicates instead of guessing. */
-export class AppCoreStatusReader implements AppCoreStatusPort {
+export class AppCoreStatusReader implements AppCoreStatusPort, CoreListingPort {
   #pending = false;
   constructor(
     private readonly client: CoreReads,
-    private readonly timeoutMs = 1000,
+    private readonly timeoutMs = CORE_READ_MS,
   ) {
-    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 1000)
+    if (
+      !Number.isSafeInteger(timeoutMs) ||
+      timeoutMs < 1 ||
+      timeoutMs > CORE_READ_MS
+    )
       throw Error('Invalid core read limit');
   }
   static forSocket(socketPath: string): AppCoreStatusReader {
     return new AppCoreStatusReader(
-      new HerdrCoreClient(socketPath, { timeoutMs: 1000 }),
+      new HerdrCoreClient(socketPath, { timeoutMs: CORE_READ_MS }),
     );
+  }
+  get disconnected() {
+    return this.client.disconnected;
+  }
+  get connected() {
+    return this.client.info !== null;
+  }
+  /** Drop all labels and other wire fields before the closing status check. */
+  listing(): Promise<CoreStatus[]> {
+    return this.#bounded(async (signal) => {
+      // Let the App poll settle before even checking the Core socket on disk.
+      const generation = this.client.generation;
+      await nextTurn();
+      if (signal.aborted || generation !== this.client.generation)
+        throw Error('Core changed before read');
+      return this.#bracket(signal, async () => {
+        const { terminals } = await this.client.list();
+        const seen = new Set<string>();
+        const rows: CoreStatus[] = [];
+        for (const { address, state, status } of terminals) {
+          if (!LOCAL_TERMINAL.test(address)) continue;
+          if (seen.has(address)) throw Error('Core listing ambiguous');
+          seen.add(address);
+          if (state === 'live')
+            rows.push({
+              address,
+              state: status?.state ?? null,
+              app: status?.app ?? null,
+              kind: status?.kind ?? null,
+            });
+        }
+        return rows;
+      });
+    });
   }
   read(): Promise<AppCoreSnapshot> {
     return this.#bounded((signal) => this.#read(signal));
   }
   terminal(address: string): Promise<AppCoreProcess> {
-    if (!LOCAL.test(address)) throw Error('Core terminal unavailable');
+    if (!LOCAL_TERMINAL.test(address)) throw Error('Core terminal unavailable');
     return this.#bounded(async (signal) => {
       const t = await this.#bracket(signal, () => this.client.get(address));
       if (
@@ -66,16 +120,18 @@ export class AppCoreStatusReader implements AppCoreStatusPort {
   async #bounded<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (this.#pending) throw Error('Core read pending');
     this.#pending = true;
-    const budget = AbortSignal.timeout(this.timeoutMs);
+    // connect() observes its signal for the socket lifetime. Disarm the
+    // deadline on success so it cannot cancel the next listing on that socket.
+    const budget = new AbortController();
     let timer: NodeJS.Timeout | undefined;
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(Error('Core read expired')),
-        this.timeoutMs,
-      );
+      timer = setTimeout(() => {
+        reject(Error('Core read expired'));
+        budget.abort();
+      }, this.timeoutMs);
     });
     try {
-      return await Promise.race([work(budget), expired]);
+      return await Promise.race([work(budget.signal), expired]);
     } catch (error) {
       this.client.close();
       throw error;
@@ -107,7 +163,8 @@ export class AppCoreStatusReader implements AppCoreStatusPort {
     const seen = new Set<string>(),
       terminals: AppCoreFacts[] = [];
     for (const terminal of list.terminals) {
-      if (!LOCAL.test(terminal.address) || terminal.state !== 'live') continue;
+      if (!LOCAL_TERMINAL.test(terminal.address) || terminal.state !== 'live')
+        continue;
       if (seen.has(terminal.address)) throw Error('Core listing ambiguous');
       seen.add(terminal.address);
       terminals.push({

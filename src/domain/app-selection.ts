@@ -1,3 +1,7 @@
+/** A terminal on this Core. After `t` and a first digit, herdr-core counts in 30
+ * symbols without vowels or `l`: t9, t10, t19, t1b, t1z, t20. */
+export const LOCAL_TERMINAL = /^t[1-9][0-9bcdfghjkmnpqrstvwxyz]*$/;
+
 /** App model addresses are not process, core or provider identities. */
 export interface AppPaneRef {
   space: string;

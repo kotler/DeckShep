@@ -117,6 +117,12 @@ const PROFILE_SETUP_ERROR: KeySpec = {
   color: '#893748',
 };
 function createApplication(dependencies: Record<string, any>) {
+  const core: import('./herdr-approval').CoreFactory =
+    dependencies.appCoreStatus ||
+    ((config: Config) =>
+      config.herdrApp?.coreSocketPath
+        ? AppCoreStatusReader.forSocket(config.herdrApp.coreSocketPath)
+        : null);
   const preferences = preferenceCodec(
     dependencies.experimentalHerdrApp === true,
   );
@@ -280,14 +286,7 @@ function createApplication(dependencies: Record<string, any>) {
                       dispose: () => client.dispose(),
                     };
                   }),
-                core:
-                  dependencies.appCoreStatus ||
-                  ((config: Config) =>
-                    config.herdrApp?.coreSocketPath
-                      ? AppCoreStatusReader.forSocket(
-                          config.herdrApp.coreSocketPath,
-                        )
-                      : null),
+                core,
               })
             : scope === 'mac'
               ? createMac(mac!)
@@ -304,6 +303,8 @@ function createApplication(dependencies: Record<string, any>) {
     const { animation } = base;
     const controller = new MacController({
       base,
+      core,
+      coreConfig: () => preferences.profileConfig(base, saved, 'herdr-app'),
       rex: backendFactory,
       controls: { providers, metadataFactory },
       backend: dependencies.appFocusBackend || appFocusBackend,

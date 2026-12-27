@@ -206,3 +206,27 @@ test('unsupported limits, absent servers and cancelled handshakes fail privately
   await assert.rejects(connection.request({ ls: true }), /closed/);
   connection.close();
 });
+
+test('a completed Core listing releases its deadline but a hung refresh still closes the socket', async (t) => {
+  const {
+    AppCoreStatusReader,
+  } = require('../../src/terminals/herdr-app/core-status');
+  const { setTimeout: wait } = require('node:timers/promises');
+  let hang = false;
+  const peer = await fakeServer(t, (socket, request) => {
+    if (!hang || request.method !== 'terminal.list') coreReply(socket, request);
+  });
+  const reader = new AppCoreStatusReader(new HerdrCoreClient(peer.file), 300);
+  t.after(() => reader.close());
+  await reader.listing();
+  await wait(350);
+  assert.equal(reader.connected, true);
+  await reader.listing();
+  assert.equal(peer.calls.filter((c) => c.method === 'hello').length, 1);
+  hang = true;
+  await assert.rejects(reader.listing(), /expired/);
+  assert.equal(reader.connected, false);
+  hang = false;
+  await reader.listing();
+  assert.equal(peer.calls.filter((c) => c.method === 'hello').length, 2);
+});

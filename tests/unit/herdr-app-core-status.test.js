@@ -84,3 +84,39 @@ test('core reader refuses restarted cores, duplicate addresses and expired budge
   );
   assert.throws(() => new AppCoreStatusReader(hung.client, 5000), /limit/);
 });
+
+test('status listing projects only live local status evidence and refuses a reconnect', async () => {
+  const status = { state: 'blocked', app: 'claude', kind: 'permission' };
+  const { client, calls } = fakeCore([
+    live('t1', { ...status, title: 'Ignored', msg: 'Ignored' }),
+    live('other/t1', status),
+    live('t2', status, { state: 'finished' }),
+  ]);
+  const reader = new AppCoreStatusReader(client);
+  assert.deepEqual(await reader.listing(), [{ address: 't1', ...status }]);
+  assert.deepEqual(calls, ['hello', 'status', 'list', 'status']);
+  assert.equal(reader.connected, true);
+  client.list = async () => {
+    client.generation++;
+    return { terminals: [live('t1', status)] };
+  };
+  await assert.rejects(reader.listing(), /changed/);
+  assert.equal(reader.connected, false);
+  const duplicate = fakeCore([
+    live('t1', status),
+    live('t1', null, { state: 'finished' }),
+  ]);
+  await assert.rejects(
+    new AppCoreStatusReader(duplicate.client).listing(),
+    /ambiguous/,
+  );
+});
+
+test('retirement before the deferred listing opens no socket', async () => {
+  const { client, calls } = fakeCore([]);
+  const reader = new AppCoreStatusReader(client);
+  const pending = reader.listing();
+  reader.close();
+  await assert.rejects(pending, /changed/);
+  assert.ok(calls.every((call) => call === 'close'));
+});

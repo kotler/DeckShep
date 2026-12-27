@@ -357,9 +357,10 @@ test('inspector Core count requires readback consent and Core titles never chang
   };
   const { h, peer, app } = await fixture(t, {
     appCoreStatus: (config) => ({
-      async read() {
+      connected: true,
+      async listing() {
         reads.push(config.herdrApp.coreSocketPath);
-        return { provenance: 'core-listing', coreId: 'c', terminals: [facts] };
+        return [facts];
       },
       close() {},
     }),
@@ -885,10 +886,11 @@ test('verified Attention can finish while an optional Core count remains pending
   let reads = 0;
   const { h, app, peer } = await fixture(t, {
     appCoreStatus: () => ({
-      async read() {
+      connected: true,
+      async listing() {
         reads++;
         await gate.promise;
-        return { terminals: [] };
+        return [];
       },
       close() {},
     }),
@@ -968,3 +970,133 @@ for (const during of ['poll', 'preflight']) {
     }
   });
 }
+
+test('Core only refines an unambiguous waiting App agent, leaving Attention and presses alone', async (t) => {
+  const match = {
+    address: 't2',
+    state: 'blocked',
+    app: 'Codex',
+    kind: 'permission',
+  };
+  let rows = [match];
+  const { h, app, peer } = await fixture(t, {
+    appCoreStatus: () => ({
+      connected: true,
+      async listing() {
+        if (!rows) throw Error('offline');
+        return rows;
+      },
+      close() {},
+    }),
+  });
+  const terms = peer.world.spaces[0].tabs[0].terminals;
+  terms[1].status = terms[2].status = 'blocked';
+  await preferences(h, {
+    herdrAppReadbackEnabled: true,
+    herdrAppCoreSocketPath: '/fixture/core',
+  });
+  const key = 'herdr-app:0,1';
+  const attention = () => app.keys.get('herdr-app:1,4').presented;
+  const before = attention();
+  assert.match(frame(h, key), /Approve/);
+  assert.match(frame(h, key), /Deck only/);
+  assert.match(frame(h, 'herdr-app:0,0'), /selected-agent/);
+  for (const invalid of [
+    [{ ...match, app: 'claude' }],
+    [{ ...match, app: null }],
+    [{ ...match, address: 't3' }],
+    [{ ...match, address: 'm/t2' }],
+    [{ ...match, state: 'working' }],
+    [{ ...match, kind: 'unknown' }],
+    [{ ...match, kind: null }],
+    [match, { ...match, app: 'claude' }],
+    [],
+    null,
+  ]) {
+    rows = invalid;
+    await app.refresh();
+    assert.match(frame(h, key), /Waiting/);
+    assert.deepEqual(attention().target, before.target);
+    assert.deepEqual(attention().conditions, before.conditions);
+  }
+  rows = [match];
+  terms[1].status = 'working';
+  await app.refresh();
+  assert.match(frame(h, key), /Working/);
+  assert.equal(peer.inputs().length, 0);
+  for (let n = 0; n < 5; n++)
+    assert.equal(app.keys.get('herdr-app:2,' + n).presented.action, 'none');
+});
+
+test('a late permission cannot refine another App observation or survive revocation', async (t) => {
+  const gate = Promise.withResolvers();
+  const { h, app, peer } = await fixture(t, {
+    appCoreStatus: () => ({
+      connected: true,
+      listing: () => gate.promise,
+      close() {},
+    }),
+  });
+  peer.world.spaces[0].tabs[0].terminals[1].status = 'blocked';
+  await preferences(h, {
+    herdrAppReadbackEnabled: true,
+    herdrAppCoreSocketPath: '/fixture/core',
+  });
+  await app.refresh();
+  gate.resolve([
+    { address: 't2', app: 'codex', kind: 'permission', state: 'blocked' },
+  ]);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.match(frame(h, 'herdr-app:0,1'), /Waiting/);
+  await app.refresh();
+  assert.match(frame(h, 'herdr-app:0,1'), /Approve/);
+  await preferences(h, { herdrAppReadbackEnabled: false });
+  assert.match(frame(h, 'herdr-app:0,1'), /Waiting/);
+});
+
+test(
+  'the configured Core socket supplies only a word through the read-only protocol',
+  { timeout: 5000 },
+  async (t) => {
+    const {
+      fakeServer,
+      coreReply,
+      respond,
+    } = require('../helpers/herdr-app-server');
+    const { list } = require('../fixtures/backends/herdr-app/index.cjs');
+    const wire = structuredClone(list);
+    wire.terminals[0].status = {
+      state: 'blocked',
+      app: 'codex',
+      kind: 'permission',
+      msg: 'Ignored',
+    };
+    const gate = Promise.withResolvers();
+    const core = await fakeServer(t, (socket, request) => {
+      if (request.method === 'terminal.list')
+        gate.resolve(() => respond(socket, request, wire));
+      else coreReply(socket, request);
+    });
+    const { h, peer, app } = await fixture(t);
+    peer.world.spaces[0].tabs[0].terminals[0].status = 'blocked';
+    await preferences(h, {
+      herdrAppReadbackEnabled: true,
+      herdrAppCoreSocketPath: core.file,
+    });
+    const key = 'herdr-app:0,0';
+    const before = app.keys.get(key).presented;
+    assert.match(frame(h, key), /Waiting/);
+    const reply = await gate.promise;
+    reply();
+    for (let n = 0; n < 100 && !frame(h, key).includes('Approve'); n++)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.match(frame(h, key), /Approve/);
+    assert.doesNotMatch(frame(h, key), /Ignored/);
+    assert.deepEqual(app.keys.get(key).presented, before);
+    assert.deepEqual(
+      core.calls.map((c) => c.method),
+      ['hello', 'server.status', 'terminal.list', 'server.status'],
+    );
+    assert.deepEqual(peer.inputs(), []);
+  },
+);
