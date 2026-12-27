@@ -17,7 +17,7 @@ async function until(check, timeoutMs = 1000) {
 }
 
 // Both real profile timers and the Core transport, with disposable peers only.
-async function deck(t, scope) {
+async function deck(t, scope, appSuffix = '') {
   let hold,
     reads = 0,
     connections = 0;
@@ -40,7 +40,7 @@ async function deck(t, scope) {
   };
   const pane = {
     target,
-    name: 'Trial',
+    name: 'Q7',
     reportedApp: 'claude-code',
     reportedStatus: 'blocked',
   };
@@ -93,7 +93,7 @@ async function deck(t, scope) {
   h.api.keys.clear(); // No unrelated Rex keys on this deck.
   const settings = preferenceCodec(true).store();
   settings.profiles['herdr-app'] = {
-    herdrAppHome: peer.directory,
+    herdrAppHome: peer.directory + appSuffix,
     herdrAppReadbackEnabled: true,
     herdrAppCoreSocketPath: peer.file,
   };
@@ -108,22 +108,23 @@ async function deck(t, scope) {
       payload: { settings },
     }),
   );
-  const frames = () =>
+  const images = (profile = scope) =>
     h.socket.frames
-      .filter((x) => x.event === 'setImage' && x.context === scope + ':0,0')
-      .map((x) => {
-        const svg = Buffer.from(
-          x.payload.image.split(',')[1],
-          'base64',
-        ).toString();
-        return svg.match(/>(Waiting|Asking|Approve|Working)</)?.[1] ?? 'other';
-      });
+      .filter((x) => x.event === 'setImage' && x.context === profile + ':0,0')
+      .map((x) =>
+        Buffer.from(x.payload.image.split(',')[1], 'base64').toString(),
+      );
+  const frames = () =>
+    images().map(
+      (svg) => svg.match(/>(Waiting|Asking|Approve|Working)</)?.[1] ?? 'other',
+    );
   const word = () => frames().at(-1);
   await h.appear(scope);
   t.after(() => h.hide(scope));
   await until(() => word() === 'Approve');
   return {
     h,
+    images,
     peer,
     view,
     pane,
@@ -154,6 +155,27 @@ async function deck(t, scope) {
     },
   };
 }
+
+test('Mac follows the same Q7 permission after switching profiles with a trailing slash in App home', async (t) => {
+  const f = await deck(t, 'herdr-app', '/');
+  assert.match(f.images().at(-1), />Q7</);
+  f.h.hide('herdr-app');
+  await f.h.appear('mac');
+  t.after(() => f.h.hide('mac'));
+  const tile = () => f.images('mac').at(-1) ?? '';
+  await until(() => tile().includes('>Q7<'));
+  await until(() => tile().includes('>Approve<'));
+  for (const socket of f.peer.clients) socket.destroy();
+  await until(() => tile().includes('>Asking<'));
+  assert.ok(tile().includes('>Q7<'));
+  await f.poll();
+  await until(() => tile().includes('>Approve<'));
+  f.terminal.status.kind = 'question';
+  await f.poll();
+  await until(() => tile().includes('>Asking<'));
+  assert.ok(tile().includes('>Q7<'));
+  assert.deepEqual(f.h.calls, []);
+});
 
 for (const scope of ['herdr-app', 'mac']) {
   const fallback = scope === 'mac' ? 'Asking' : 'Waiting';

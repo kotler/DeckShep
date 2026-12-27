@@ -137,13 +137,15 @@ export class MacHerdr implements TerminalSource {
     );
   }
 
-  // Only share the optional listing when both profiles point at the same App.
+  // Compare the socket paths the App clients actually use. The same folder
+  // can be saved with a trailing slash in just one profile.
   #coreConfig() {
     const config = this.labels?.config();
     const app = config?.herdrApp;
     return app?.readbackEnabled &&
-      app.home === this.#home() &&
-      app.coreSocketPath
+      app.coreSocketPath &&
+      app.home &&
+      appSocket({ appHome: app.home }) === appSocket({ appHome: this.#home() })
       ? config
       : undefined;
   }
