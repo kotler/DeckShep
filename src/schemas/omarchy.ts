@@ -131,6 +131,7 @@ export const omarchySchemas = {
     .max(64),
   omarchyConfig: z.object({
     groupByApp: z.boolean().default(false),
+    theme: z.enum(['band', 'quiet']).optional(),
     desktopChats: z
       .object({ codex: z.boolean().optional(), claude: z.boolean().optional() })
       .optional(),

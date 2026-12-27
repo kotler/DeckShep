@@ -74,8 +74,9 @@ or hardware behavior.
   relevant `docs/adr/*`. Generated plugin-root JS comes from build/bundle scripts.
 - For Omarchy discovery, focus, provider setup and OpenDeck packaging, follow the
   Linux guide. Attention visits other windows with waiting requests first, then
-  errors, then unseen finished replies. Row two matches the Rex order and look:
-  Next, Page, Collapse, Group by app, Attention. Agents keep their keys until
+  errors, then unseen finished replies. Row two matches the Rex order:
+  Next, Page, Collapse, Group by app, Attention. Omarchy uses the Mac key themes
+  (ADR 0011). Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
 - Mac profile: ADR 0009, 0010, 0012, 0013 and `docs/plans/MAC-PROFILE-PLAN.md`.
   Desktop replies use hooks only and require **Show status**. For Rex, Working has

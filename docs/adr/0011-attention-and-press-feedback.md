@@ -81,8 +81,12 @@ between switching sessions and answering a request.
   band. Every other agent's key is dark.
   In the Mac profile **Ready** became **Idle** with a coffee cup, so that the dot has a
   shape of its own, and **Working** became three moving dots. The dots are an exception to
-  the motion rules below. Other profiles keep Ready and their own shapes.
-  The other profiles keep Signal and its dot.
+  the motion rules below. On 2026-12-27, the owner chose the same two themes for
+  Omarchy, with **Quiet mark** as the default when no theme is saved and **Status
+  band** selectable through the existing private configuration CLI. Omarchy keeps
+  its own window and agent identity, grouping, status, consent and input guards.
+  Its terminal keys name **CLI**, not **Desktop**. The other profiles keep
+  Signal, Ready and their own shapes.
   The owner also moved the project to Quiet mark's top line in place of the app. The app
   is there only when no project is known or the project is the title. So a Rex or Herdr
   agent can look like a desktop chat of the same provider, which the owner accepted.
@@ -233,7 +237,8 @@ The Mac profile has this feedback since 2026-12-24, in both themes:
   image without it. An app that comes forward before its chat does not end the mark.
 - A press that is refused still shows its reason. There was no host alert to keep.
 
-Rex, Herdr App and Omarchy keep the turning ring. Since 2026-12-25 **Page** and the other Mac
+Rex and Herdr App keep the turning ring. Omarchy uses the Mac theme press
+feedback since 2026-12-27. Since 2026-12-25 **Page** and the other Mac
 keys that only change the layout act on the slots that the keys show, without a reading. A
 press still waits for an earlier one.
 
@@ -282,7 +287,7 @@ that has already cleared never appears just to finish a sequence.
 
 | Event | Optional treatment to test | What remains |
 | --- | --- | --- |
-| Ready, Working or background | No continuous pulse. Mac themes move the dots of Working | Name, state word and shape |
+| Ready, Working or background | No continuous pulse. Mac and Omarchy themes move the dots of Working | Name, state word and shape |
 | New question or approval | Amber edge brackets once, comparing 500 ms and 1 s | The request until its source clears it |
 | Error | Edges contract over 500 ms | Cross and Error |
 | New Done | Underline fades over 750 ms | Check and Done until two seconds of continuous Rex selection. Leaving early resets the dwell. |
