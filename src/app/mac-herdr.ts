@@ -50,6 +50,9 @@ export class MacHerdr implements TerminalSource {
   readonly #core = new HerdrApproval();
   #socket = '';
   epoch = 0;
+  get reportsFront() {
+    return !!this.front;
+  }
   get busy() {
     return !!this.#request;
   }
@@ -133,7 +136,10 @@ export class MacHerdr implements TerminalSource {
       this.#core.shows(this.#panes.get(agent.id)) &&
       !!this.#stamp &&
       this.#source.matches(this.#stamp) &&
-      this.#activity.get(agent.id)?.attentionId === agent.attentionId
+      // A request that has been seen keeps its word but loses its alert.
+      [null, this.#activity.get(agent.id)?.attentionId].includes(
+        agent.attentionId,
+      )
     );
   }
 

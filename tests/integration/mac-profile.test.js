@@ -924,6 +924,20 @@ test('a Herdr request that never comes forward is read a few times and never sen
   assert.deepEqual(dots(f), [1]);
 });
 
+test('hiding the Mac profile right after a Herdr press ends the reads', async () => {
+  const herdr = terminalFixture(),
+    f = await deck({ herdr });
+  f.front = 'codex';
+  await f.save(allowHerdr);
+  await f.press(3);
+  for (let k = 0; k < 15; k++) f.leave(k);
+  const { reads } = herdr,
+    connections = herdr.configs.length;
+  await new Promise((done) => setTimeout(done, 1000));
+  assert.equal(herdr.reads, reads);
+  assert.equal(herdr.configs.length, connections);
+});
+
 test('Mac leaves Herdr App behind when the press goes stale after the pane reply', async () => {
   for (const change of ['consent', 'process', 'late', 'hidden']) {
     const herdr = terminalFixture(),
@@ -4563,6 +4577,41 @@ for (const macTheme of ['band', 'quiet']) {
     assert.deepEqual(off.r.writes, []);
   });
 }
+
+test('Mac keeps Approve on an open request after it has been in front for a while', async () => {
+  const herdr = terminalFixture();
+  herdr.view.selected = herdr.view.panes[1].target;
+  herdr.core = () => ({
+    connected: true,
+    listing: async () => [
+      {
+        address: 't1b',
+        app: 'Claude',
+        state: 'blocked',
+        kind: 'permission',
+      },
+    ],
+    close() {},
+  });
+  const f = await deck({ herdr });
+  f.front = 'herdr';
+  await f.save(showHerdr);
+  const settings = f.settings();
+  settings.profiles['herdr-app'] = {
+    herdrAppHome: '/sample/mac',
+    herdrAppCoreSocketPath: '/fixture/core',
+    herdrAppReadbackEnabled: true,
+  };
+  f.emit('didReceiveGlobalSettings', 0, { settings });
+  for (let i = 0; i < 6; i++) {
+    await f.settle();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(f.text(3).at(-1), 'Approve', `after ${i * 750} ms`);
+    f.h.tick(750);
+  }
+  // It was seen, so Attention no longer points to it.
+  assert.deepEqual(f.text(9), []);
+});
 
 test('Mac uses only same-home Core readback for the word, never for focus, answers or Attention', async () => {
   const herdr = terminalFixture();
