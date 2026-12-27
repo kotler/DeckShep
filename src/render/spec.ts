@@ -33,7 +33,7 @@ export const attentionFaces: Record<
   done: { heading: 'Done', palette: 'done', accent: '#28ad82' },
 };
 
-/** The key styles of ADR 0011, which the Mac profile offers. */
+/** The key styles of ADR 0011, which Mac and Omarchy offer. */
 export const themeNames = {
   band: 'Status band',
   quiet: 'Quiet mark',
@@ -44,7 +44,7 @@ export type ThemeStyle = keyof typeof themeNames;
  * waiting for so long that the key says for what. Each mark replaces the one before.
  */
 export type PressMark = 'received' | 'waiting' | 'Checking' | 'Pending';
-/** Every style a window profile can have. Omarchy keeps Signal. */
+/** Every style a window profile can have. Other profiles keep Signal. */
 export type KeyStyle = 'signal' | ThemeStyle;
 export const isTheme = (style: string | undefined): style is ThemeStyle =>
   style !== undefined && Object.hasOwn(themeNames, style);

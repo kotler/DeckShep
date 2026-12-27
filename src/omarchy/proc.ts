@@ -62,6 +62,8 @@ export interface ProcessAgent {
   provider: WindowProvider;
   pid: number;
   start: string;
+  /** Linux session ID, used to bind a native hook peer to its terminal tree. */
+  session?: number;
   key: string;
   cwd: string;
   terminal?: {
@@ -302,6 +304,7 @@ export class Procfs {
           provider,
           pid,
           start: fact.start,
+          session: fact.session,
           key: [provider, pid, fact.start].join('/'),
           cwd: '',
         };

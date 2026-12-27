@@ -22,9 +22,26 @@ import {
 import { recordHook } from '../omarchy/providers';
 import { Hyprland } from '../omarchy/hyprland';
 import { clean } from '../domain/labels';
+import { isTheme, themeNames } from '../render/spec';
 
 async function main() {
   const [action, arg, ...rest] = process.argv.slice(2);
+  if (action === 'theme') {
+    if (rest.length || (arg !== undefined && !isTheme(arg)))
+      throw Error('Use theme quiet or band');
+    if (arg === undefined) {
+      process.stdout.write(themeNames[readConfig().theme ?? 'quiet'] + '\n');
+      return;
+    }
+    withSettingsLock(() => {
+      const config = readConfig();
+      if (config.theme !== arg) {
+        config.theme = arg;
+        writeOwned(configFile(), config);
+      }
+    });
+    return;
+  }
   if (action === 'desktop') {
     const [provider] = rest;
     if (

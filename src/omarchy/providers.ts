@@ -181,6 +181,7 @@ export function recordHook(
       },
       kind,
       request: kind ? revision : null,
+      requestTool: kind ? digest(input.tool_use_id) : undefined,
       revision,
       completion,
     };

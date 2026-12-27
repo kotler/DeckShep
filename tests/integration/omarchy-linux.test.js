@@ -7,7 +7,7 @@ const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createInterface } = require('node:readline');
-const { randomUUID } = require('node:crypto');
+const { createHash, randomUUID } = require('node:crypto');
 require('../helpers/omarchy-lock');
 const { Hyprland } = require('../../src/omarchy/hyprland');
 const { WindowController } = require('../../src/app/window-controller');
@@ -358,11 +358,39 @@ finally:
     t.after(() => desk.close());
     const source = new WindowSource(desk, new Procfs(procRoot, bin));
     let clock = 0;
-    app = new WindowController(source, { deliver() {} }, () => clock);
+    const rendered = new Map();
+    app = new WindowController(
+      source,
+      {
+        deliver(frame) {
+          if (frame.event === 'setImage')
+            rendered.set(
+              frame.context,
+              Buffer.from(
+                frame.payload.image.split(',')[1],
+                'base64',
+              ).toString(),
+            );
+        },
+      },
+      () => clock,
+      () => false,
+      () => source.theme,
+    );
     app.appear('a', 0);
     app.appear('b', 1);
     assert.ok(await app.refresh());
     assert.equal(app.roster.slots.length, 1);
+    assert.equal(source.theme, 'quiet');
+    assert.match(rendered.get('a'), /id="agent-mark-codex"/);
+    assert.doesNotMatch(rendered.get('a'), /id="state-band"/);
+    assert.match(rendered.get('a'), />CLI<\/text>/);
+    assert.doesNotMatch(rendered.get('a'), />Desktop<\/text>/);
+    writeOwned(configFile(), { ...readConfig(), theme: 'band' });
+    assert.ok(await app.refresh());
+    assert.equal(source.theme, 'band');
+    assert.match(rendered.get('a'), /id="state-band"/);
+    assert.match(rendered.get('a'), />CLI<\/text>/);
     await add('b');
     assert.ok(await app.refresh());
     assert.equal(app.roster.slots.length, 2);
@@ -376,6 +404,17 @@ finally:
     const original = readConfig();
     const restarted = new WindowSource(desk, new Procfs(procRoot, bin));
     assert.equal(original.groupByApp, false);
+    assert.equal(original.theme, 'band');
+    // A validated choice is read on restart, and changing theme cannot change
+    // provider consent. Invalid settings never become a new appearance or permit.
+    await restarted.snapshot();
+    assert.equal(restarted.theme, 'band');
+    const saved = readConfig();
+    writeOwned(configFile(), { ...saved, theme: 'invalid' });
+    await assert.rejects(() => restarted.snapshot());
+    assert.equal(restarted.theme, 'band');
+    writeOwned(configFile(), saved);
+    assert.deepEqual(readConfig(), original);
     // Earlier previews saved a position mode. It is ignored, not an error.
     writeOwned(configFile(), { ...original, positionMode: 'dynamic' });
     assert.deepEqual(readConfig(), original);
@@ -445,6 +484,8 @@ test(
             session_id: session,
             hook_event_name: e,
             tool_name: tool,
+            tool_use_id:
+              e === 'PermissionRequest' ? 'opaque-permission-id' : undefined,
             tool_input: { text: 'private fixture' },
           }),
         ),
@@ -474,6 +515,10 @@ test(
     hook('PermissionRequest', 'Bash');
     writeOwned(registration, { ...state, status: 'waiting' });
     assert.equal(activity().state, 'approval');
+    assert.equal(
+      JSON.parse(readOwned(privateFile, true)).requestTool,
+      createHash('sha256').update('opaque-permission-id').digest('hex'),
+    );
     assert.notEqual(activity().attentionId, first);
     hook('PermissionRequest', 'AskUserQuestion');
     assert.equal(activity().state, 'question');
@@ -1047,6 +1092,22 @@ test(
       const preferences = '[tui]\nterminal_title = ["thread-id"]\n';
       const config = path.join(codexDir, 'config.toml');
       fs.writeFileSync(config, preferences);
+      assert.equal(run('theme'), 'Quiet mark\n');
+      assert.equal(fs.existsSync(configFile()), false);
+      for (const args of [
+        ['theme', 'signal'],
+        ['theme', 'band', 'extra'],
+      ])
+        assert.throws(() => run(...args));
+      assert.equal(fs.existsSync(configFile()), false);
+      run('theme', 'band');
+      assert.equal(run('theme'), 'Status band\n');
+      const themeOnly = readConfig();
+      assert.deepEqual(themeOnly, {
+        groupByApp: false,
+        names: {},
+        theme: 'band',
+      });
       run('desktop', 'enable', 'codex');
       run('desktop', 'enable', 'claude');
       run('desktop', 'disable', 'codex');
@@ -1055,6 +1116,14 @@ test(
         claude: true,
       });
       assert.throws(() => run('desktop', 'enable', 'other'));
+      assert.equal(readConfig().theme, 'band');
+      const beforeTheme = readConfig();
+      run('theme', 'quiet');
+      assert.equal(run('theme'), 'Quiet mark\n');
+      assert.deepEqual(readConfig(), { ...beforeTheme, theme: 'quiet' });
+      const beforeInvalid = fs.readFileSync(configFile());
+      assert.throws(() => run('theme', 'wrong'));
+      assert.deepEqual(fs.readFileSync(configFile()), beforeInvalid);
       assert.deepEqual(fs.readdirSync(codexDir), ['config.toml']);
       for (const shell of ['bash', 'zsh', 'fish'])
         assert.equal(run('init', 'codex', shell, process.execPath), '');
