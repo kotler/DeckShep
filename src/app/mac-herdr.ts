@@ -245,7 +245,8 @@ export class MacHerdr implements TerminalSource {
           surface: 'chat',
           binding: opaque(JSON.stringify([stamp, provider])),
           // A rename invalidates a displayed destination, not a seen reply.
-          pressStamp: opaque(JSON.stringify([selected, destinationName(pane)])),
+          pressStamp: opaque(destinationName(pane)),
+          viewStamp: opaque(selected),
           project: pane.name || pane.folderName || destinationName(pane),
           folder: pane.folderName,
           place: {

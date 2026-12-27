@@ -381,6 +381,9 @@ Mac can use the [optional Herdr App Core readback](HERDR-APP.md) to show
   put, Herdr accepted the request but DeckShep did not see the switch.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
+- An agent's own key always opens that agent, so it works on the first press even if
+  another app or Herdr pane has just come forward. Next, Previous and Attention say
+  **Press again** after such a change.
 - The dot follows the pane Herdr reports selected while its verified process is
   in front. With another unrelated app in front it stays put. Only a
   foreground selection can clear **Done** after two seconds. Row 3 stays blank.

@@ -924,6 +924,38 @@ test('a Herdr request that never comes forward is read a few times and never sen
   assert.deepEqual(dots(f), [1]);
 });
 
+test('A Herdr agent key works on the first press after another app or pane comes forward', async () => {
+  const changes = {
+    // Clicking a deck on the screen puts its own window in front.
+    'another app': (f) => (f.front = null),
+    'another pane': (f, herdr) =>
+      (herdr.view.selected = herdr.view.panes[1].target),
+  };
+  for (const [name, change] of Object.entries(changes))
+    for (const [position, pane] of [
+      [2, 'p0'],
+      [3, 'p1'],
+      // These start from the agent in front, so a change still stops them.
+      [5, null],
+      [9, null],
+    ]) {
+      const herdr = terminalFixture(),
+        f = await deck({ herdr });
+      f.front = 'herdr';
+      await f.save(allowHerdr);
+      await f.settle();
+      assert.deepEqual(dots(f), [2]);
+      change(f, herdr);
+      await f.press(position);
+      assert.deepEqual(
+        herdr.writes,
+        pane ? [['requestFocus', pane]] : [],
+        `${name} ${position}`,
+      );
+      if (!pane) assert.deepEqual(f.text(position), ['Press', 'again']);
+    }
+});
+
 test('hiding the Mac profile right after a Herdr press ends the reads', async () => {
   const herdr = terminalFixture(),
     f = await deck({ herdr });
@@ -1014,7 +1046,8 @@ test('Mac refuses rearming, stale queue, pane, selection, ranking, peer and visi
   await f.press(7);
   assert.equal(f.text(2)[0], 'Echo');
   herdr.view.selected = herdr.view.panes[1].target;
-  await f.press(2);
+  await f.press(9);
+  assert.deepEqual(f.text(9), ['Press', 'again']);
   herdr.beforeWrite = () => {
     herdr.view.panes[1].reportedStatus = 'idle';
   };
