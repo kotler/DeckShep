@@ -870,9 +870,8 @@ test('the browser deck does not count an ignored second click as a pass', async 
   const deck = await live(t, f);
   const page = await deck.connect();
   const { keys } = await page.until(() => true);
-  const key = keys.findIndex(
-    ({ lines, dot }) => lines.join(' ').includes('trial') && !dot,
-  );
+  // Next has another target after the first click. A chat's own key would open it twice.
+  const key = keys.findIndex(({ lines }) => lines[0] === 'Next agent');
   // The second click comes before the key accepts another press. The made-up
   // clock would otherwise pass those 350 ms on a slow machine.
   f.paused = true;

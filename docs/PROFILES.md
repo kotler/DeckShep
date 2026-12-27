@@ -207,6 +207,12 @@ For **Next agent**, the time counts from when you let go or the hold begins. The
 when the result arrives. Pressing the same key again before that does nothing. If DeckShep
 refuses the press, the key says why, such as **Press again**.
 
+An agent's own key always opens that agent, so it works on the first press even if another
+app has just come forward or the agent's status has just changed. **Attention** goes to the
+agent it named, also after another app has come forward. It says **Press again** if that
+agent no longer needs you for the same reason, or if another chat or pane has come into
+view. **Next agent** starts from the agent in front, so any such change stops it.
+
 ### What moves on Mac
 
 When something new happens to an agent, its whole key moves once:
@@ -287,8 +293,7 @@ DeckShep looks for it again every 15 seconds.
   the key says **Focus unknown**. Earlier steps may have taken effect. DeckShep
   stops there and never retries.
 - **Allow Rex controls** also checks for a changed pane before a press. After a
-  change, Next, Previous, Attention and row three say **Press again**. An agent's
-  own key always opens that agent, so it works on the first press.
+  change, Next, Previous, Attention and row three say **Press again**.
   When session focus is ambiguous, the helper may temporarily copy a pane ID
   and restore the clipboard. With this switch off Mac skips these checks.
 - The dot follows the visible pane when checks are on and signed Rex is in
@@ -315,6 +320,8 @@ the saved settings. After a downgrade they use their defaults with consent off.
 
 Only the agent with the dot has keys here, while it is **Working** or waits for an answer
 that DeckShep can give. Rex must be in front with at least one attached session.
+**Open Rex first** means that another app was in front, and nothing was sent. A click on
+Virtual Stream Deck can put its own window in front, so use a physical deck for these keys.
 
 - **Queue** in column 2 sends the text already typed in Rex. The second line
   says **Typed in Rex**. Queue needs a verified chat and turn.
@@ -381,9 +388,8 @@ Mac can use the [optional Herdr App Core readback](HERDR-APP.md) to show
   put, Herdr accepted the request but DeckShep did not see the switch.
   Keyboard focus is unverified. **Focus unknown** means delivery is uncertain.
   DeckShep never retries the request.
-- An agent's own key always opens that agent, so it works on the first press even if
-  another app or Herdr pane has just come forward. Next, Previous and Attention say
-  **Press again** after such a change.
+- After another Herdr pane has come into view, Next, Previous and Attention say
+  **Press again**.
 - The dot follows the pane Herdr reports selected while its verified process is
   in front. With another unrelated app in front it stays put. Only a
   foreground selection can clear **Done** after two seconds. Row 3 stays blank.

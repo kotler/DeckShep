@@ -935,9 +935,10 @@ test('A Herdr agent key works on the first press after another app or pane comes
     for (const [position, pane] of [
       [2, 'p0'],
       [3, 'p1'],
-      // These start from the agent in front, so a change still stops them.
+      // Next starts from the agent in front, so a change still stops it.
       [5, null],
-      [9, null],
+      // Attention names its agent. Only another pane in view stops it.
+      [9, name === 'another app' ? 'p1' : null],
     ]) {
       const herdr = terminalFixture(),
         f = await deck({ herdr });
@@ -2498,20 +2499,70 @@ test('Mac Rex tile reads only its own pane while ranked presses refresh the rost
   }
 });
 
-test('Mac Rex tile refuses fresh client, process, title and status changes before native focus', async (t) => {
-  for (const field of ['client', 'pid', 'title', 'state', 'statusAt']) {
+test('Mac Rex tile refuses fresh client, process and title changes before native focus', async (t) => {
+  for (const field of ['client', 'pid', 'title']) {
     const { rex, f, bridge } = await rexDeck();
     const focus = t.mock.method(bridge, 'focus');
     if (field === 'client') rex.client = 'other';
     if (field === 'pid') rex.panes[0].pid++;
     if (field === 'title') rex.panes[0].title = 'Other';
-    if (field === 'state') rex.panes[0].state = 'working';
-    if (field === 'statusAt')
-      rex.statusAt = new Date(Date.now() + 1000).toISOString();
     await f.press(2);
     assert.equal(focus.mock.callCount(), 0, field);
     assert.deepEqual(rex.writes, [], field);
   }
+});
+
+test('An agent key opens its agent although the status on the key has just changed', async () => {
+  for (const field of ['state', 'statusAt']) {
+    const { rex, f } = await rexDeck();
+    if (field === 'state') rex.panes[0].state = 'working';
+    else rex.statusAt = new Date(Date.now() + 1000).toISOString();
+    await f.press(2);
+    assert.deepEqual(rex.writes, ['session.select', 'focus a', 'activate']);
+    // Attention goes there for a reason, so the reason has to hold.
+    const other = await rexDeck();
+    assert.equal(other.f.text(9)[2], 'Waiting');
+    if (field === 'state') other.rex.panes[1].state = 'working';
+    else other.rex.statusAt = new Date(Date.now() + 1000).toISOString();
+    await other.f.press(9);
+    assert.deepEqual(other.rex.writes, []);
+    assert.deepEqual(other.f.text(9), ['Press', 'again']);
+  }
+});
+
+test('a desktop chat’s key and Attention open it on the first press after another app comes forward', async () => {
+  const link = 'codex://threads/' + uuid(1);
+  // Clicking a deck on the screen can put its own window in front.
+  for (const front of [null, 'codex'])
+    for (const [name, position, opened] of [
+      ['its own key', null, [link]],
+      ['Attention', 9, front ? [] : [link]],
+      // Next starts from the chat in front.
+      ['Next', 5, []],
+    ]) {
+      const f = await deck();
+      f.enabled.codex = true;
+      f.front = 'claude';
+      f.reports.codex = [
+        { chat: uuid(1), activity: { state: 'done', attentionId: 'one' } },
+      ];
+      await f.save(both);
+      const own = [0, 1, 2].find((k) => f.text(k)[0] === 'Gamma');
+      f.front = front;
+      await f.press(position ?? own);
+      assert.deepEqual(f.opened, opened, `${name} ${front}`);
+    }
+  // Another chat came into view, so the order of Attention can be different.
+  const f = await deck();
+  f.enabled.codex = true;
+  f.front = 'claude';
+  f.reports.codex = [
+    { chat: uuid(1), activity: { state: 'done', attentionId: 'one' } },
+  ];
+  await f.save(both);
+  f.shown.claude = 'local_b';
+  await f.press(9);
+  assert.deepEqual(f.opened, []);
 });
 
 test('Mac Rex transport refuses substituted targets, wrong write order and a fourth write', async () => {
@@ -4177,6 +4228,36 @@ test('Claude keeps its armed keys across Rex refreshes on the same busy registra
           key === 14 ? ['escape'] : bound ? ['ctrl+x enter'] : [],
           when,
         );
+      }
+});
+
+test('A Rex control refused because Rex is not in front says so', async () => {
+  for (const provider of providers)
+    for (const key of [11, 14])
+      // Before the press, or just before the key would be sent.
+      for (const during of [false, true]) {
+        const { r, f, bridge } = await rexRow(provider);
+        const visible = bridge.readVisible;
+        let copies = 0;
+        bridge.readVisible = async (id) => {
+          if (during && ++copies === 2) r.away = true;
+          return visible(id);
+        };
+        if (!during) r.away = true;
+        await f.press(key);
+        assert.deepEqual(f.text(key), ['Open', 'Rex', 'first']);
+        assert.deepEqual(r.writes, []);
+        // Another reason keeps the usual words, also after Rex is back.
+        bridge.readVisible = visible;
+        r.away = false;
+        f.h.tick(1300);
+        for (const [work, interval] of f.timers) if (interval === 2000) work();
+        await flush();
+        assert.deepEqual(f.row(), workingRow);
+        r.binding.runId = 'later';
+        await f.press(key);
+        assert.deepEqual(f.text(key), ['Press', 'again']);
+        assert.deepEqual(r.writes, []);
       }
 });
 

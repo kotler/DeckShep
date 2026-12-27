@@ -1006,20 +1006,20 @@ test('the summary counts blank checks, and an unfinished read names a refreshed 
   ]);
 });
 
-test('a title or status that changes under a navigation press is named', async (t) => {
+test('a title that changes under a navigation press is named, and a new status refuses nothing', async (t) => {
   for (const change of ['title', 'status']) {
     const f = await live(await fake(t));
     await f.until(queue);
     if (change === 'title') f.pane.title = 'Secret two';
     else f.pane.state = 'done';
     const { text } = await f.press(0);
-    assert.match(
-      text,
-      change === 'title'
-        ? /refused. Key changed during the check: the chat title changed/
-        : /refused. Key changed during the check: the agent status changed/,
-    );
-    assert.deepEqual(f.writes, []);
+    if (change === 'title')
+      assert.match(
+        text,
+        /refused. Key changed during the check: the chat title changed/,
+      );
+    else assert.doesNotMatch(text, /refused/);
+    assert.equal(f.writes.length, change === 'title' ? 0 : 3);
     await f.finish();
   }
 });

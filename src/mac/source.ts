@@ -184,10 +184,11 @@ export class MacSource implements WindowPort {
       );
     }
     this.#listed = listed;
+    const viewStamp = JSON.stringify([...displayed]);
     // New keys start with the chat used last. The roster keeps older ones put.
     const agents = keys
       .sort((a, b) => b.activeAt - a.activeAt)
-      .map(({ agent }) => agent);
+      .map(({ agent }) => ({ ...agent, viewStamp }));
     const ids = new Set(agents.map(({ id }) => id));
     return {
       groupByApp: settings.groupByApp,

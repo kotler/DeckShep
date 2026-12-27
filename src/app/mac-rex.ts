@@ -85,6 +85,8 @@ export class MacRex implements TerminalSource {
   untraceable = false;
   #sight = new MacRexSight();
   #changed = () => {};
+  /** The last look found another app in front of Rex. */
+  #behind = false;
   readonly replies: ReplyPort<RexAction> = {
     listen: (changed) => {
       this.#changed = changed;
@@ -101,6 +103,7 @@ export class MacRex implements TerminalSource {
         return blockedKeys('claude-off');
       return this.#controls.keys();
     },
+    needs: () => (this.#behind ? 'Open Rex first' : undefined),
     press: async (target, action, key, consume, press, check) => {
       const bridge = this.#bridge,
         answers = this.#answers,
@@ -167,6 +170,7 @@ export class MacRex implements TerminalSource {
           bridge.client(),
           bridge.run(['session', 'inspect', session, '--json']),
         );
+        this.#behind = !front;
         if (!front || !sameClient(fresh.client_id, fresh.session_ids))
           throw Error('Rex client changed');
         const focus = sessionFocus(session, view);
@@ -265,6 +269,7 @@ export class MacRex implements TerminalSource {
     this.#answers?.clear();
     this.#controls = this.#answers = undefined;
     this.#active = undefined;
+    this.#behind = false;
     this.#sight = new MacRexSight();
     if (this.#bridge) {
       const { config } = this.#bridge;
@@ -451,10 +456,10 @@ export class MacRex implements TerminalSource {
     let active: string | null = null;
     let selected: string | null = null;
     const sessions = attachments(bridge.lastClient.session_ids);
-    const front =
-      bridge.config.allowClipboardFocus &&
-      sessions.length > 0 &&
-      (await this.front?.().catch(() => false));
+    const looked =
+      bridge.config.allowClipboardFocus && sessions.length > 0 && !!this.front;
+    const front = looked && (await this.front?.().catch(() => false));
+    this.#behind = looked && !front;
     bridge.checkSource?.();
     const attached = (a?: AgentSnapshot) =>
       !!a?.session && sessions.includes(a.session);
