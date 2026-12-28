@@ -40,6 +40,10 @@ export const appOf = ({
   provider,
 }: Pick<WindowAgent, 'terminal' | 'provider'>): WindowApp =>
   terminal ?? provider;
+/** An agent's own key and Attention go to the agent they name, whichever app is
+ * in front. Next and Previous start from the agent in front. */
+export const namesAgent = (action: string): boolean =>
+  action === 'tile' || action === 'attention';
 export const focusOnly = { state: 'unknown', attentionId: null } as const;
 export type WindowAgent = WindowActivity & {
   id: string;

@@ -31,7 +31,7 @@ export interface TerminalSource {
   ): Promise<WindowObservation>;
   focus(
     target: WindowRef,
-    beforeWrite: () => void,
+    beforeWrite: (active?: string | null) => void,
     press: GuardContext,
     check: () => void,
   ): Promise<void | 'requested'>;
@@ -345,14 +345,25 @@ export class MacWindowPort implements WindowPort {
       clearTimeout(timer);
     }
   }
+  #terminalInFront(): string | null {
+    const views = [...this.#sources.values()];
+    return views.find((r) => r.order === this.#front)?.view?.active ?? null;
+  }
   async focus(
     target: WindowRef,
-    beforeWrite: () => void,
+    beforeWrite: (active?: string | null) => void,
     press: GuardContext,
     check: () => void,
   ) {
     const source = this.#owner(target);
-    if (!source) return this.desktop.focus(target, beforeWrite, press, check);
+    if (!source)
+      return this.desktop.focus(
+        target,
+        // The desktop reader cannot name a terminal that is in front.
+        (active) => beforeWrite(active ?? this.#terminalInFront()),
+        press,
+        check,
+      );
     const reading = this.#sources.get(source);
     if (!reading) throw Error('Source disabled');
     const outcome = await source.focus(target, beforeWrite, press, check);

@@ -2570,6 +2570,49 @@ test('a desktop chat’s key and Attention open it on the first press after anot
   }
 });
 
+test('a desktop chat’s key opens it although the deck’s own reading ends during the press', async () => {
+  for (const front of ['claude', null]) {
+    const f = await deck();
+    f.front = 'claude';
+    await f.save(both);
+    const own = [0, 1, 2].find((k) => f.text(k)[0] === 'Gamma');
+    const reader = f.source.readers.codex;
+    const { list } = reader;
+    let reads = 0;
+    reader.list = async () => {
+      // The press has taken its own reading, and now checks the chat.
+      if (++reads === 2) {
+        f.front = front;
+        for (const [work, ms] of f.timers) if (ms === 1500) work();
+        await flush();
+      }
+      return list();
+    };
+    await f.press(own);
+    assert.ok(reads > 2);
+    assert.deepEqual(f.opened, ['codex://threads/' + uuid(1)], String(front));
+    assert.equal(f.text(own)[0], 'Gamma');
+  }
+});
+
+test('a desktop chat’s key is confirmed while Rex stays in front until the chat’s app is ready', async () => {
+  const { f, poll } = await observedRex(rexPublisher());
+  await f.save(both);
+  await poll();
+  const own = [0, 1, 2, 3, 4].find((k) => f.text(k)[0] === 'Beta');
+  assert.match(f.text(dots(f)[0])[0], /North/, 'Rex is in front');
+  // The link is sent, but Claude takes a moment to come forward.
+  f.stuck = true;
+  const pressed = f.press(own);
+  while (!f.opened.length) await flush();
+  await new Promise((r) => setTimeout(r, 150));
+  f.shown.claude = 'local_b';
+  f.front = 'claude';
+  await pressed;
+  assert.equal(f.opened.length, 1);
+  assert.equal(f.text(own)[0], 'Beta');
+});
+
 test('row three of one app does not depend on what the other app shows', async () => {
   const f = await deck();
   await f.allow();

@@ -30,6 +30,10 @@ preview artifacts use `-beta.N` release tags.
 - Mac profile: the key of a desktop chat, and **Attention**, open their agent on the first
   press after another app has come forward. So does an agent's own key when its status has
   just changed. They used to say **Press again**.
+- Mac profile: the key of a desktop chat, and **Attention**, also open their chat when
+  another app comes forward, or DeckShep's own regular reading ends, while the press is
+  still being checked. They used to say **Press again** then. **Next** and **Previous** no
+  longer stop for a reading that finds nothing new.
 - Mac profile: **Interrupt**, **Queue** and the answer keys of a Rex agent say **Open Rex
   first** when Rex is not in front, instead of **Press again**.
 - Mac profile: **Stop next step** and **Queue** no longer come back for a moment when a
