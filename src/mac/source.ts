@@ -50,6 +50,8 @@ interface AppView {
 }
 const stamp = (apps: RunningApp[]) =>
   JSON.stringify(apps.map(({ launch, front }) => [launch, front]));
+const chatKey = (provider: WindowProvider, conversation: string) =>
+  selectionId({ instance: INSTANCE, stableId: provider, conversation });
 /** Both readings list the chat, and the app shows the same one in both. */
 const sameChat = (before?: ChatList, now?: ChatList, id?: string) =>
   !!before &&
@@ -157,10 +159,8 @@ export class MacSource implements WindowPort {
         members: [id],
         surface: conversation ? ('chat' as const) : ('app' as const),
       });
-      const chatKey = (conversation: string) =>
-        selectionId({ instance: INSTANCE, stableId: provider, conversation });
       const conversation = this.#screen.shown(provider, app.front, list);
-      const shown = conversation ? chatKey(conversation) : undefined;
+      const shown = conversation ? chatKey(provider, conversation) : undefined;
       if (shown) displayed.set(provider, shown);
       if (app.front) active = shown ?? provider;
       const before = this.#listed.get(launch);
@@ -172,13 +172,13 @@ export class MacSource implements WindowPort {
       }
       const recent = list ? chatsWithKeys(list, reports, this.now()) : [];
       const agents = recent.map(({ id, label, folder, activeAt }) => ({
-        agent: key(chatKey(id), label, id, folder),
+        agent: key(chatKey(provider, id), label, id, folder),
         activeAt,
       }));
       if (list && list.shown === undefined) {
         unconfirmed.add(provider);
         const latest = this.#screen.lastUsed(provider, recent);
-        if (latest) used.set(provider, chatKey(latest));
+        if (latest) used.set(provider, chatKey(provider, latest));
       }
       listed.set(
         launch,
@@ -214,6 +214,15 @@ export class MacSource implements WindowPort {
       agents,
       unmatched: 0,
     };
+  }
+  /** What is in front, with the chats of the last reading. */
+  private active(apps: RunningApp[]): string | null {
+    const front = apps.find((app) => app.front);
+    if (!front) return null;
+    const { provider, launch } = front;
+    const view = this.#seen?.views.find(({ app }) => app.launch === launch);
+    const chat = this.#screen.shown(provider, true, view?.list);
+    return chat ? chatKey(provider, chat) : provider;
   }
   toggleGroups(expected: boolean, check: () => void): void {
     if (this.settings.read().groupByApp !== expected)
@@ -270,7 +279,7 @@ export class MacSource implements WindowPort {
       (waiting && alert(latest.reports) !== waiting)
     )
       throw Error('Desktop changed');
-    beforeWrite();
+    beforeWrite(this.active(apps));
     const at = this.now();
     await this.system.open(app, link);
     if (target.conversation)

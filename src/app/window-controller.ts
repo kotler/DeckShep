@@ -190,7 +190,8 @@ export interface WindowPort {
   groupInside?(app: WindowApp, on: boolean, check: () => void): void;
   focus(
     target: WindowRef,
-    beforeWrite: () => void,
+    /** `active` is what the last check found in front, when it looked. */
+    beforeWrite: (active?: string | null) => void,
     press: GuardContext,
     check: () => void,
   ): Promise<void | 'requested'>;
@@ -1755,7 +1756,7 @@ export class WindowController {
           (permit) =>
             this.source.focus(
               target,
-              () => {
+              (active) => {
                 check();
                 if (
                   jump.interrupted ||
@@ -1767,7 +1768,10 @@ export class WindowController {
                   kind: 'focus',
                   verificationKey: press.action,
                 });
-                if (jump.anyFront) Object.assign(jump, start());
+                if (jump.anyFront) {
+                  if (active !== undefined) this.observed(active);
+                  Object.assign(jump, start());
+                }
                 jump.sent = true;
                 checking(false);
               },

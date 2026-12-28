@@ -2595,6 +2595,24 @@ test('a desktop chat’s key opens it although the deck’s own reading ends dur
   }
 });
 
+test('a desktop chat’s key is confirmed while Rex stays in front until the chat’s app is ready', async () => {
+  const { f, poll } = await observedRex(rexPublisher());
+  await f.save(both);
+  await poll();
+  const own = [0, 1, 2, 3, 4].find((k) => f.text(k)[0] === 'Beta');
+  assert.match(f.text(dots(f)[0])[0], /North/, 'Rex is in front');
+  // The link is sent, but Claude takes a moment to come forward.
+  f.stuck = true;
+  const pressed = f.press(own);
+  while (!f.opened.length) await flush();
+  await new Promise((r) => setTimeout(r, 150));
+  f.shown.claude = 'local_b';
+  f.front = 'claude';
+  await pressed;
+  assert.equal(f.opened.length, 1);
+  assert.equal(f.text(own)[0], 'Beta');
+});
+
 test('row three of one app does not depend on what the other app shows', async () => {
   const f = await deck();
   await f.allow();

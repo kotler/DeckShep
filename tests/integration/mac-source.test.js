@@ -1084,22 +1084,46 @@ test('a chat key and Attention open their chat when another app comes forward du
 });
 
 test('a jump is confirmed when its app went behind during the press and returns on its old chat', async () => {
-  const f = deck();
-  f.front('claude');
-  await f.app.refresh();
-  duringCheck(f, () => {
-    f.front(null);
-    return f.app.refresh();
-  });
-  const report = f.onOpen;
-  f.onOpen = (app, link) => {
+  for (const [read, refresh] of readings) {
+    const f = deck();
     f.front('claude');
-    setTimeout(() => report(app, link), 100);
-  };
-  await f.tap(2);
-  assert.deepEqual(f.opened, [claudeLink('local_b')]);
-  assert.equal(f.dot(), 'Beta');
-  assert.equal(f.text(2)[0], 'Beta');
+    await f.app.refresh();
+    duringCheck(f, () => {
+      f.front(null);
+      return refresh(f);
+    });
+    const report = f.onOpen;
+    f.onOpen = (app, link) => {
+      setTimeout(() => f.front('claude'), 100);
+      setTimeout(() => report(app, link), 200);
+    };
+    await f.tap(2);
+    assert.deepEqual(f.opened, [claudeLink('local_b')], read);
+    assert.equal(f.dot(), 'Beta', read);
+    assert.equal(f.text(2)[0], 'Beta', read);
+  }
+});
+
+test('a jump is confirmed when the other app came forward during the press and the right one is slow', async () => {
+  for (const [read, refresh] of readings)
+    for (const shown of [undefined, thread(1)])
+      for (const key of [2, 9]) {
+        const f = deck();
+        f.lists.codex = { ...f.lists.codex, shown };
+        f.report('claude', 'local_b', 'question', 'ask-1');
+        await f.app.refresh();
+        duringCheck(f, () => {
+          f.front('codex');
+          return refresh(f);
+        });
+        const report = f.onOpen;
+        f.onOpen = (app, link) => setTimeout(() => report(app, link), 100);
+        await f.tap(key);
+        const label = `${key} ${shown}${read}`;
+        assert.deepEqual(f.opened, [claudeLink('local_b')], label);
+        assert.equal(f.selected(), 'Beta', label);
+        assert.doesNotMatch(f.text(key).join(' '), /Focus|Press/, label);
+      }
 });
 
 test('a routine reading that finds nothing new does not stop a press', async () => {
