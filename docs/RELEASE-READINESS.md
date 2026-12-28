@@ -34,7 +34,7 @@ Marketplace eligibility is reviewed separately. Provider trademark permission is
 independent checks: Claude controls/questions/approvals on hardware, mixed-agent
 navigation, hook lifecycle and custom bindings, a clean Mac install and upgrade, Intel
 execution, optional signing/notarization and cleanup fingerprints. Do not claim
-these passed from fixtures or a universal build. Version 1.6.0 ships the Rex, Herdr App and Mac profiles. Herdr App input controls
+these passed from fixtures or a universal build. Version 1.6.1 ships the Rex, Herdr App and Mac profiles. Herdr App input controls
 and Herdr TUI distribution remain deferred. The App 0.1.16 / Core 0.1.21 native
 record includes a failed background-editor assertion. Preserve that open item
 when reviewing exact-version launch evidence.
@@ -108,3 +108,12 @@ On December 26, 2026 the owner asked to “cut and publish a new 1.6.0 beta”. 
 exact-version 1.6.0 record in `release/readiness.json` is unchanged from beta 1. The open
 checks stay open. See
 [the release record](validation/2026-12-26-1.6.0-beta.3-release.md).
+
+## 1.6.1 beta 1 publication decision
+
+On December 27, 2026 the owner asked, once pull request 101 is merged, to “cut a new 1.6.1
+beta release”. That direction records exact-version beta publication approval in
+`release/readiness.json`. The owner also chose to leave the Herdr **Approve** label out,
+because the check that [ADR 0008](adr/0008-herdr-app-navigation-release.md) asks for has not
+been done. The open checks stay open. See
+[the release record](validation/2026-12-27-1.6.1-beta.1-release.md).

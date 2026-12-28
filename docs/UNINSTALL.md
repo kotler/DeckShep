@@ -33,6 +33,9 @@ app in the same panel. If the plugin is already gone, remove the entries whose c
 ends a path with `deckshep-mac-control-hook` from `~/.claude/settings.json` and
 `~/.codex/hooks.json`.
 
+**Turn off Claude answers** in the settings of a Rex key removes the same Claude hook as
+**Turn controls off** for Claude. Use it if you only turned on Claude answers there.
+
 If you allowed the microphone key, remove **DeckShep Dictation** from **System & App
 Protection Override** in macOS's **Privacy & Security** settings (**Accessibility** before
 macOS 27). Deleting the plugin leaves that entry behind.
