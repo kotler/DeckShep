@@ -211,7 +211,8 @@ An agent's own key always opens that agent, so it works on the first press even 
 app has just come forward or the agent's status has just changed. **Attention** goes to the
 agent it named, also after another app has come forward. It says **Press again** if that
 agent no longer needs you for the same reason, or if another chat or pane of that app has
-come into view. **Next agent** starts from the agent in front, so any such change stops it.
+come into view. A desktop chat's own key says it too if that happens while the press is being
+checked. **Next agent** starts from the agent in front, so any such change stops it.
 
 ### What moves on Mac
 

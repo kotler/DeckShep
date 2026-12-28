@@ -496,7 +496,7 @@ function deck({ showChats = { claude: true, codex: true } } = {}) {
     },
     {
       apps: async () => {
-        f.beforeApps();
+        await f.beforeApps();
         return f.apps;
       },
       open: async (app, link) => {
@@ -1012,7 +1012,6 @@ test('nothing opens when the chat or desktop changes during a press', async () =
     quit: (f) => (f.apps = f.apps.slice(1)),
     restarted: (f) =>
       (f.apps = [{ ...f.apps[0], launch: 'claude-2' }, f.apps[1]]),
-    'other app in front': (f) => f.front('codex'),
     'consent withdrawn': (f) => (f.settings.showChats.claude = false),
   };
   for (const [name, change] of Object.entries(changes)) {
@@ -1031,6 +1030,131 @@ test('nothing opens when the chat or desktop changes during a press', async () =
   }
 });
 
+/** Runs while a press is being checked: after its own reading, before it opens
+ * anything. */
+function duringCheck(f, work) {
+  const { focus } = f.source;
+  f.source.focus = (...press) => {
+    f.beforeApps = () => {
+      f.beforeApps = () => {};
+      return work();
+    };
+    return focus(...press);
+  };
+}
+/** Without and with a routine reading that ends during the check. */
+const readings = [
+  ['', () => {}],
+  [', then read', (f) => f.app.refresh()],
+];
+
+test('a chat key and Attention open their chat when another app comes forward during the press', async () => {
+  for (const [from, to] of [
+    ['codex', null],
+    [null, 'codex'],
+    [null, 'claude'],
+    ['claude', null],
+  ])
+    for (const [read, refresh] of readings)
+      for (const [name, key] of [
+        ['its own key', 2],
+        ['Attention', 9],
+        // Next starts from the chat in front.
+        ['Next', 5],
+      ]) {
+        const f = deck();
+        f.front(from);
+        f.report('claude', 'local_b', 'question', 'ask-1');
+        await f.app.refresh();
+        duringCheck(f, () => {
+          f.front(to);
+          return refresh(f);
+        });
+        await f.tap(key);
+        const label = `${name}, ${from} to ${to}${read}`;
+        const next = name === 'Next';
+        assert.deepEqual(f.opened, next ? [] : [claudeLink('local_b')], label);
+        if (next)
+          assert.deepEqual(f.text(key).slice(0, 2), ['Press', 'again'], label);
+        else {
+          assert.equal(f.selected(), 'Beta', label);
+          assert.doesNotMatch(f.text(key).join(' '), /Focus|Press/, label);
+        }
+      }
+});
+
+test('a jump is confirmed when its app went behind during the press and returns on its old chat', async () => {
+  const f = deck();
+  f.front('claude');
+  await f.app.refresh();
+  duringCheck(f, () => {
+    f.front(null);
+    return f.app.refresh();
+  });
+  const report = f.onOpen;
+  f.onOpen = (app, link) => {
+    f.front('claude');
+    setTimeout(() => report(app, link), 100);
+  };
+  await f.tap(2);
+  assert.deepEqual(f.opened, [claudeLink('local_b')]);
+  assert.equal(f.dot(), 'Beta');
+  assert.equal(f.text(2)[0], 'Beta');
+});
+
+test('a routine reading that finds nothing new does not stop a press', async () => {
+  for (const key of [2, 5, 9]) {
+    const f = deck();
+    f.front('codex');
+    f.report('claude', 'local_b', 'question', 'ask-1');
+    await f.app.refresh();
+    duringCheck(f, () => f.app.refresh());
+    await f.tap(key);
+    assert.equal(f.opened.length, 1, String(key));
+    assert.doesNotMatch(f.text(key).join(' '), /Focus|Press/, String(key));
+  }
+});
+
+test('a press opens nothing when what it was for changes while it is checked', async () => {
+  const claude = (f, fields) =>
+    (f.lists.claude = { ...f.lists.claude, ...fields });
+  const read = (f) => f.app.refresh();
+  for (const [name, change] of Object.entries({
+    archived: (f) => {
+      claude(f, { chats: f.lists.claude.chats.slice(0, 1) });
+      return read(f);
+    },
+    'another chat shown': (f) => {
+      claude(f, { shown: 'local_old' });
+      return read(f);
+    },
+    unreadable: (f) => {
+      f.lists.claude = undefined;
+      return read(f);
+    },
+    answered: (f) => {
+      f.report('claude', 'local_b', 'working');
+      return read(f);
+    },
+    quit: (f) => (f.apps = f.apps.slice(1)),
+    'quit, then read': (f) => {
+      f.apps = f.apps.slice(1);
+      return read(f);
+    },
+    restarted: (f) =>
+      (f.apps = [{ ...f.apps[0], launch: 'claude-2' }, f.apps[1]]),
+    'consent withdrawn': (f) => (f.settings.showChats.claude = false),
+  }))
+    for (const key of [2, 9]) {
+      const f = deck();
+      f.report('claude', 'local_b', 'question', 'ask-1');
+      await f.app.refresh();
+      duringCheck(f, () => change(f));
+      await f.tap(key);
+      assert.deepEqual(f.opened, [], `${name} ${key}`);
+    }
+});
+
 test('a Mac press keeps the arming, stale-press and single-use protections', async () => {
   const f = deck();
   await f.app.refresh();
@@ -1038,20 +1162,28 @@ test('a Mac press keeps the arming, stale-press and single-use protections', asy
   await f.app.keyUp('2');
   assert.deepEqual(f.opened, [], 'pressed before the key was armed');
   const { focus } = f.source;
-  f.source.focus = (target, check) =>
-    focus(target, () => {
-      f.wait(2001);
-      check();
-    });
+  f.source.focus = (target, check, ...press) =>
+    focus(
+      target,
+      () => {
+        f.wait(2001);
+        check();
+      },
+      ...press,
+    );
   await f.tap(2);
   assert.deepEqual(f.opened, [], 'the press waited too long');
   let refused;
-  f.source.focus = (target, check) =>
-    focus(target, () => {
-      check();
-      assert.throws(check, /expired/);
-      refused = true;
-    });
+  f.source.focus = (target, check, ...press) =>
+    focus(
+      target,
+      () => {
+        check();
+        assert.throws(check, /expired/);
+        refused = true;
+      },
+      ...press,
+    );
   await f.tap(2);
   assert.ok(refused);
   assert.equal(f.opened.length, 1);

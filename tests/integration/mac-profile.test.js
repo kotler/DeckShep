@@ -2570,6 +2570,31 @@ test('a desktop chat’s key and Attention open it on the first press after anot
   }
 });
 
+test('a desktop chat’s key opens it although the deck’s own reading ends during the press', async () => {
+  for (const front of ['claude', null]) {
+    const f = await deck();
+    f.front = 'claude';
+    await f.save(both);
+    const own = [0, 1, 2].find((k) => f.text(k)[0] === 'Gamma');
+    const reader = f.source.readers.codex;
+    const { list } = reader;
+    let reads = 0;
+    reader.list = async () => {
+      // The press has taken its own reading, and now checks the chat.
+      if (++reads === 2) {
+        f.front = front;
+        for (const [work, ms] of f.timers) if (ms === 1500) work();
+        await flush();
+      }
+      return list();
+    };
+    await f.press(own);
+    assert.ok(reads > 2);
+    assert.deepEqual(f.opened, ['codex://threads/' + uuid(1)], String(front));
+    assert.equal(f.text(own)[0], 'Gamma');
+  }
+});
+
 test('row three of one app does not depend on what the other app shows', async () => {
   const f = await deck();
   await f.allow();

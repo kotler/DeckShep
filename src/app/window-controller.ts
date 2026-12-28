@@ -21,6 +21,7 @@ import {
   appOf,
   windowControls,
   windowRef,
+  namesAgent,
   selectionId,
   type SortOrder,
   type WindowActivity,
@@ -282,6 +283,8 @@ interface Jump {
   /** Reaching the window is all that can be observed. */
   anyChat: boolean;
   observed: boolean;
+  /** Another app may come forward until the jump is sent. */
+  anyFront: boolean;
   interrupted: boolean;
   passed?: string;
   sent: boolean;
@@ -460,7 +463,7 @@ export class WindowController {
       // A deep link may raise the window before its router changes chats.
     } else if (jump?.sent && this.settling(jump, id)) {
       // Not a choice of the user's. The jump keeps waiting for its chat.
-    } else if (jump) jump.interrupted = true;
+    } else if (jump && (jump.sent || !jump.anyFront)) jump.interrupted = true;
     if (id) this.#stepFrom = undefined;
     this.#active = id;
   }
@@ -1081,8 +1084,7 @@ export class WindowController {
       agent && r.snapshot ? windowRef(r.snapshot.instance, agent.id) : null;
     // An agent's own key does the same whatever is in view, and in every state.
     const own = isAgent && action === 'tile' && !!agent?.viewStamp;
-    // Attention goes to the agent in its stamp, whichever app is in front.
-    const anyFront = own || (action === 'attention' && !!agent?.viewStamp);
+    const anyFront = !!agent?.viewStamp && namesAgent(action);
     const stamp = JSON.stringify([
       this.#online,
       this.#generation,
@@ -1701,22 +1703,31 @@ export class WindowController {
       if (said) this.notice(key, said);
       return;
     }
-    const to = selectionId(target),
-      front = this.#active?.split('/')[0] === target.stableId;
+    const to = selectionId(target);
     // The app cannot say which chat it opened, so only its window is checked.
     const requested =
       !!target.conversation && !!r.snapshot.unconfirmed?.has(target.stableId);
     const anyChat = requested || !target.conversation;
+    // Where the jump starts from: what is in front now.
+    const start = () => {
+      const front = this.#active?.split('/')[0] === target.stableId;
+      return {
+        via:
+          target.conversation && !front
+            ? (r.snapshot?.displayed?.get(target.stableId) ?? target.stableId)
+            : undefined,
+        observed: anyChat ? front : this.#active === to,
+      };
+    };
     const jump: Jump = {
       to,
       window: target.stableId,
-      via:
-        target.conversation && !front
-          ? (r.snapshot.displayed?.get(target.stableId) ?? target.stableId)
-          : undefined,
+      ...start(),
       anyChat,
+      anyFront:
+        namesAgent(press.action) &&
+        !!r.slots.find(({ id }) => id === to)?.agent?.viewStamp,
       sent: false,
-      observed: anyChat ? front : this.#active === to,
       interrupted: false,
     };
     this.#jump = jump;
@@ -1756,6 +1767,7 @@ export class WindowController {
                   kind: 'focus',
                   verificationKey: press.action,
                 });
+                if (jump.anyFront) Object.assign(jump, start());
                 jump.sent = true;
                 checking(false);
               },
