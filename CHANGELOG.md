@@ -5,6 +5,8 @@ preview artifacts use `-beta.N` release tags.
 
 ## [Unreleased]
 
+## [1.6.1-beta.1] — 2026-12-27
+
 ### Changed
 
 - Rex profile: a waiting Claude has **Approve**, **Deny** and **Deny and stop**, or up to
@@ -13,6 +15,17 @@ preview artifacts use `-beta.N` release tags.
   no longer turns them off. To get them, click **Turn on Claude answers** in the settings
   of a Rex key. If Claude's controls are already on in the Mac profile, there is nothing
   to turn on. See [Profiles](docs/PROFILES.md#key-map-stream-deck-mk2-53).
+- Mac profile: after you open a Rex or Herdr App agent, the dot moves as soon as DeckShep
+  sees that agent in front, instead of at its next regular check. The **Requested** notice is
+  gone. **Focus unknown** still means that a request failed or its reply was lost.
+- Omarchy preview: the keys use the themes of the Mac profile. **Quiet mark** is the default,
+  and `theme band` chooses **Status band**. **Ready** is now **Idle**, and **Approve** is
+  **Approval**. See [Omarchy](docs/OMARCHY.md#key-themes).
+- Omarchy preview: dictation belongs to the agent where it began. If you go to another window
+  while you talk, the key says **Back to agent**, also when another agent is in front. If you
+  leave after you stop, DeckShep asks Superwhisper to discard the words. Superwhisper types
+  into the window in front when it finishes, so stay there until it has. See
+  [Omarchy](docs/OMARCHY.md#dictate-to-an-agent).
 
 ### Removed
 
@@ -22,6 +35,11 @@ preview artifacts use `-beta.N` release tags.
 
 ### Fixed
 
+- Herdr App and Mac profiles: Herdr agents no longer disappear once Herdr has had 20 or more
+  terminals. DeckShep did not know the addresses that Herdr gives them from there on, and
+  refused the whole list.
+- Mac profile: a Herdr agent's own key opens it on the first press after another app or
+  Herdr pane has come forward. It used to say **Press again**.
 - Rex and Mac profiles: with Claude's metadata hooks on, **Interrupt**, **Queue** and
   **Steer** come back as soon as Claude goes on after an answer. They used to wait until
   the tool had finished, or for your next prompt after a refusal.

@@ -5,6 +5,7 @@ MK.2. Mac arrived in 1.5.0-beta.4, and its row 3 controls in
 1.5.0-beta.5. Rex and Herdr App agents, themes and the microphone key joined it
 in 1.6.0-beta.1, and grouping by session or space, sorting and Shep in 1.6.0-beta.2.
 Answers for Rex agents and keys that move once came in 1.6.0-beta.3.
+In 1.6.1-beta.1 the Rex profile answers Claude as the Mac profile does.
 Select a profile at the top of Stream Deck’s editor. Each has independent
 connection settings, consent, selection and banks. Herdr TUI stays experimental
 and is available only in a source build with `experimental.herdr: true`.
@@ -368,9 +369,7 @@ DeckShep never retries.
 
 Mac checks the connected publisher before showing the roster. These settings are
 independent of the Herdr App and Rex profiles. With **Show Herdr App agents** off,
-Mac never probes Herdr. When both profiles use the same App data folder,
-Mac can use the [optional Herdr App Core readback](HERDR-APP.md) to show
-**Approve** in place of **Asking**. The key still opens or selects the agent.
+Mac never probes Herdr.
 
 **Herdr App’s data folder** is not the app. Leave it empty for the usual one,
 `~/.config/herdr-app`. If you moved it, enter the absolute path.

@@ -123,6 +123,8 @@ function createApplication(dependencies: Record<string, any>) {
       config.herdrApp?.coreSocketPath
         ? AppCoreStatusReader.forSocket(config.herdrApp.coreSocketPath)
         : null);
+  /** The plugin entry leaves this out until the check that ADR 0008 asks for. */
+  const approvalLabels = dependencies.herdrApprovalLabels === true;
   const preferences = preferenceCodec(
     dependencies.experimentalHerdrApp === true,
   );
@@ -287,6 +289,7 @@ function createApplication(dependencies: Record<string, any>) {
                     };
                   }),
                 core,
+                approvalLabels,
               })
             : scope === 'mac'
               ? createMac(mac!)
@@ -303,7 +306,7 @@ function createApplication(dependencies: Record<string, any>) {
     const { animation } = base;
     const controller = new MacController({
       base,
-      core,
+      core: approvalLabels ? core : undefined,
       coreConfig: () => preferences.profileConfig(base, saved, 'herdr-app'),
       rex: backendFactory,
       controls: { providers, metadataFactory },

@@ -17,7 +17,7 @@ async function until(check, timeoutMs = 1000) {
 }
 
 // Both real profile timers and the Core transport, with disposable peers only.
-async function deck(t, scope, appSuffix = '') {
+async function deck(t, scope, appSuffix = '', labels = true) {
   let hold,
     reads = 0,
     connections = 0;
@@ -55,6 +55,7 @@ async function deck(t, scope, appSuffix = '') {
   let render;
   const h = harness({
     experimentalHerdrApp: true,
+    herdrApprovalLabels: labels,
     setInterval: (work, ms) => {
       if (ms === 750) timers.push(work);
       if (ms === 250) render = work;
@@ -121,7 +122,7 @@ async function deck(t, scope, appSuffix = '') {
   const word = () => frames().at(-1);
   await h.appear(scope);
   t.after(() => h.hide(scope));
-  await until(() => word() === 'Approve');
+  if (labels) await until(() => word() === 'Approve');
   return {
     h,
     images,
@@ -133,6 +134,7 @@ async function deck(t, scope, appSuffix = '') {
     frames,
     word,
     connections: () => connections,
+    reads: () => reads,
     async frame() {
       await wait(250);
       h.tick(250);
@@ -175,6 +177,22 @@ test('Mac follows the same Q7 permission after switching profiles with a trailin
   await until(() => tile().includes('>Asking<'));
   assert.ok(tile().includes('>Q7<'));
   assert.deepEqual(f.h.calls, []);
+});
+
+test('the packaged plugin leaves approval labels out until the ADR 0008 check', async (t) => {
+  const app = await deck(t, 'herdr-app', '', false);
+  await until(() => app.word() === 'Waiting');
+  await app.poll();
+  await wait(60);
+  assert.equal(app.word(), 'Waiting');
+  assert.ok(app.reads(), 'Core still supplies the terminal count');
+  const mac = await deck(t, 'mac', '', false);
+  await until(() => mac.word() === 'Asking');
+  mac.refresh();
+  await wait(60);
+  assert.equal(mac.word(), 'Asking');
+  assert.equal(mac.reads(), 0);
+  assert.ok(![...app.frames(), ...mac.frames()].includes('Approve'));
 });
 
 for (const scope of ['herdr-app', 'mac']) {

@@ -99,6 +99,12 @@ even when these checks pass. This match proves no connection binding and
 cannot authorize a command. Before release, separately authorize a read-only
 check against test-owned Herdr to verify the reported fields and timing.
 
+On 2026-12-27 the owner chose to leave the word out of 1.6.1 beta 1, because that
+check has not been done. The packaged plugin therefore never passes
+`herdrApprovalLabels`, and Core supplies only the terminal count in setup. The
+code and its tests stay. After the check, set it in `src/plugin/dependencies.ts`
+and describe the label in the user guides and the inspector.
+
 ## Navigation trust and updates
 
 The production factory uses the native descriptor-based peer session and the

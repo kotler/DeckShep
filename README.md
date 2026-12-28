@@ -25,7 +25,7 @@ You’ll need macOS 13 or later, Elgato Stream Deck 6.6 or later, and a Stream D
 
 If you customized an earlier installation, back it up before upgrading. [Upgrade and restore instructions](docs/INSTALL.md#upgrading-a-customized-deckshep-installation)
 
-1. [Download DeckShep 1.6.0 beta 3 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.0-beta.3/deckshep-1.6.0-beta.3-macos.zip).
+1. [Download DeckShep 1.6.1 beta 1 for macOS (ZIP)](https://github.com/kotler/DeckShep/releases/download/v1.6.1-beta.1/deckshep-1.6.1-beta.1-macos.zip).
 2. Extract the ZIP and double-click `com.kotl3r.deckshep.streamDeckPlugin`.
 3. Accept the bundled **Rex**, **Herdr App** and **Mac** profiles in the Stream Deck app. Choose **Mac** for [every agent on one deck](#open-your-agents-on-one-deck). Choose **Rex** for more Rex controls, such as Steer and answering questions. For Herdr App alone, choose **Herdr App** and follow its [setup guide](docs/HERDR-APP.md).
 
@@ -76,12 +76,13 @@ Tap a key to open its chat or agent. When an agent asks something, fails or fini
 
 **Upgrading?** Your settings stay as they are, and nothing new turns on. Click **Use recommended settings** to turn on what you haven’t chosen yet.
 
-- **From 1.6.0 beta 1 or 2:** to answer agents in Rex, turn on **Allow Rex controls** again. If Claude’s controls are already on, turn them off and on once under **Advanced**, so that a request can wait for 10 minutes.
+- **From 1.6.0, in the Rex profile:** Claude has new answer keys. Click **Turn on Claude answers** in the settings of a Rex key. If Claude’s controls are already on in the Mac profile, there is nothing to turn on.
+- **From 1.6.0 beta 1 or 2, in the Mac profile:** to answer agents in Rex, turn on **Allow Rex controls** again. If Claude’s controls are already on, turn them off and on once under **Advanced**, so that a request can wait for 10 minutes.
 - **From 1.5.0:** the keys look different, because **Quiet mark** is the new default theme. If you come from beta 4 with **Show status** on, open **Advanced** and turn on controls yourself.
 
 **Downgrading?** An older version that can’t read your settings starts from defaults with every permission off, for the Rex profile too.
 
-- **1.6.0 beta 2 and earlier** can’t read them once you turn **Allow Rex controls** on or off in beta 3.
+- **1.6.0 beta 2 and earlier** can’t read them once you turn **Allow Rex controls** on or off in 1.6.0 beta 3 or later.
 - **1.6.0 beta 1** can’t read them once you press **Group by session** or **Group by space**, or change **Occasional Shep animations**.
 - **1.5.0 beta 5 and earlier** can’t read settings that name Rex, Herdr App, a theme or the microphone key, and a new user’s settings do so from the start.
 
@@ -146,7 +147,7 @@ The permission lets this small helper press keys in the apps you allow. DeckShep
 
 Hooks let DeckShep associate a terminal pane with a particular agent session or request. Setup is separate for each CLI. You can keep your existing status line.
 
-**Claude Code.** To enable Queue, Steer, and question or approval controls, select a DeckShep key in Stream Deck, choose **Preview changes**, then **Apply with backup**. Check the entries with `/hooks` in Claude. A new session or your next submitted message can establish the connection. [Claude controls and hook removal](docs/CLAUDE.md)
+**Claude Code.** To enable Queue and Steer, select a DeckShep key in Stream Deck, choose **Preview changes**, then **Apply with backup**. Check the entries with `/hooks` in Claude. A new session or your next submitted message can establish the connection. To answer Claude from the deck, use **Turn on Claude answers** in the same settings. [Claude controls and hook removal](docs/CLAUDE.md)
 
 **Codex CLI.** For controls that need a verified thread, you can install the Codex hooks or include the session ID in your own Codex footer. After installing hooks, review and trust DeckShep’s entries in Codex’s `/hooks` menu. After a new session or submitted message, select the Codex agent on the deck and click **Check selected Codex agent**. Look for **hook identity** in the inspector. [Codex hook setup and verification](docs/CODEX-HOOKS.md)
 
@@ -177,7 +178,7 @@ node "$plugin_dir/configure-codex.js" --apply
 
 ## Omarchy preview on Linux
 
-Download the [1.5.0 beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Later betas are macOS releases, but their source also updates the preview. The source of 1.6.0 beta 3 adds chat titles and a [microphone key](docs/OMARCHY.md#dictate-to-an-agent) for Superwhisper, which is off until you turn it on. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
+Download the [1.5.0 beta 3 source ZIP](https://github.com/kotler/DeckShep/archive/refs/tags/v1.5.0-beta.3.zip) and extract it, or use a current checkout. Later betas are macOS releases, but their source also updates the preview. The source of 1.6.0 beta 3 adds chat titles and a [microphone key](docs/OMARCHY.md#dictate-to-an-agent) for Superwhisper, which is off until you turn it on. The source of 1.6.1 beta 1 adds the [Mac key themes](docs/OMARCHY.md#key-themes) and changes how dictation follows the window in front. Build the separate OpenDeck plugin with `npm ci` and `npm run build:omarchy`. Follow the [Omarchy setup guide](docs/OMARCHY.md#set-up-the-preview) to install it and create the profile. Codex and Claude desktop windows appear automatically. Enable each CLI separately for terminal tracking and activity alerts. [Individual chat keys](docs/OMARCHY.md#desktop-apps) require a separate opt-in.
 
 The second row has **Next agent**, **Page**, **Collapse**, **Group by app** and **Attention**. Agents keep their keys until you press **Collapse**. **Attention** visits questions and approvals first, then errors, then unseen replies.
 

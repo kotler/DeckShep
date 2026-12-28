@@ -26,7 +26,8 @@ Update these instructions when owner decisions change.
   independent of provider hooks/daemons. App navigation grants no provider input
   capability; its third row defaults to blank. Optional Core readback may only
   refine a waiting agent's word to **Approve** on Herdr App and Mac (ADR 0008,
-  2026-12-26). Keep it out of ranking, selection and press checks.
+  2026-12-26). Keep it out of ranking, selection and press checks. It is off in the
+  packaged plugin until the check that ADR 0008 asks for (owner decision, 2026-12-27).
   Package audits reject experimental flags and nonempty/enabled App defaults.
   Removed Zoom/Questions/Prompts overrides remain inactive (owner decision, 2026-11-10).
 - Herdr agent tiles omit the local-selection caption. Keep the App selection dot

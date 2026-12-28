@@ -1,3 +1,33 @@
+## 1.6.1 beta 1 — keys that work on the first press
+
+- **Fewer "Press again" messages.** In the **Mac** profile, an agent's own key and
+  **Attention** open the agent on the first press, also when another app has just come
+  forward or the agent's status has just changed.
+- **The dot follows faster.** After you open a Rex or Herdr App agent, the dot moves as soon
+  as DeckShep sees it in front. The **Requested** notice is gone.
+- **Herdr agents no longer vanish.** Once Herdr had numbered 20 or more terminals, every Herdr
+  agent could disappear from the deck, in the Herdr App profile too.
+- **The Rex profile answers Claude like the Mac profile.** A waiting Claude has **Approve**,
+  **Deny** and **Deny and stop**, or up to four options. They replace **Up**, **Down**,
+  **Confirm** and **Esc** and go through Claude's own hook, so an update of Claude that
+  rewords its menus no longer turns them off.
+- **To get these keys,** click **Turn on Claude answers** in the settings of a Rex key. If
+  Claude's controls are already on in the Mac profile, there is nothing to turn on.
+- **No longer answered from the Rex profile:** Claude's file edits, MCP tools, plans, long
+  requests and questions with several answers. The first key says **Answer in Rex**. Codex
+  keeps its keys.
+- Fixed: with Claude's metadata hooks on, **Interrupt**, **Queue** and **Steer** come back as
+  soon as Claude goes on after an answer.
+- Fixed: **Queue**, **Interrupt** and the answer keys of a Rex agent say **Open Rex first**
+  in the Mac profile when Rex is not in front. **Stop next step** and **Queue** no longer
+  come back for a moment when a desktop chat's turn ends.
+- **Omarchy preview, from source only:** the themes of the Mac profile, and dictation that
+  belongs to the agent where it began. See [Omarchy](OMARCHY.md).
+- **Before you downgrade:** this version adds no saved setting on macOS, so 1.6.0 beta 3 can
+  read its settings. The limits for older versions are unchanged.
+- The [release record](validation/2026-12-27-1.6.1-beta.1-release.md) lists what was
+  tested. The Rex profile's new Claude keys have not passed a trial in Rex yet.
+
 ## 1.6.0 beta 3 — answer Rex agents from the Mac profile
 
 - **Answer agents in Rex.** When an agent in Rex waits for you, the bottom row of the
