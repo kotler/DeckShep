@@ -64,13 +64,9 @@ hooks. Removing DeckShep removes its helper; see [Uninstall](UNINSTALL.md).
   does not count. Herdr reports no finish time, so if a seen agent works and
   finishes again between two checks (about 0.75 seconds apart), it stays Ready.
   Hiding the profile or reconnecting to Herdr shows Done again.
-- If you already use the optional **herdr-core socket**, its readback switch
-  shows the terminal count in setup and can change **Waiting** to **Approve**.
-  On Mac it changes **Asking** to **Approve** for the same App data folder.
-  Both sources must agree on the waiting agent and Core must report a permission
-  request. A slow or unavailable Core leaves the usual word in place.
-  Two Cores can reuse an address, so check the request in Herdr. Pressing the
-  key still only selects or opens the agent.
+- The optional Core readback shows a separate terminal count in setup.
+  Agent names and status on the keys come from the App. An agent that waits for a
+  permission says **Waiting**, or **Asking** on Mac.
 - A changed App selection reveals its bank once. Later Page browsing stays
   where you put it. The selection dot follows Herdr’s report while the App is in
   the background. Navigation sends no agent keystrokes.

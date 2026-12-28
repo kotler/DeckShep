@@ -980,6 +980,7 @@ test('Core only refines an unambiguous waiting App agent, leaving Attention and 
   };
   let rows = [match];
   const { h, app, peer } = await fixture(t, {
+    herdrApprovalLabels: true,
     appCoreStatus: () => ({
       connected: true,
       async listing() {
@@ -1031,6 +1032,7 @@ test('Core only refines an unambiguous waiting App agent, leaving Attention and 
 test('a late permission cannot refine another App observation or survive revocation', async (t) => {
   const gate = Promise.withResolvers();
   const { h, app, peer } = await fixture(t, {
+    herdrApprovalLabels: true,
     appCoreStatus: () => ({
       connected: true,
       listing: () => gate.promise,
@@ -1077,7 +1079,9 @@ test(
         gate.resolve(() => respond(socket, request, wire));
       else coreReply(socket, request);
     });
-    const { h, peer, app } = await fixture(t);
+    const { h, peer, app } = await fixture(t, {
+      herdrApprovalLabels: true,
+    });
     peer.world.spaces[0].tabs[0].terminals[0].status = 'blocked';
     await preferences(h, {
       herdrAppReadbackEnabled: true,

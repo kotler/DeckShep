@@ -52,6 +52,8 @@ interface Options {
   reader?: (config: Config) => AppSelectionObserver;
 
   core?: CoreFactory;
+  /** Otherwise Core supplies only the terminal count in setup. */
+  approvalLabels?: boolean;
 }
 /** Changes what row 1 shows; nothing is sent to Herdr. */
 function changesView(action: string): boolean {
@@ -337,7 +339,7 @@ export class HerdrAppController {
         grouped: view.grouped,
         openLabel: view.openLabel,
         pane,
-        approve: this.#core.shows(pane),
+        approve: !!this.options.approvalLabels && this.#core.shows(pane),
         pulse: space?.count
           ? this.#pulse('space:' + space.id, space.status)
           : pane && action.startsWith('agent:')

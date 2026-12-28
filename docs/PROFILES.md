@@ -368,9 +368,7 @@ DeckShep never retries.
 
 Mac checks the connected publisher before showing the roster. These settings are
 independent of the Herdr App and Rex profiles. With **Show Herdr App agents** off,
-Mac never probes Herdr. When both profiles use the same App data folder,
-Mac can use the [optional Herdr App Core readback](HERDR-APP.md) to show
-**Approve** in place of **Asking**. The key still opens or selects the agent.
+Mac never probes Herdr.
 
 **Herdr App’s data folder** is not the app. Leave it empty for the usual one,
 `~/.config/herdr-app`. If you moved it, enter the absolute path.

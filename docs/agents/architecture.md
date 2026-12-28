@@ -116,9 +116,10 @@ contract without a marketing-version pin. It grants no provider capability.
 The controller uses one frozen roster view for key faces and press capture.
 
 `src/app/herdr-approval.ts` matches a separate read-only Core listing to one
-App observation. Both profiles apply **Approve** only to the rendered word,
-outside the roster and press stamp (ADR 0008). Each source discards its
-matches when its observation changes.
+App observation. With `herdrApprovalLabels`, which the packaged plugin leaves
+out, both profiles apply **Approve** only to the rendered word, outside the
+roster and press stamp (ADR 0008). Each source discards its matches when its
+observation changes.
 
 For ADR 0008 a repeat of the same source stamp and complete App snapshot
 is the same logical observation. A fresh object alone does not change what

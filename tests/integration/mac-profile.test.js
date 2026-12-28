@@ -185,6 +185,7 @@ async function deck({ appear = true, herdr, rex, microphone } = {}) {
     experimentalHerdrApp: true,
     appFocusBackend: herdr?.backend,
     appCoreStatus: herdr?.core,
+    herdrApprovalLabels: true,
     ...(rex && { backendFactory: rex.create }),
     ...(rex?.metadataFactory && { metadataFactory: rex.metadataFactory }),
     mac,
