@@ -10,6 +10,8 @@ export interface DesktopChat {
   /** The name of the chat's folder, without its path. */
   folder: string;
   activeAt: number;
+  /** A validated ChatGPT path, never a local Codex session. */
+  workRoute?: string;
   /** When the app last recorded this chat coming into view. */
   shownAt?: number;
 }
@@ -23,7 +25,11 @@ export interface ChatList {
 }
 /** One app's unarchived local chats. Rejects when its records cannot be read. */
 export interface ChatReader {
-  list(): Promise<ChatList>;
+  list(work?: WorkVisits): Promise<ChatList>;
+}
+export interface WorkVisits {
+  now: number;
+  previous?: ChatList;
 }
 export const folderName = (folder: string) =>
   clean(path.basename(folder)).slice(0, 64);

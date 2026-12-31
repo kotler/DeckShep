@@ -201,7 +201,7 @@ export class MacDictation implements DictationPort {
   }
   /** Only the desktop apps have dictation of their own. */
   takes(agent: WindowAgent): boolean {
-    return !!agent.surface && !agent.terminal;
+    return !!agent.surface && agent.surface !== 'work' && !agent.terminal;
   }
   gone(): void {
     this.stop();

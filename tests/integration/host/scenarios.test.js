@@ -79,21 +79,22 @@ test(
   { timeout: 120000 },
   async (t) => {
     const host = await fixture(t);
+    async function trace() {
+      // settled() waits on the WebSocket. Read the input trace only after
+      // the child has acknowledged on the separate IPC channel it uses.
+      await host.command('barrier');
+      return host.input
+        .filter((m) => m.kind === 'fixtureInput')
+        .map((m) => m.args);
+    }
     await host.command('scenario', 'working-rex');
     host.send('keyDown', 0);
     await host.settled();
-    assert.deepEqual(
-      host.input.filter((m) => m.kind === 'fixtureInput').map((m) => m.args),
-      [['focus', '--session', 'fixture', 'a']],
-    );
+    assert.deepEqual(await trace(), [['focus', '--session', 'fixture', 'a']]);
     assert(svg(host, 14).includes('Interrupt'));
     host.send('keyDown', 14);
     await host.settled();
-    assert.equal(
-      host.input.filter((m) => m.kind === 'fixtureInput').length,
-      1,
-      'arming refuses',
-    );
+    assert.equal((await trace()).length, 1, 'arming refuses');
     assert(
       host.frames.some(
         (f) => f.event === 'showAlert' && f.context === 'key-14',
@@ -104,11 +105,7 @@ test(
     await host.settled();
     const warning = svg(host, 14);
     assert.match(warning, />Enable<\/text><text[^>]*>checks</);
-    assert.equal(
-      host.input.filter((m) => m.kind === 'fixtureInput').length,
-      1,
-      'fresh consent stays off',
-    );
+    assert.equal((await trace()).length, 1, 'fresh consent stays off');
     await host.command('advance', 9999);
     await host.settled();
     assert.equal(svg(host, 14), warning);
@@ -127,13 +124,10 @@ test(
     host.send('keyDown', 14);
     host.send('keyUp', 14);
     await host.settled();
-    assert.deepEqual(
-      host.input.filter((m) => m.kind === 'fixtureInput').map((m) => m.args),
-      [
-        ['focus', '--session', 'fixture', 'a'],
-        ['send-key', '-s', 'fixture', '-b', 'a', 'escape'],
-      ],
-    );
+    assert.deepEqual(await trace(), [
+      ['focus', '--session', 'fixture', 'a'],
+      ['send-key', '-s', 'fixture', '-b', 'a', 'escape'],
+    ]);
     const before = svg(host, 0);
     await host.command('advance', 5000);
     await host.settled();

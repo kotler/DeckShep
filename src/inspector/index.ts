@@ -41,6 +41,7 @@ const booleans: string[] = [
     'herdrAppReadbackEnabled',
     'macShowClaudeChats',
     'macShowCodexChats',
+    'macShowWorkChats',
     'macShowRexAgents',
     'macShowHerdrAgents',
     'macHerdrFocusRequestEnabled',
@@ -184,7 +185,18 @@ function fillApps(status: any) {
           ? ' Status is on, controls are off.'
           : ' Controls are on, but they need status.');
   }
-  byId('macCodexTrust').hidden = !showStatus.codex || status.codexReports;
+  const work = shared.macShowWorkChats && shared.macShowCodexChats;
+  if (work) {
+    const n = status.workCount ?? 0;
+    const local = byId('macCodexState');
+    local.textContent = 'Local Codex • ' + local.textContent;
+    byId('macWorkState').textContent = n
+      ? count(n, 'Work chat') + '. Navigation only.'
+      : 'Visit a Work Mode chat in ChatGPT to show it here.';
+  }
+  byId('macWorkState').hidden = !work;
+  byId('macCodexTrust').hidden =
+    !showStatus.codex || status.codexReports || (work && !counts.codex);
   const on = rexControls.filter((key) => shared[key]).length;
   const all = on === rexControls.length;
   check('macRexAll', all, status.setupBusy || !shared.macShowRexAgents);

@@ -347,6 +347,13 @@ test('the Mac panel shows its own settings, and applies hooks only after a previ
   await page.locator('#macQueueMessage').blur();
   await expect(page.locator('#macTheme')).toHaveValue('quiet');
   await page.locator('#macTheme').selectOption('band');
+  await page.locator('#macShowWorkChats').click();
+  await expect
+    .poll(() => frames.map(({ payload }) => payload))
+    .toContainEqual({
+      kind: 'preferences',
+      preferences: { macShowWorkChats: true },
+    });
   await page.locator('#macShowClaudeChats').click();
   await expect
     .poll(() => frames.map(({ payload }) => payload))
@@ -440,4 +447,23 @@ test('the Mac panel offers what is left to do, and one switch for Rex controls',
       path: process.env.MAC_PANEL_SHOT + '-advanced.png',
       fullPage: true,
     });
+});
+
+test('Work Mode reports navigation separately from local hooks', async ({
+  page,
+}) => {
+  await macPanel(
+    page,
+    { macShowCodexChats: true, macShowWorkChats: true },
+    {
+      running: ['codex'],
+      workCount: 2,
+      showStatus: { codex: true, claude: false },
+    },
+  );
+  await expect(page.locator('#macWorkState')).toHaveText(
+    '2 Work chats. Navigation only.',
+  );
+  await expect(page.locator('#macCodexTrust')).toBeHidden();
+  await expect(page.locator('#macCodexState')).toContainText('Local Codex');
 });

@@ -111,7 +111,8 @@ export class GuardPipeline {
         targetKey(context.target) !== targetKey(target) ||
         !(
           ['tile', 'attention', 'next', 'previous'].includes(context.action) ||
-          (!!context.verificationKey &&
+          (!target.conversation?.startsWith('work:') &&
+            !!context.verificationKey &&
             (isDictation(context.scope, target.stableId, context.action) ||
               (context.scope === 'mac' &&
                 isWindowReply(target.stableId, context.action) &&

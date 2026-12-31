@@ -164,6 +164,26 @@ How it behaves:
   column 4 and **Sort by** in column 3 while there is no gap to collapse. While controls
   are off, row 3 of a desktop chat has only the [microphone key](#the-microphone-key).
 
+### Visit ChatGPT Work Mode conversations on Mac
+
+Under **Advanced**, enable **Show ChatGPT chats** and **Show visited Work Mode
+chats**. The second switch starts off, including after upgrades. Selecting it
+saves a new Mac setting. Versions that predate this switch may reject those
+settings after a downgrade and start with consent off.
+
+Visit a Work Mode conversation in ChatGPT. When the app saves both its path and
+a recognizable Work model marker, the key shows **Work** and **Open**. A project
+name appears when available. Numbers distinguish multiple Work keys. If a chat
+has no marker, it may first appear during the next turn. The app can also omit
+the marker entirely. DeckShep cannot list the full Work history.
+
+Press a key to request that conversation in the running ChatGPT app. **Requested**
+means the link was sent. DeckShep remembers visits only in memory, for up to 24
+hours after the route was last seen and within the same ChatGPT launch. Revisit
+a chat if its key disappears. Work keys have no status, microphone or reply
+controls. Local Codex hook settings apply only to local sessions.
+[How Work discovery works](adr/0015-chatgpt-work-mode.md)
+
 ### Group and sort agents on Mac
 
 **Group by app** gives each app one key with its count and most urgent status. Press it

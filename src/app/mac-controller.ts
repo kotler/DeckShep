@@ -23,6 +23,7 @@ interface MacSettingsPort {
   read(): {
     groupByApp: boolean;
     showChats: Record<WindowProvider, boolean>;
+    showWorkChats: boolean;
     queueMessage: string;
     dictation: boolean;
   };
@@ -92,6 +93,7 @@ export class MacController {
           const saved = preferences();
           return {
             groupByApp: saved.macGroupByApp,
+            showWorkChats: saved.macShowWorkChats,
             showChats: {
               claude: saved.macShowClaudeChats,
               codex: saved.macShowCodexChats,
@@ -209,6 +211,7 @@ export class MacController {
         rex: all.filter(({ terminal }) => terminal === 'rex').length,
         herdr: all.filter(({ terminal }) => terminal === 'herdr').length,
       },
+      workCount: agents.filter((a) => a.surface === 'work').length,
       codexReports: chats('codex').some(({ state }) => state !== 'unknown'),
       choices,
       setup: desktop.setup,

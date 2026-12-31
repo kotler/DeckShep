@@ -340,6 +340,8 @@ const appName = (agent: WindowAgent) =>
 function agentLines(agent: WindowAgent, caption: string): string[] {
   const name = appNames[agent.provider],
     app = appName(agent);
+  if (agent.surface === 'work')
+    return [keyCaption(caption, 26, true), 'ChatGPT', 'Open'];
   const unknown = agent.surface === 'app' ? 'Window' : 'Focus only';
   const [title, detail] =
     agent.surface === 'app'
@@ -1036,6 +1038,7 @@ export class WindowController {
       !active &&
       (!this.#online ||
         !agent ||
+        agent.surface === 'work' ||
         !dictation.takes(agent) ||
         answers ||
         agent.state === 'approval' ||
