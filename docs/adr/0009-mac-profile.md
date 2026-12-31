@@ -36,6 +36,9 @@ stay unchanged.
 - **One set of hooks per provider.** Desktop status extends the existing hooks
   and has its own consent.
 
+[ADR 0015](0015-chatgpt-work-mode.md) adds separately enabled navigation
+for visited Work Mode conversations on Mac.
+
 ## Alternatives rejected
 
 - **A separate plugin**, as on Omarchy, would duplicate hooks and consent and

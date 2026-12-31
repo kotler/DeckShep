@@ -1,3 +1,4 @@
+import { workLink } from '../agents/codex/work-chats';
 import type { WindowPort } from '../app/window-controller';
 import {
   chatLinks,
@@ -11,6 +12,7 @@ import {
   type DesktopReport,
 } from '../agents/shared/desktop-status';
 import {
+  focusOnly,
   namesAgent,
   selectionId,
   type WindowActivity,
@@ -29,6 +31,7 @@ export interface MacSettings {
   groupByApp: boolean;
   /** Consent to read each app's chat list. */
   showChats: Record<WindowProvider, boolean>;
+  showWorkChats?: boolean;
   /** What Queue sends. Empty until the user writes it. */
   queueMessage?: string;
   /** Consent to press the apps' dictation shortcuts. */
@@ -53,11 +56,16 @@ const stamp = (apps: RunningApp[]) =>
 const chatKey = (provider: WindowProvider, conversation: string) =>
   selectionId({ instance: INSTANCE, stableId: provider, conversation });
 /** Both readings list the chat, and the app shows the same one in both. */
-const sameChat = (before?: ChatList, now?: ChatList, id?: string) =>
-  !!before &&
-  !!now &&
-  before.shown === now.shown &&
-  [before, now].every(({ chats }) => chats.some((chat) => chat.id === id));
+function sameChat(
+  before: ChatList | undefined,
+  now: ChatList | undefined,
+  id: string,
+) {
+  if (!before || !now || before.shown !== now.shown) return;
+  const old = before.chats.find((chat) => chat.id === id);
+  const chat = now.chats.find((chat) => chat.id === id);
+  if (old && chat && old.workRoute === chat.workRoute) return chat;
+}
 
 /** Local Claude and Codex chats in their desktop apps, one key per chat. */
 export class MacSource implements WindowPort {
@@ -92,6 +100,18 @@ export class MacSource implements WindowPort {
       (report) => this.replies?.current(app.provider, report) ?? report,
     );
   }
+  private list(app: RunningApp, settings: MacSettings) {
+    const previous = this.#seen?.views.find(
+      (v) => v.app.launch === app.launch && v.app.provider === app.provider,
+    )?.list;
+    return this.readers[app.provider].list(
+      app.provider === 'codex' &&
+        settings.showWorkChats &&
+        settings.showChats.codex
+        ? { previous, now: this.now() }
+        : undefined,
+    );
+  }
   async snapshot(): Promise<WindowObservation> {
     const settings = this.settings.read();
     const apps = await this.system.apps();
@@ -101,7 +121,7 @@ export class MacSource implements WindowPort {
       apps.map(async (app): Promise<AppView> => {
         const [list, reports] = await Promise.all([
           settings.showChats[app.provider]
-            ? this.readers[app.provider].list().catch(() => undefined)
+            ? this.list(app, settings).catch(() => undefined)
             : undefined,
           this.reports(app).catch(() => undefined),
         ]);
@@ -171,10 +191,23 @@ export class MacSource implements WindowPort {
         continue;
       }
       const recent = list ? chatsWithKeys(list, reports, this.now()) : [];
-      const agents = recent.map(({ id, label, folder, activeAt }) => ({
-        agent: key(chatKey(provider, id), label, id, folder),
-        activeAt,
-      }));
+      const agents = recent.map(
+        ({ id, label, folder, activeAt, workRoute }) => ({
+          agent: workRoute
+            ? {
+                id: chatKey(provider, id),
+                provider,
+                project: label,
+                folder,
+                ...focusOnly,
+                binding: launch,
+                members: [chatKey(provider, id)],
+                surface: 'work' as const,
+              }
+            : key(chatKey(provider, id), label, id, folder),
+          activeAt,
+        }),
+      );
       if (list && list.shown === undefined) {
         unconfirmed.add(provider);
         const latest = this.#screen.lastUsed(provider, recent);
@@ -241,12 +274,31 @@ export class MacSource implements WindowPort {
     let link: string | undefined;
     let before: string | null | undefined;
     if (target.conversation) {
-      const id = desktopConversation[provider].parse(target.conversation);
-      // A stale link takes the user away from what they were reading.
-      const list = await this.readers[provider].list();
-      if (!sameChat(view.list, list, id)) throw Error('Chat changed');
+      const id = target.conversation;
+      const settings = this.settings.read();
+      if (
+        !settings.showChats[provider] ||
+        JSON.stringify(settings) !== seen.settings
+      )
+        throw Error('Settings changed');
+      // A fresh read must still name this account, binding and exact path.
+      const list = await this.list(view.app, settings);
+      const chat = sameChat(view.list, list, id);
+      if (!chat) throw Error('Chat changed');
       before = this.#screen.shown(provider, view.app.front, list);
-      link = chatLinks[provider] + id;
+      if (chat.workRoute) {
+        if (
+          provider !== 'codex' ||
+          !settings.showWorkChats ||
+          !id.startsWith('work:')
+        )
+          throw Error('Chat changed');
+        link = workLink(chat.workRoute);
+      } else {
+        if (!desktopConversation[provider].safeParse(id).success)
+          throw Error('Chat changed');
+        link = chatLinks[provider] + id;
+      }
     }
     // The reason for the press, such as an approval, may be over. The key may
     // show what an earlier reading proved, but a press needs proof from now.
@@ -282,6 +334,7 @@ export class MacSource implements WindowPort {
     beforeWrite(this.active(apps));
     const at = this.now();
     await this.system.open(app, link);
+    if (target.conversation?.startsWith('work:')) return 'requested';
     if (target.conversation)
       this.#screen.opened(provider, {
         id: target.conversation,

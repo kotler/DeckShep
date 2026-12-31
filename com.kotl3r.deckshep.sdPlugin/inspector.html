@@ -146,6 +146,7 @@
   <sdpi-button id="macClaudeStatusApply" hidden>Apply</sdpi-button>
   <h3>ChatGPT and Codex</h3>
   <p id="macCodexState"></p>
+  <p id="macWorkState" hidden></p>
   <p class="note" id="macCodexTrust" hidden>
     One step left: run <code>/hooks</code> in the Codex CLI, trust the DeckShep
     entries and restart ChatGPT. The command does not work in the ChatGPT app.
@@ -229,6 +230,15 @@
       disabled
       label="Show ChatGPT chats"
     ></sdpi-checkbox>
+    <sdpi-checkbox
+      id="macShowWorkChats"
+      disabled
+      label="Show visited Work Mode chats"
+    ></sdpi-checkbox>
+    <p class="note">
+      Requires Show ChatGPT chats. Adds navigation keys for recognized Work
+      conversations you visit. No status, microphone or controls.
+    </p>
     <sdpi-checkbox
       id="macShowRexAgents"
       disabled

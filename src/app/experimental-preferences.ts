@@ -188,6 +188,7 @@ export function macPreferences(saved: unknown): Required<MacPreferences> {
   return {
     macShowClaudeChats: false,
     macShowCodexChats: false,
+    macShowWorkChats: false,
     macGroupByApp: false,
     macGroupRexSessions: false,
     macGroupHerdrSpaces: false,

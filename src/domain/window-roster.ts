@@ -63,7 +63,7 @@ export type WindowAgent = WindowActivity & {
   /** The name of the agent's folder, when it is known apart from the title. */
   folder?: string;
   nickname?: string;
-  surface?: 'app' | 'chat';
+  surface?: 'app' | 'chat' | 'work';
   /** The Rex session or Herdr space that holds the agent's pane. */
   place?: { id: string; name?: string };
   /** When its finished reply arrived, in epoch milliseconds, if that is known. */

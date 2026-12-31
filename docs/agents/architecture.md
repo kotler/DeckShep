@@ -202,7 +202,10 @@ keys and panel. Its presses skip the shared queue. `system.ts` finds the running
 `title` column repeats the first prompt, so never read it. `source.ts` turns both
 into keys. Claude's last reported chat may be covered by another view, so a press
 always opens the link (`reopens`). ChatGPT's settings
-file holds private text, so the Codex reader queries one key: the view on screen.
+file holds private text. By default, query only the view on screen. Mac adds
+the bounded projection in `src/agents/codex/work-chats.ts` only when both
+`macShowCodexChats` and `macShowWorkChats` are on. Work keys have a separate
+surface with a focus-only permit ([ADR 0015](../adr/0015-chatgpt-work-mode.md)).
 When that cannot be read, `shown` is undefined and Codex jumps count as requested
 once the app is in front (`unconfirmed`). The dot then marks the chat last opened
 from the deck or sent a message (`used`). That is a guess: never use it to clear

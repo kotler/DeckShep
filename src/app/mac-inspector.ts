@@ -58,6 +58,7 @@ export function macInspectorRequest(
     /** Chats or agents on the deck now. */
     counts: Record<WindowProvider | TerminalApp, number>;
     /** Codex trusts the hooks: a chat has reported something. */
+    workCount?: number;
     codexReports: boolean;
     choices: MacChoices;
     setup: Record<WindowProvider, DesktopStatusSetup>;
@@ -84,6 +85,7 @@ export function macInspectorRequest(
       preferences: options.preferences(),
       running: options.running,
       counts: options.counts,
+      workCount: options.workCount ?? 0,
       codexReports: options.codexReports,
       openChoices: options.choices.open(),
       showStatus: {

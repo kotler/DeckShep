@@ -334,6 +334,22 @@ test('inspector', () => {
     '1 chat. Status and controls are on.',
   );
   assert.match(node('macCodexState').textContent, /^Not open\./);
+  assert.equal(node('macWorkState').hidden, true);
+  mac(
+    { macShowCodexChats: true, macShowWorkChats: true },
+    {
+      running: ['codex'],
+      workCount: 1,
+      showStatus: { codex: true, claude: false },
+    },
+  );
+  assert.equal(node('macWorkState').hidden, false);
+  assert.equal(
+    node('macWorkState').textContent,
+    '1 Work chat. Navigation only.',
+  );
+  assert.match(node('macCodexState').textContent, /^Local Codex/);
+  assert.equal(node('macCodexTrust').hidden, true);
   assert.match(node('macRexState').textContent, /^Hidden\./);
   assert.equal(node('macRexAll').disabled, true);
   assert.match(node('macDictationState').textContent, /^Off\./);

@@ -5,11 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { exec } from '../../platform/exec';
 import { ownedDirectory } from '../../platform/owned-files';
 import { parse } from '../../schemas';
+import { WORK_QUERY, visitedWork } from './work-chats';
 import {
   chatLabel,
   folderName,
   type ChatList,
   type ChatReader,
+  type WorkVisits,
 } from '../shared/desktop-chats';
 
 // `title` repeats the first prompt, so it is never read: `name` is the title.
@@ -39,7 +41,35 @@ export class CodexChats implements ChatReader {
     private readonly run = exec,
   ) {}
 
-  async list(): Promise<ChatList> {
+  async list(work?: WorkVisits): Promise<ChatList> {
+    if (work) {
+      const [local, visits] = await Promise.all([
+        this.local().catch(() => undefined),
+        this.work(work).catch(() => undefined),
+      ]);
+      if (!visits?.chats.length) {
+        if (!local) throw Error('Codex chats unavailable');
+        return local;
+      }
+      return {
+        chats: [...(local?.chats ?? []), ...visits.chats],
+        shown: visits.shown ?? this.localRoute(visits.route),
+      };
+    }
+    return this.local();
+  }
+  private async work(visits: WorkVisits) {
+    ownedDirectory(this.home, false);
+    const file = path.join(this.home, '.codex-global-state.sqlite');
+    ownedFile(file);
+    return visitedWork(await this.query(file, WORK_QUERY), visits);
+  }
+  private localRoute(route: string) {
+    return route.startsWith('/c/')
+      ? null
+      : (chatRoute.exec(route)?.[1] ?? null);
+  }
+  private async local(): Promise<ChatList> {
     const [output, shown] = await Promise.all([
       this.query(this.file(), QUERY),
       this.shown(),
@@ -65,7 +95,7 @@ export class CodexChats implements ChatReader {
           'desktopCodexRoute',
           await this.query(file, ROUTE),
         );
-        this.#route = { stamp, shown: chatRoute.exec(route)?.[1] ?? null };
+        this.#route = { stamp, shown: this.localRoute(route) };
       }
       return this.#route.shown;
     } catch {

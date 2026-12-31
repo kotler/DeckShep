@@ -295,6 +295,7 @@ test('the panel starts with everything off, and changes hooks only after a previ
   assert.deepEqual(start.preferences, {
     macShowClaudeChats: false,
     macShowCodexChats: false,
+    macShowWorkChats: false,
     macGroupByApp: false,
     macGroupRexSessions: false,
     macGroupHerdrSpaces: false,

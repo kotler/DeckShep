@@ -81,7 +81,7 @@ or hardware behavior.
   Next, Page, Collapse, Group by app, Attention. Omarchy uses the Mac key themes
   (ADR 0011). Agents keep their keys until
   Collapse, as in Rex. Keep discovery automatic. [Linux guide](docs/OMARCHY.md)
-- Mac profile: ADR 0009, 0010, 0012, 0013 and `docs/plans/MAC-PROFILE-PLAN.md`.
+- Mac profile: ADR 0009, 0010, 0012, 0013, 0015 and `docs/plans/MAC-PROFILE-PLAN.md`.
   Desktop replies use hooks only and require **Show status**. For Rex, Working has
   row three controls, and a waiting agent only those in `provenAnswers`. With several attached sessions, only new
   copies of the visible pane may clear Done or a waiting request, and
@@ -92,6 +92,9 @@ or hardware behavior.
   opening Herdr agents and the microphone key on. The choices are saved. An absent
   setting still means off, and an upgrade turns nothing on.
   Herdr App row three stays blank.
+  ChatGPT Work Mode visits require both chat switches. They are navigation only.
+  Keep Work IDs separate from Codex sessions. Never infer activity from the
+  saved route, model picker or read state. No microphone or replies on Work keys.
   The Mac live check in `tests/live/README.md` uses the owner's signed-in apps, so only
   the owner runs it, with its own flag.
 - Rex profile: Model, Effort and Permissions were removed on 2026-12-25 (owner

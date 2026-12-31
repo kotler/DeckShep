@@ -25,6 +25,9 @@ desktop chats.
 desktop app. Ordinary chats, Cowork, cloud and remote sessions are not desktop
 chats.
 
+**Work key** opens a visited ChatGPT Work Mode conversation. It has no local
+agent status or input controls. See [ADR 0015](adr/0015-chatgpt-work-mode.md).
+
 **App key** is the single key that stands for a desktop app when its chats cannot
 be listed.
 

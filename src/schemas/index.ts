@@ -74,6 +74,7 @@ const macPreferences = z
   .object({
     macShowClaudeChats: bool,
     macShowCodexChats: bool,
+    macShowWorkChats: bool,
     macGroupByApp: bool,
     macGroupRexSessions: bool,
     macGroupHerdrSpaces: bool,
